@@ -13,7 +13,7 @@ import type { SessionView, LearningProposalView, JudgeView } from '@shared/types
 import { act } from '../api';
 import { cx, safeHttps } from '../util';
 import { useT, type Key } from '../i18n';
-import { Toggle } from './common';
+import { Toggle, Collapsible } from './common';
 import { NodeEditor } from './NodeEditor';
 import { openWorkflowEditor } from '../ui';
 import { criterionTargets } from '@shared/judgeTargets';
@@ -303,19 +303,20 @@ export function JudgesCard({ s, onFocusNode }: { s: SessionView; onFocusNode?: (
         ) : null;
     }
     return (
-        <div className="card judges" style={{ marginBottom: 12 }}>
-            <div className="row wrap" style={{ marginBottom: 8 }}>
+        <Collapsible id="build.judges" card className="judges mb12"
+            title={<span className="row wrap" style={{ gap: 8 }}>
                 <Scale size={15} style={{ color: 'var(--accent-text)' }} />
                 <span className="strong">{t('judge.title')}</span>
                 {l.judging && <Loader2 size={13} className="spark" />}
                 {s.judgesStale && !l.judging && <span className="pill warn">{t('judge.stale')}</span>}
-                <div className="spacer" />
+            </span>}
+            meta={<>
                 {!l.judging && <button className="btn sm ghost" disabled={!!s.busy} onClick={() => openWorkflowEditor(true)}><ClipboardPaste size={12} />{t('judge.paste')}</button>}
                 {!l.judging && <button className={cx('btn sm', s.judgesStale ? 'primary' : 'ghost')} onClick={() => void act('judge')}><RefreshCw size={12} />{t('judge.again')}</button>}
-            </div>
+            </>}>
             <div className="tiny muted" style={{ marginBottom: 8 }}>{t('judge.advisory')} {t('judge.clickHint')}</div>
             <div className="stack" style={{ gap: 10 }}>{l.judges.map(j => <Verdict key={j.judge} s={s} j={j} onFocusNode={onFocusNode} />)}</div>
-        </div>
+        </Collapsible>
     );
 }
 

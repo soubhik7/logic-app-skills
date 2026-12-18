@@ -126,6 +126,18 @@ test('forecast: next step and the rest of the build from this model\'s latest re
     assert.deepEqual([cop.requestPriceUsd, cop.next!.costUsd, cop.remaining!.costUsd], [0.04, 0.04, 0.04 * 3]);
 });
 
+test('forecast: a call with no known output size is not given an invented one', () => {
+    const tr = new TokenTracker();
+    tr.pricer = claudePricer();
+    const c = tr.begin('recommend', 'R', claude, PROMPT);
+    tr.end(c, { fromCache: false, usage: { inputTokens: 1000, cacheReadTokens: 9000 } });
+    c.outputTokens = undefined;
+    const f = tr.view({ provider: 'claude', model: 'claude-opus-5-5', remainingSteps: 2 }).forecast!;
+    assert.equal(f.next!.outputTokens, 0);
+    assert.equal(f.next!.costUsd, undefined, 'no dollars from a missing output size');
+    assert.equal(f.total!.costUsd, undefined);
+});
+
 test('tracker survives a reload (snapshot / restore) and clears', () => {
     const tr = new TokenTracker();
     const c = tr.begin('recommend', 'R', claude, PROMPT);

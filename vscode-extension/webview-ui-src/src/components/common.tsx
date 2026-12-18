@@ -1,5 +1,5 @@
-import { useMemo, useState, type ReactNode } from 'react';
-import { Copy, Check, Github, Zap, Square, Loader2, CheckCircle2, AlertTriangle, FileText, Workflow as WfIcon, X, PanelsTopLeft as Workflow2, FileDiff, ShieldAlert, Boxes, Cpu, Sparkles } from 'lucide-react';
+import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
+import { Copy, Check, ChevronDown, ChevronRight, Github, Zap, Square, Loader2, CheckCircle2, AlertTriangle, FileText, Workflow as WfIcon, X, PanelsTopLeft as Workflow2, FileDiff, ShieldAlert, Boxes, Cpu, Sparkles } from 'lucide-react';
 import type { Confidence, ProviderId, Recommendation, SessionView } from '@shared/types';
 import { act, call } from '../api';
 import { highlightJson, tierInfo, cx } from '../util';
@@ -56,6 +56,73 @@ export function ConfidenceMeter({ level }: { level: Confidence }) {
         <span className="row small muted" title={t('rec.confidence', { level: label })} style={{ gap: 5 }}>
             <span className={cx('conf', level)}><i /><i /><i /></span>{label}
         </span>
+    );
+}
+
+/** Open or closed, by id, so a section keeps its state when the view around it is drawn again. */
+const collapsed = new Map<string, boolean>();
+/** The sections on screen now, and whether each is open. */
+const mounted = new Map<string, boolean>();
+const listeners = new Set<(open: boolean) => void>();
+const watchers = new Set<() => void>();
+const changed = () => watchers.forEach(f => f());
+
+/** Opens or folds every section drawn right now (and remembers it for the ones drawn later). */
+export function setAllSections(open: boolean): void {
+    for (const k of collapsed.keys()) { collapsed.set(k, open); }
+    listeners.forEach(f => f(open));
+}
+
+/** One quiet control for all sections: folds them while any is open, opens them when all are folded. */
+export function SectionsToggle() {
+    const t = useT();
+    const [, tick] = useState(0);
+    useEffect(() => {
+        const f = () => tick(n => n + 1);
+        watchers.add(f);
+        return () => { watchers.delete(f); };
+    }, []);
+    if (!mounted.size) { return null; }
+    const anyOpen = [...mounted.values()].some(Boolean);
+    return (
+        <button type="button" className="sections-toggle" onClick={() => setAllSections(!anyOpen)}>
+            {t(anyOpen ? 'coll.collapseAll' : 'coll.expandAll')}
+        </button>
+    );
+}
+
+/**
+ * A section whose heading folds it. The body stays mounted while folded (hidden), so a half-typed
+ * field or a scroll position survives. `card` draws it as a card, `sub` is the line under the title.
+ */
+export function Collapsible({ id, title, meta, sub, card, defaultOpen = true, className, children }: {
+    id: string; title: ReactNode; meta?: ReactNode; sub?: ReactNode; card?: boolean; defaultOpen?: boolean; className?: string; children: ReactNode;
+}) {
+    const t = useT();
+    const body = useId();
+    const [open, setOpen] = useState(() => collapsed.get(id) ?? defaultOpen);
+    const toggle = () => setOpen(o => !o);
+    useEffect(() => { collapsed.set(id, open); mounted.set(id, open); changed(); }, [id, open]);
+    useEffect(() => {
+        const f = (v: boolean) => setOpen(v);
+        listeners.add(f);
+        return () => { listeners.delete(f); mounted.delete(id); changed(); };
+    }, [id]);
+    return (
+        <div className={cx('coll', card && 'card', open && 'open', className)} data-coll={id}>
+            <div className="coll-head">
+                <button type="button" className="coll-toggle" aria-expanded={open} aria-controls={body} onClick={toggle}
+                    title={t(open ? 'coll.collapse' : 'coll.expand')}>
+                    {open ? <ChevronDown size={15} className="chev" /> : <ChevronRight size={15} className="chev flip-rtl" />}
+                    {title}
+                </button>
+                {meta}
+            </div>
+            <div id={body} className="coll-body" hidden={!open}>
+                {sub && <div className="card-sub">{sub}</div>}
+                {children}
+            </div>
+        </div>
     );
 }
 

@@ -304,11 +304,14 @@ export class TokenTracker {
         const basis = (same.length ? same : recent).slice(0, 3);
         if (!basis.length) { return out; }
         const tokens = Math.round(mean(basis.map(c => c.inputTokens)));
-        const outputTokens = Math.round(mean(basis.map(c => c.outputTokens ?? estimateTokens(1200))));
+        // Only calls that have an output count; no made-up size for the others.
+        const outputs = basis.flatMap(c => (c.outputTokens === undefined ? [] : [c.outputTokens]));
+        const outputTokens = Math.round(mean(outputs));
         const stableShare = mean(basis.map(c => (c.promptChars ? c.stableChars / c.promptChars : 0)));
         const cached = assumesPrefixCache ? Math.round(tokens * stableShare) : 0;
+        // With no known output size the dollars would be too low, so none are shown.
         const stepCost = f.provider === 'copilot' && pr.requestPrice ? pr.requestPrice
-            : pr.price ? costUsd(pr.price, { inputTokens: tokens - cached, outputTokens, cacheReadTokens: cached }, pr.ttl) : undefined;
+            : pr.price && outputs.length ? costUsd(pr.price, { inputTokens: tokens - cached, outputTokens, cacheReadTokens: cached }, pr.ttl) : undefined;
         out.next = { tokens, outputTokens, cachedShare: assumesPrefixCache ? stableShare : 0, ...(stepCost !== undefined ? { costUsd: stepCost } : {}) };
         const n = out.remainingSteps;
         out.remaining = { tokens: tokens * n, outputTokens: outputTokens * n, ...(stepCost !== undefined ? { costUsd: stepCost * n } : {}) };

@@ -94,6 +94,21 @@ code, .mono { font-family: var(--mono); font-size: 0.92em; }
 .card.elevated { box-shadow: var(--shadow); }
 .card-title { display: flex; align-items: center; gap: 10px; font-weight: 650; font-size: 1.02em; margin-bottom: 4px; }
 .card-sub { color: var(--muted); font-size: 0.9em; margin-bottom: 14px; }
+/* Collapsible sections: the heading is the button. */
+.coll-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.coll-toggle { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; padding: 3px 4px; margin: -3px -4px; border: 0; border-radius: 6px; background: transparent; color: inherit; font: inherit; font-weight: 650; text-align: start; cursor: pointer; }
+.coll-toggle:hover { background: var(--hover); }
+.coll-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.coll-toggle .chev { flex: none; color: var(--muted); }
+.coll-body { margin-top: 10px; }
+.coll-body[hidden] { display: none; }
+.coll.card:not(.open) { padding-block: 10px; }
+.coll .card-title { margin-bottom: 0; }
+.sections-toggle { flex: none; padding: 2px 6px; border: 0; border-radius: 4px; background: transparent; color: var(--muted); font: inherit; font-size: 12px; cursor: pointer; white-space: nowrap; }
+.sections-toggle:hover { color: var(--fg); background: var(--hover); }
+.sections-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.coll.mb18 { margin-bottom: 18px; }
+.coll.mb12 { margin-bottom: 12px; }
 .badge-num { width: 24px; height: 24px; border-radius: 7px; display: grid; place-items: center; font-size: 0.8em; font-weight: 700; color: #fff; background: linear-gradient(135deg, var(--accent), var(--accent-2)); flex: none; }
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 6px 13px; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--card-2); cursor: pointer; font-weight: 550; white-space: nowrap; transition: background 0.15s, transform 0.08s, box-shadow 0.15s; }
 .btn:hover:not(:disabled) { background: var(--hover); }
@@ -176,10 +191,13 @@ code, .mono { font-family: var(--mono); font-size: 0.92em; }
 .q + .q { margin-top: 8px; }
 
 /* ── Build view ─────────────────────────────────────────────────────────── */
-.build { display: grid; grid-template-columns: minmax(340px, 1fr) minmax(400px, 1.1fr); height: 100%; min-height: 0; }
-@media (max-width: 980px) { .build { grid-template-columns: 1fr; height: auto; } }
+.build { display: grid; grid-template-columns: minmax(0, 0.48fr) 1px minmax(0, 0.52fr); height: 100%; min-height: 0; }
+@media (max-width: 980px) { .build { grid-template-columns: 1fr !important; height: auto; } .col-split { display: none; } }
+/* The divider between the canvas and the side column: drag it to stretch either one. */
+.col-split { cursor: col-resize; background: var(--border); position: relative; touch-action: none; transition: background 0.15s; }
+.col-split::after { content: ""; position: absolute; inset-block: 0; inset-inline: -4px; }
+.col-split:hover, .col-split:focus-visible, .col-split:active { background: var(--accent); box-shadow: 0 0 0 0.5px var(--accent); outline: none; }
 .col { min-height: 0; display: flex; flex-direction: column; }
-.col + .col { border-inline-start: 1px solid var(--border); }
 .col-head { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--border); min-height: 46px; }
 .col-body { flex: 1; min-height: 0; overflow: auto; padding: 16px; }
 /* ── Workflow designer — after the Azure Logic Apps designer (LogicAppsUX): brand-coloured cards,
@@ -521,6 +539,16 @@ html:not([data-theme]) body.vscode-light .np, html:not([data-theme]) body.vscode
 .p-adv-row .p-select { flex: 1; min-width: 160px; width: auto; }
 .p-group { position: relative; display: flex; flex-direction: column; gap: 10px; padding: 12px; border: 1px solid var(--np-line); border-radius: 6px; }
 .p-group-del { position: absolute; top: 6px; inset-inline-end: 6px; }
+.p-var { padding: 6px 8px; gap: 6px; }
+.p-var.open { padding-bottom: 12px; }
+.p-var-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.p-var-toggle { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; height: 28px; padding: 0 4px; border: 0; border-radius: 4px; background: transparent; color: var(--fg); font: inherit; font-weight: 600; text-align: start; cursor: pointer; }
+.p-var-toggle:hover { background: var(--hover); }
+.p-var-toggle svg { flex: none; color: var(--muted); }
+.p-var-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.p-var-name.empty { color: var(--muted); font-weight: 400; font-style: italic; }
+.p-var-type { flex: none; padding: 1px 8px; border-radius: 10px; background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent-text); font-size: 11.5px; }
+.p-var-body { display: flex; flex-direction: column; gap: 10px; padding: 4px 4px 0; }
 .p-connection { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--np-line); border-radius: 6px; background: color-mix(in srgb, var(--fg) 3%, transparent); font-size: 12.5px; }
 .p-connection > svg { flex: none; color: var(--brand, var(--accent-text)); }
 .p-toggle { display: inline-flex; align-items: center; gap: 8px; padding: 3px 0; border: 0; background: transparent; color: var(--fg); font-size: 13px; cursor: pointer; }

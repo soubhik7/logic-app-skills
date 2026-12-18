@@ -5,7 +5,7 @@ import { act } from '../api';
 import { cx } from '../util';
 import { useT } from '../i18n';
 import { openSettings } from '../ui';
-import { Toggle, ProviderMark, ResumeBuild, LldChangeBanner, CatalogDriftBanner } from './common';
+import { Toggle, ProviderMark, ResumeBuild, LldChangeBanner, CatalogDriftBanner, Collapsible } from './common';
 
 /** "Auto" plus every profile the loaded skills define — the extension has no profile of its own. */
 function profileChoices(s: SessionView): Array<{ id: ProfileChoice; summary: string; tip?: string }> {
@@ -106,9 +106,7 @@ export function SetupView({ s }: { s: SessionView }) {
             )}
 
             <div className="grid-2">
-                <div className="card">
-                    <div className="card-title"><span className="badge-num">1</span>{t('setup.docsTitle')}</div>
-                    <div className="card-sub">{t('setup.docsSub')}</div>
+                <Collapsible id="setup.docs" card sub={t('setup.docsSub')} title={<span className="card-title"><span className="badge-num">1</span>{t('setup.docsTitle')}</span>}>
 
                     <div className="drop">
                         <FileText size={26} style={{ color: 'var(--accent-text)' }} />
@@ -148,11 +146,9 @@ export function SetupView({ s }: { s: SessionView }) {
                         <ShieldCheck size={15} />
                         <div>{t('setup.pii')}</div>
                     </div>
-                </div>
+                </Collapsible>
 
-                <div className="card">
-                    <div className="card-title"><span className="badge-num">2</span>{t('setup.settingsTitle')}</div>
-                    <div className="card-sub">{t('setup.settingsSub')}</div>
+                <Collapsible id="setup.settings" card sub={t('setup.settingsSub')} title={<span className="card-title"><span className="badge-num">2</span>{t('setup.settingsTitle')}</span>}>
 
                     <div className="field">
                         <span className="label">{t('setup.profile')}</span>
@@ -191,7 +187,7 @@ export function SetupView({ s }: { s: SessionView }) {
                     </div>
                     <Toggle on={s.settings.useSkeleton} onChange={v => void act('updateSettings', { useSkeleton: v })} title={t('setup.skeleton')} desc={t('setup.skeletonDesc')} />
                     <Toggle on={s.settings.autoAdvance} onChange={v => void act('updateSettings', { autoAdvance: v })} title={t('setup.auto')} desc={t('setup.autoDesc')} />
-                </div>
+                </Collapsible>
             </div>
 
             <div className="card elevated" style={{ marginTop: 18, display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>

@@ -4,7 +4,7 @@ import type { SessionView, OpenQuestion, OutlineWorkflow, Analysis } from '@shar
 import { act } from '../api';
 import { cx } from '../util';
 import { useT } from '../i18n';
-import { ResumeBuild, AutoRunCard, unsavedWorkflows, LldChangeBanner, CatalogDriftBanner } from './common';
+import { ResumeBuild, AutoRunCard, unsavedWorkflows, LldChangeBanner, CatalogDriftBanner, Collapsible } from './common';
 
 /** "Reviewed": the engineer checked a changed item against the new documents. */
 function ReviewedButton({ wf, step, busy }: { wf: string; step?: string; busy: boolean }) {
@@ -21,9 +21,7 @@ function FactsCard({ a, wf }: { a: Analysis; wf: OutlineWorkflow }) {
     const verified = facts.filter(f => f.verified).length;
     const shown = all ? facts : facts.slice(0, 8);
     return (
-        <div className="card">
-            <div className="card-title"><ListChecks size={17} />{t('facts.title')} <span className="count">{t('facts.count', { v: verified, n: facts.length })}</span></div>
-            <div className="card-sub">{t('facts.sub')}</div>
+        <Collapsible id="outline.facts" card sub={t('facts.sub')} title={<span className="card-title"><ListChecks size={17} />{t('facts.title')} <span className="count">{t('facts.count', { v: verified, n: facts.length })}</span></span>}>
             <div className="stack" style={{ gap: 4 }}>
                 {shown.map(f => (
                     <div key={f.id} className="row wrap small" style={{ gap: 6 }} title={f.quote ? `“${f.quote}”` : undefined}>
@@ -38,7 +36,7 @@ function FactsCard({ a, wf }: { a: Analysis; wf: OutlineWorkflow }) {
                 ))}
             </div>
             {facts.length > 8 && <button className="btn sm ghost" style={{ marginTop: 6 }} onClick={() => setAll(!all)}>{all ? t('facts.showLess') : t('facts.showAll', { n: facts.length })}</button>}
-        </div>
+        </Collapsible>
     );
 }
 
@@ -103,8 +101,7 @@ function PlanCard({ a }: { a: Analysis }) {
     const plan = a.workflowPlan;
     if (!plan) { return null; }
     return (
-        <div className="card" style={{ marginBottom: 18 }}>
-            <div className="card-title"><GitBranch size={17} />{t('outline.planTitle')} <span className="count">{t('outline.planCount', { n: plan.count })}</span></div>
+        <Collapsible id="outline.plan" card className="mb18" title={<span className="card-title"><GitBranch size={17} />{t('outline.planTitle')} <span className="count">{t('outline.planCount', { n: plan.count })}</span></span>}>
             <div className="small" style={{ whiteSpace: 'pre-wrap', marginTop: 6 }} dir="auto">{plan.reasoning}</div>
             <div className="row wrap" style={{ marginTop: 8, gap: 6 }}>
                 {a.workflows.map((w, i) => (
@@ -114,7 +111,7 @@ function PlanCard({ a }: { a: Analysis }) {
                 ))}
             </div>
             {plan.sources.length > 0 && <div className="small muted" style={{ marginTop: 6 }}>{plan.sources.join(' · ')}</div>}
-        </div>
+        </Collapsible>
     );
 }
 
@@ -126,9 +123,7 @@ function ComponentsCard({ a }: { a: Analysis }) {
     const known = comps.filter(c => c.known);
     if (!asks.length && !known.length) { return null; }
     return (
-        <div className="card" style={{ marginBottom: 18 }}>
-            <div className="card-title"><Puzzle size={17} />{t('outline.compTitle')} {asks.length > 0 && <span className="count">{asks.length}</span>}</div>
-            {asks.length > 0 && <div className="card-sub">{t('outline.compSub')}</div>}
+        <Collapsible id="outline.components" card className="mb18" sub={asks.length > 0 ? t('outline.compSub') : undefined} title={<span className="card-title"><Puzzle size={17} />{t('outline.compTitle')} {asks.length > 0 && <span className="count">{asks.length}</span>}</span>}>
             {asks.map(q => {
                 const c = comps.find(x => x.questionId === q.id);
                 return (
@@ -146,7 +141,7 @@ function ComponentsCard({ a }: { a: Analysis }) {
                     </div>
                 </div>
             )}
-        </div>
+        </Collapsible>
     );
 }
 
@@ -251,9 +246,7 @@ export function OutlineView({ s }: { s: SessionView }) {
             <ComponentsCard a={a} />
 
             <div className="grid-2">
-                <div className="card">
-                    <div className="card-title"><WfIcon size={17} />{t('outline.workflows')}</div>
-                    <div className="card-sub">{t('outline.workflowsSub')}</div>
+                <Collapsible id="outline.workflows" card sub={t('outline.workflowsSub')} title={<span className="card-title"><WfIcon size={17} />{t('outline.workflows')}</span>}>
                     {a.workflows.length > 1 && (
                         <div className="wf-tabs">
                             {a.workflows.map((w, i) => (
@@ -282,24 +275,21 @@ export function OutlineView({ s }: { s: SessionView }) {
                         )}
                     </div>
                     <Timeline wf={wf} busy={!!s.busy || running} />
-                </div>
+                </Collapsible>
 
                 <div className="stack">
-                    <div className="card">
-                        <div className="card-title"><HelpCircle size={17} />{t('outline.questions')} <span className="count">{otherQuestions.length}</span></div>
-                        <div className="card-sub">{t('outline.questionsSub')}</div>
+                    <Collapsible id="outline.questions" card sub={t('outline.questionsSub')} title={<span className="card-title"><HelpCircle size={17} />{t('outline.questions')} <span className="count">{otherQuestions.length}</span></span>}>
                         {otherQuestions.length === 0 ? <div className="small muted">{t('outline.noQuestions')}</div>
                             : otherQuestions.map(q => <Question key={q.id} q={q} />)}
-                    </div>
+                    </Collapsible>
                     <FactsCard a={a} wf={wf} />
                     {(a.appSettings.length > 0 || a.connections.length > 0) && (
-                        <div className="card">
-                            <div className="card-title">{t('outline.implied')}</div>
-                            <div className="row wrap" style={{ gap: 5, marginTop: 8 }}>
+                        <Collapsible id="outline.implied" card title={<span className="card-title">{t('outline.implied')}</span>}>
+                            <div className="row wrap" style={{ gap: 5 }}>
                                 {a.connections.map(c => <span key={c} className="pill mono accent">{c}</span>)}
                                 {a.appSettings.map(c => <span key={c} className="pill mono">{c}</span>)}
                             </div>
-                        </div>
+                        </Collapsible>
                     )}
                 </div>
             </div>

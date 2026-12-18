@@ -180,6 +180,19 @@ try {
     expect(await js(`!document.querySelector('.np') && !document.querySelector('[data-node="Parse_Invoice_Message"]').classList.contains('selected')`), 'closing it deselects the step');
     // The column comes back on the tab it was on.
     expect(await js(`document.querySelector('.tabs .tab.on')?.textContent.includes('Checks')`), 'side tab kept while the panel was open');
+    // Stretchable columns: the divider moves with the pointer and with the arrow keys; double-click resets.
+    const leftW = () => js(`Math.round(document.querySelector('.build > .col').getBoundingClientRect().width)`);
+    const w0 = await leftW();
+    expect(await js(`!!document.querySelector('.build > .col-split[role=separator]')`), 'a divider sits between the columns');
+    await js(`(() => { const d = document.querySelector('.col-split'); d.focus(); d.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })); })()`); await sleep(100);
+    expect((await leftW()) > w0, `ArrowRight stretches the canvas column (${w0} → ${await leftW()})`);
+    await js(`document.querySelector('.col-split').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))`); await sleep(100);
+    expect(Math.abs((await leftW()) - w0) <= 2, 'double-click puts the columns back');
+    // Every section folds: one by its heading, all by the buttons above the column.
+    expect(await click('.col-head .sections-toggle', 'Collapse all'), 'collapse all sections');
+    expect(await js(`[...document.querySelectorAll('.col-body .coll-toggle')].every(b => b.getAttribute('aria-expanded') === 'false')`), 'every section is folded');
+    expect(await click('.col-head .sections-toggle', 'Expand all'), 'expand all sections');
+    expect(await js(`[...document.querySelectorAll('.col-body .coll-toggle')].every(b => b.getAttribute('aria-expanded') === 'true')`), 'every section is open again');
     const issueTarget = await js(`[...document.querySelectorAll('.issue.clickable')].length`);
     if (issueTarget) {
         expect(await click('.issue.clickable'), 'a check about a step is clickable');
@@ -257,7 +270,9 @@ try {
     expect((await zoom()) === '100%', 'back to 100%');
     expect(await click('.d-ctl[aria-label="Zoom view to fit"]'), 'fit');
     await sleep(350);
-    expect(await js(`(() => { const s = document.querySelector('.d-stage').getBoundingClientRect(); const r = document.querySelector('.flow').getBoundingClientRect(); return r.top >= s.top - 1 && r.bottom <= s.bottom + 1 && r.left >= s.left - 1 && r.right <= s.right + 1; })()`), 'fit shows the whole workflow');
+    const fitBox = `(() => { const s = document.querySelector('.d-stage').getBoundingClientRect(); const r = document.querySelector('.flow').getBoundingClientRect(); return { s: [s.left, s.top, s.right, s.bottom].map(Math.round), r: [r.left, r.top, r.right, r.bottom].map(Math.round), z: document.querySelector('.d-zoom').textContent }; })()`;
+    const fb = await js(fitBox);
+    expect(fb.r[1] >= fb.s[1] - 1 && fb.r[3] <= fb.s[3] + 1 && fb.r[0] >= fb.s[0] - 1 && fb.r[2] <= fb.s[2] + 1, `fit shows the whole workflow (stage ${fb.s}, flow ${fb.r}, zoom ${fb.z})`);
     expect(await click('[data-node="For_each_line"] .cont-toggle'), 'collapse a scope');
     expect(await js(`!document.querySelector('[data-node="Route_By_Warehouse"]') && !!document.querySelector('.collapsed-card')`), 'its steps fold into a summary card');
     expect((await js(`document.querySelector('.collapsed-card').textContent`)).includes('+4'), 'the summary counts the steps inside');
@@ -389,8 +404,16 @@ try {
 
     expect(await click('[data-node="Initialize_status"]'), 'Initialize variable opens its panel');
     expect(JSON.stringify(await labels()) === JSON.stringify(['Variables', 'Name', 'Type', 'Value']), `a variable: name, type, value (${await labels()})`);
+    expect(await js(`document.querySelector('.np .p-var-toggle').getAttribute('aria-expanded')`) === 'true', 'a lone variable is open');
     expect(await click('.np .p-link', 'Add a variable'), 'add a variable');
     expect(await js(`document.querySelectorAll('.np .p-group').length`) === 2, 'a second variable');
+    expect(await js(`[...document.querySelectorAll('.np .p-var-toggle')].map(b => b.getAttribute('aria-expanded')).join()`) === 'true,true', 'a new variable opens expanded');
+    expect(await js(`document.querySelectorAll('.np .p-var-name.empty').length`) === 1, 'an unnamed variable reads "New variable"');
+    expect(await js(`document.querySelectorAll('.np .p-var-head .p-row-del:not(:disabled)').length`) === 2, 'delete is enabled with two variables');
+    expect(await click('.np .p-var-toggle'), 'collapse the first variable');
+    expect(await js(`document.querySelectorAll('.np .p-var-body').length`) === 1 && await js(`document.querySelector('.np .p-var-toggle').getAttribute('aria-expanded')`) === 'false', 'a collapsed variable hides its fields');
+    expect(await click('.np .p-var-toggle'), 'expand it again');
+    expect(await js(`document.querySelectorAll('.np .p-var-body').length`) === 2, 'an expanded variable shows its fields');
 
     expect(await click('[data-node="Try"]'), 'a Scope opens its panel');
     expect((await panelText()).includes('No additional information is needed for this step'), 'a scope has nothing to set');
@@ -450,6 +473,10 @@ try {
     expect(tt.includes('Context window') && tt.includes('Where the tokens go'), 'context meter and section bar shown');
     expect(tt.includes('Forecast') && tt.includes('Next step') && tt.includes('Session + remaining'), 'forecast shown');
     expect(/\$0\.\d{3}/.test(tt), 'dollar figures shown');
+    expect(await click('.drawer [data-coll="tok.forecast"] .coll-toggle'), 'the forecast folds');
+    expect(await js(`document.querySelector('.drawer [data-coll="tok.forecast"] .coll-body').hidden && !!document.querySelector('.drawer [data-coll="tok.forecast"] .coll-toggle[aria-expanded=false]')`), 'a folded section hides its body');
+    expect(await click('.drawer [data-coll="tok.forecast"] .coll-toggle'), 'the forecast opens again');
+    expect(await js(`!document.querySelector('.drawer [data-coll="tok.forecast"] .coll-body').hidden`), 'an open section shows its body');
     expect(await js(`document.querySelectorAll('.tok-seg > span').length`) >= 5, 'section bar has its segments');
     expect(await js(`[...document.querySelectorAll('.tok-seg > span')].every(e => e.getAttribute('aria-label'))`), 'every segment has an accessible label');
     expect(await js(`getComputedStyle(document.querySelector('.tok-seg > span')).backgroundColor !== 'rgba(0, 0, 0, 0)'`), 'segments are colored');

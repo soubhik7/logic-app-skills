@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { Undo2, Save, CheckCircle2, FileText, ShieldCheck, Workflow as WfIcon, ListChecks, X, FilePlus2 } from 'lucide-react';
 import type { SessionView } from '@shared/types';
 import { act } from '../api';
@@ -9,8 +9,11 @@ import { NodePanel } from './NodePanel';
 import { JudgesCard, LearnFromWorkflowCard } from './Learning';
 import { AddJsonDialog } from './NodeEditor';
 import { useT, type Key } from '../i18n';
-import { AutoRunCard, LldChangeBanner, CatalogDriftBanner } from './common';
+import { AutoRunCard, LldChangeBanner, CatalogDriftBanner, SectionsToggle } from './common';
 import { cx } from '../util';
+
+/** Left column's share of the width; module-level so it survives switching views. */
+let leftShare = 0.48;
 
 function SavedBanner({ s }: { s: SessionView }) {
     const t = useT();
@@ -88,6 +91,23 @@ export function BuildView({ s }: { s: SessionView }) {
     const openFromList = useCallback((name: string) => { select(name); setFocus(f => ({ name, tick: (f?.tick ?? 0) + 1 })); }, [select]);
     const closePanel = useCallback(() => { setPanel(undefined); setSelected(undefined); }, []);
     const renamed = useCallback((target: string) => { setSelected(target); setPanel(target); }, []);
+    // The left column's share of the width (stretched with the divider; kept while the view is open).
+    const [split, setSplit] = useState(() => leftShare);
+    const grid = useRef<HTMLDivElement>(null);
+    const startResize = (e: React.PointerEvent) => {
+        const box = grid.current?.getBoundingClientRect();
+        if (!box) { return; }
+        e.preventDefault();
+        (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+        const move = (ev: PointerEvent) => {
+            const rtl = getComputedStyle(grid.current!).direction === 'rtl';
+            const x = rtl ? box.right - ev.clientX : ev.clientX - box.left;
+            setSplit(leftShare = Math.min(0.75, Math.max(0.25, x / box.width)));
+        };
+        const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); };
+        window.addEventListener('pointermove', move);
+        window.addEventListener('pointerup', up);
+    };
     const errors = s.issues.filter(i => i.severity === 'error').length;
     const actionCount = s.containers.reduce((n, c) => n + c.actions.length, 0);
     // A full auto build takes every step itself: nothing to decide here until it ends.
@@ -95,7 +115,7 @@ export function BuildView({ s }: { s: SessionView }) {
     // The full auto card already lists what it saved; a save made by hand gets its own banner.
     const savedByAuto = !!s.saved && !!s.autoRun?.results.some(r => r.saved && s.saved!.created.includes(r.saved));
     return (
-        <div className="build">
+        <div className="build" ref={grid} style={{ gridTemplateColumns: `minmax(0, ${split}fr) 1px minmax(0, ${1 - split}fr)` }}>
             <div className="col">
                 <div className="col-head">
                     <WfIcon size={16} style={{ color: 'var(--accent-text)' }} />
@@ -115,6 +135,13 @@ export function BuildView({ s }: { s: SessionView }) {
                 </div>
                 <div className="col-body canvas"><Canvas s={s} selected={selected} onSelect={select} onAddJson={setAddJson} focus={focus} /></div>
             </div>
+            <div className="col-split" role="separator" aria-orientation="vertical" aria-label={t('build.resize')} tabIndex={0}
+                aria-valuemin={25} aria-valuemax={75} aria-valuenow={Math.round(split * 100)}
+                onPointerDown={startResize} onDoubleClick={() => setSplit(leftShare = 0.48)}
+                onKeyDown={e => {
+                    const d = e.key === 'ArrowLeft' ? -0.03 : e.key === 'ArrowRight' ? 0.03 : 0;
+                    if (d) { e.preventDefault(); setSplit(leftShare = Math.min(0.75, Math.max(0.25, split + d))); }
+                }} />
             <div className="col">
                 {/* Not keyed by name: a rename keeps the panel (and its unsaved edits) in place. */}
                 {panel ? <NodePanel s={s} target={panel} onClose={closePanel} onRenamed={renamed} /> : (
@@ -123,6 +150,8 @@ export function BuildView({ s }: { s: SessionView }) {
                             <ListChecks size={16} style={{ color: 'var(--accent-text)' }} />
                             <span className="strong">{t('build.recommendation')}</span>
                             <span className="small muted">{auto ? t('mode.autoDesc') : t('build.recommendationSub')}</span>
+                            <div className="spacer" />
+                            <SectionsToggle />
                         </div>
                         <div className="col-body">
                             <AutoRunCard s={s} />

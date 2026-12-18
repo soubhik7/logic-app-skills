@@ -6,7 +6,8 @@ import { cx, timeAgo } from '../util';
 import { useT, type Key, type T } from '../i18n';
 import { en } from '../i18n/en';
 import { closeTokens } from '../ui';
-import { compact, usd, rate } from '../format';
+import { compact, usd, usdSpent, rate } from '../format';
+import { Collapsible } from './common';
 
 function requests(t: T, n: number): string {
     return n === 1 ? t('tok.requestOne') : t('tok.requests', { n });
@@ -173,8 +174,7 @@ function Forecast({ f, t }: { f?: TokenForecastView; t: T }) {
     if (f.remaining) { rows.push({ label: t('tok.remaining', { r: requests(t, f.remainingSteps) }), tokens: t('tok.inOut', { in: compact(f.remaining.tokens), out: compact(f.remaining.outputTokens) }), cost: f.remaining.costUsd }); }
     if (f.total) { rows.push({ label: t('tok.total'), tokens: t('tok.tokensN', { n: compact(f.total.tokens) }), cost: f.total.costUsd }); }
     return (
-        <div className="tok-card">
-            <div className="row small" style={{ gap: 6, marginBottom: 6 }}><TrendingUp size={13} className="muted" /><span className="strong">{t('tok.forecast')}</span><span className="tiny muted ellipsis" dir="ltr">{f.provider} / {f.model}</span></div>
+        <Collapsible id="tok.forecast" card className="tok-card" title={<span className="row small" style={{ gap: 6 }}><TrendingUp size={13} className="muted" /><span className="strong">{t('tok.forecast')}</span><span className="tiny muted ellipsis" dir="ltr">{f.provider} / {f.model}</span></span>}>
             {rows.length ? (
                 <table className="tok-table">
                     <tbody>
@@ -190,18 +190,22 @@ function Forecast({ f, t }: { f?: TokenForecastView; t: T }) {
             ) : <div className="small muted">{t('tok.forecastNone')}</div>}
             <div className="tiny muted" style={{ marginTop: 6 }}>{priceLine(t, f)}</div>
             {f.next && f.assumesPrefixCache && <div className="tiny muted">{t('tok.assumesCache')}</div>}
-        </div>
+        </Collapsible>
     );
 }
 
 function Tiles({ u, t }: { u: TokenUsageView; t: T }) {
     const x = u.totals;
+    // Only some engines report their prompt cache (Claude, Gemini); for the rest "0%" would be a guess.
+    const cacheReported = u.calls.some(c => c.source === 'provider' && !c.fromCache && c.provider !== 'copilot');
     const tiles: Array<{ label: string; value: string; sub?: string }> = [
         { label: t('tok.prompt'), value: compact(x.inputTokens), sub: requests(t, x.requests) },
         { label: t('tok.output'), value: compact(x.outputTokens) },
-        { label: t('tok.providerCache'), value: `${pct(x.cacheReadTokens, x.inputTokens)}%`, sub: t('tok.tokensN', { n: compact(x.cacheReadTokens) }) },
+        cacheReported || x.cacheReadTokens > 0
+            ? { label: t('tok.providerCache'), value: `${pct(x.cacheReadTokens, x.inputTokens)}%`, sub: t('tok.tokensN', { n: compact(x.cacheReadTokens) }) }
+            : { label: t('tok.providerCache'), value: '—', sub: t('tok.notReported') },
         { label: t('tok.localCache'), value: String(x.localHits), sub: t('tok.localSaved', { tokens: compact(x.savedTokens), usd: usd(x.savedUsd) }) },
-        { label: t('tok.cost'), value: usd(x.costUsd), sub: x.unpricedCalls ? t('tok.unpriced', { n: x.unpricedCalls }) : undefined },
+        { label: t('tok.cost'), value: usdSpent(x.costUsd, x.unpricedCalls), sub: x.unpricedCalls ? t('tok.unpriced', { n: x.unpricedCalls }) : undefined },
     ];
     return (
         <>
@@ -275,6 +279,7 @@ export function TokenTracker({ s, embedded }: { s: SessionView; embedded?: boole
 
     const body = (
         <div className="tok-viz">
+            <Collapsible id="tok.latest" title={<span className="strong small">{focus?.status === 'running' ? t('skills.now') : t('skills.latest')}</span>}>
             {focus ? (
                 <div className={cx('act', focus.status === 'running' && 'running')} style={{ marginBottom: 12 }}>
                     <div className="act-head" style={{ cursor: 'default' }}>
@@ -293,13 +298,15 @@ export function TokenTracker({ s, embedded }: { s: SessionView; embedded?: boole
                     </div>
                 </div>
             ) : <div className="banner info small" style={{ marginBottom: 12 }}><Activity size={15} /><div>{t('tok.none')}</div></div>}
+            </Collapsible>
 
             <Forecast f={u.forecast} t={t} />
-            <div className="small" style={{ margin: '14px 0 8px' }}><span className="strong">{t('tok.session')}</span>{u.session ? <span className="tiny muted"> · {t('tok.sessionStarted', { ago: timeAgo(u.session.startedAt) })}</span> : null}</div>
-            <Tiles u={u} t={t} />
+            <Collapsible id="tok.session" title={<span className="small"><span className="strong">{t('tok.session')}</span>{u.session ? <span className="tiny muted"> · {t('tok.sessionStarted', { ago: timeAgo(u.session.startedAt) })}</span> : null}</span>}>
+                <Tiles u={u} t={t} />
+            </Collapsible>
 
             {(u.calls.length > 0 || (u.history?.sessions.length ?? 0) > 0) && (
-                <>
+                <Collapsible id="tok.calls" title={<span className="small strong">{t('tok.calls')} · {t('tok.byKind')} · {t('tok.sessions')}</span>}>
                     <div className="tabs" style={{ padding: 0, marginBottom: 10 }}>
                         <button className={cx('tab', tab === 'calls' && 'on')} onClick={() => setTab('calls')}><Activity size={13} />{t('tok.calls')}<span className="count">{u.calls.length}</span></button>
                         <button className={cx('tab', tab === 'kinds' && 'on')} onClick={() => setTab('kinds')}><Layers size={13} />{t('tok.byKind')}<span className="count">{u.byKind.length}</span></button>
@@ -318,7 +325,7 @@ export function TokenTracker({ s, embedded }: { s: SessionView; embedded?: boole
                             <div style={{ padding: '0 10px 8px' }}><div className="bar"><i style={{ width: `${(100 * k.inputTokens) / maxKind}%` }} /></div></div>
                         </div>
                     ))}
-                </>
+                </Collapsible>
             )}
         </div>
     );
@@ -343,7 +350,7 @@ export function TokenTracker({ s, embedded }: { s: SessionView; embedded?: boole
                     <div style={{ flex: 1, minWidth: 0 }}>
                         <div className="strong">{t('tok.title')}</div>
                         <div className="small muted">{t('tok.sub')}</div>
-                        <div className="tiny muted" style={{ marginTop: 2 }}>{t('tok.headline', { tokens: compact(u.totals.inputTokens + u.totals.outputTokens), usd: usd(u.totals.costUsd) })}</div>
+                        <div className="tiny muted" style={{ marginTop: 2 }}>{t('tok.headline', { tokens: compact(u.totals.inputTokens + u.totals.outputTokens), usd: usdSpent(u.totals.costUsd, u.totals.unpricedCalls) })}</div>
                     </div>
                     <button className="btn ghost sm" onClick={() => void act('clearTokenUsage')}><Trash2 size={13} />{t('skills.clear')}</button>
                     <button className="btn ghost icon" onClick={closeTokens} title={t('common.close')}><X size={15} /></button>

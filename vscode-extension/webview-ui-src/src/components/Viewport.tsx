@@ -16,7 +16,7 @@ export interface ViewportReveal { key: string; selector: string }
 interface View { x: number; y: number; z: number }
 interface Box { x: number; y: number; w: number; h: number }
 
-const MIN_Z = 0.25;
+const MIN_Z = 0.05;   // as the designer's DESIGNER_MIN_ZOOM, so a long workflow still fits
 const MAX_Z = 2;
 const STEP = 1.2;
 const PAD = 24;

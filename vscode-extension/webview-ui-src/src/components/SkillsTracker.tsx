@@ -5,6 +5,7 @@ import { act, call, toast } from '../api';
 import { cx, timeAgo } from '../util';
 import { useT, type Key, type T } from '../i18n';
 import { closeSkills } from '../ui';
+import { Collapsible } from './common';
 
 /** Host purposes are English ids; map the known ones to translations. */
 const PURPOSES: Array<[RegExp, Key]> = [
@@ -109,11 +110,10 @@ function SeenSummary({ s, t }: { s: SessionView; t: T }) {
     const sk = s.skills;
     const share = (n: number, total: number) => (total > 0 ? Math.min(100, (100 * n) / total) : 0);
     return (
-        <div className="tok-card" style={{ marginBottom: 12 }}>
-            <div className="row small" style={{ gap: 6, marginBottom: 8 }}>
-                {s.skillUsage.runningId ? <span className="live-dot" /> : <Eye size={13} className="muted" />}
-                <span className="strong">{t('skills.seenTitle')}</span>
-            </div>
+        <Collapsible id="skills.seen" card className="tok-card" title={<span className="row small" style={{ gap: 6 }}>
+            {s.skillUsage.runningId ? <span className="live-dot" /> : <Eye size={13} className="muted" />}
+            <span className="strong">{t('skills.seenTitle')}</span>
+        </span>}>
             <div className="tok-tiles" style={{ marginBottom: 8 }}>
                 <div className="tok-tile">
                     <div className="tiny muted">{t('skills.seenSkillsLabel')}</div>
@@ -132,7 +132,7 @@ function SeenSummary({ s, t }: { s: SessionView; t: T }) {
                 </div>
             )}
             <div className="tiny muted" style={{ marginTop: 8 }}>{t('skills.seenRead', { skills: seen.readSkills, entries: seen.readEntries })}</div>
-        </div>
+        </Collapsible>
     );
 }
 
@@ -183,6 +183,7 @@ export function SkillsTracker({ s, embedded }: { s: SessionView; embedded?: bool
             ) : (
                 <>
                     {focus && (
+                        <Collapsible id="skills.latest" title={<span className="strong small">{focus.status === 'running' ? t('skills.now') : t('skills.latest')}</span>}>
                         <div className={cx('act', focus.status === 'running' && 'running')} style={{ marginBottom: 14 }}>
                             <div className="act-head" style={{ cursor: 'default' }}>
                                 {focus.status === 'running' ? <span className="live-dot" /> : <StatusIcon status={focus.status} />}
@@ -198,7 +199,9 @@ export function SkillsTracker({ s, embedded }: { s: SessionView; embedded?: bool
                                 <Uses uses={focus.uses} t={t} />
                             </div>
                         </div>
+                        </Collapsible>
                     )}
+                    <Collapsible id="skills.list" title={<span className="small strong">{t('skills.activity')} · {t('skills.bySkill')} · {t('skills.grades')}</span>}>
                     <div className="tabs" style={{ padding: 0, marginBottom: 10 }}>
                         <button className={cx('tab', tab === 'activity' && 'on')} onClick={() => setTab('activity')}><Activity size={13} />{t('skills.activity')}<span className="count">{u.activities.length}</span></button>
                         <button className={cx('tab', tab === 'skills' && 'on')} onClick={() => setTab('skills')}><Layers size={13} />{t('skills.bySkill')}<span className="count">{u.skills.length}</span></button>
@@ -232,6 +235,7 @@ export function SkillsTracker({ s, embedded }: { s: SessionView; embedded?: bool
                             )}
                         </div>
                     ))}
+                    </Collapsible>
                 </>
             )}
         </>
