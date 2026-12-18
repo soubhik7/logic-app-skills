@@ -599,6 +599,9 @@ export function checkAgainstEntry(lib: SkillsLibrary, entryId: string, def: Json
             out.push({ severity: 'warning', message: `${name} is the catalog's sample value ${JSON.stringify(sample).slice(0, 60)} (catalog ${entryId}) — use the value from the LLD`, rule: 'CAT-SAMPLE' });
         }
     }
+    // A pattern's codeView is a contract (e.g. the Common Logger body): copying it is the point, so it has no
+    // reference-project names to flag.
+    if (entry.kind === 'pattern') { return out; }
     // Distinctive strings of the sample that turn up anywhere in the definition (names of the reference project).
     const documented = new Set<string>();
     for (const p of Array.isArray(entry.parameters) ? entry.parameters : []) {

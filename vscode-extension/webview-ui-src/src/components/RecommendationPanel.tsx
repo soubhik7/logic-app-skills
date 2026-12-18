@@ -196,7 +196,7 @@ function RecCard({ s, recs }: { s: SessionView; recs: Recommendation[] }) {
                     {rec.kind === 'action' && <span className="pill" dir="ltr"><CornerDownRight size={11} />{rec.containerLabel}{rec.runAfter && !rec.placement ? ` · ${t('rec.after', { x: Object.keys(rec.runAfter).join(', ') })}` : ''}</span>}
                     {rec.kind === 'action' && rec.placement && (
                         <span className="pill accent place-pill" dir="ltr" title={t('rec.placeTitle')}>
-                            <Split size={11} />{t(rec.placement.mode === 'parallel' ? 'rec.placeParallel' : rec.placement.mode === 'join' ? 'rec.placeJoin' : 'rec.placeAfter', { x: rec.placement.with.join(' + ') })}
+                            <Split size={11} />{t(rec.placement.mode === 'parallel' ? 'rec.placeParallel' : rec.placement.mode === 'join' ? 'rec.placeJoin' : rec.placement.mode === 'first' ? 'rec.placeFirst' : 'rec.placeAfter', { x: rec.placement.with.join(' + ') })}
                         </span>
                     )}
                     {rec.skillRules.slice(0, 6).map(r => <span key={r} className="pill mono" title={t('rec.ruleTitle')}><BookMarked size={10} />{r}</span>)}

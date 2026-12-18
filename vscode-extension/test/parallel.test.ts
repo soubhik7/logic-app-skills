@@ -40,6 +40,14 @@ test('parallel placement: same runAfter as the sibling, nothing re-wired; the ne
     assert.deepEqual(successEnds(wf.definition.actions as JsonObject), ['Try']);
 });
 
+test('first placement: the new action leads the container and the old start actions run after it', () => {
+    const wf = skeleton('A');
+    insertAction(wf, 'Try', 'Parse', { type: 'ParseJson', inputs: {} });
+    const f = insertAction(wf, 'Try', 'Log_Start', { type: 'Compose', inputs: 0 }, undefined, { mode: 'first', with: [] });
+    assert.deepEqual(f.runAfter, {});
+    assert.deepEqual(ra(wf, 'Try', 'Parse'), { Log_Start: ['SUCCEEDED'] });
+});
+
 test('join placement re-points a trailing Response; "after" still inserts in sequence', () => {
     const wf = skeleton('B');
     insertAction(wf, 'Scope-Try', 'Get_Order', { type: 'Http', inputs: {} });

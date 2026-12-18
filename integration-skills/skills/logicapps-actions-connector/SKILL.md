@@ -35,7 +35,7 @@ Levels: must / mustNot are mandatory; should is the default unless an approved d
 - **CON-03** `must` - Dead-letter description max 4096 chars -> slice(..., 0, 3700). _(profile A)_
 - **CON-04** `must` - lockToken always from triggerBody()?['lockToken'] (splitOn trigger = the single message). _(profile A)_
 - **CON-05** `info` - Send retries: default policy is ok; duplicate detection is on - use a stable messageId. _(profile A)_
-- **CON-06** `must` - Complete only after the downstream side effect succeeded. Order: side effect -> Complete -> Logger(success). _(profile A)_
+- **CON-06** `must` - Complete only after the downstream side effect succeeded. Order: side effect -> Complete, with Logger(success) in parallel to Complete (both runAfter the side effect, LOG-14). _(profile A)_
 - **CON-07** `must` - SFTP uploads: overWriteFileIfExists false; file name from Set_GeneratedFileName; folder from routing; never log the SSH key; second target = new connection key with its own settings in all env files. _(profile A)_
 - **CON-08** `must` - Blob: managed identity; container names from app settings; binary content as {"$content-type", "$content"}; readBlob bytes at body()?['content']?['$content']; archive-then-delete order. _(profile B)_
 - **CON-09** `mustNot` - Concatenate request/API data into SQL query text; use parameters (UNVERIFIED parameter name - designer export) or executeStoredProcedure.

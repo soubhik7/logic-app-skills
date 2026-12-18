@@ -147,6 +147,16 @@ test('checkAgainstEntry / entryForNode: identity, allowed values and copied samp
     assert.ok(f.some(x => x.rule === 'CAT-SAMPLE'));
 });
 
+test('checkAgainstEntry: a pattern\'s contract values (Common Logger) are not flagged as reference-project samples', () => {
+    const l = lib();
+    const e = l.getEntry('pattern.logging.commonLogger');
+    assert.ok(e, 'pattern.logging.commonLogger is in the catalog');
+    const cv = l.codeViewObject(e.id)!.value as Record<string, any>;
+    const shape = JSON.parse(JSON.stringify(Object.values(cv)[0]));
+    delete shape.runAfter;
+    assert.deepEqual(checkAgainstEntry(l, e.id, shape).filter(x => x.rule === 'CAT-SAMPLE'), []);
+});
+
 test('missingReferences: unknown actions and variables, placeholders and existing names ignored', () => {
     const def: any = {
         triggers: { manual: { type: 'Request', kind: 'Http' } },

@@ -262,7 +262,7 @@
             "parameters": [ { "name": "queueName", "path": "inputs.parameters.queueName", "type": "string", "required": true, "projectStandard": "@appsetting('<Entity>-SourceQueue')" }, { "name": "lockToken", "path": "inputs.parameters.lockToken", "type": "string", "required": true, "projectStandard": "@triggerBody()?['lockToken']" } ],
             "settings": { "designerSections": ["Networking", "Run after", "Security", "Tracking"], "applicable": ["setting.retryPolicy", "setting.runAfter", "setting.secureData", "setting.trackedProperties"], "projectDefaults": { "retryPolicy": "default" } },
             "codeView": { "Complete_the_message_in_a_queue": { "type": "ServiceProvider", "inputs": { "parameters": { "queueName": "@appsetting('<Entity>-SourceQueue')", "lockToken": "@triggerBody()?['lockToken']" }, "serviceProviderConfiguration": { "connectionName": "serviceBus", "operationId": "completeQueueMessageV2", "serviceProviderId": "/serviceProviders/serviceBus" } }, "runAfter": { "Push_File_To_Mars_SFTP": ["SUCCEEDED"] } } },
-            "standards": ["Order: side effect -> Complete -> Logger(success).", "Non-recoverable business errors are Completed too (with Error log + Terminate 400)."]
+            "standards": ["Order: side effect -> Complete, with Logger(success) parallel to Complete (both after the side effect).", "Non-recoverable business errors are Completed too (with Error log + Terminate 400)."]
         },
         {
             "id": "op.serviceBus.deadLetterQueueMessageV2",

@@ -7,7 +7,7 @@ import { createHash, randomBytes } from 'crypto';
 import type { SkillsLibrary } from '../skills/skillsLibrary';
 import type {
     AcceptedStep, Analysis, DecisionEntry, DocRole, DocView, OutlineWorkflow, PendingRecommendation, Phase,
-    Profile, Recommendation, SavedView, SettingsView, ContainerView, JudgeView,
+    Profile, Recommendation, SavedView, SettingsView, ContainerView, JudgeView, InsertAtView,
 } from '../shared/types';
 import { redactDocument } from '../docs/redact';
 import { plainText } from '../shared/plainText';
@@ -18,7 +18,7 @@ import { splitSections, type ContextDoc, type DocSection } from '../ai/lldContex
 import { routeSkills, type RoutedSkill } from '../ai/skillRouter';
 import { assemblyPlan, assemble, applyInvariants, checkAgainstEntry, unsupportedLiterals, leafPaths, getAt, type AssemblyPlan } from './assemble';
 import {
-    type JsonObject, type WorkflowDoc, ROOT, clone, emptyWorkflow, listContainers, insertAction, updateAction, removeAction,
+    type JsonObject, type WorkflowDoc, type Placement, ROOT, clone, emptyWorkflow, listContainers, insertAction, updateAction, removeAction, moveAction,
     setTrigger, removeTrigger, triggerName, findAction, defaultCursor, sanitizeName, uniqueName, isContainerType, isObject,
     findTodos, findAppSettings, findConnections, serializeWorkflow, ancestorsOf, writtenVariables,
     renameAction, parseWorkflowText, parseNodesText, duplicateNames, triggersOf, walkActions, orderKeys,
@@ -81,6 +81,8 @@ export interface SessionData {
     activeWorkflowIndex: number;
     workflow: WorkflowDoc;
     cursor: string;
+    /** The connector "+" the engineer picked: where the next step goes inside `cursor` (cleared once used or stale). */
+    insertAt?: InsertAtView;
     steps: AcceptedStep[];
     decisions: DecisionEntry[];
     pending?: PendingRecommendation;
@@ -495,6 +497,7 @@ export class BuilderSession {
         }
         d.workflow = wf;
         d.cursor = defaultCursor(wf);
+        d.insertAt = undefined;
         d.steps = [];
         d.history = [];
         d.pending = undefined;
@@ -548,6 +551,7 @@ export class BuilderSession {
         d.steps = b.steps;
         d.activeWorkflowIndex = d.analysis && b.activeWorkflowIndex >= 0 && b.activeWorkflowIndex < d.analysis.workflows.length ? b.activeWorkflowIndex : -1;
         d.cursor = b.cursor && listContainers(b.workflow.definition).some(c => c.id === b.cursor) ? b.cursor : defaultCursor(b.workflow);
+        d.insertAt = undefined;
         d.history = [];
         d.pending = undefined;
         d.lastAdded = undefined;
@@ -582,7 +586,71 @@ export class BuilderSession {
     public setCursor(containerId: string): boolean {
         if (!this.containers().some(c => c.id === containerId)) { return false; }
         this.data.cursor = containerId;
+        this.data.insertAt = undefined;
         return true;
+    }
+
+    /**
+     * Aims the next step at one connector of the canvas (its "+"): first in a container, right after a
+     * step, or in parallel with a step — as in the Logic Apps designer. Also moves the cursor there.
+     */
+    public setInsertAt(at: InsertAtView): boolean {
+        const c = this.containers().find(x => x.id === at.container);
+        if (!c) { return false; }
+        if (at.mode !== 'first' && !(at.anchor && c.actions.includes(at.anchor))) { return false; }
+        this.data.cursor = at.container;
+        this.data.insertAt = { container: at.container, mode: at.mode, ...(at.mode === 'first' ? {} : { anchor: at.anchor }) };
+        this.replacePending();
+        return true;
+    }
+
+    /**
+     * A recommendation already on the canvas moves to the picked connector: its container, placement and
+     * preview wiring are worked out again (a dry run of the insert), as when it was first checked.
+     */
+    private replacePending(): void {
+        const p = this.data.pending;
+        const picked = this.pickedPlacement();
+        if (!p || p.done || !picked) { return; }
+        const containers = this.containers();
+        for (const rec of p.recommendations) {
+            if (rec.kind !== 'action' || rec.mode !== 'add') { continue; }
+            const label = containers.find(c => c.id === picked.container)?.label ?? picked.container;
+            rec.container = picked.container;
+            rec.containerLabel = label;
+            rec.runAfter = undefined;
+            rec.placement = picked.placement;
+            rec.previewWiring = undefined;
+            rec.warnings = rec.warnings.filter(w => !/^(Container |Placement |No valid sibling|runAfter )/.test(w));
+            try {
+                const probe = clone(this.data.workflow);
+                const before = listContainers(probe.definition).find(c => c.id === picked.container)?.actions ?? [];
+                const res = insertAction(probe, picked.container, rec.name, clone(rec.definition) as JsonObject, undefined, picked.placement);
+                const wiring: Record<string, Record<string, string[]>> = { [res.name]: res.runAfter };
+                for (const n of before) {
+                    const was = findAction(this.data.workflow.definition, n)?.action.runAfter;
+                    const now = findAction(probe.definition, n)?.action.runAfter;
+                    if (JSON.stringify(was ?? {}) !== JSON.stringify(now ?? {})) { wiring[n] = (now ?? {}) as Record<string, string[]>; }
+                }
+                rec.previewWiring = wiring;
+            } catch { /* preview only */ }
+        }
+    }
+
+    /** The picked connector while it still exists (an undo, a removal or a rename can make it stale). */
+    public insertAt(): InsertAtView | undefined {
+        const at = this.data.insertAt;
+        if (!at) { return undefined; }
+        const c = this.containers().find(x => x.id === at.container);
+        if (!c || (at.mode !== 'first' && !(at.anchor && c.actions.includes(at.anchor)))) { this.data.insertAt = undefined; return undefined; }
+        return at;
+    }
+
+    /** The placement of the picked connector, for a new action. */
+    private pickedPlacement(): { container: string; placement: Placement } | undefined {
+        const at = this.insertAt();
+        if (!at) { return undefined; }
+        return { container: at.container, placement: { mode: at.mode, with: at.mode === 'first' ? [] : [at.anchor!] } };
     }
 
     public containers(): ContainerView[] {
@@ -762,11 +830,13 @@ export class BuilderSession {
                 if (mode === 'add') {
                     // A new container owns its (empty) children objects: actions, an If's else, a Switch's cases / default.
                     applyInvariants(definition);
+                    const picked = this.pickedPlacement();
                     container = r.container && containers.some(c => c.id === r.container) ? r.container : this.data.cursor;
-                    if (r.container && container !== r.container) { warnings.push(`Container "${r.container}" does not exist — placed in "${container}"`); }
+                    if (picked) { container = picked.container; }
+                    else if (r.container && container !== r.container) { warnings.push(`Container "${r.container}" does not exist — placed in "${container}"`); }
                     const unique = uniqueName(def, name);
                     if (unique !== name) { warnings.push(`"${name}" already exists — will be named "${unique}"`); name = unique; }
-                    if (isObject(r.runAfter)) {
+                    if (!picked && isObject(r.runAfter)) {
                         const siblings = containers.find(c => c.id === container)?.actions ?? [];
                         const kept: Record<string, string[]> = {};
                         for (const [k, v] of Object.entries(r.runAfter as Record<string, unknown>)) {
@@ -775,7 +845,9 @@ export class BuilderSession {
                         }
                         runAfter = Object.keys(kept).length ? kept : undefined;
                     }
-                    if (r.placement) {
+                    if (picked) {
+                        placement = picked.placement;
+                    } else if (r.placement) {
                         const siblings = containers.find(c => c.id === container)?.actions ?? [];
                         const anchors = r.placement.with.filter(x => siblings.includes(x));
                         const lost = r.placement.with.filter(x => !siblings.includes(x));
@@ -882,6 +954,7 @@ export class BuilderSession {
             finalName = rec.targetAction;
         } else {
             const res = insertAction(wf, container || this.data.cursor, name, definition, rec.runAfter, rec.placement);
+            this.data.insertAt = undefined;
             finalName = res.name;
             containerId = res.containerId;
             notes.push(...res.notes);
@@ -955,6 +1028,31 @@ export class BuilderSession {
         if (!this.containers().some(c => c.id === this.data.cursor)) { this.data.cursor = defaultCursor(wf); }
         this.log('removed', name);
         this.data.saved = undefined;
+    }
+
+    /**
+     * Drag and drop on the canvas: moves a step (with its inner steps) to a connector — first in a
+     * container, right after a step, or in parallel with a step. The steps that followed it close the
+     * gap. Throws when the place is not valid; the workflow stays as it was.
+     */
+    public moveStep(name: string, at: InsertAtView): void {
+        if (name === triggerName(this.data.workflow)) { throw new Error('The trigger cannot be moved'); }
+        const c = this.containers().find(x => x.id === at.container);
+        if (!c) { throw new Error('That place on the canvas no longer exists'); }
+        if (at.mode !== 'first' && !(at.anchor && c.actions.includes(at.anchor))) { throw new Error('That place on the canvas no longer exists'); }
+        const wf = clone(this.data.workflow);
+        const res = moveAction(wf, name, at.container, { mode: at.mode, with: at.mode === 'first' ? [] : [at.anchor!] });
+        if (!res) { throw new Error(`"${name}" cannot be moved there`); }
+        const dup = duplicateNames(wf.definition);
+        if (dup.length) { throw new Error(`Names must be unique across the workflow — used twice: ${dup.slice(0, 5).join(', ')}`); }
+        this.snapshot();
+        this.data.workflow = wf;
+        for (const s of this.data.steps) { if (s.name === name) { s.containerId = res.containerId; } }
+        this.data.cursor = this.containers().some(x => x.id === res.containerId) ? res.containerId : defaultCursor(wf);
+        this.data.insertAt = undefined;
+        this.data.lastAdded = name;
+        this.data.saved = undefined;
+        this.log('edited', name, `moved to ${this.containers().find(x => x.id === res.containerId)?.label ?? res.containerId}`);
     }
 
     // ── Hand edits (inspector, judges card, workflow.json tab, canvas slot) ──
@@ -1033,9 +1131,14 @@ export class BuilderSession {
             added.push({ name: setTrigger(wf, nodes[0].name, nodes[0].definition), kind: 'trigger', containerId: '', def: nodes[0].definition });
         } else {
             const cid = this.containers().some(c => c.id === containerId) ? containerId : this.data.cursor;
+            const picked = this.pickedPlacement();
+            const here = picked && picked.container === cid ? picked.placement : undefined;
+            let anchor = here;
             for (const n of nodes) {
                 const ra = isObject(n.definition.runAfter) && Object.keys(n.definition.runAfter).length ? n.definition.runAfter : undefined;
-                const res = insertAction(wf, cid, n.name, n.definition, ra);
+                const res = insertAction(wf, cid, n.name, n.definition, ra, ra ? undefined : anchor);
+                // Several pasted steps: the next one follows the one just added (a sequence), not the same anchor again.
+                if (anchor) { anchor = { mode: 'after', with: [res.name] }; }
                 added.push({ name: res.name, kind: 'action', containerId: res.containerId, def: n.definition });
             }
         }
@@ -1055,6 +1158,7 @@ export class BuilderSession {
             out.push({ name: a.name, kind: a.kind, after: ownShape(a.def), step });
         }
         this.data.lastAdded = added[added.length - 1]?.name;
+        this.data.insertAt = undefined;
         this.data.saved = undefined;
         this.log('added', added.map(a => a.name).join(', '), 'from JSON');
         return out;

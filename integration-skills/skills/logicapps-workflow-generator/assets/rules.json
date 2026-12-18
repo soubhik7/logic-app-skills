@@ -141,7 +141,7 @@
                 "5e. For each spec.steps[]: map to action by step.kind using GEN-DT-steps; copy codeView from catalog when catalogId is given; fill only VALUES from the spec; mark UNVERIFIED when tier != verifiedInRepo",
                 "5f. Profile A + serviceBus trigger: insert Complete after spec.serviceBus.completeAfterStep; insert Dead-letter + Terminate Failed in Catch; follow pattern.sbDisposition",
                 "5g. Profile B + HTTP trigger: insert success Response and Catch Response from spec.response; follow pattern.errorHandling.httpProfile",
-                "5h. Wire all runAfter chains in sequential order (business actions -> business predecessors; logger terminators from logger only; first action = {})",
+                "5h. Wire all runAfter chains in sequential order (business actions -> business predecessors; logger terminators from logger only; first action = {}); put every logger Http call in parallel with the business flow (LOG-14)",
                 "5i. Write src/<project.name>/<wf-name>/workflow.json (4-space indent, key order: type, inputs, runAfter, runtimeConfiguration)"
             ]
         },
@@ -297,7 +297,7 @@
         {
             "id": "GEN-06",
             "level": "must",
-            "text": "runAfter chains: first action in each scope = {}; every subsequent action runAfter its direct predecessor (or explicit predecessor from the LLD); logger terminators runAfter the logger call only; never create a linear dependency chain that crosses a logger call."
+            "text": "runAfter chains: first action in each scope = {}; every subsequent action runAfter its direct predecessor (or explicit predecessor from the LLD); logger terminators runAfter the logger call only; never create a linear dependency chain that crosses a logger call. Logger Http calls run in parallel with the business flow whenever possible (see LOG-14): they share the runAfter of the business action they log and nothing business-related runs after them."
         },
         {
             "id": "GEN-07",

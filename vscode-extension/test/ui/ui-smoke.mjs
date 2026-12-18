@@ -202,6 +202,13 @@ try {
     expect(await js(`(() => { const p = document.querySelector('.par'); const g = document.querySelector('.node.ghost'); return !!g && !p.contains(g) && (p.compareDocumentPosition(g) & Node.DOCUMENT_POSITION_FOLLOWING) > 0; })()`), 'the join is previewed below the lanes');
     expect((await text()).includes('Joins Post_Invoice_To_Partner_Api + Archive_Invoice_To_Blob'), 'placement badge on the recommendation');
     expect((await text()).toLowerCase().includes('parallel · 2 branches'), 'parallel label');
+    // Selecting a step lights every connector that leaves or enters it, through the fork and join lines too
+    expect(await click('[data-node="Archive_Invoice_To_Blob"]'), 'select a step in a parallel lane');
+    expect(await js(`(() => { const lane = [...document.querySelectorAll('.par .par-lane')].find(l => l.textContent.includes('Archive_Invoice_To_Blob')); return !!lane.querySelector('.lane-in.hl') && !!lane.querySelector('.lane-out.hl'); })()`), 'its fork line and join line are lit');
+    expect(await js(`(() => { const other = [...document.querySelectorAll('.par .par-lane')].find(l => l.textContent.includes('Post_Invoice_To_Partner_Api')); return !other.querySelector('.lane-in.hl') && !other.querySelector('.lane-out.hl'); })()`), 'the other lane stays grey');
+    expect(await js(`getComputedStyle(document.querySelector('.par .lane-in.hl .edge-cap, .par .lane-in.hl')).getPropertyValue('--d-edge').trim().toLowerCase() === '#1f85ff'`), 'lit lines are blue');
+    await click('[data-node="Archive_Invoice_To_Blob"]');
+
     await shot('parallel-1280');
 
     // 3c Designer (after the Logic Apps designer): scope header cards, branch cards, brand colours,
@@ -212,7 +219,7 @@ try {
     expect(await js(`document.querySelectorAll('.cont-head').length`) === 6, 'a header card per scope (Try, Condition, For each, Switch, Until, Catch)');
     expect(await js(`[...document.querySelectorAll('.branch-card')].map(b => b.textContent).join('|')`) === 'True|False|North|South|Default', 'True / False and case cards');
     expect(await js(`getComputedStyle(document.querySelector('[data-node="Try"]')).backgroundColor`) === 'rgb(140, 57, 0)', 'scope header in the Scope brand colour');
-    expect(await js(`getComputedStyle(document.querySelector('[data-node="Post_To_ERP"]')).borderLeftColor`) === 'rgb(112, 151, 39)', 'HTTP card with the HTTP brand stripe');
+    expect(await js(`getComputedStyle(document.querySelector('[data-node="Post_To_ERP"] .node-icon')).backgroundColor`) === 'rgb(112, 151, 39)', 'HTTP card with the HTTP brand icon tile');
     // The designer's own operation icons (data: images), not drawn glyphs
     const iconOf = n => js(`(() => { const i = document.querySelector('[data-node="${n}"] .node-icon img.op-img'); return i ? (/^data:image\\/(svg\\+xml|png);base64,/.exec(i.getAttribute('src')) || ['other'])[0] + (i.complete && i.naturalWidth > 0 ? 'loaded' : 'broken') : 'none'; })()`);
     for (const n of ['Initialize_status', 'Try', 'Parse_Order', 'Check_Order_Type', 'Transform_B2B_Order', 'Post_To_ERP', 'Compose_Retail_Order', 'For_each_line', 'Route_By_Warehouse', 'Archive_South', 'Until_confirmed', 'Delay', 'Respond_OK', 'Terminate_Run']) {
@@ -230,6 +237,15 @@ try {
     expect((await js(`document.querySelector('[data-node="Respond_Error"] [data-badge="secure"]').getAttribute('title')`)).endsWith('Secure inputs or outputs enabled: This operation has secure inputs or outputs enabled.'), 'the lock badge says why');
     expect(await badges('Catch') === 'description' && await js(`!!document.querySelector('[data-node="Catch"] .cont-foot [data-badge="description"]')`), 'a scope header shows its description badge');
     expect(await badges('Post_To_ERP') === '', 'no badges where nothing applies');
+    // A "+" on the connectors: a menu to add an action here or a parallel branch; the choice aims the next step
+    expect(await js(`document.querySelectorAll('.edge.has-plus .plus').length`) > 5, 'a "+" on the connectors');
+    expect(await js(`getComputedStyle(document.querySelector('.edge.has-plus .plus')).borderRadius`) === '50%', 'the "+" is round');
+    expect(await js(`!!document.querySelector('.d-stage:not(.panning)') && document.querySelectorAll('.node > .card-badges').length > 0`), 'badges sit under the card, outside it');
+    expect(await js(`(() => { const b = document.querySelector('[data-node="Archive_South"] > .card-badges'); const n = document.querySelector('[data-node="Archive_South"]'); return !!b && b.getBoundingClientRect().top >= n.getBoundingClientRect().bottom - 1; })()`), 'the badges are below the card');
+    await js(`document.querySelector('.edge.has-plus .plus').click()`);
+    expect(await js(`[...document.querySelectorAll('.plus-menu [role=menuitem]')].length >= 1`), 'the "+" opens its menu');
+    await js(`document.querySelector('.plus-menu [role=menuitem]').click()`);
+    expect(await js(`document.querySelectorAll('.plus-menu').length === 0 && document.querySelectorAll('.edge-plus.active').length === 1`), 'choosing "Add an action" closes the menu and keeps the "+" lit');
     expect(await js(`document.querySelectorAll('.edge.dashed .ra-lights').length`) === 1, 'the failure path is dashed with run-after lights');
     expect(await js(`document.querySelectorAll('.ra-lights .ra-dot.on').length`) === 2, 'lights for FAILED and TIMEDOUT');
     expect((await js(`document.querySelector('.ra-lights').getAttribute('aria-label')`)).includes('Runs after Try'), 'the lights name the step they follow');
@@ -262,6 +278,36 @@ try {
     await cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x: p.x - 100, y: p.y + 60, button: 'left', buttons: 0, clickCount: 1 });
     await sleep(150);
     expect((await js(`document.querySelector('.d-content').style.transform`)) !== moved, 'dragging the canvas pans it');
+    // Drag and drop a step: press a card, move, drop on a connector → one moveStep call
+    await click('.d-ctl[aria-label="Zoom view to fit"]'); await sleep(400);
+    const centre = sel => js(`(() => { const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }; })()`);
+    const src = await centre('[data-node="Delay"]');
+    await cdp('Input.dispatchMouseEvent', { type: 'mousePressed', x: src.x, y: src.y, button: 'left', buttons: 1, clickCount: 1 });
+    await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: src.x + 12, y: src.y + 12, button: 'left', buttons: 1 });
+    await sleep(120);
+    expect(await js(`!!document.querySelector('.drag-preview') && !!document.querySelector('.node.drag-src')`), 'dragging a card shows its picture at the pointer and leaves a placeholder');
+    expect(await js(`(() => { const p = document.querySelector('.drag-preview'); const o = document.querySelector('.node.drag-src'); const r = p.getBoundingClientRect(); const q = o.getBoundingClientRect(); const cs = getComputedStyle(p); return Math.abs(r.width - q.width) < 2 && Math.abs(r.height - q.height) < 2 && Number(cs.opacity) > 0.8 && cs.visibility === 'visible' && p.textContent.includes('Delay'); })()`), 'the picture is the card itself: same size, opaque, with its title');
+    expect(await js(`Number(getComputedStyle(document.querySelector('.node.drag-src')).opacity) >= 0.4`), 'the placeholder stays visible');
+    expect(await js(`(() => { const p = document.querySelector('.drag-preview').getBoundingClientRect(); return Math.abs((p.left + p.width / 2) - ${src.x - 0} - 12) < 6 && Math.abs((p.top + p.height / 2) - ${src.y - 0} - 12) < 6; })()`), 'the picture follows the pointer');
+    expect(await js(`document.querySelectorAll('.edge-drop.block').length`) >= 1, 'a connector where the step cannot land shows the blocked marker');
+    expect(await js(`document.querySelectorAll('.edge-drop').length`) > 3, 'every connector becomes a drop zone');
+    expect(await js(`!document.querySelector('.edge-drop[data-anchor="Get_Status"]') && !document.querySelector('.edge-drop[data-anchor="Delay"]')`), 'the dragged step has no drop zone on its own connectors');
+    const dst = await centre('.edge-drop[data-container="Until_confirmed"][data-mode="first"]');
+    await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: dst.x, y: dst.y, button: 'left', buttons: 1 });
+    await sleep(120);
+    expect(await js(`!!document.querySelector('.edge-drop.over')`), 'the connector under the pointer lights up');
+    await cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x: dst.x, y: dst.y, button: 'left', buttons: 0, clickCount: 1 });
+    await sleep(200);
+    expect(await js(`JSON.stringify((window.__moves || []).at(-1))`) === JSON.stringify({ name: 'Delay', container: 'Until_confirmed', mode: 'first' }), `dropping on a connector moves the step (${await js(`JSON.stringify(window.__moves || [])`)})`);
+    expect(await js(`!document.querySelector('.drag-preview') && !document.querySelector('.edge-drop') && !document.querySelector('.np')`), 'the drag ends cleanly and does not open the panel');
+    const n0 = await js(`(window.__moves || []).length`);
+    await cdp('Input.dispatchMouseEvent', { type: 'mousePressed', x: src.x, y: src.y, button: 'left', buttons: 1, clickCount: 1 });
+    await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: src.x + 14, y: src.y + 14, button: 'left', buttons: 1 });
+    await sleep(100);
+    await cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+    await cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x: dst.x, y: dst.y, button: 'left', buttons: 0, clickCount: 1 });
+    await sleep(150);
+    expect(await js(`(window.__moves || []).length`) === n0 && await js(`!document.querySelector('.drag-preview')`), 'Escape cancels the drag');
     scenario = 'designer-dark'; await open('#designer', '?theme=dark'); await layoutChecks(); await shot('designer-dark-1280');
     scenario = 'designer-rtl'; await open('#designer', '?theme=dark&lang=ar');
     expect(await js(`document.documentElement.dir`) === 'rtl', 'the designer in right-to-left');

@@ -27,6 +27,17 @@ export interface WorkflowDoc {
 export const ROOT = '$root';
 export const RUN_AFTER_STATUSES = ['SUCCEEDED', 'FAILED', 'SKIPPED', 'TIMEDOUT'];
 const TERMINAL_TYPES = new Set(['response', 'terminate']);
+
+/**
+ * A common-logger Http call (pattern.logging.commonLogger). It is a side branch (LOG-14): it runs in
+ * parallel with the business flow, so it is never the tail a business step chains after and never an
+ * open parallel branch a later step has to join.
+ */
+export function isLoggerCall(name: string, a: unknown): boolean {
+    if (!isObject(a) || String(a.type ?? '').toLowerCase() !== 'http') { return false; }
+    const uri = isObject(a.inputs) ? String((a.inputs as JsonObject).uri ?? '') : '';
+    return /loggerApimURL/i.test(uri) || /logger_function/i.test(name);
+}
 const NAME_MAX = 80;
 
 export interface ContainerInfo {
@@ -43,7 +54,7 @@ export interface ContainerInfo {
 }
 
 /** Where a new action goes relative to its siblings (pattern P1 fan-out / fan-in). */
-export type PlacementMode = 'append' | 'after' | 'parallel' | 'join';
+export type PlacementMode = 'append' | 'after' | 'parallel' | 'join' | 'first';
 export interface Placement { mode: PlacementMode; with: string[] }
 
 export interface ActionLocation {
@@ -240,10 +251,10 @@ export function successTail(siblings: JsonObject): string | undefined {
     }
     let tail: string | undefined;
     for (const n of order) {
-        if (!onChain.has(n)) { continue; }
+        if (!onChain.has(n) || isLoggerCall(n, siblings[n])) { continue; }
         const hasSuccessor = order.some(m => {
             const ra = runAfterOf(siblings[m] as JsonObject);
-            return onChain.has(m) && m !== n && hasSuccess(ra[n]);
+            return onChain.has(m) && m !== n && !isLoggerCall(m, siblings[m]) && hasSuccess(ra[n]);
         });
         if (!hasSuccessor) { tail = n; }
     }
@@ -277,7 +288,7 @@ export function successEnds(siblings: JsonObject): string[] {
         const preds = Object.keys(ra).filter(p => p in siblings);
         if (preds.length === 0 || preds.some(p => onChain.has(p) && hasSuccess(ra[p]))) { onChain.add(n); }
     }
-    return order.filter(n => onChain.has(n) && !order.some(m => m !== n && onChain.has(m) && hasSuccess(runAfterOf(siblings[m] as JsonObject)[n])));
+    return order.filter(n => onChain.has(n) && !isLoggerCall(n, siblings[n]) && !order.some(m => m !== n && onChain.has(m) && !isLoggerCall(m, siblings[m]) && hasSuccess(runAfterOf(siblings[m] as JsonObject)[n])));
 }
 
 /** All siblings `name` runs after, directly or through other siblings (any status). */
@@ -339,6 +350,7 @@ export interface InsertResult {
  * Adds an action to a container and wires runAfter (GEN-06):
  *  - append (default): after the end of the success chain, before a trailing Response/Terminate;
  *    when parallel branches are open, the new action joins all of them (fan-in);
+ *  - first: the first step of the container — the steps that started it now run after the new action;
  *  - after X: inserted right after X — X's success successors now run after the new action;
  *  - parallel with X: same runAfter as X, nothing re-wired — a new branch beside X (P1 fan-out);
  *  - join A, B…: runs after all of them on success; a Response/Terminate that followed one of
@@ -361,6 +373,15 @@ export function insertAction(doc: WorkflowDoc, containerId: string, rawName: str
     delete a.runAfter;
     const anchors = (placement?.with ?? []).filter(x => x !== name && x in siblings && isObject(siblings[x]));
 
+    if (placement?.mode === 'first') {
+        // The connector under the trigger / a scope header: the steps that started the container follow the new one.
+        const starts = Object.entries(siblings).filter(([, sa]) => isObject(sa) && !Object.keys(runAfterOf(sa)).some(k => k in siblings)).map(([n]) => n);
+        for (const s of starts) { (siblings[s] as JsonObject).runAfter = { [name]: ['SUCCEEDED'] }; }
+        if (starts.length) { notes.push(`Inserted first — ${starts.map(x => `"${x}"`).join(', ')} now run${starts.length === 1 ? 's' : ''} after "${name}".`); }
+        a.runAfter = {} as unknown as Json;
+        siblings[name] = orderKeys(a);
+        return { name, containerId: cid, runAfter: {}, notes };
+    }
     if (placement?.mode === 'parallel' && anchors.length) {
         const runAfter = clone(runAfterOf(siblings[anchors[0]] as JsonObject));
         notes.push(`Runs in parallel with "${anchors[0]}" (same runAfter — pattern P1).`);
@@ -406,11 +427,14 @@ export function insertAction(doc: WorkflowDoc, containerId: string, rawName: str
         const ends = successEnds(siblings);
         const open = ends.filter(e => !TERMINAL_TYPES.has(String((siblings[e] as JsonObject).type ?? '').toLowerCase()));
         const tail = open.length > 1 ? undefined : successTail(siblings);
+        // A logger call is a side branch (LOG-14): it hangs off the business chain and nothing is re-pointed after it.
+        const logger = isLoggerCall(name, a);
         if (open.length > 1) {
             // Parallel branches are open: the next step waits for all of them.
             runAfter = Object.fromEntries(open.map(e => [e, ['SUCCEEDED']]));
             notes.push(`Joins the parallel branches ${open.map(e => `"${e}"`).join(' + ')}.`);
             for (const e of ends.filter(x => !open.includes(x))) {
+                if (logger) { continue; }
                 (siblings[e] as JsonObject).runAfter = { [name]: ['SUCCEEDED'] };
                 notes.push(`Inserted before "${e}" (it stays last).`);
             }
@@ -421,8 +445,12 @@ export function insertAction(doc: WorkflowDoc, containerId: string, rawName: str
             const tailType = String(tailAction.type ?? '').toLowerCase();
             if (TERMINAL_TYPES.has(tailType)) {
                 runAfter = clone(runAfterOf(tailAction));
-                tailAction.runAfter = { [name]: ['SUCCEEDED'] };
-                notes.push(`Inserted before "${tail}" (${tailAction.type} stays last).`);
+                if (logger) {
+                    notes.push(`Logger runs in parallel with "${tail}" (LOG-14).`);
+                } else {
+                    tailAction.runAfter = { [name]: ['SUCCEEDED'] };
+                    notes.push(`Inserted before "${tail}" (${tailAction.type} stays last).`);
+                }
             } else {
                 runAfter = { [tail]: ['SUCCEEDED'] };
             }
@@ -461,6 +489,36 @@ export function removeAction(doc: WorkflowDoc, name: string): boolean {
         sa.runAfter = ra as unknown as Json;
     }
     return true;
+}
+
+/**
+ * Moves an action (with everything inside it) to another connector — drag and drop on the canvas.
+ * The step leaves its place like a removal (its successors inherit its runAfter, so the chain stays
+ * connected) and is inserted at `placement` in `containerId`; its runAfter becomes that place's.
+ * Returns the insert result, or undefined — with the workflow unchanged — when the move is not
+ * possible (the step, the container or the anchor is missing, the target lies inside the step
+ * itself, or the step would stay exactly where it is).
+ */
+export function moveAction(doc: WorkflowDoc, name: string, containerId: string, placement: Placement): InsertResult | undefined {
+    const loc = findAction(doc.definition, name);
+    if (!loc) { return undefined; }
+    // Not into itself, one of its branches or a scope nested in it.
+    const inside = new Set<string>();
+    walkActions({ actions: { [name]: loc.action } } as unknown as JsonObject, n => inside.add(n));
+    if (inside.has(containerId.split('#')[0])) { return undefined; }
+    const target = getContainer(doc.definition, containerId, false);
+    if (!target) { return undefined; }
+    if (placement.mode !== 'first' && placement.with.length === 0) { return undefined; }
+    for (const w of placement.with) { if (w === name || !isObject(target[w])) { return undefined; } }
+    // Dropped right where it is: after its only predecessor.
+    const own = Object.keys(runAfterOf(loc.action));
+    if (target === loc.siblings && placement.mode === 'after' && own.length === 1 && own[0] === placement.with[0]) { return undefined; }
+    const before = clone(doc.definition);
+    const moved = clone(loc.action);
+    removeAction(doc, name);
+    const res = insertAction(doc, containerId, name, moved, undefined, placement);
+    if (res.name !== name) { doc.definition = before; return undefined; }
+    return res;
 }
 
 const REF_FUNCTIONS = ['actions', 'body', 'outputs', 'result', 'items', 'iterationIndexes', 'actionBody', 'actionOutputs'];

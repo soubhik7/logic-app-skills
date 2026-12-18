@@ -495,7 +495,12 @@ export function createMockHost(push: (s: SessionView) => void): (method: string,
         if (method === 'backToSetup') { s = { ...s, phase: 'setup' }; }
         if (method === 'backToOutline') { s = { ...s, phase: 'outline' }; }
         if (method === 'backToBuild') { s = { ...s, phase: 'build' }; }
-        if (method === 'setCursor') { s = { ...s, cursor: String(params.container) }; }
+        if (method === 'setCursor') { s = { ...s, cursor: String(params.container), insertAt: undefined }; }
+        if (method === 'moveStep') { ((window as unknown as { __moves?: unknown[] }).__moves ??= []).push(params); }
+        if (method === 'setInsertAt') {
+            const p = params as { container: string; mode: 'first' | 'after' | 'parallel'; anchor?: string };
+            s = { ...s, cursor: p.container, insertAt: { container: p.container, mode: p.mode, anchor: p.anchor } };
+        }
         if (method === 'updateSettings') { s = { ...s, settings: { ...s.settings, ...(params as object) } }; }
         if (method === 'setPrefs') { s = { ...s, prefs: { ...s.prefs, ...(params as object) } }; }
         if (method === 'readClipboard') { return { text: '' }; }

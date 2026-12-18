@@ -234,7 +234,7 @@
                                                                                                                                                                                 }
                                                                                                                                                         },
                                                                                                                                "runAfter":  {
-                                                                                                                                                "Complete_the_message_in_a_queue":  [
+                                                                                                                                                "Publish_To_Solace":  [
                                                                                                                                                                                         "SUCCEEDED"
                                                                                                                                                                                     ]
                                                                                                                                             }
@@ -349,6 +349,11 @@
                                                                                                                    }
                                                                                                   },
                                                                                        "runAfter":  {
+                                                                                                        "Calling_Logger_Function_-_Error2":  [
+                                                                                                            "SUCCEEDED",
+                                                                                                            "FAILED",
+                                                                                                            "TIMEDOUT"
+                                                                                                        ],
                                                                                                         "Complete_the_message_in_a_queue_-_Error_Logged":  [
                                                                                                                                                                "SUCCEEDED",
                                                                                                                                                                "FAILED",
@@ -371,10 +376,8 @@
                                                                                                                                                                             }
                                                                                                                                        },
                                                                                                                             "runAfter":  {
-                                                                                                                                             "Handle_Logger_Function_Error-Error":  [
-                                                                                                                                                                                        "SUCCEEDED",
-                                                                                                                                                                                        "FAILED",
-                                                                                                                                                                                        "TIMEDOUT"
+                                                                                                                                             "Format_Error_Message":  [
+                                                                                                                                                                                        "SUCCEEDED"
                                                                                                                                                                                     ]
                                                                                                                                          }
                                                                                                                         }

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import * as assert from 'node:assert/strict';
 import { BuilderSession, newSessionData } from '../src/builder/session';
-import { renameAction, parseWorkflowText, parseNodesText, findAction, clone, type WorkflowDoc, type JsonObject } from '../src/builder/workflowModel';
+import { renameAction, moveAction, parseWorkflowText, parseNodesText, findAction, clone, type WorkflowDoc, type JsonObject } from '../src/builder/workflowModel';
 import { ObservationRecorder } from '../src/learning/recorder';
 import { criterionTargets } from '../src/shared/judgeTargets';
 import type { AcceptedStep } from '../src/shared/types';
@@ -153,6 +153,77 @@ test('addNodes wires pasted actions after the last step and records them as the 
     assert.equal(s.data.lastAdded, 'Log_Again');
     assert.throws(() => s.addNodes('Catch', JSON.stringify({ Wrap: { type: 'Scope', actions: { Get_Item: { type: 'Compose' } } } })), /unique/);
     assert.equal(action(s, 'Wrap'), undefined);
+});
+
+test('setInsertAt aims pasted steps at the picked connector; stale anchors are dropped', () => {
+    const s = session();
+    assert.equal(s.setInsertAt({ container: 'Try', mode: 'first' }), true);
+    s.addNodes('Try', JSON.stringify({ Log_First: { type: 'Compose', inputs: 1 } }));
+    assert.deepEqual(action(s, 'Log_First')!.runAfter, {});
+    assert.deepEqual(action(s, 'Get_Item')!.runAfter, { Log_First: ['SUCCEEDED'] });
+    assert.equal(s.setInsertAt({ container: 'Try', mode: 'parallel', anchor: 'Compose_Body' }), true);
+    s.addNodes('Try', JSON.stringify({ Log_Side: { type: 'Compose', inputs: 2 } }));
+    assert.deepEqual(action(s, 'Log_Side')!.runAfter, { Get_Item: ['SUCCEEDED'] }, 'same runAfter as its sibling');
+    assert.equal(s.setInsertAt({ container: 'Try', mode: 'after', anchor: 'Nope' }), false);
+    assert.equal(s.setInsertAt({ container: 'Nowhere', mode: 'first' }), false);
+    s.setInsertAt({ container: 'Try', mode: 'after', anchor: 'Upsert_Item' });
+    s.data.insertAt = { container: 'Try', mode: 'after', anchor: 'Gone' };
+    assert.equal(s.insertAt(), undefined);
+    assert.equal(s.data.insertAt, undefined);
+    s.setInsertAt({ container: 'Try', mode: 'first' });
+    s.setCursor('Catch');
+    assert.equal(s.insertAt(), undefined, 'moving the cursor clears the picked connector');
+});
+
+// ── drag and drop: moveAction / moveStep ────────────────────────────────────
+
+test('moveAction: a step moves after another and the gap closes', () => {
+    const doc = wf();
+    assert.ok(moveAction(doc, 'Get_Item', 'Try', { mode: 'after', with: ['Compose_Body'] }));
+    assert.deepEqual(findAction(doc.definition, 'Compose_Body')!.action.runAfter, {});
+    assert.deepEqual(findAction(doc.definition, 'Get_Item')!.action.runAfter, { Compose_Body: ['SUCCEEDED'] });
+    assert.deepEqual(findAction(doc.definition, 'Upsert_Item')!.action.runAfter, { Get_Item: ['SUCCEEDED'] });
+});
+
+test('moveAction: first, parallel and into another scope', () => {
+    const doc = wf();
+    assert.ok(moveAction(doc, 'Upsert_Item', 'Try', { mode: 'first', with: [] }));
+    assert.deepEqual(findAction(doc.definition, 'Upsert_Item')!.action.runAfter, {});
+    assert.deepEqual(findAction(doc.definition, 'Get_Item')!.action.runAfter, { Upsert_Item: ['SUCCEEDED'] });
+    assert.ok(moveAction(doc, 'Compose_Body', 'Try', { mode: 'parallel', with: ['Upsert_Item'] }));
+    assert.deepEqual(findAction(doc.definition, 'Compose_Body')!.action.runAfter, {}, 'same runAfter as its sibling');
+    assert.ok(moveAction(doc, 'Get_Item', 'Catch', { mode: 'first', with: [] }));
+    const loc = findAction(doc.definition, 'Get_Item')!;
+    assert.equal(loc.containerId, 'Catch');
+    assert.deepEqual(loc.action.runAfter, {});
+});
+
+test('moveAction: a scope moves with its steps; never into itself; a no-op drop changes nothing', () => {
+    const moved = wf();
+    assert.ok(moveAction(moved, 'Catch', 'Try', { mode: 'after', with: ['Upsert_Item'] }), 'a scope can be dropped into another');
+    assert.equal(findAction(moved.definition, 'Catch')!.containerId, 'Try');
+    assert.deepEqual(findAction(moved.definition, 'Catch')!.action.runAfter, { Upsert_Item: ['SUCCEEDED'] });
+    const doc = wf();
+    const before = JSON.stringify(doc.definition);
+    assert.equal(moveAction(doc, 'Try', 'Try', { mode: 'first', with: [] }), undefined, 'not into itself');
+    assert.equal(moveAction(doc, 'Try', 'Try', { mode: 'after', with: ['Get_Item'] }), undefined, 'not into its own steps');
+    assert.equal(moveAction(doc, 'Compose_Body', 'Try', { mode: 'after', with: ['Get_Item'] }), undefined, 'already there');
+    assert.equal(moveAction(doc, 'Nope', 'Try', { mode: 'first', with: [] }), undefined);
+    assert.equal(moveAction(doc, 'Get_Item', 'Gone', { mode: 'first', with: [] }), undefined);
+    assert.equal(moveAction(doc, 'Get_Item', 'Try', { mode: 'after', with: ['Missing'] }), undefined);
+    assert.equal(JSON.stringify(doc.definition), before, 'the workflow is untouched');
+});
+
+test('moveStep records the move, keeps the step\'s history and can be undone', () => {
+    const s = session();
+    s.moveStep('Upsert_Item', { container: 'Try', mode: 'first' });
+    assert.deepEqual(action(s, 'Get_Item')!.runAfter, { Upsert_Item: ['SUCCEEDED'] });
+    assert.equal(s.data.lastAdded, 'Upsert_Item');
+    assert.equal(s.data.steps.find(x => x.name === 'Upsert_Item')!.catalogId, 'op.azureCosmosDB.CreateOrUpdateDocument');
+    assert.throws(() => s.moveStep('Recurrence', { container: 'Try', mode: 'first' }), /trigger/);
+    assert.throws(() => s.moveStep('Get_Item', { container: 'Try', mode: 'after', anchor: 'Gone' }), /no longer exists/);
+    assert.equal(s.undo(), true);
+    assert.deepEqual(action(s, 'Get_Item')!.runAfter, {});
 });
 
 test('addNodes "$trigger" sets the trigger and completes the outline trigger', () => {

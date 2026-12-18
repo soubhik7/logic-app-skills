@@ -72,3 +72,5 @@ pdf_inspections/
 # Nested repo (separate remote, not a submodule of this repo)
 AzureAutomation/
 .vscode/settings.json
+
+ref

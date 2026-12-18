@@ -7,7 +7,7 @@
  */
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Info, X, Trash2, AlertCircle, ListPlus, Type as TypeIcon, Plus } from 'lucide-react';
-import { cx, typeBrand, typeIcon, OpIcon } from '../../util';
+import { cx, typeBrand, typeIcon, OpIcon, highlightJson } from '../../util';
 import type { OpIconId } from '../../icons/logicapps';
 import type { T, Key } from '../../i18n';
 import { TOKEN_BRAND, asText, hasTokens, isObj, looseValue, parts, schemaFrom, type Obj, type Part, type TokenPart, type ParamSpec } from './model';
@@ -134,7 +134,32 @@ export function Toggle({ on, onChange, label, t, readOnly }: { on: boolean; onCh
     );
 }
 
-/** JSON (or code) in a monospaced editor; invalid JSON is flagged and not saved. */
+/**
+ * An editable JSON view: the text is coloured like the Code view (keys, strings, @expressions, numbers,
+ * <TODO:…>) by a layer under a transparent textarea that takes the typing. The coloured layer sets the
+ * height, so the editor grows with its text.
+ */
+function JsonArea({ id, value, onChange, onDone, onFocus, readOnly, label, placeholder, invalid }: {
+    id?: string; value: string; onChange: (v: string) => void; onDone: () => void; onFocus: () => void; readOnly?: boolean; label: string; placeholder?: string; invalid?: boolean;
+}) {
+    const ref = useRef<HTMLTextAreaElement>(null);
+    const colored = useMemo(() => highlightJson(value), [value]);
+    return (
+        <div className={cx('p-editor p-json', invalid && 'invalid', readOnly && 'readonly')} dir="ltr">
+            <div className="p-json-scroll">
+                <div className="p-json-inner">
+                    <pre className="p-json-view" aria-hidden="true">{colored}{'\n '}</pre>
+                    <textarea ref={ref} id={id} className="p-json-input" value={value} placeholder={placeholder} readOnly={readOnly} aria-label={label} aria-invalid={invalid || undefined}
+                        spellCheck={false} autoCapitalize="off" autoCorrect="off" wrap="soft"
+                        onChange={e => onChange(e.target.value)} onFocus={onFocus} onBlur={onDone}
+                        onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); ref.current?.blur(); } }} />
+                </div>
+            </div>
+        </div>
+    );
+}
+
+/** JSON (or code) in a monospaced editor; JSON is coloured, invalid JSON is flagged and not saved. */
 export function CodeInput({ id, value, json, onCommit, readOnly, label, t, placeholder }: {
     id?: string; value: unknown; json?: boolean; onCommit: (v: unknown) => void; readOnly?: boolean; label: string; t: T; placeholder?: string;
 }) {
@@ -146,14 +171,16 @@ export function CodeInput({ id, value, json, onCommit, readOnly, label, t, place
         if (!json || !text.trim()) { return undefined; }
         try { JSON.parse(text); return undefined; } catch (e) { return (e as Error).message; }
     }, [text, json]);
+    const done = () => {
+        setFocused(false);
+        if (text === initial || err) { return; }
+        onCommit(!text.trim() ? undefined : json ? JSON.parse(text) : text);
+    };
     return (
         <div onFocus={() => setFocused(true)}>
-            <AutoText id={id} value={text} onChange={setText} multiline mono readOnly={readOnly} label={label} placeholder={placeholder} invalid={!!err}
-                onDone={() => {
-                    setFocused(false);
-                    if (text === initial || err) { return; }
-                    onCommit(!text.trim() ? undefined : json ? JSON.parse(text) : text);
-                }} />
+            {json
+                ? <JsonArea id={id} value={text} onChange={setText} onDone={done} onFocus={() => setFocused(true)} readOnly={readOnly} label={label} placeholder={placeholder} invalid={!!err} />
+                : <AutoText id={id} value={text} onChange={setText} multiline mono readOnly={readOnly} label={label} placeholder={placeholder} invalid={!!err} onDone={done} />}
             {err && <div className="p-error" role="alert" dir="ltr"><AlertCircle size={12} />{err}</div>}
             {err && !focused && <div className="p-hint">{t('p.notSaved')}</div>}
         </div>

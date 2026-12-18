@@ -628,7 +628,13 @@ export interface GuidelinesView {
 }
 
 /** Where a recommended action goes relative to its siblings (pattern P1 fan-out / fan-in). */
-export interface PlacementView { mode: 'append' | 'after' | 'parallel' | 'join'; with: string[] }
+export interface PlacementView { mode: 'append' | 'after' | 'parallel' | 'join' | 'first'; with: string[] }
+
+/**
+ * The connector the engineer picked with its "+" (as in the designer): the next step goes first in
+ * the container, right after `anchor`, or in parallel with `anchor`.
+ */
+export interface InsertAtView { container: string; mode: 'first' | 'after' | 'parallel'; anchor?: string }
 
 export interface IssueView {
     severity: 'error' | 'warning' | 'info';
@@ -703,6 +709,8 @@ export interface SessionView {
     triggerName?: string;
     containers: ContainerView[];
     cursor: string;
+    /** Set when the next step was aimed at one connector ("+" between two cards); absent = the end of the cursor container. */
+    insertAt?: InsertAtView;
     steps: AcceptedStep[];
     decisions: DecisionEntry[];
     pending?: PendingRecommendation;

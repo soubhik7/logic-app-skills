@@ -474,6 +474,7 @@ export class BuilderController implements vscode.Disposable {
             triggerName: triggerName(d.workflow),
             containers: this.session.containers(),
             cursor: d.cursor,
+            insertAt: this.session.insertAt(),
             steps: d.steps,
             decisions: d.decisions.slice(-120),
             pending: d.pending,
@@ -2337,6 +2338,20 @@ export class BuilderController implements vscode.Disposable {
             case 'skip': this.skip(str('reason') || undefined); return this.view();
             case 'dismiss': this.dismiss(); return this.view();
             case 'setCursor': if (!s.setCursor(str('container'))) { throw new Error('That container no longer exists'); } this.changed(); return this.view();
+            case 'setInsertAt': {
+                const mode = str('mode');
+                if (mode !== 'first' && mode !== 'after' && mode !== 'parallel') { throw new Error('Unknown insertion point'); }
+                if (!s.setInsertAt({ container: str('container'), mode, anchor: str('anchor') || undefined })) { throw new Error('That place on the canvas no longer exists'); }
+                this.changed();
+                return this.view();
+            }
+            case 'moveStep': {
+                const mode = str('mode');
+                if (mode !== 'first' && mode !== 'after' && mode !== 'parallel') { throw new Error('Unknown insertion point'); }
+                s.moveStep(str('name'), { container: str('container'), mode, anchor: str('anchor') || undefined });
+                this.changed();
+                return this.view();
+            }
             case 'removeStep': {
                 const step = [...s.data.steps].reverse().find(x => x.name === str('name'));
                 s.removeStep(str('name'));

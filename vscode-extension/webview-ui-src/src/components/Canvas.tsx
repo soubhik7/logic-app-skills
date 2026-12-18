@@ -5,8 +5,8 @@
  * a failure), fork/join bars for parallel branches and a "+" where the next step goes — on a
  * pan & zoom stage with controls and a minimap (Viewport).
  */
-import { Fragment, useEffect, useMemo, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
-import { Sparkles, Plus, Trash2, Zap, Check, X, Split, Braces, ChevronDown, ChevronUp, ChevronsDownUp, ChevronsUpDown } from 'lucide-react';
+import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { Sparkles, Plus, Trash2, Zap, Check, X, Split, Braces, ChevronDown, ChevronUp, ChevronsDownUp, ChevronsUpDown, ListPlus, Ban } from 'lucide-react';
 import type { SessionView, JsonObj, Recommendation, IssueView } from '@shared/types';
 import { act } from '../api';
 import { typeIcon, typeBrand, cx, FluentIcon, connectionOf, isSecureInOut, hasStaticResult } from '../util';
@@ -37,6 +37,31 @@ interface Ctx {
     onAddJson?: (containerId: string) => void;
     collapsed: Set<string>;
     toggle: (name: string) => void;
+    /** The step being dragged to another connector, and the drop zone under the pointer. */
+    drag?: { name: string; inside: Set<string> };
+    dragOver?: string;
+    startDrag: (name: string, e: ReactPointerEvent) => void;
+}
+
+/** The names of an action and of every action inside it (a scope moves with its steps). */
+function namesWithin(name: string, a: Obj): Set<string> {
+    const out = new Set<string>([name]);
+    const walk = (acts: unknown) => {
+        if (!isObj(acts)) { return; }
+        for (const [n, x] of Object.entries(acts)) {
+            if (!isObj(x)) { continue; }
+            out.add(n);
+            walk(x.actions);
+            if (isObj(x.else)) { walk(x.else.actions); }
+            if (isObj(x.cases)) { for (const c of Object.values(x.cases)) { if (isObj(c)) { walk(c.actions); } } }
+            if (isObj(x.default)) { walk(x.default.actions); }
+        }
+    };
+    walk(a.actions);
+    if (isObj(a.else)) { walk(a.else.actions); }
+    if (isObj(a.cases)) { for (const c of Object.values(a.cases)) { if (isObj(c)) { walk(c.actions); } } }
+    if (isObj(a.default)) { walk(a.default.actions); }
+    return out;
 }
 
 /** Every action by name, and the scope each one sits in. */
@@ -159,12 +184,68 @@ function BadgeIcons({ name, badges }: { name: string; badges: Badge[] }) {
     );
 }
 
-/** A connector down to the next card: arrow-capped, dashed with run-after lights when it runs on a failure. */
-function Edge({ ctx, from, to, ra, arrow = true }: { ctx: Ctx; from?: string; to?: string; ra?: [string, string[]]; arrow?: boolean }) {
-    const hl = !!ctx.selected && (ctx.selected === from || ctx.selected === to);
+/** Where the "+" of a connector puts the next step: first in the container, or right after `anchor`. */
+interface InsertPoint { container: string; mode: 'first' | 'after'; anchor?: string }
+
+/**
+ * The "+" in the middle of a connector, as in the designer: opens "Add an action" (here) and
+ * "Add a parallel branch" (beside the step the connector leads to). The choice aims the next
+ * recommended step at this connector (`setInsertAt`); the "+" then stays lit.
+ */
+function InsertButton({ ctx, at, from, to }: { ctx: Ctx; at: InsertPoint; from?: string; to?: string }) {
+    const t = ctx.t;
+    const [open, setOpen] = useState(false);
+    const ref = useRef<HTMLDivElement>(null);
+    const picked = ctx.s.insertAt;
+    const active = !!picked && picked.container === at.container && (
+        (picked.mode === 'parallel' && !!to && picked.anchor === to)
+        || (picked.mode === at.mode && (at.mode === 'first' || picked.anchor === at.anchor)));
+    useEffect(() => {
+        if (!open) { return; }
+        const away = (e: PointerEvent) => { if (!ref.current?.contains(e.target as Node)) { setOpen(false); } };
+        const esc = (e: globalThis.KeyboardEvent) => { if (e.key === 'Escape') { setOpen(false); } };
+        document.addEventListener('pointerdown', away, true);
+        document.addEventListener('keydown', esc);
+        return () => { document.removeEventListener('pointerdown', away, true); document.removeEventListener('keydown', esc); };
+    }, [open]);
+    const pick = (mode: 'first' | 'after' | 'parallel') => {
+        setOpen(false);
+        void act('setInsertAt', { container: at.container, mode, anchor: mode === 'parallel' ? to : at.anchor });
+    };
+    const label = active ? t('canvas.nextHere')
+        : from && to ? t('canvas.insert.between', { parent: from, child: to })
+        : from ? t('canvas.insert.after', { parent: from })
+        : t('canvas.insert.title');
     return (
-        <div className={cx('edge', !arrow && 'plain', ra && 'dashed', hl && 'hl')}>
+        <div className={cx('edge-plus', open && 'open', active && 'active')} ref={ref} data-no-pan>
+            <button className="plus" aria-haspopup="menu" aria-expanded={open} aria-label={label} title={label}
+                onClick={e => { e.stopPropagation(); setOpen(o => !o); }}><Plus size={14} /></button>
+            {active && !open && <span className="insert-note" role="note">{t('canvas.nextHere')}</span>}
+            {open && (
+                <div className="plus-menu" role="menu">
+                    <button role="menuitem" onClick={e => { e.stopPropagation(); pick(at.mode); }}><Plus size={13} />{t('canvas.insert.action')}</button>
+                    {to && <button role="menuitem" onClick={e => { e.stopPropagation(); pick('parallel'); }}><ListPlus size={13} />{t('canvas.insert.parallel')}</button>}
+                </div>
+            )}
+        </div>
+    );
+}
+
+/** A connector down to the next card: arrow-capped, dashed with run-after lights when it runs on a failure, a "+" to insert a step. */
+function Edge({ ctx, from, to, ra, arrow = true, at, lit }: { ctx: Ctx; from?: string; to?: string; ra?: [string, string[]]; arrow?: boolean; at?: InsertPoint; lit?: boolean }) {
+    // Lit: the connector belongs to the selected step (it leaves or enters it), also through a fork or join bar.
+    const hl = !!lit || (!!ctx.selected && (ctx.selected === from || ctx.selected === to));
+    // While a step is dragged, a connector is a drop zone (a dashed box with a "+", as in the designer) —
+    // or, where the step would stay where it is or end up inside itself, a "blocked" marker.
+    const dropKey = at ? `${at.container}|${at.mode}|${at.anchor ?? ''}` : '';
+    const canDrop = !!at && !!ctx.drag && ctx.drag.name !== at.anchor && ctx.drag.name !== to && !ctx.drag.inside.has(at.container.split('#')[0]);
+    return (
+        <div className={cx('edge', !arrow && 'plain', ra && 'dashed', hl && 'hl', at && 'has-plus')}>
             {arrow && <Cap />}
+            {at && ctx.drag && (canDrop
+                ? <div className={cx('edge-drop', ctx.dragOver === dropKey && 'over')} data-drop={dropKey} data-container={at.container} data-mode={at.mode} data-anchor={at.anchor ?? ''}><Plus size={14} strokeWidth={3} /></div>
+                : <div className="edge-drop block" aria-hidden><Ban size={14} /></div>)}
+            {at && <InsertButton ctx={ctx} at={at} from={from} to={to} />}
             {ra && <RunAfterLights t={ctx.t} source={ra[0]} statuses={ra[1]} />}
         </div>
     );
@@ -182,8 +263,9 @@ function NodeCard({ name, a, ctx, kind = 'action' }: { name: string; a: Obj; ctx
     const badges = cardBadges(t, a, false);
     return (
         <div data-node={name} role="group" tabIndex={0} aria-label={`${kind === 'trigger' ? `${t('canvas.trigger')}: ` : ''}${name} (${type})`}
-            className={cx('node', kind === 'trigger' && 'trigger', selected && 'selected', ctx.s.lastAdded === name && 'new', errors > 0 && 'has-error', updating && 'updating')}
+            className={cx('node', kind === 'trigger' && 'trigger', selected && 'selected', ctx.s.lastAdded === name && 'new', errors > 0 && 'has-error', updating && 'updating', ctx.drag?.name === name && 'drag-src')}
             style={brandStyle(typeBrand(type, a))}
+            {...(kind === 'action' ? { 'data-no-pan': true, onPointerDown: (e: ReactPointerEvent) => ctx.startDrag(name, e) } : {})}
             onClick={e => { e.stopPropagation(); ctx.onSelect(selected ? undefined : name); }}
             onKeyDown={cardKeys(ctx, name)}
             title={step?.rationale || undefined}>
@@ -197,13 +279,13 @@ function NodeCard({ name, a, ctx, kind = 'action' }: { name: string; a: Obj; ctx
                 <span>{kind === 'trigger' ? `${t('canvas.trigger')} · ` : ''}{type}{a.kind ? ` (${String(a.kind)})` : ''}</span>
                 {step?.catalogId && <span className="mono node-cat" dir="ltr">{step.catalogId}</span>}
             </div>
-            {(ra || todos > 0 || errors > 0 || updating || badges.length > 0) && (
+            {badges.length > 0 && <BadgeIcons name={name} badges={badges} />}
+            {(ra || todos > 0 || errors > 0 || updating) && (
                 <div className="node-badges">
                     {ra && <span className="ra-tag" dir="ltr">{t('canvas.after', { x: ra })}</span>}
                     {todos > 0 && <span className="todo-tag">{t('canvas.todo', { n: todos })}</span>}
                     {errors > 0 && <span className="ra-tag">{t('canvas.errors', { n: errors })}</span>}
                     {updating && <span className="pill accent">{t('canvas.willUpdate')}</span>}
-                    {badges.length > 0 && <BadgeIcons name={name} badges={badges} />}
                 </div>
             )}
         </div>
@@ -228,12 +310,13 @@ function GhostNode({ rec, t }: { rec: Recommendation; t: T }) {
 }
 
 /** End of a container: a stub and the "+" that puts the next recommended step here (and add-from-JSON). */
-function Leaf({ cid, ctx }: { cid: string; ctx: Ctx }) {
+function Leaf({ cid, ctx, tail, lit }: { cid: string; ctx: Ctx; tail?: string; lit?: boolean }) {
     const t = ctx.t;
-    const active = ctx.s.cursor === cid;
+    const active = ctx.s.cursor === cid && !ctx.s.insertAt;
+    const at: InsertPoint = tail ? { container: cid, mode: 'after', anchor: tail } : { container: cid, mode: 'first' };
     return (
         <div className={cx('leaf', active && 'active')}>
-            <div className="edge plain stub" />
+            <Edge ctx={ctx} from={tail} arrow={false} at={at} lit={lit} />
             <div className="slot-row">
                 <span />
                 {active
@@ -251,7 +334,7 @@ function Leaf({ cid, ctx }: { cid: string; ctx: Ctx }) {
     );
 }
 
-const LaneIn = () => <div className="lane-in"><Cap /></div>;
+const LaneIn = ({ hl }: { hl?: boolean }) => <div className={cx('lane-in', hl && 'hl')}><Cap /></div>;
 
 /** Where the ghost goes in this container's order: index to render it BEFORE (order.length = end). */
 function ghostIndex(order: string[], rec: Recommendation, actions: Map<string, Obj>): number {
@@ -265,6 +348,9 @@ function ghostIndex(order: string[], rec: Recommendation, actions: Map<string, O
 type Block = { kind: 'node'; name: string } | { kind: 'par'; lanes: Block[][] };
 
 const firstName = (b: Block): string => (b.kind === 'node' ? b.name : firstName(b.lanes[0][0]));
+/** The steps a run of blocks starts with / ends with (a parallel block has one of each per lane). */
+const startsOf = (blocks: Block[]): string[] => { const b = blocks[0]; return !b ? [] : b.kind === 'node' ? [b.name] : b.lanes.flatMap(startsOf); };
+const endsOf = (blocks: Block[]): string[] => { const b = blocks[blocks.length - 1]; return !b ? [] : b.kind === 'node' ? [b.name] : b.lanes.flatMap(endsOf); };
 const lastNode = (blocks: Block[]): string | undefined => { const b = blocks[blocks.length - 1]; return b?.kind === 'node' ? b.name : undefined; };
 
 /**
@@ -365,38 +451,46 @@ function ContainerList({ cid, ctx, lead }: { cid: string; ctx: Ctx; lead?: strin
         return CONTAINER_TYPES.has(String(a.type ?? '').toLowerCase()) ? <ContainerBlock name={name} a={a} ctx={ctx} /> : <NodeCard name={name} a={a} ctx={ctx} />;
     };
     /** The edge into `name`; its run-after lights describe the step it comes from (or the first failure path). */
-    const edgeInto = (name: string, from: string | undefined): ReactNode => {
+    const edgeInto = (name: string, from: string | undefined, litBy: string[] = []): ReactNode => {
         const ns = nonSuccess(get(name));
-        return <Edge key={`→${name}`} ctx={ctx} from={from} to={name} ra={ns.find(([src]) => src === from) ?? ns[0]} />;
+        // No "+" on the ghost's own edges (they are its place); every other "+" moves a pending recommendation there.
+        const at: InsertPoint | undefined = !from || (g && (name === g.name || from === g.name)) ? undefined
+            : from === lead ? { container: cid, mode: 'first' } : { container: cid, mode: 'after', anchor: from };
+        return <Edge key={`→${name}`} ctx={ctx} from={from} to={name} ra={ns.find(([src]) => src === from) ?? ns[0]} at={at} lit={!!ctx.selected && litBy.includes(ctx.selected)} />;
     };
     const render = (blocks: Block[], from: string | undefined, inLane: boolean): ReactNode[] => {
         const out: ReactNode[] = [];
         let prev = from;
+        let joined: string[] = []; // the steps that closed the parallel block just before
+        const sel = ctx.selected;
         blocks.forEach((b, i) => {
             const lanePlaced = i === 0 && inLane; // the lane's own connector leads into its first block
             if (b.kind === 'node') {
-                if (!lanePlaced) { out.push(edgeInto(b.name, prev)); }
+                if (!lanePlaced) { out.push(edgeInto(b.name, prev, joined)); }
                 out.push(<Fragment key={b.name}>{renderNode(b.name)}</Fragment>);
                 prev = b.name;
+                joined = [];
                 return;
             }
             const key = firstName(b);
-            if (!lanePlaced) { out.push(<Edge key={`⑂${key}`} ctx={ctx} from={prev} arrow={false} />); }
+            const fanIn = b.lanes.flatMap(startsOf);
+            if (!lanePlaced) { out.push(<Edge key={`⑂${key}`} ctx={ctx} from={prev} arrow={false} lit={!!sel && (fanIn.includes(sel) || joined.includes(sel))} />); }
             out.push(
                 <div key={`par:${key}`} className="par" role="group" aria-label={ctx.t('canvas.parallel', { n: b.lanes.length })}>
                     <div className="par-label"><Split size={11} />{ctx.t('canvas.parallel', { n: b.lanes.length })}</div>
                     <div className="lanes">
                         {b.lanes.map((lane, li) => (
                             <div key={li} className="lane par-lane">
-                                <LaneIn />
+                                <LaneIn hl={!!sel && (sel === prev || startsOf(lane).includes(sel))} />
                                 {render(lane, undefined, true)}
-                                <div className="lane-out" />
+                                <div className={cx('lane-out', !!sel && endsOf(lane).includes(sel) && 'hl')} />
                             </div>
                         ))}
                     </div>
                 </div>,
             );
             prev = undefined;
+            joined = b.lanes.flatMap(endsOf);
         });
         return out;
     };
@@ -421,10 +515,15 @@ function ContainerList({ cid, ctx, lead }: { cid: string; ctx: Ctx; lead?: strin
         });
         if (g && gi >= base.length) { push(g.name, <GhostNode rec={g} t={ctx.t} />); }
     }
+    // A parallel block closes the chain: its closing line is lit when one of the lanes' last steps is selected.
+    const lastBlock = lay?.blocks[lay.blocks.length - 1];
+    const tailLit = !!ctx.selected && !lay?.rest.length && lastBlock?.kind === 'par' && endsOf(lay!.blocks).includes(ctx.selected);
+    // The step the closing "+" follows: the last step of the chain (or of the list), never the ghost.
+    const tail = [lay && lay.blocks.length ? lastNode(lay.blocks) : undefined, ...[...base].reverse()].find(n => !!n && n !== g?.name && base.includes(n));
     return (
         <>
             {items}
-            <Leaf cid={cid} ctx={ctx} />
+            <Leaf cid={cid} ctx={ctx} tail={tail} lit={tailLit} />
         </>
     );
 }
@@ -437,7 +536,7 @@ function Branches({ ctx, from, brand, items }: { ctx: Ctx; from: string; brand: 
             <div className="lanes">
                 {items.map(b => (
                     <div key={b.cid} className="lane branch">
-                        <LaneIn />
+                        <LaneIn hl={ctx.selected === from} />
                         <div className="branch-box">
                             {b.select ? (
                                 // A Switch case opens its own panel ("Equals"), as in the designer.
@@ -498,8 +597,8 @@ function ContainerBlock({ name, a, ctx }: { name: string; a: Obj; ctx: Ctx }) {
     }
     const toggleLabel = t(collapsed ? 'canvas.expand' : 'canvas.collapse', { name });
     return (
-        <div className={cx('cont', `cont-${lt}`, cursorInside && 'cursor-here', collapsed && 'collapsed')} style={brandStyle(brand)}>
-            <div data-node={name} role="group" tabIndex={0} aria-label={`${name} (${type})`}
+        <div className={cx('cont', `cont-${lt}`, cursorInside && 'cursor-here', collapsed && 'collapsed', ctx.drag?.name === name && 'drag-src')} style={brandStyle(brand)}>
+            <div data-node={name} role="group" tabIndex={0} aria-label={`${name} (${type})`} data-no-pan onPointerDown={e => ctx.startDrag(name, e)}
                 className={cx('cont-head', selected && 'selected', ctx.s.lastAdded === name && 'new', errors > 0 && 'has-error')}
                 onClick={e => { e.stopPropagation(); ctx.onSelect(selected ? undefined : name); }}
                 onKeyDown={cardKeys(ctx, name)}
@@ -508,12 +607,12 @@ function ContainerBlock({ name, a, ctx }: { name: string; a: Obj; ctx: Ctx }) {
                     <div className="node-icon">{typeIcon(type, 14, a)}</div>
                     <div className="cont-title">
                         <div className="node-title" dir="ltr">{breakable(name)}</div>
-                        <div className="cont-sub" dir="ltr">{type}{lt === 'foreach' && a.foreach ? ` · ${String(a.foreach).slice(0, 48)}` : ''}</div>
+                        {lt !== 'scope' && <div className="cont-sub" dir="ltr">{type}{lt === 'foreach' && a.foreach ? ` · ${String(a.foreach).slice(0, 48)}` : ''}</div>}
                     </div>
                     <button className="node-del" title={t('canvas.removeScope', { name })} aria-label={t('canvas.removeScope', { name })}
                         onClick={e => { e.stopPropagation(); void act('removeStep', { name }); ctx.onSelect(undefined); }}><Trash2 size={13} /></button>
                     <button className="cont-toggle" aria-expanded={!collapsed} title={toggleLabel} aria-label={toggleLabel}
-                        onClick={e => { e.stopPropagation(); ctx.toggle(name); }}>{collapsed ? <ChevronDown size={14} /> : <ChevronUp size={14} />}</button>
+                        onClick={e => { e.stopPropagation(); ctx.toggle(name); }}>{collapsed ? <ChevronUp size={14} /> : <ChevronDown size={14} />}</button>
                 </div>
                 {scopeBadges.length > 0 && <div className="cont-foot"><BadgeIcons name={name} badges={scopeBadges} /></div>}
                 {(step?.catalogId || ra || errors > 0) && (
@@ -559,8 +658,93 @@ export function Canvas({ s, selected, onSelect, onAddJson, focus }: { s: Session
     // eslint-disable-next-line react-hooks/exhaustive-deps
     useEffect(() => { expandAround(ghost?.mode === 'update' ? parent.get(ghostAnchor ?? '') : ghostAnchor); }, [ghostAnchor, s.pending?.requestId]);
 
+    // Drag and drop (as in the designer): press a card, move past a few pixels, drop on a connector.
+    // The card's own picture follows the pointer (moved without re-rendering); only the zone under it is state.
+    const [drag, setDrag] = useState<{ name: string; inside: Set<string> }>();
+    const [dragOver, setDragOver] = useState<string>();
+    useEffect(() => {
+        if (!drag) { return; }
+        document.body.classList.add('dragging-step');
+        return () => document.body.classList.remove('dragging-step');
+    }, [drag]);
+    const dragRef = useRef<{ name: string; sx: number; sy: number; on: boolean; stop: () => void }>();
+    useEffect(() => () => dragRef.current?.stop(), []);
+    const dropAt = (x: number, y: number): HTMLElement | null => (document.elementFromPoint(x, y) as HTMLElement | null)?.closest<HTMLElement>('[data-drop]') ?? null;
+    const startDrag = (name: string, e: ReactPointerEvent) => {
+        const el = e.currentTarget as HTMLElement;
+        if (e.button !== 0 || (e.target as Element).closest('button, a, input, textarea, select')) { return; }
+        const a = actions.get(name);
+        const host = el.closest<HTMLElement>('.designer');
+        if (!a || !host) { return; }
+        dragRef.current?.stop();
+        let preview: HTMLElement | undefined;
+        let place: ((x: number, y: number) => void) | undefined;
+        let over: string | undefined;
+        const cleanup = () => {
+            window.removeEventListener('pointermove', move);
+            window.removeEventListener('pointerup', up);
+            window.removeEventListener('pointercancel', cancel);
+            window.removeEventListener('keydown', key, true);
+            preview?.remove();
+            preview = undefined;
+        };
+        const d = { name, sx: e.clientX, sy: e.clientY, on: false, stop: () => { cleanup(); dragRef.current = undefined; setDrag(undefined); setDragOver(undefined); } };
+        dragRef.current = d;
+        const begin = () => {
+            // A picture of the real card (same look, same size on screen) that follows the pointer.
+            const r = el.getBoundingClientRect();
+            const hr = host.getBoundingClientRect();
+            const k = el.offsetWidth ? r.width / el.offsetWidth : 1;
+            const gx = d.sx - r.left;
+            const gy = d.sy - r.top;
+            const c = el.cloneNode(true) as HTMLElement;
+            for (const n of [c, ...c.querySelectorAll<HTMLElement>('[data-node]')]) { n.removeAttribute('data-node'); n.removeAttribute('id'); n.removeAttribute('tabindex'); }
+            c.classList.remove('selected', 'new', 'drag-src', 'has-error');
+            c.classList.add('drag-preview');
+            c.setAttribute('aria-hidden', 'true');
+            c.style.width = `${el.offsetWidth}px`;
+            c.style.setProperty('--brand', getComputedStyle(el).getPropertyValue('--brand'));
+            c.style.transformOrigin = '0 0';
+            place = (x, y) => { c.style.transform = `translate(${x - hr.left - gx}px, ${y - hr.top - gy}px) scale(${k})`; };
+            place(d.sx, d.sy);
+            host.appendChild(c);
+            preview = c;
+            setDrag({ name, inside: namesWithin(name, a) });
+        };
+        const move = (ev: PointerEvent) => {
+            if (!d.on) {
+                if (Math.abs(ev.clientX - d.sx) + Math.abs(ev.clientY - d.sy) < 6) { return; }
+                d.on = true;
+                begin();
+            }
+            place?.(ev.clientX, ev.clientY);
+            const z = dropAt(ev.clientX, ev.clientY)?.dataset.drop;
+            if (z !== over) { over = z; setDragOver(z); }
+        };
+        const finish = (ev: PointerEvent | undefined) => {
+            const wasOn = d.on;
+            const zone = wasOn && ev ? dropAt(ev.clientX, ev.clientY) : null;
+            d.stop();
+            if (!wasOn) { return; }
+            // The click that follows a drag is not a selection.
+            const swallow = (c: MouseEvent) => { c.stopPropagation(); c.preventDefault(); };
+            window.addEventListener('click', swallow, { capture: true, once: true });
+            setTimeout(() => window.removeEventListener('click', swallow, true), 0);
+            if (zone) {
+                void act('moveStep', { name, container: zone.dataset.container, mode: zone.dataset.mode, anchor: zone.dataset.anchor || undefined });
+            }
+        };
+        const up = (ev: PointerEvent) => finish(ev);
+        const cancel = () => finish(undefined);
+        const key = (ev: globalThis.KeyboardEvent) => { if (ev.key === 'Escape' && d.on) { ev.stopPropagation(); finish(undefined); } };
+        window.addEventListener('pointermove', move);
+        window.addEventListener('pointerup', up);
+        window.addEventListener('pointercancel', cancel);
+        window.addEventListener('keydown', key, true);
+    };
+
     const ctx: Ctx = {
-        t, s, actions, selected, onSelect, ghost, onAddJson, collapsed,
+        t, s, actions, selected, onSelect, ghost, onAddJson, collapsed, drag, dragOver, startDrag,
         toggle: n => { const next = new Set(collapsed); if (!next.delete(n)) { next.add(n); } setCollapsed(next); },
         order: cid => byContainer.get(cid) ?? [],
         issuesFor: n => issuesByTarget.get(n) ?? [],

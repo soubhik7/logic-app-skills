@@ -12,7 +12,7 @@ the judge covers the rest and confirms intent. No evidence = no.
 | CON-02 | must | connectionName MUST exist under serviceProviderConnections in connections.json (A: serviceBus, Sftp; B: AzureBlob-2 present, sql/AzureCosmosDB missing - add from a designer export). |
 | CON-03 | must | Dead-letter description max 4096 chars -> slice(..., 0, 3700). |
 | CON-04 | must | lockToken always from triggerBody()?['lockToken'] (splitOn trigger = the single message). |
-| CON-06 | must | Complete only after the downstream side effect succeeded. Order: side effect -> Complete -> Logger(success). |
+| CON-06 | must | Complete only after the downstream side effect succeeded. Order: side effect -> Complete, with Logger(success) in parallel to Complete (both runAfter the side effect, LOG-14). |
 | CON-07 | must | SFTP uploads: overWriteFileIfExists false; file name from Set_GeneratedFileName; folder from routing; never log the SSH key; second target = new connection key with its own settings in all env files. |
 | CON-08 | must | Blob: managed identity; container names from app settings; binary content as {"$content-type", "$content"}; readBlob bytes at body()?['content']?['$content']; archive-then-delete order. |
 | CON-09 | mustNot | Concatenate request/API data into SQL query text; use parameters (UNVERIFIED parameter name - designer export) or executeStoredProcedure. |

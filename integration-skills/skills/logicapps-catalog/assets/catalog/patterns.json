@@ -38,14 +38,14 @@
             "lines": [
                 "Initialize_variables",
                 "   Try (Scope)          all business actions",
-                "        Logger(start)           -> Handle_Logger_Function_Error-Start (Compose \"Terminator\")",
+                "        Logger(start)           -> Handle_Logger_Function_Error-Start (Compose \"Terminator\"); parallel to the first business action",
                 "        ...business...",
                 "        Complete SB message",
-                "        Logger(success)         -> Handle_Logger_Function_Error-<Stage>",
+                "        Logger(success)         -> Handle_Logger_Function_Error-<Stage>; parallel to Complete (both after the side effect)",
                 "   Catch (Scope)  runAfter Try [FAILED, TIMEDOUT]",
                 "        Filter_Try_Scope_Errors (Query)",
                 "        Format_Errors           (Select)",
-                "        Calling_Logger_Function_-_Error2",
+                "        Calling_Logger_Function_-_Error2   (parallel to the settlement, both after Format_Errors)",
                 "        Condition-Check_Recoverable_Error (If) -> Dead-letter | Complete",
                 "        Terminate (Failed)"
             ],

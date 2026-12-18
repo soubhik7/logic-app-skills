@@ -747,6 +747,9 @@ foreach ($wf in $spec.workflows) {
         $prevName = $stepName
     }
 
+    # Last business action: the Delivered logger runs after it, in parallel with Complete (the logger never sits on the business chain).
+    $lastBusinessName = $prevName
+
     # ---- Profile A: Complete SB message (if serviceBusQueue trigger) ----
     if ($profile -eq 'A' -and $tSpec.type -in 'serviceBusQueue', 'serviceBusQueueSession') {
         $completeAfter = if ($wf.serviceBus -and $wf.serviceBus.completeAfterStep) {
@@ -805,7 +808,7 @@ foreach ($wf in $spec.workflows) {
                 retryPolicy = [ordered]@{ type = 'none' }
             }
             runtimeConfiguration = [ordered]@{ contentTransfer = [ordered]@{ transferMode = 'Chunked' } }
-            runAfter = [ordered]@{ $prevName = @('SUCCEEDED') }
+            runAfter = if ($lastBusinessName) { [ordered]@{ $lastBusinessName = @('SUCCEEDED') } } else { [ordered]@{ Set_LoggingData = @('SUCCEEDED') } }
         }
         $tryActions['Handle_Logger_Function_Error-Success'] = [ordered]@{
             type   = 'Compose'
@@ -889,7 +892,6 @@ foreach ($wf in $spec.workflows) {
         # Recoverable condition + SB settlement.
         if ($tSpec.type -in 'serviceBusQueue', 'serviceBusQueueSession') {
             $queueSetting = if ($tSpec.queueSetting) { $tSpec.queueSetting } else { '<TODO:queueSetting>' }
-            $loggerRunAfter = if ($catchActions.Contains('Handle_Logger_Function_Error-Error')) { 'Handle_Logger_Function_Error-Error' } else { 'Format_Errors' }
             $catchActions['Condition-Check_Recoverable_Error'] = [ordered]@{
                 type = 'If'
                 # Company standard (ERR-05): recoverable = root-cause statusCode 401/429/500/502/503/504 -> Dead-letter; everything else -> Complete.
@@ -926,7 +928,9 @@ foreach ($wf in $spec.workflows) {
                         }
                     }
                 }
-                runAfter = [ordered]@{ $loggerRunAfter = @('SUCCEEDED', 'FAILED', 'TIMEDOUT') }
+                # Parallel to the error logger: both run after Format_Errors. Chaining on Handle_Logger_Function_Error-Error would skip
+                # the settlement on a normal run (that Compose is SKIPPED unless the logger fails).
+                runAfter = [ordered]@{ Format_Errors = @('SUCCEEDED') }
             }
         }
         $catchActions['Terminate'] = [ordered]@{

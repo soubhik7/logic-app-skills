@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Logger Http calls run in parallel with the business flow (LOG-14, GEN-06, ERR-07, CON-06).** Received shares the runAfter of the first business action (unchanged). Delivered now runs after the last business action, parallel to Complete (was: after Complete). In Catch, `Condition-Check_Recoverable_Error` (and the non-recoverable Complete) now run after `Format_Errors`, parallel to the error logger (was: after `Handle_Logger_Function_Error-Error`, a Compose that is SKIPPED on a normal run); `Terminate` waits for both. Generator `New-LogicAppFromSpec.ps1`, catalog trees and golden `expected/` (I002659A `wf-ASB2Solace-JournalEntry`, I003797 `wf-ASBToSolace-Publish`) updated; the golden cases stay, only their runAfter edges changed - re-run `tools/eval/Invoke-SkillsEval.ps1` and review the baseline diff.
+
 ## 4.2.0 - 2026-12-11
 
 Skills aligned with the company Logic Apps guideline documents (review `docs/security/GUIDELINE-COMPLIANCE-REVIEW-2026-12-11.md`; proposal `learning/proposals/SP-20261211-guideline-alignment.md`). Edited without a PowerShell runtime: CI must run the validator fixtures, `Test-SkillsLint.ps1`, `New-SkillsManifest.ps1 -Check` and `Invoke-SkillsEval.ps1` before merge.

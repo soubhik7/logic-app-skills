@@ -160,7 +160,7 @@
         {
             "id": "ERR-07",
             "level": "must",
-            "text": "Each logger call is followed by Handle_Logger_Function_Error-<Stage> (Compose 'Terminator', runAfter logger [FAILED, TIMEDOUT]); business actions runAfter the previous business action, never the logger.",
+            "text": "Each logger call is followed by Handle_Logger_Function_Error-<Stage> (Compose 'Terminator', runAfter logger [FAILED, TIMEDOUT]); business actions runAfter the previous business action, never the logger or its Handle_Logger_Function_Error-* Compose (which is SKIPPED on a normal run). Logger calls run in parallel with the business flow (LOG-14).",
             "profiles": [
                 "A"
             ]
