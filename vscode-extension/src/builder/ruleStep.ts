@@ -1,5 +1,5 @@
 /**
- * An outline step built without an AI call (opt-in: logicAppBuilder.build.ruleSteps).
+ * An outline step built without an AI call (logicAppBuilder.build.ruleSteps, on by default).
  *
  * Only for the plainest case: the next outline step (not the trigger) has exactly one catalog
  * candidate that is built from parameters, no LLD branching (dependsOn), goes into the container

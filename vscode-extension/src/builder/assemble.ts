@@ -167,10 +167,43 @@ function settingCover(path: string): string {
 
 function codeViewValue(entry: CatalogEntry): JsonObject | undefined {
     const cv = entry.codeView;
-    if (!isObject(cv)) { return undefined; }
-    if (typeof cv.type === 'string') { return cv; }
-    const keys = Object.keys(cv);
-    return keys.length === 1 && isObject(cv[keys[0]]) && typeof (cv[keys[0]] as JsonObject).type === 'string' ? cv[keys[0]] as JsonObject : undefined;
+    if (isObject(cv)) {
+        if (typeof cv.type === 'string') { return cv; }
+        const keys = Object.keys(cv);
+        const shapes = keys.map(k => cv[k]).filter((v): v is JsonObject => isObject(v) && typeof v.type === 'string');
+        // One named shape; or several of one type (Scope-Try / Scope-Catch): the first one stands for the type.
+        if (shapes.length === keys.length && keys.length > 0 && shapes.every(v => String(v.type).toLowerCase() === String(shapes[0].type).toLowerCase())) { return shapes[0]; }
+    }
+    return undefined;
+}
+
+/**
+ * The shape of a connector operation the catalog documents without a codeView: its identity
+ * (provider id, operation id) is in `about`, the rest is the same for every built-in service
+ * provider operation. Nothing is taken from a sample — there is none.
+ */
+function derivedShape(entry: CatalogEntry): JsonObject | undefined {
+    if (entry.kind !== 'connectorOperation' || !isObject(entry.about)) { return undefined; }
+    const a = entry.about as JsonObject;
+    if (a.type !== 'ServiceProvider' || typeof a.serviceProviderId !== 'string' || typeof a.operationId !== 'string') { return undefined; }
+    const key = a.serviceProviderId.split('/').filter(Boolean).pop() ?? 'connection';
+    return { type: 'ServiceProvider', inputs: { parameters: {}, serviceProviderConfiguration: { connectionName: key, operationId: a.operationId, serviceProviderId: a.serviceProviderId } } };
+}
+
+/** The shape an entry is assembled from: its codeView, else the one derived from `about`. */
+function shapeOf(entry: CatalogEntry): { cv: JsonObject; derived: boolean } | undefined {
+    const cv = codeViewValue(entry);
+    if (cv) { return { cv, derived: false }; }
+    const d = derivedShape(entry);
+    return d ? { cv: d, derived: true } : undefined;
+}
+
+/** Where a parameter's value goes: its catalog path, else — for a service provider operation — inputs.parameters.<name>. */
+function paramPath(p: Record<string, unknown>, cv: JsonObject): string {
+    const name = typeof p.name === 'string' ? p.name.trim() : '';
+    const path = typeof p.path === 'string' ? p.path.trim() : '';
+    if (path) { return path; }
+    return name && String(cv.type).toLowerCase() === 'serviceprovider' && /^[A-Za-z_$][\w$-]*$/.test(name) ? `inputs.parameters.${name}` : '';
 }
 
 function sampleAt(cv: JsonObject, path: string): unknown {
@@ -200,15 +233,16 @@ function computePlan(lib: SkillsLibrary, entryId: string): AssemblyPlan | string
     const entry = lib.getEntry(entryId);
     if (!entry) { return 'not in the catalog'; }
     if (!['trigger', 'action', 'connectorOperation'].includes(entry.kind)) { return `${entry.kind} entries are not built from parameters`; }
-    const cv = codeViewValue(entry);
-    if (!cv) { return 'no codeView shape'; }
+    const shape = shapeOf(entry);
+    if (!shape) { return 'no codeView shape'; }
+    const cv = shape.cv;
     const params = Array.isArray(entry.parameters) ? entry.parameters : [];
     if (!params.length) { return 'no parameters in the catalog'; }
     const slots: Slot[] = [];
     const arrays = new Map<string, ArraySlot>();
     for (const p of params) {
         const name = typeof p.name === 'string' ? p.name.trim() : '';
-        const path = typeof p.path === 'string' ? p.path.trim() : '';
+        const path = paramPath(p, cv);
         const root = path.split('.')[0];
         // Switch cases carry values of their own (case names and literals): written by the model.
         if (root === 'cases') { return `parameter "${name}" holds the switch cases`; }
@@ -283,6 +317,8 @@ function computePlan(lib: SkillsLibrary, entryId: string): AssemblyPlan | string
         if (STRUCTURAL_ROOTS.some(r => covers(r, p))) { continue; }
         if (covered.some(c => covers(c, p))) { continue; }
         if (isObject(leaf.value) && !Object.keys(leaf.value).length) { continue; }
+        // An empty string in a sample ("triggerCondition": "") holds no value to account for.
+        if (leaf.value === '') { continue; }
         return `codeView value at ${p} is not described by a parameter or setting`;
     }
     const objects = ['inputs'].filter(k => isObject(cv[k]));
@@ -565,7 +601,8 @@ export interface CatalogFinding { severity: 'error' | 'warning' | 'info'; messag
 export function checkAgainstEntry(lib: SkillsLibrary, entryId: string, def: JsonObject): CatalogFinding[] {
     const out: CatalogFinding[] = [];
     const entry = lib.getEntry(entryId);
-    const cv = entry ? codeViewValue(entry) : undefined;
+    const shape = entry ? shapeOf(entry) : undefined;
+    const cv = shape?.cv;
     if (!entry || !cv) { return out; }
     const spcCv = getAt(cv, SP_CONFIG);
     const spcDef = getAt(def, SP_CONFIG);
@@ -579,7 +616,7 @@ export function checkAgainstEntry(lib: SkillsLibrary, entryId: string, def: Json
     const isHttp = String(def.type ?? '').toLowerCase() === 'http';
     for (const p of Array.isArray(entry.parameters) ? entry.parameters : []) {
         const name = typeof p.name === 'string' ? p.name : '';
-        const path = typeof p.path === 'string' ? p.path : '';
+        const path = paramPath(p, cv);
         if (!name || !path || !validPath(path) || path.includes('[]')) { continue; }
         const v = getAt(def, path);
         const sample = getAt(cv, path);

@@ -364,10 +364,25 @@
           "default": "auto",
           "markdownDescription": "**Token saver — full auto build.** The next plain outline items (a catalog candidate, no parallel branches, an existing container, not changed in the LLD) are recommended in one request instead of one request each. Every planned item is still checked against the workflow as it is when its turn comes; an item that does not fit — and everything after it — is recommended step by step, as before. Step-by-step building is never affected."
         },
-        "logicAppBuilder.build.ruleSteps": {
+        "logicAppBuilder.tokens.slimPrompt": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "**Token saver — slim prompt for plain steps.** When the LLD analysis chose catalog entries for the next step, the request carries those entries only (not the whole catalog id list) and sends the placement, logger and shared-component rules only when the step needs them (about 40% fewer characters per step). If the answer does not stay within those entries, the request is sent again with the full prompt, so accuracy does not drop. Off = always the full prompt."
+        },
+        "logicAppBuilder.ai.copilotStructuredOutput": {
           "type": "boolean",
           "default": false,
-          "markdownDescription": "**Build plain steps without an AI call (opt-in).** When the next outline step has exactly one catalog candidate that is built from parameters, goes into the container the cursor is on, and every required parameter has a **verified** LLD fact (its quote was found in the documents), the step is built from the catalog and those facts with no AI request. Any check finding, TODO or doubt and the AI is asked, as usual. The AI does not read that step's LLD section in this case — use Refine when the LLD says more about it."
+          "markdownDescription": "**Experimental.** Ask GitHub Copilot models to return each answer as the input of a forced tool call whose schema is the answer's JSON schema, instead of free text. This avoids answers wrapped in prose or code fences on models that tend to do that. If a model makes no tool call, the plain-text request is used. Not every Copilot model supports tool calls — leave off when answers stop coming back."
+        },
+        "logicAppBuilder.build.repairFindings": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "**Fix a recommendation's own mistakes once.** When a recommended step has an expression that cannot parse, or refers to an action or variable the workflow does not have, one small request (only that step and its findings, to the routine model when one is set) asks for a corrected definition. It is used only when it keeps the step's type and operation and has fewer findings; otherwise the findings stay as warnings. At most 2 such requests per recommendation request."
+        },
+        "logicAppBuilder.build.ruleSteps": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "**Build plain steps without an AI call.** When the next outline step has exactly one catalog candidate that is built from parameters, goes into the container the cursor is on, and every required parameter has a **verified** LLD fact (its quote was found in the documents), the step is built from the catalog and those facts with no AI request. Any check finding, TODO or doubt and the AI is asked, as usual. The AI does not read that step's LLD section in this case — use Refine when the LLD says more about it."
         },
         "logicAppBuilder.analysis.staged": {
           "type": "boolean",

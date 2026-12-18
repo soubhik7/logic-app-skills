@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+**Accurate triggers and actions, fewer tokens, less difference between models.** See `docs/accuracy-and-token-plan.md`.
+
+- **More steps are built by the tool, not written by the model.** 66 of the 75 existing catalog triggers, actions and connector operations (was 39) are built from parameters, so their type, operation id and connection are right by construction. For these entries the catalog values now win over a definition the model also wrote. 55 new connector operations (Event Hubs, Azure Queue, Azure Tables, FTP, DB2, IBM Host File and more MQ, Cosmos DB, Blob, SFTP and Service Bus operations) come from the designer's operation list as `documentedUnverified`; their parameters are not recorded yet, so the model still writes their definition and the per-step check below applies.
+- **Each recommendation is checked and fixed once.** Expressions that cannot parse, and references to actions or variables the workflow does not have, are shown as warnings. One small request (only that step, its findings and the allowed names) asks for a correction, and it is used only if the step keeps its type and operation and has fewer findings (`logicAppBuilder.build.repairFindings`).
+- **Slim prompt for plain steps** (`logicAppBuilder.tokens.slimPrompt`, on). A step with catalog candidates from the analysis is sent without the catalog id list and without the placement, logger and shared-component rules unless it needs them (about 28,000 instead of 39,400 characters, 24,600 with per-step rules). If the answer leaves the candidates, says none fits or is empty, the request is sent again with the full prompt.
+- **One recommendation by default.** Alternatives come with Refine.
+- **GitHub Copilot, Gemini and other engines without a provider cache** choose the skill rules per step, and plain steps with verified LLD facts are built without an AI call (`build.ruleSteps` now on).
+- **Model classes.** Models are classed strong, standard or lean. Lean models always get the full prompt and more corrections. Copilot's default is the most capable model listed, not the first. *Test connection* runs a short format check and shows the model class. New experimental `ai.copilotStructuredOutput`.
+- **Faster.** The product and LLM judges run in parallel; staged analysis outlines up to three workflows at a time; plan-first now also covers steps that simply follow the previous one.
+- **Rules are no longer cut by position.** When a skill's rules exceed their cap, `must` and `mustNot` rules stay and lower-level ones are dropped whole; the dropped ids are logged. With an outline, skills the steps use outrank skills that only a keyword suggests.
+- **Valid but unregistered action types** (for example Switch) are a warning, not an error. An invented type is still an error.
+- **Guarded by tests.** Every golden case under `evals/golden` is measured: catalog mapping and assemblability can only go up, and no case may have unknown types or dangling references. Each prompt tier and its static sections have a size cap (`test/evalHarness.test.ts`).
+
 **A workflow designer that looks and works like the Azure Logic Apps designer.**
 
 - **Cards in the Logic Apps style.** Every step is a card with its operation's brand colour: a coloured edge stripe, an icon tile and the operation type. Scope, Condition, Switch, For each and Until have a coloured header card above a framed area that holds their steps. Condition and Switch branches start with a *True*, *False* or case card.

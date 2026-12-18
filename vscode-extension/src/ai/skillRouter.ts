@@ -94,12 +94,17 @@ export function routeSkills(lib: SkillsLibrary, docsText: string, analysis: Anal
             for (const [sk, wgt] of best) { add(sk, wgt, 'outline steps'); }
         }
     }
-    // 2. Keywords in the documents (2 points + ½ per hit for the specific skill, half for companions).
+    // 2. Keywords in the documents (2 points + ½ per hit for the specific skill, half for companions). With an
+    //    outline, a keyword is only a hint for a skill none of the outline's steps uses (the outline is what is
+    //    built): those count half, so a word the LLD mentions in passing ("mapping") cannot outrank a skill the
+    //    steps need.
+    const outlined = new Set(score.keys());
+    const hasOutline = outlined.size > 0;
     const text = signalText(docsText);
     for (const sig of SIGNALS) {
         const hits = Math.min(5, text.match(sig.re)?.length ?? 0);
         if (!hits) { continue; }
-        sig.skills.forEach((s, i) => add(s, (2 + hits * 0.5) * (i === 0 ? 1 : 0.5), `LLD: ${sig.label}`));
+        sig.skills.forEach((s, i) => add(s, (2 + hits * 0.5) * (i === 0 ? 1 : 0.5) * (hasOutline && !outlined.has(s) ? 0.5 : 1), `LLD: ${sig.label}`));
     }
     // 3. Every new workflow needs its failure path (logicapps-error-handling whenToUse "Any new workflow").
     add('logicapps-error-handling', 4, 'every workflow');

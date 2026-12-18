@@ -3,6 +3,7 @@
  * time. Pure logic (no vscode import) so it can be unit tested; the controller adds Copilot calls,
  * dialogs, persistence and file output on top.
  */
+import { checkStepDefinition } from './stepCheck';
 import { createHash, randomBytes } from 'crypto';
 import type { SkillsLibrary } from '../skills/skillsLibrary';
 import type {
@@ -746,7 +747,10 @@ export class BuilderSession {
             let builtBy: Recommendation['builtBy'] = 'model';
             let definition: JsonObject;
             let plan: AssemblyPlan | undefined;
-            if (r.definition) {
+            // For an assemblable entry the catalog values win over a model-written definition (the type, the
+            // operation identity and the connection are then right by construction); "update" always uses the definition.
+            const assemblable = !!(lib && r.catalogId && r.slots && r.mode !== 'update' && typeof assemblyPlan(lib, r.catalogId) === 'object');
+            if (r.definition && !assemblable) {
                 definition = clone(r.definition) as JsonObject;
             } else {
                 const p = lib && r.catalogId && r.slots ? assemblyPlan(lib, r.catalogId) : 'no catalog entry';
@@ -758,6 +762,7 @@ export class BuilderSession {
                 const built = assemble(p, r.slots, { connectionKeys: extra.connectionKeys?.(p.connection?.serviceProviderId, p.connection?.managed) ?? [] });
                 definition = built.definition;
                 builtBy = 'catalog';
+                if (r.definition) { assumptions.push('A definition written by the model was ignored: the step was built from the catalog values'); }
                 warnings.push(...built.warnings);
                 assumptions.push(...built.defaults.map(x => `ASSUMED-DEFAULT ${x}`));
             }
@@ -784,6 +789,10 @@ export class BuilderSession {
                     if (f.rule === 'CAT-ID' && f.message.startsWith('operationId')) { continue; }
                     if (!warnings.includes(f.message)) { warnings.push(f.message); }
                 }
+            }
+            // Expressions that cannot parse, references to actions or variables that do not exist (A-3).
+            for (const f of checkStepDefinition(definition, this.data.workflow, lib?.registry, { name: r.mode === 'update' && r.targetAction ? r.targetAction : r.name })) {
+                if (!warnings.includes(f.message)) { warnings.push(f.message); }
             }
             if (extra.checkLiterals !== false) {
                 corpus ??= this.sourceCorpus(extra.corpus);

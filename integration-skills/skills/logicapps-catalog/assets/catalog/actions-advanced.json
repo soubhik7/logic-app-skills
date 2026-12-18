@@ -44,7 +44,9 @@
             "related": ["action.http", "action.workflow", "trigger.request", "action.response", "pattern.decomposition.childWorkflow", "setting.retryPolicy", "setting.secureData"],
             "about": { "designerName": "HTTP", "designerGroup": "HTTP", "connector": "HTTP", "connectorType": "In-app", "type": "Http", "labelsVerified": false },
             "parameters": [
+                { "name": "method", "path": "inputs.method", "type": "string", "required": true, "allowed": ["POST"], "default": "POST", "description": "the child's Request trigger is called with POST" },
                 { "name": "uri", "path": "inputs.uri", "type": "string", "required": true, "projectStandard": "@appsetting('<interfaceId>-<ChildName>-Url') - the setting holds the full trigger callback URL, its signature written as the ##replace-signature## token that the pipeline replaces (CFG-14); never a literal URL" },
+                { "name": "headers", "path": "inputs.headers", "type": "object", "required": false, "default": { "Content-Type": "application/json" } },
                 { "name": "body", "path": "inputs.body", "type": "any", "required": false, "description": "must satisfy the child's trigger schema; Profile A passes the correlation context (DEC-03)" },
                 { "name": "retryPolicy", "path": "inputs.retryPolicy", "type": "object", "required": true, "projectStandard": "explicit (STD-10); none unless the child is idempotent" }
             ],
@@ -65,6 +67,8 @@
             "skills": ["logicapps-transform-custom-code", "logicapps-actions-builtin"],
             "related": ["action.invokeFunction", "action.http"],
             "about": { "designerName": "Call an Azure function", "designerGroup": "Azure Functions", "connectorType": "In-app", "type": "Function", "labelsVerified": false },
+            "parameters": [ { "name": "connectionName", "path": "inputs.function.connectionName", "type": "string", "required": true, "description": "name of the function connection in connections.json" }, { "name": "method", "path": "inputs.method", "type": "string", "required": false, "default": "POST" }, { "name": "body", "path": "inputs.body", "required": false, "description": "request payload" } ],
+            "settings": { "applicable": ["setting.retryPolicy", "setting.runAfter", "setting.secureData"] },
             "codeView": { "Call_Function": { "type": "Function", "inputs": { "function": { "connectionName": "azureFunctionOperation" }, "method": "POST", "body": {} }, "runAfter": {} } },
             "standards": ["Authenticate with managed identity or a function key held in Key Vault.", "Set a timeout; 4xx = non-recoverable, 5xx = recoverable.", "Prefer Http via APIM for shared platform services."]
         },
@@ -124,6 +128,8 @@
             "verification": { "tier": "documentedUnverified", "evidence": ["skill:logicapps-transform-custom-code"], "verifyBeforeUse": true, "notes": "Treat as preview-quality unless docs say GA." },
             "skills": ["logicapps-transform-custom-code"],
             "about": { "designerName": "Execute CSharp Script Code", "designerGroup": "Inline Code", "connectorType": "In-app", "type": "CSharpScriptCode", "labelsVerified": false },
+            "parameters": [ { "name": "CodeFile", "path": "inputs.CodeFile", "type": "string", "required": true, "description": "the .csx file next to workflow.json" } ],
+            "settings": { "applicable": ["setting.retryPolicy", "setting.runAfter", "setting.secureData"] },
             "codeView": { "Execute_CSharp_Script_Parse_Fixed_Width": { "type": "CSharpScriptCode", "inputs": { "CodeFile": "Execute_CSharp_Script_Parse_Fixed_Width.csx" }, "runAfter": {} } },
             "examples": [ { "id": "action.cSharpScriptCode.ex.body", "title": "Script body", "profile": "A", "source": "skill:logicapps-transform-custom-code", "language": "csharp", "lines": ["using System;", "using System.Threading.Tasks;", "using Microsoft.Azure.Workflows.Scripting;", "public static async Task<Results> Run(WorkflowContext context, ILogger log)", "{", "    var trigger = (await context.GetTriggerResults().ConfigureAwait(false)).Outputs;", "    string line = trigger[\"body\"]?.ToString() ?? \"\";", "    return new Results { Result = line.Substring(0, 10).Trim() };", "}", "public class Results { public string Result { get; set; } }"] } ]
         },
@@ -190,6 +196,8 @@
             "skills": ["logicapps-transform-csv-flatfile"],
             "related": ["action.flatFileEncoding"],
             "about": { "designerName": "Flat File Decoding", "designerGroup": "Flat File", "connectorType": "In-app", "type": "FlatFileDecoding", "labelsVerified": false },
+            "parameters": [ { "name": "content", "path": "inputs.content", "type": "string", "required": true }, { "name": "schemaName", "path": "inputs.schema.name", "type": "string", "required": true, "description": "flat-file schema (.xsd) name" }, { "name": "schemaSource", "path": "inputs.schema.source", "type": "string", "required": false, "default": "LogicApp" } ],
+            "settings": { "applicable": ["setting.retryPolicy", "setting.runAfter", "setting.secureData"] },
             "codeView": { "Flat_File_Decoding_Inventory": { "type": "FlatFileDecoding", "inputs": { "content": "@body('Get_File_Content')", "schema": { "source": "LogicApp", "name": "Inventory.xsd" } }, "runAfter": { "Get_File_Content": ["SUCCEEDED"] } } },
             "standards": ["Schema in Artifacts/Schemas with flat-file annotations (b: namespace).", "Validate trailer counts/control totals; mismatch = non-recoverable."]
         },
@@ -204,6 +212,8 @@
             "skills": ["logicapps-transform-csv-flatfile"],
             "related": ["action.flatFileDecoding"],
             "about": { "designerName": "Flat File Encoding", "designerGroup": "Flat File", "connectorType": "In-app", "type": "FlatFileEncoding", "labelsVerified": false },
+            "parameters": [ { "name": "content", "path": "inputs.content", "type": "string", "required": true }, { "name": "schemaName", "path": "inputs.schema.name", "type": "string", "required": true, "description": "flat-file schema (.xsd) name" } ],
+            "settings": { "applicable": ["setting.retryPolicy", "setting.runAfter", "setting.secureData"] },
             "codeView": { "Flat_File_Encoding_Step": { "type": "FlatFileEncoding", "inputs": { "content": "@body('Flat_File_Decoding_Step')", "schema": { "name": "FlatFileOrderSchema.xsd" } }, "runAfter": { "Flat_File_Decoding_Step": ["SUCCEEDED"] } } }
         },
         {

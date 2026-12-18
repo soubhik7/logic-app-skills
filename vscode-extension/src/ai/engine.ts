@@ -13,7 +13,7 @@ import {
 } from './backends';
 import { repairJsonLocally, repairPrompt, outputContract, looksTruncated, normalizeStructured, STRUCTURED_NOTE, type StructuredKind } from './structured';
 import { BobBackend, BOB_DEFAULT_MAX_COST, TEAM_ID_ERROR, TEAM_ID_PATTERN, type BobOptions } from './bob';
-import { listCopilotModels, chooseModel, promptBudgetChars, completeText, completeWithPictures, copilotPictureSupport, countTokensSafe, unavailableMessage } from './copilot';
+import { completeStructured, listCopilotModels, chooseModel, promptBudgetChars, completeText, completeWithPictures, copilotPictureSupport, countTokensSafe, unavailableMessage } from './copilot';
 import { extractJsonObject } from './jsonExtract';
 import { type CallUsage, type PromptInput, appendToPrompt, guardPrompt, promptText } from './prompt';
 import { privacyOptions } from '../security/privacyConfig';
@@ -353,16 +353,24 @@ export class AiEngine {
                 ? this.copilot.find(m => m.id === modelOverride) ?? this.copilot.find(m => m.family === modelOverride)
                 : chooseModel(this.copilot, this.state.modelByProvider.copilot, vscode.workspace.getConfiguration('logicAppBuilder').get<string>('preferredModel'));
             if (!model) { throw new Error(modelOverride ? `GitHub Copilot has no model "${modelOverride}"` : unavailableMessage()); }
+            const structuredCopilot = vscode.workspace.getConfiguration('logicAppBuilder').get<boolean>('ai.copilotStructuredOutput', false) === true;
             return {
                 provider: p, modelId: model.id, label: `${model.name} (GitHub Copilot)`, budgetChars: promptBudgetChars(model),
                 // The Copilot extension API takes no cache markers; the stable prefix goes first so models
                 // with automatic prefix caching can reuse it, and the local response cache saves repeats.
                 cachesPrefix: false,
-                complete: async (prompt, token, _json, onUsage) => {
+                // Opt-in spike (M-3): the answer as a forced tool call; falls back to plain text when the model makes none.
+                schemas: structuredCopilot,
+                complete: async (prompt, token, _json, onUsage, call) => {
                     const text = promptText(this.guard(prompt, p));
                     // Copilot reports no usage: count with the model's own tokenizer, in parallel with the request.
                     const counting = onUsage ? countTokensSafe(model, text, token) : undefined;
-                    const answer = await completeText(model, text, token);
+                    let answer: string | undefined;
+                    if (structuredCopilot && call?.schema) {
+                        try { answer = await completeStructured(model, text, call.schema, token); }
+                        catch (e) { if ((e as Error)?.message === 'Cancelled') { throw e; } this.log(`[ai] Copilot structured output failed (${(e as Error).message}) — plain text is used`); }
+                    }
+                    answer ??= await completeText(model, text, token);
                     if (onUsage && counting) {
                         const [input, output] = await Promise.all([counting, countTokensSafe(model, answer, token)]);
                         if (input !== undefined) { onUsage({ inputTokens: input, outputTokens: output, source: 'tokenizer' }); }

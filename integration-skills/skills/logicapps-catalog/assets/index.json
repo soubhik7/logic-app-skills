@@ -4026,6 +4026,993 @@
       ]
     },
     {
+      "id": "op.azureBlob.blobExists",
+      "kind": "connectorOperation",
+      "title": "Azure Blob - Checks if Blob exists in Azure Storage",
+      "file": "catalog/connectors.json",
+      "tags": [
+        "azure",
+        "azureblob",
+        "blob",
+        "exists"
+      ],
+      "profiles": [
+        "A",
+        "B"
+      ],
+      "tier": "documentedUnverified",
+      "skills": [
+        "logicapps-actions-connector",
+        "logicapps-settings-connections"
+      ]
+    },
+    {
+      "id": "op.azureBlob.getBlobSASUri",
+      "kind": "connectorOperation",
+      "title": "Azure Blob - Get SAS URI for given path of Azure Blob storage",
+      "file": "catalog/connectors.json",
+      "tags": [
+        "azure",
+        "azureblob",
+        "blob",
+        "get",
+        "sas",
+        "uri"
+      ],
+      "profiles": [
+        "A",
+        "B"
+      ],
+      "tier": "documentedUnverified",
+      "skills": [
+        "logicapps-actions-connector",
+        "logicapps-settings-connections"
+      ]
+    },
+    {
+      "id": "op.azureBlob.getBlobMetadata",
+      "kind": "connectorOperation",
+      "title": "Azure Blob - Get blob metadata for given path of Azure Blob storage",
+      "file": "catalog/connectors.json",
+      "tags": [
+        "azure",
+        "azureblob",
+        "blob",
+        "get",
+        "metadata"
+      ],
+      "profiles": [
+        "A",
+        "B"
+      ],
+      "tier": "documentedUnverified",
+      "skills": [
+        "logicapps-actions-connector",
+        "logicapps-settings-connections"
+      ]
+    },
+    {
+      "id": "op.azureBlob.getContainerMetadata",
+      "kind": "connectorOperation",
+      "title": "Azure Blob - Get container metadata for given path of Azure Blob storage",
+      "file": "catalog/connectors.json",
+      "tags": [
+        "azure",
+        "azureblob",
+        "container",
+        "get",
+        "metadata"
+      ],
+      "profiles": [
+        "A",
+        "B"
+      ],
+      "tier": "documentedUnverified",
+      "skills": [
+        "logicapps-actions-connector",
+        "logicapps-settings-connections"
+      ]
+    },
+    {
+      "id": "op.azureQueues.putMessage",
+      "kind": "connectorOperation",
+      "title": "Azure Queue - Add a message to queue",
+      "file": "catalog/connectors.json",
+      "tags": [
+        "azure",
+        "azurequeues",
+        "message",
+        "put"
+      ],
+      "profiles": [
+        "A",
+        "B"
+      ],
+      "tier": "documentedUnverified",
+      "skills": [
+        "logicapps-actions-connector",
+        "logicapps-settings-connections"
+      ]
+    },
+    {
+      "id": "op.azureQueues.getMessages",
+      "kind": "connectorOperation",
+      "title": "Azure Queue - Get Messages",
+      "file": "catalog/connectors.json",
+      "tags": [
+        "azure",
+        "azurequeues",
+        "get",
+        "messages"
+      ],
+      "profiles": [
+        "A",
+        "B"
+      ],
+      "tier": "documentedUnverified",
+      "skills": [
+        "logicapps-actions-connector",
+        "logicapps-settings-connections"
+      ]
+    },
+    {
+      "id": "op.azureQueues.deleteMessage",
+      "kind": "connectorOperation",
+      "title": "Azure Queue - Delete message",
+      "file": "catalog/connectors.json",
+      "tags": [
+        "azure",
+        "azurequeues",
+        "delete",
+        "message"
+      ],
+      "profiles": [
+        "A",
+        "B"
+      ],
+      "tier": "documentedUnverified",
+      "skills": [
+        "logicapps-actions-connector",
+        "logicapps-settings-connections"
+      ]
+    },
+    {
+      "id": "op.azureQueues.putQueue",
+      "kind": "connectorOperation",
+      "title": "Azure Queue - Create a new queue",
+      "file": "catalog/connectors.json",
+      "tags": [
+        "azure",
+        "azurequeues",
+        "put",
+        "queue"
+      ],
+      "profiles": [
+        "A",
+        "B"
+      ],
+      "tier": "documentedUnverified",
+      "skills": [
+        "logicapps-actions-connector",
+        "logicapps-settings-connections"
+      ]
+    },
+    {
+      "id": "op.azureTables.createTable",
+      "kind": "connectorOperation",
+      "title": "Azure Table Storage - Create table",
+      "file": "catalog/connectors.json",
+      "tags": [
+        "azure",
+        "azuretables",
+        "create",
+        "table"
+      ],
+      "profiles": [
+        "A",
+        "B"
+      ],
+      "tier": "documentedUnverified",
+      "skills": [
+        "logicapps-actions-connector",
+        "logicapps-settings-connections"
+      ]
+    },
+    {
+      "id": "op.azureTables.listTables",
+      "kind": "connectorOperation",
+      "title": "Azure Table Storage - List tables",
+      "file": "catalog/connectors.json",
+      "tags": [
+        "azure",
+        "azuretables",
+        "list",
+        "tables"
+      ],
+      "profiles": [
+        "A",
+        "B"
+      ],
+      "tier": "documentedUnverified",
+      "skills": [
+        "logicapps-actions-connector",
+        "logicapps-settings-connections"
+      ]
+    },
+    {
+      "id": "op.azureTables.deleteTable",
+      "kind": "connectorOperation",
+      "title": "Azure Table Storage - Delete table",
+      "file": "catalog/connectors.json",
+      "tags": [
+        "azure",
+        "azuretables",
+        "delete",
+        "table"
+      ],
+      "profiles": [
+        "A",
+        "B"
+      ],
+      "tier": "documentedUnverified",
+      "skills": [
+        "logicapps-actions-connector",
+        "logicapps-settings-connections"
+      ]
+    },
+    {
+      "id": "op.azureTables.upsertEntity",
+      "kind": "connectorOperation",
+      "title": "Azure Table Storage - Insert or Update Entity",
+      "file": "catalog/connectors.json",
+      "tags": [
+        "azure",
+        "azuretables",
+        "entity",
+        "upsert"
+      ],
+      "profiles": [
+        "A",
+        "B"
+      ],
+      "tier": "documentedUnverified",
+      "skills": [
+        "logicapps-actions-connector",
+        "logicapps-settings-connections"
+      ]
+    },
+    {
+      "id": "op.azureTables.updateEntity",
+      "kind": "connectorOperation",
+      "title": "Azure Table Storage - Update Entity",
+      "file": "catalog/connectors.json",
+      "tags": [
+        "azure",
+        "azuretables",
+        "entity",
+        "update"
+      ],
+      "profiles": [
+        "A",
+        "B"
+      ],
+      "tier": "documentedUnverified",
+      "skills": [
+        "logicapps-actions-connector",
+        "logicapps-settings-connections"
+      ]
+    },
+    {
+      "id": "op.azureTables.deleteEntity",
+      "kind": "connectorOperation",
+      "title": "Azure Table Storage - Delete Entity",
+      "file": "catalog/connectors.json",
+      "tags": [
+        "azure",
+        "azuretables",
+        "delete",
+        "entity"
+      ],
+      "profiles": [
+        "A",
+        "B"
+      ],
+      "tier": "documentedUnverified",
+      "skills": [
+        "logicapps-actions-connector",
+        "logicapps-settings-connections"
+      ]
+    },
+    {
+      "id": "op.azureTables.getEntity",
+      "kind": "connectorOperation",
+      "title": "Azure Table Storage - Get Entity",
+      "file": "catalog/connectors.json",
+      "tags": [
+        "azure",
+        "azuretables",
+        "entity",
+        "get"
+      ],
+      "profiles": [
+        "A",
+        "B"
+      ],
+      "tier": "documentedUnverified",
+      "skills": [
+        "logicapps-actions-connector",
+        "logicapps-settings-connections"
+      ]
+    },
+    {
+      "id": "op.azureTables.queryEntities",
+      "kind": "connectorOperation",
+      "title": "Azure Table Storage - Query Entities",
+      "file": "catalog/connectors.json",
+      "tags": [
+        "azure",
+        "azuretables",
+        "entities",
+        "query"
+      ],
+      "profiles": [
+        "A",
+        "B"
+      ],
+      "tier": "documentedUnverified",
+      "skills": [
+        "logicapps-actions-connector",
+        "logicapps-settings-connections"
+      ]
+    },
+    {
+      "id": "op.azureCosmosDB.BulkCreateOrUpdateDocument",
+      "kind": "connectorOperation",
+      "title": "Azure Cosmos DB - Create or update many items in bulk",
+      "file": "catalog/connectors.json",
+      "tags": [
+        "azure",
+        "azurecosmosdb",
+        "bulk",
+        "create",
+        "document",
+        "or",
+        "update"
+      ],
+      "profiles": [
+        "A",
+        "B"
+      ],
+      "tier": "documentedUnverified",
+      "skills": [
+        "logicapps-actions-connector",
+        "logicapps-settings-connections"
+      ]
+    },
+    {
+      "id": "op.azureCosmosDB.DeleteDocument",
+      "kind": "connectorOperation",
+      "title": "Azure Cosmos DB - Delete an item",
+      "file": "catalog/connectors.json",
+      "tags": [
+        "azure",
+        "azurecosmosdb",
+        "delete",
+        "document"
+      ],
+      "profiles": [
+        "A",
+        "B"
+      ],
+      "tier": "documentedUnverified",
+      "skills": [
+        "logicapps-actions-connector",
+        "logicapps-settings-connections"
+      ]
+    },
+    {
+      "id": "op.azureCosmosDB.ReadDocument",
+      "kind": "connectorOperation",
+      "title": "Azure Cosmos DB - Read an item",
+      "file": "catalog/connectors.json",
+      "tags": [
+        "azure",
+        "azurecosmosdb",
+        "document",
+        "read"
+      ],
+      "profiles": [
+        "A",
+        "B"
+      ],
+      "tier": "documentedUnverified",
+      "skills": [
+        "logicapps-actions-connector",
+        "logicapps-settings-connections"
+      ]
+    },
+    {
+      "id": "op.azureCosmosDB.PatchItem",
+      "kind": "connectorOperation",
+      "title": "Azure Cosmos DB - Patch an item",
+      "file": "catalog/connectors.json",
+      "tags": [
+        "azure",
+        "azurecosmosdb",
+        "item",
+        "patch"
+      ],
+      "profiles": [
+        "A",
+        "B"
+      ],
+      "tier": "documentedUnverified",
+      "skills": [
+        "logicapps-actions-connector",
+        "logicapps-settings-connections"
+      ]
+    },
+    {
+      "id": "op.db2.deleteRow",
+      "kind": "connectorOperation",
+      "title": "DB2 - Delete row",
+      "file": "catalog/connectors.json",
+      "tags": [
+        "db2",
+        "delete",
+        "row"
+      ],
+      "profiles": [
+        "A",
+        "B"
+      ],
+      "tier": "documentedUnverified",
+      "skills": [
+        "logicapps-actions-connector",
+        "logicapps-settings-connections"
+      ]
+    },
+    {
+      "id": "op.db2.executeNonQuery",
+      "kind": "connectorOperation",
+      "title": "DB2 - Execute non-query",
+      "file": "catalog/connectors.json",
+      "tags": [
+        "db2",
+        "execute",
+        "non",
+        "query"
+      ],
+      "profiles": [
+        "A",
+        "B"
+      ],
+      "tier": "documentedUnverified",
+      "skills": [
+        "logicapps-actions-connector",
+        "logicapps-settings-connections"
+      ]
+    },
+    {
+      "id": "op.db2.executeQuery",
+      "kind": "connectorOperation",
+      "title": "DB2 - Execute query",
+      "file": "catalog/connectors.json",
+      "tags": [
+        "db2",
+        "execute",
+        "query"
+      ],
+      "profiles": [
+        "A",
+        "B"
+      ],
+      "tier": "documentedUnverified",
+      "skills": [
+        "logicapps-actions-connector",
+        "logicapps-settings-connections"
+      ]
+    },
+    {
+      "id": "op.db2.getTables",
+      "kind": "connectorOperation",
+      "title": "DB2 - DB2 tables",
+      "file": "catalog/connectors.json",
+      "tags": [
+        "db2",
+        "get",
+        "tables"
+      ],
+      "profiles": [
+        "A",
+        "B"
+      ],
+      "tier": "documentedUnverified",
+      "skills": [
+        "logicapps-actions-connector",
+        "logicapps-settings-connections"
+      ]
+    },
+    {
+      "id": "op.db2.insertRow",
+      "kind": "connectorOperation",
+      "title": "DB2 - Insert row",
+      "file": "catalog/connectors.json",
+      "tags": [
+        "db2",
+        "insert",
+        "row"
+      ],
+      "profiles": [
+        "A",
+        "B"
+      ],
+      "tier": "documentedUnverified",
+      "skills": [
+        "logicapps-actions-connector",
+        "logicapps-settings-connections"
+      ]
+    },
+    {
+      "id": "op.db2.storedProcedure",
+      "kind": "connectorOperation",
+      "title": "DB2 - Execute a stored procedure",
+      "file": "catalog/connectors.json",
+      "tags": [
+        "db2",
+        "procedure",
+        "stored"
+      ],
+      "profiles": [
+        "A",
+        "B"
+      ],
+      "tier": "documentedUnverified",
+      "skills": [
+        "logicapps-actions-connector",
+        "logicapps-settings-connections"
+      ]
+    },
+    {
+      "id": "op.db2.updateRow",
+      "kind": "connectorOperation",
+      "title": "DB2 - Update rows",
+      "file": "catalog/connectors.json",
+      "tags": [
+        "db2",
+        "row",
+        "update"
+      ],
+      "profiles": [
+        "A",
+        "B"
+      ],
+      "tier": "documentedUnverified",
+      "skills": [
+        "logicapps-actions-connector",
+        "logicapps-settings-connections"
+      ]
+    },
+    {
+      "id": "op.eventHub.sendEvent",
+      "kind": "connectorOperation",
+      "title": "Event Hubs - Send Event",
+      "file": "catalog/connectors.json",
+      "tags": [
+        "event",
+        "eventhub",
+        "send"
+      ],
+      "profiles": [
+        "A",
+        "B"
+      ],
+      "tier": "documentedUnverified",
+      "skills": [
+        "logicapps-actions-connector",
+        "logicapps-settings-connections"
+      ]
+    },
+    {
+      "id": "op.eventHub.sendEvents",
+      "kind": "connectorOperation",
+      "title": "Event Hubs - Send Multiple Events",
+      "file": "catalog/connectors.json",
+      "tags": [
+        "event",
+        "eventhub",
+        "events",
+        "send"
+      ],
+      "profiles": [
+        "A",
+        "B"
+      ],
+      "tier": "documentedUnverified",
+      "skills": [
+        "logicapps-actions-connector",
+        "logicapps-settings-connections"
+      ]
+    },
+    {
+      "id": "op.ftp.getFtpFileContent",
+      "kind": "connectorOperation",
+      "title": "FTP - Get File Content",
+      "file": "catalog/connectors.json",
+      "tags": [
+        "content",
+        "file",
+        "ftp",
+        "get"
+      ],
+      "profiles": [
+        "A",
+        "B"
+      ],
+      "tier": "documentedUnverified",
+      "skills": [
+        "logicapps-actions-connector",
+        "logicapps-settings-connections"
+      ]
+    },
+    {
+      "id": "op.ftp.getFileMetadata",
+      "kind": "connectorOperation",
+      "title": "FTP - Get the file metadata",
+      "file": "catalog/connectors.json",
+      "tags": [
+        "file",
+        "ftp",
+        "get",
+        "metadata"
+      ],
+      "profiles": [
+        "A",
+        "B"
+      ],
+      "tier": "documentedUnverified",
+      "skills": [
+        "logicapps-actions-connector",
+        "logicapps-settings-connections"
+      ]
+    },
+    {
+      "id": "op.ftp.createFile",
+      "kind": "connectorOperation",
+      "title": "FTP - Create file",
+      "file": "catalog/connectors.json",
+      "tags": [
+        "create",
+        "file",
+        "ftp"
+      ],
+      "profiles": [
+        "A",
+        "B"
+      ],
+      "tier": "documentedUnverified",
+      "skills": [
+        "logicapps-actions-connector",
+        "logicapps-settings-connections"
+      ]
+    },
+    {
+      "id": "op.ftp.updateFile",
+      "kind": "connectorOperation",
+      "title": "FTP - Update file",
+      "file": "catalog/connectors.json",
+      "tags": [
+        "file",
+        "ftp",
+        "update"
+      ],
+      "profiles": [
+        "A",
+        "B"
+      ],
+      "tier": "documentedUnverified",
+      "skills": [
+        "logicapps-actions-connector",
+        "logicapps-settings-connections"
+      ]
+    },
+    {
+      "id": "op.ftp.deleteFtpFile",
+      "kind": "connectorOperation",
+      "title": "FTP - Delete file",
+      "file": "catalog/connectors.json",
+      "tags": [
+        "delete",
+        "file",
+        "ftp"
+      ],
+      "profiles": [
+        "A",
+        "B"
+      ],
+      "tier": "documentedUnverified",
+      "skills": [
+        "logicapps-actions-connector",
+        "logicapps-settings-connections"
+      ]
+    },
+    {
+      "id": "op.ftp.listFilesInFolder",
+      "kind": "connectorOperation",
+      "title": "FTP - List files and subfolders in a folder",
+      "file": "catalog/connectors.json",
+      "tags": [
+        "files",
+        "folder",
+        "ftp",
+        "in",
+        "list"
+      ],
+      "profiles": [
+        "A",
+        "B"
+      ],
+      "tier": "documentedUnverified",
+      "skills": [
+        "logicapps-actions-connector",
+        "logicapps-settings-connections"
+      ]
+    },
+    {
+      "id": "op.hostFile.generateFileContents",
+      "kind": "connectorOperation",
+      "title": "IBM Host File - Generate Host File Contents",
+      "file": "catalog/connectors.json",
+      "tags": [
+        "contents",
+        "file",
+        "generate",
+        "hostfile",
+        "ibm"
+      ],
+      "profiles": [
+        "A",
+        "B"
+      ],
+      "tier": "documentedUnverified",
+      "skills": [
+        "logicapps-actions-connector",
+        "logicapps-settings-connections"
+      ]
+    },
+    {
+      "id": "op.hostFile.parseFileContents",
+      "kind": "connectorOperation",
+      "title": "IBM Host File - Parse Host File Contents",
+      "file": "catalog/connectors.json",
+      "tags": [
+        "contents",
+        "file",
+        "hostfile",
+        "ibm",
+        "parse"
+      ],
+      "profiles": [
+        "A",
+        "B"
+      ],
+      "tier": "documentedUnverified",
+      "skills": [
+        "logicapps-actions-connector",
+        "logicapps-settings-connections"
+      ]
+    },
+    {
+      "id": "op.mq.receiveMessage",
+      "kind": "connectorOperation",
+      "title": "MQ - Receive message",
+      "file": "catalog/connectors.json",
+      "tags": [
+        "message",
+        "mq",
+        "receive"
+      ],
+      "profiles": [
+        "A",
+        "B"
+      ],
+      "tier": "documentedUnverified",
+      "skills": [
+        "logicapps-actions-connector",
+        "logicapps-settings-connections"
+      ]
+    },
+    {
+      "id": "op.mq.receiveBatch",
+      "kind": "connectorOperation",
+      "title": "MQ - Receive multiple messages",
+      "file": "catalog/connectors.json",
+      "tags": [
+        "batch",
+        "mq",
+        "receive"
+      ],
+      "profiles": [
+        "A",
+        "B"
+      ],
+      "tier": "documentedUnverified",
+      "skills": [
+        "logicapps-actions-connector",
+        "logicapps-settings-connections"
+      ]
+    },
+    {
+      "id": "op.mq.sendBatch",
+      "kind": "connectorOperation",
+      "title": "MQ - Send multiple messages",
+      "file": "catalog/connectors.json",
+      "tags": [
+        "batch",
+        "mq",
+        "send"
+      ],
+      "profiles": [
+        "A",
+        "B"
+      ],
+      "tier": "documentedUnverified",
+      "skills": [
+        "logicapps-actions-connector",
+        "logicapps-settings-connections"
+      ]
+    },
+    {
+      "id": "op.mq.moveMessageToDeadLetterQueue",
+      "kind": "connectorOperation",
+      "title": "MQ - Move message to MQ dead-letter queue",
+      "file": "catalog/connectors.json",
+      "tags": [
+        "dead",
+        "letter",
+        "message",
+        "move",
+        "mq",
+        "queue",
+        "to"
+      ],
+      "profiles": [
+        "A",
+        "B"
+      ],
+      "tier": "documentedUnverified",
+      "skills": [
+        "logicapps-actions-connector",
+        "logicapps-settings-connections"
+      ]
+    },
+    {
+      "id": "op.serviceBus.GetQueues",
+      "kind": "connectorOperation",
+      "title": "Service Bus - Get queues",
+      "file": "catalog/connectors.json",
+      "tags": [
+        "get",
+        "queues",
+        "service",
+        "servicebus"
+      ],
+      "profiles": [
+        "A",
+        "B"
+      ],
+      "tier": "documentedUnverified",
+      "skills": [
+        "logicapps-actions-connector",
+        "logicapps-settings-connections"
+      ]
+    },
+    {
+      "id": "op.serviceBus.GetTopics",
+      "kind": "connectorOperation",
+      "title": "Service Bus - Get topics",
+      "file": "catalog/connectors.json",
+      "tags": [
+        "get",
+        "service",
+        "servicebus",
+        "topics"
+      ],
+      "profiles": [
+        "A",
+        "B"
+      ],
+      "tier": "documentedUnverified",
+      "skills": [
+        "logicapps-actions-connector",
+        "logicapps-settings-connections"
+      ]
+    },
+    {
+      "id": "op.serviceBus.getTopicSubcriptions",
+      "kind": "connectorOperation",
+      "title": "Service Bus - Get topic subscripions",
+      "file": "catalog/connectors.json",
+      "tags": [
+        "get",
+        "service",
+        "servicebus",
+        "subcriptions",
+        "topic"
+      ],
+      "profiles": [
+        "A",
+        "B"
+      ],
+      "tier": "documentedUnverified",
+      "skills": [
+        "logicapps-actions-connector",
+        "logicapps-settings-connections"
+      ]
+    },
+    {
+      "id": "op.serviceBus.GetEntities",
+      "kind": "connectorOperation",
+      "title": "Service Bus - Get all queues and topics",
+      "file": "catalog/connectors.json",
+      "tags": [
+        "entities",
+        "get",
+        "service",
+        "servicebus"
+      ],
+      "profiles": [
+        "A",
+        "B"
+      ],
+      "tier": "documentedUnverified",
+      "skills": [
+        "logicapps-actions-connector",
+        "logicapps-settings-connections"
+      ]
+    },
+    {
+      "id": "op.serviceBus.sendMessages",
+      "kind": "connectorOperation",
+      "title": "Service Bus - Send multiple messages",
+      "file": "catalog/connectors.json",
+      "tags": [
+        "messages",
+        "send",
+        "service",
+        "servicebus"
+      ],
+      "profiles": [
+        "A",
+        "B"
+      ],
+      "tier": "documentedUnverified",
+      "skills": [
+        "logicapps-actions-connector",
+        "logicapps-settings-connections"
+      ]
+    },
+    {
+      "id": "op.sftp.getMetadata",
+      "kind": "connectorOperation",
+      "title": "SFTP - Get file or directory metadata",
+      "file": "catalog/connectors.json",
+      "tags": [
+        "get",
+        "metadata",
+        "sftp"
+      ],
+      "profiles": [
+        "A",
+        "B"
+      ],
+      "tier": "documentedUnverified",
+      "skills": [
+        "logicapps-actions-connector",
+        "logicapps-settings-connections"
+      ]
+    },
+    {
       "id": "expr.fn.chunk",
       "kind": "expressionFunction",
       "title": "chunk",
@@ -9684,6 +10671,185 @@
       "skills": [
         "logicapps-triggers",
         "logicapps-error-handling",
+        "logicapps-actions-connector"
+      ]
+    },
+    {
+      "id": "trigger.azureBlob.whenABlobIsAddedOrModified",
+      "kind": "trigger",
+      "title": "Azure Blob - When a blob is Added or Modified in Azure Storage",
+      "file": "catalog/triggers.json",
+      "tags": [
+        "added",
+        "azure",
+        "azureblob",
+        "blob",
+        "is",
+        "modified",
+        "or",
+        "when"
+      ],
+      "profiles": [
+        "A",
+        "B"
+      ],
+      "tier": "documentedUnverified",
+      "skills": [
+        "logicapps-triggers",
+        "logicapps-actions-connector"
+      ]
+    },
+    {
+      "id": "trigger.azureCosmosDB.whenADocumentIsCreatedOrModified",
+      "kind": "trigger",
+      "title": "Azure Cosmos DB - When an item is created or modified",
+      "file": "catalog/triggers.json",
+      "tags": [
+        "azure",
+        "azurecosmosdb",
+        "created",
+        "document",
+        "is",
+        "modified",
+        "or",
+        "when"
+      ],
+      "profiles": [
+        "A",
+        "B"
+      ],
+      "tier": "documentedUnverified",
+      "skills": [
+        "logicapps-triggers",
+        "logicapps-actions-connector"
+      ]
+    },
+    {
+      "id": "trigger.eventHub.receiveEvents",
+      "kind": "trigger",
+      "title": "Event Hubs - When events are available in Event hub",
+      "file": "catalog/triggers.json",
+      "tags": [
+        "event",
+        "eventhub",
+        "events",
+        "receive"
+      ],
+      "profiles": [
+        "A",
+        "B"
+      ],
+      "tier": "documentedUnverified",
+      "skills": [
+        "logicapps-triggers",
+        "logicapps-actions-connector"
+      ]
+    },
+    {
+      "id": "trigger.ftp.whenFtpFilesAreAddedOrModified",
+      "kind": "trigger",
+      "title": "FTP - When a file is added or updated",
+      "file": "catalog/triggers.json",
+      "tags": [
+        "added",
+        "are",
+        "files",
+        "ftp",
+        "modified",
+        "or",
+        "when"
+      ],
+      "profiles": [
+        "A",
+        "B"
+      ],
+      "tier": "documentedUnverified",
+      "skills": [
+        "logicapps-triggers",
+        "logicapps-actions-connector"
+      ]
+    },
+    {
+      "id": "trigger.mq.pollAvailable",
+      "kind": "trigger",
+      "title": "MQ - When message is available in a queue",
+      "file": "catalog/triggers.json",
+      "tags": [
+        "available",
+        "mq",
+        "poll"
+      ],
+      "profiles": [
+        "A",
+        "B"
+      ],
+      "tier": "documentedUnverified",
+      "skills": [
+        "logicapps-triggers",
+        "logicapps-actions-connector"
+      ]
+    },
+    {
+      "id": "trigger.mq.pollMessages",
+      "kind": "trigger",
+      "title": "MQ - When one or more messages are received from a queue (auto-complete)",
+      "file": "catalog/triggers.json",
+      "tags": [
+        "messages",
+        "mq",
+        "poll"
+      ],
+      "profiles": [
+        "A",
+        "B"
+      ],
+      "tier": "documentedUnverified",
+      "skills": [
+        "logicapps-triggers",
+        "logicapps-actions-connector"
+      ]
+    },
+    {
+      "id": "trigger.serviceBus.receiveQueueMessages",
+      "kind": "trigger",
+      "title": "Service Bus - When messages are available in a queue",
+      "file": "catalog/triggers.json",
+      "tags": [
+        "messages",
+        "queue",
+        "receive",
+        "service",
+        "servicebus"
+      ],
+      "profiles": [
+        "A",
+        "B"
+      ],
+      "tier": "documentedUnverified",
+      "skills": [
+        "logicapps-triggers",
+        "logicapps-actions-connector"
+      ]
+    },
+    {
+      "id": "trigger.serviceBus.receiveTopicMessages",
+      "kind": "trigger",
+      "title": "Service Bus - When messages are available in a topic subscription",
+      "file": "catalog/triggers.json",
+      "tags": [
+        "messages",
+        "receive",
+        "service",
+        "servicebus",
+        "topic"
+      ],
+      "profiles": [
+        "A",
+        "B"
+      ],
+      "tier": "documentedUnverified",
+      "skills": [
+        "logicapps-triggers",
         "logicapps-actions-connector"
       ]
     }

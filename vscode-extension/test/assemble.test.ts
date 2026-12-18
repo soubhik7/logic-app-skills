@@ -22,7 +22,7 @@ test('assemblyPlan: common entries are assemblable, the rest say why', () => {
     const buildable = l.entriesOfKind('trigger', 'action', 'connectorOperation');
     const ok = buildable.filter(e => typeof assemblyPlan(l, e.id) === 'object');
     // The share depends on the catalog version; the entries below are the ones builds use most.
-    assert.ok(ok.length >= 10, `only ${ok.length} of ${buildable.length} assemblable`);
+    assert.ok(ok.length >= 60, `only ${ok.length} of ${buildable.length} assemblable`);
     for (const id of ['trigger.recurrence', 'action.initializeVariable', 'action.response', 'op.serviceBus.sendMessage', 'op.serviceBus.completeQueueMessageV2']) { plan(id); }
     const why = assemblyPlan(l, 'connection.serviceBus');
     assert.equal(typeof why, 'string');
@@ -181,4 +181,19 @@ test('unsupportedLiterals: names and endpoints no source has are reported', () =
 
 test('leafPaths: arrays of objects use []', () => {
     assert.deepEqual(leafPaths({ a: { b: [{ c: 1 }, { d: 2 }] }, e: [1, 2] }).map(l => l.path), ['a.b[].c', 'a.b[].d', 'e']);
+});
+
+test('assemblyPlan: derived ServiceProvider shape, defaulted parameter paths and multi-shape scope (A-1)', () => {
+    const l = lib();
+    // Entries that used to be rejected (no path / unexplained leaves / extra shapes) are now assemblable.
+    for (const id of ['op.sql.insertRow', 'op.azureBlob.deleteBlob', 'trigger.sftp.fileAdded', 'trigger.serviceBus.queueSession', 'action.http.childWorkflow', 'op.visualstudioteamservices.getWorkItemDetails', 'action.function', 'action.flatFileDecoding']) { plan(id); }
+    // Identity is built from the entry, never from the model.
+    const p = plan('op.sql.insertRow');
+    const r = assemble(p, { parameters: { tableName: 'dbo.Orders', setColumns: { Id: "@triggerBody()?['id']" } } });
+    const d = r.definition as any;
+    assert.equal(d.type, 'ServiceProvider');
+    assert.equal(d.inputs.serviceProviderConfiguration.operationId, 'insertRow');
+    assert.equal(d.inputs.parameters.tableName, 'dbo.Orders');
+    // Entries with no recorded parameters stay free-form (nothing is invented).
+    assert.equal(typeof assemblyPlan(l, 'op.sql.getRows'), 'string');
 });

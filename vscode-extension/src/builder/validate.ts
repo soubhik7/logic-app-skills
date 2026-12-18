@@ -23,6 +23,13 @@ export interface Issue {
 
 const lower = (xs: string[] | undefined) => (xs ?? []).map(x => x.toLowerCase());
 
+/**
+ * Action / trigger types of the Workflow Definition Language (and the Standard built-ins) that the registry
+ * may not list yet. One of these is a gap in the registry, not a hallucination, so it is a warning.
+ */
+const WDL_ACTION_TYPES = new Set(['apiconnection', 'apiconnectionwebhook', 'appendtoarrayvariable', 'appendtostringvariable', 'compose', 'decrementvariable', 'foreach', 'function', 'http', 'httpwebhook', 'if', 'incrementvariable', 'initializevariable', 'join', 'parsejson', 'query', 'response', 'scope', 'select', 'serviceprovider', 'setvariable', 'switch', 'table', 'terminate', 'until', 'wait', 'workflow', 'xslt', 'liquid', 'xmlvalidation', 'flatfiledecoding', 'flatfileencoding', 'csharpscriptcode', 'javascriptcode', 'agent']);
+const WDL_TRIGGER_TYPES = new Set(['request', 'recurrence', 'http', 'httpwebhook', 'apiconnection', 'apiconnectionnotification', 'apiconnectionwebhook', 'serviceprovider', 'workflow', 'slidingwindow']);
+
 function opTier(reg: VerifiedRegistry | undefined, spId: string, opId: string): 'verified' | 'unverified' | 'unknown' | 'skip' {
     if (!reg?.serviceProviderOperations) { return 'skip'; }
     const match = (o: { serviceProviderId: string; operationId: string }) => o.serviceProviderId === spId && o.operationId === opId;
@@ -125,7 +132,10 @@ export function validateWorkflow(doc: WorkflowDoc, reg: VerifiedRegistry | undef
         if (!isObject(t)) { err(`Trigger '${tn}' is not an object`, tn); continue; }
         const type = String(t.type ?? '');
         if (type.toLowerCase() === 'request') { isHttp = true; }
-        if (reg && knownTriggerTypes.size && !knownTriggerTypes.has(type.toLowerCase())) { err(`Trigger '${tn}' has unknown type '${type}' (not in verified-registry.json)`, tn); }
+        if (reg && knownTriggerTypes.size && !knownTriggerTypes.has(type.toLowerCase())) {
+            if (WDL_TRIGGER_TYPES.has(type.toLowerCase())) { warn(`Trigger '${tn}' has type '${type}', a valid type that is not in verified-registry.json yet — needs designer-export/repo evidence`, tn); }
+            else { err(`Trigger '${tn}' has unknown type '${type}' (not in verified-registry.json)`, tn); }
+        }
         const inputs = isObject(t.inputs) ? t.inputs : {};
         const spc = isObject(inputs.serviceProviderConfiguration) ? inputs.serviceProviderConfiguration : undefined;
         const params = isObject(inputs.parameters) ? inputs.parameters : {};
@@ -164,7 +174,10 @@ export function validateWorkflow(doc: WorkflowDoc, reg: VerifiedRegistry | undef
 
         if (reg && knownActionTypes.size) {
             if (unverifiedActionTypes.has(lt)) { warn(`UNVERIFIED action type '${type}' ('${name}') — needs designer-export/repo evidence`, name); }
-            else if (!knownActionTypes.has(lt)) { err(`'${name}' has unknown action type '${type}' (not in verified-registry.json)`, name); }
+            else if (!knownActionTypes.has(lt)) {
+                if (WDL_ACTION_TYPES.has(lt)) { warn(`'${name}' has action type '${type}', a valid type that is not in verified-registry.json yet — needs designer-export/repo evidence`, name); }
+                else { err(`'${name}' has unknown action type '${type}' (not in verified-registry.json)`, name); }
+            }
         }
 
         const ra = isObject(a.runAfter) ? a.runAfter : {};

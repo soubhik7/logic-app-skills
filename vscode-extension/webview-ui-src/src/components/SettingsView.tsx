@@ -66,7 +66,7 @@ function AiEngine({ s }: { s: SessionView }) {
     const [region, setRegion] = useState(ai.watsonx.region);
     const [teamId, setTeamId] = useState(ai.bob.teamId);
     const [busy, setBusy] = useState<'' | 'test' | 'save' | 'models'>('');
-    const [result, setResult] = useState<{ ok: boolean; error?: string } | undefined>();
+    const [result, setResult] = useState<{ ok: boolean; error?: string; note?: string } | undefined>();
     const [models, setModels] = useState<ModelView[]>(ai.provider === sel ? ai.models : []);
     const status = ai.providers.find(p => p.id === sel)!;
     const isActive = ai.provider === sel;
@@ -91,7 +91,7 @@ function AiEngine({ s }: { s: SessionView }) {
     const extraFields = sel === 'watsonx' || sel === 'bob';
     const test = async () => {
         setBusy('test');
-        try { setResult(await call<{ ok: boolean; error?: string }>('aiValidate', keyParams())); }
+        try { setResult(await call<{ ok: boolean; error?: string; note?: string }>('aiValidate', keyParams())); }
         catch (e) { setResult({ ok: false, error: (e as Error).message }); } finally { setBusy(''); }
     };
     const save = async () => {
@@ -178,7 +178,7 @@ function AiEngine({ s }: { s: SessionView }) {
                             <button className="btn primary" disabled={!!busy || (!key && !(extraFields && status.configured))} onClick={() => void save()}>{busy === 'save' ? <Loader2 size={14} className="spark" /> : <Check size={14} />}{t('common.save')}</button>
                             {status.configured && <button className="btn ghost danger" disabled={!!busy} onClick={() => void act('aiForgetKey', { provider: sel })}><Trash2 size={14} />{t('ai.forget')}</button>}
                         </div>
-                        {result && <div className={cx('banner small', result.ok ? 'ok' : 'err')} style={{ marginBottom: 12 }}>{result.ok ? <CheckCircle2 size={15} /> : <XCircle size={15} />}<div>{result.ok ? t('ai.valid') : t('ai.invalid', { e: result.error ?? '' })}</div></div>}
+                        {result && <div className={cx('banner small', result.ok ? 'ok' : 'err')} style={{ marginBottom: 12 }}>{result.ok ? <CheckCircle2 size={15} /> : <XCircle size={15} />}<div>{result.ok ? t('ai.valid') : t('ai.invalid', { e: result.error ?? '' })}{result.ok && result.note ? <div className="muted small" style={{ marginTop: 4 }}>{result.note}</div> : null}</div></div>}
                     </>
                 )}
 

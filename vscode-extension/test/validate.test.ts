@@ -57,3 +57,11 @@ test('HTTP trigger without a Response is an error', () => {
     const issues = validateWorkflow(wf, lib().registry);
     assert.ok(issues.some(i => i.severity === 'error' && /no Response action/.test(i.message)));
 });
+
+test('A-8: a valid WDL type the registry lacks is a warning; an invented type is still an error', () => {
+    const reg: any = { triggerTypes: { verifiedInRepo: ['Request'] }, actionTypes: { verifiedInRepo: ['Compose'] } };
+    const doc = (t: string) => ({ definition: { triggers: { manual: { type: 'Request', kind: 'Http' } }, actions: { A: { type: t, inputs: {}, runAfter: {} } } }, kind: 'Stateful' });
+    const msgs = (t: string) => validateWorkflow(doc(t) as any, reg).filter(i => /action type/.test(i.message));
+    assert.deepEqual(msgs('Switch').map(i => i.severity), ['warning']);
+    assert.deepEqual(msgs('FooBar').map(i => i.severity), ['error']);
+});
