@@ -1,0 +1,77 @@
+{
+  "version": 1,
+  "hooks": {
+    "sessionStart": [
+      {
+        "type": "command",
+        "bash": "pwsh -NoProfile -File .github/hooks/scripts/Start-Session.ps1",
+        "powershell": "pwsh -NoProfile -File .github/hooks/scripts/Start-Session.ps1",
+        "cwd": ".",
+        "timeoutSec": 60
+      }
+    ],
+    "userPromptSubmitted": [
+      {
+        "type": "command",
+        "bash": "pwsh -NoProfile -File .github/hooks/scripts/Write-Ledger.ps1 -Event prompt",
+        "powershell": "pwsh -NoProfile -File .github/hooks/scripts/Write-Ledger.ps1 -Event prompt",
+        "cwd": ".",
+        "timeoutSec": 10
+      }
+    ],
+    "preToolUse": [
+      {
+        "type": "command",
+        "bash": "pwsh -NoProfile -File .github/hooks/scripts/Guard-GovernedFiles.ps1",
+        "powershell": "pwsh -NoProfile -File .github/hooks/scripts/Guard-GovernedFiles.ps1",
+        "cwd": ".",
+        "timeoutSec": 15
+      }
+    ],
+    "postToolUse": [
+      {
+        "type": "command",
+        "bash": "pwsh -NoProfile -File .github/hooks/scripts/Invoke-ValidateOnWrite.ps1",
+        "powershell": "pwsh -NoProfile -File .github/hooks/scripts/Invoke-ValidateOnWrite.ps1",
+        "cwd": ".",
+        "timeoutSec": 120
+      }
+    ],
+    "agentStop": [
+      {
+        "type": "command",
+        "bash": "pwsh -NoProfile -File .github/hooks/scripts/Test-CompletionGate.ps1",
+        "powershell": "pwsh -NoProfile -File .github/hooks/scripts/Test-CompletionGate.ps1",
+        "cwd": ".",
+        "timeoutSec": 180
+      }
+    ],
+    "subagentStop": [
+      {
+        "type": "command",
+        "bash": "pwsh -NoProfile -File .github/hooks/scripts/Test-JudgeOutput.ps1",
+        "powershell": "pwsh -NoProfile -File .github/hooks/scripts/Test-JudgeOutput.ps1",
+        "cwd": ".",
+        "timeoutSec": 15
+      }
+    ],
+    "sessionEnd": [
+      {
+        "type": "command",
+        "bash": "pwsh -NoProfile -File .github/hooks/scripts/Write-Ledger.ps1 -Event end",
+        "powershell": "pwsh -NoProfile -File .github/hooks/scripts/Write-Ledger.ps1 -Event end",
+        "cwd": ".",
+        "timeoutSec": 10
+      }
+    ],
+    "errorOccurred": [
+      {
+        "type": "command",
+        "bash": "pwsh -NoProfile -File .github/hooks/scripts/Write-Ledger.ps1 -Event error",
+        "powershell": "pwsh -NoProfile -File .github/hooks/scripts/Write-Ledger.ps1 -Event error",
+        "cwd": ".",
+        "timeoutSec": 10
+      }
+    ]
+  }
+}

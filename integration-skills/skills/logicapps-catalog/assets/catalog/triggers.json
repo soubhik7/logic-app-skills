@@ -1,0 +1,300 @@
+{
+    "$schema": "../schema/catalog.schema.json",
+    "catalog": "triggers",
+    "schemaVersion": 1,
+    "skillsVersion": "1.3.0",
+    "description": "Every trigger used or documented by the skills. A workflow has exactly one trigger under definition.triggers. Each entry mirrors the designer tabs (about, parameters, settings, codeView) plus outputs, standards, required configuration and pitfalls.",
+    "conventions": { "profiles": "A = Mars EDI (Service Bus/SFTP), B = StarterKit (HTTP/Recurrence)", "labels": "about.labelsVerified=false means the designer display strings were not captured; use them only as search hints" },
+    "entries": [
+        {
+            "id": "trigger.request",
+            "kind": "trigger",
+            "title": "HTTP Request trigger (When an HTTP request is received)",
+            "summary": "Starts a run when an HTTP request hits the workflow's callback URL. Used for synchronous APIs, child workflows and orchestrators. Must be paired with a Response action on every path.",
+            "tags": ["http", "request", "api", "child-workflow", "sync", "webhook"],
+            "profiles": ["A", "B"],
+            "verification": { "tier": "verifiedInRepo", "evidence": ["B:wf-approved-ir-api#When_an_HTTP_request_is_received (no inputs)", "B:wf-ado-ir-fetch#When_an_HTTP_request_is_received (schema)", "B:wf-ado-ppt-generator (schema with enum/minimum)", "B:wf-leanix-sync-*-paging (no inputs)", "example:src/LogicApp/wf-Comprehensive-OrderProcessing (method + relativePath)"] },
+            "skills": ["logicapps-triggers", "logicapps-http-api", "logicapps-sync-proxy", "design-decomposition"],
+            "related": ["action.response", "action.workflow", "pattern.errorHandling.httpProfile", "pattern.apimFrontedReadApi", "config.apimNamedValues"],
+            "about": { "designerName": "When an HTTP request is received", "designerGroup": "Request", "connector": "Request", "connectorType": "In-app", "operationNote": null, "designerTags": null, "type": "Request", "kind": "Http", "labelsVerified": false, "labelEvidence": "trigger key in every StarterKit workflow is When_an_HTTP_request_is_received (designer default name)" },
+            "parameters": [
+                { "name": "method", "path": "inputs.method", "type": "string", "required": false, "description": "Allowed HTTP verb. Omitted = any verb (all StarterKit triggers).", "allowed": ["GET", "POST", "PUT", "PATCH", "DELETE"], "example": "POST" },
+                { "name": "relativePath", "path": "inputs.relativePath", "type": "string", "required": false, "description": "Extra path segments, may include {parameters}; read with triggerOutputs()?['relativePathParameters'].", "example": "/orders/process" },
+                { "name": "schema", "path": "inputs.schema", "type": "JSON schema object", "required": false, "description": "Request body schema. Gives typed tokens; invalid body -> automatic 400 (Profile A practice). Use nullable types and 'any type' {} where inputs vary.", "projectStandard": "Required whenever triggerBody() is read; omit only for query-string-only APIs." }
+            ],
+            "settings": {
+                "applicable": ["setting.concurrency.trigger", "setting.triggerConditions", "setting.secureData", "setting.operationOptions", "setting.clientTrackingId"],
+                "projectDefaults": { "concurrency": "none (throttle in APIM) unless backend capacity requires", "secureData": "off; on when the body carries tokens/PII" }
+            },
+            "codeView": {
+                "When_an_HTTP_request_is_received": {
+                    "type": "Request",
+                    "kind": "Http",
+                    "inputs": {
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "organization": { "type": "string" },
+                                "project": { "type": "string" },
+                                "workItemType": { "type": ["string", "null"] },
+                                "epicId": { "type": ["integer", "null"] },
+                                "workItemIds": { "type": ["array", "null"], "items": { "type": "integer" } }
+                            },
+                            "required": ["organization", "project"]
+                        }
+                    }
+                }
+            },
+            "examples": [
+                { "id": "trigger.request.ex.noInputs", "title": "Query-string read API / body-less worker", "profile": "B", "source": "B:wf-approved-ir-api, B:wf-leanix-sync-businessapp-paging", "language": "json", "code": { "When_an_HTTP_request_is_received": { "type": "Request", "kind": "Http" } } },
+                { "id": "trigger.request.ex.anyType", "title": "Scalar-or-array input declared as 'any type'", "profile": "B", "source": "B:wf-ado-status-master", "language": "json", "code": { "schema": { "type": "object", "properties": { "epicId": {}, "slideAction": {}, "slideNumbers": {}, "previewOnly": { "type": "boolean" } }, "required": ["organization", "project"] } }, "notes": "Normalise with expr.pattern.scalarOrArray." },
+                { "id": "trigger.request.ex.enum", "title": "Enum and minimum constraints", "profile": "B", "source": "B:wf-ado-ppt-generator", "language": "json", "code": { "slide_action": { "type": "string", "enum": ["add", "update"] }, "slide_number": { "type": "integer", "minimum": 1 } } },
+                { "id": "trigger.request.ex.profileA", "title": "POST with schema and required fields", "profile": "A", "source": "skill:logicapps-triggers section 3", "language": "json", "code": { "When_a_HTTP_request_is_received": { "type": "Request", "kind": "Http", "inputs": { "method": "POST", "schema": { "type": "object", "properties": { "id": { "type": "string" } }, "required": ["id"] } } } } },
+                { "id": "trigger.request.ex.relativePath", "title": "relativePath", "profile": "A", "source": "example:src/LogicApp/wf-Comprehensive-OrderProcessing (authored example)", "language": "json", "code": { "inputs": { "method": "POST", "relativePath": "/orders/process", "schema": { "type": "object" } } } }
+            ],
+            "outputs": [
+                { "expression": "@triggerBody()", "description": "parsed JSON body" },
+                { "expression": "@triggerBody()?['field']", "description": "null-safe field" },
+                { "expression": "@triggerOutputs()?['headers']?['x-correlation-id']", "description": "request header" },
+                { "expression": "@triggerOutputs()?['queries']?['op']", "description": "query-string parameter (wf-approved-ir-api)" },
+                { "expression": "@triggerOutputs()?['relativePathParameters']?['id']", "description": "relativePath parameter (coreWdl)" }
+            ],
+            "standards": [
+                "Every path (success, validation error, Catch) ends in exactly one Response; a missing Response leaves the caller waiting until the ~230 s gateway limit.",
+                "Front with APIM (JWT/subscription key, IP filter); never publish or log the callback URL or its sig; keep sig as a Key Vault-backed APIM named value.",
+                "Schema with required fields when the body is used; nullable optional fields as [\"type\",\"null\"].",
+                "Child workflows: trigger schema = contract; respond 200/4xx/5xx so the parent can branch on statusCode.",
+                "Long work: return 202 and continue asynchronously (queue) rather than holding the request."
+            ],
+            "required": { "actions": ["action.response on every path"], "apim": ["policy rewrite-uri to /api/<workflow>/triggers/When_an_HTTP_request_is_received/invoke", "named values for base URL and sig"], "appSettings": [] },
+            "pitfalls": [
+                "No schema -> triggerBody() is untyped; typos in field names are silent nulls.",
+                "Renaming the trigger changes the callback path used by APIM policies (B: apim/policy-api.xml hard-codes the trigger name).",
+                "Query parameters are strings: cast (int(), bool()) before comparing."
+            ],
+            "limits": [ { "item": "synchronous response time", "value": "about 230 s (verify current docs)", "source": "skill:quality-performance-limits" } ]
+        },
+        {
+            "id": "trigger.recurrence",
+            "kind": "trigger",
+            "title": "Recurrence (schedule)",
+            "summary": "Starts a run on a schedule. In Profile B it is only the clock for wf-leanix-syncall-recurring, which fans out to child sync workflows.",
+            "tags": ["schedule", "recurrence", "timer", "batch", "polling"],
+            "profiles": ["A", "B"],
+            "verification": { "tier": "verifiedInRepo", "evidence": ["B:wf-leanix-syncall-recurring#Recurrence_30_min"] },
+            "skills": ["logicapps-triggers", "design-integration-patterns"],
+            "related": ["pattern.P14", "pattern.P9", "finding.F-001", "finding.F-018", "setting.concurrency.trigger"],
+            "about": { "designerName": "Recurrence", "designerGroup": "Schedule", "connector": "Schedule", "connectorType": "In-app", "type": "Recurrence", "kind": null, "labelsVerified": false },
+            "parameters": [
+                { "name": "frequency", "path": "recurrence.frequency", "type": "string", "required": true, "allowed": ["Second", "Minute", "Hour", "Day", "Week", "Month"], "example": "Minute" },
+                { "name": "interval", "path": "recurrence.interval", "type": "integer", "required": true, "example": 30 },
+                { "name": "timeZone", "path": "recurrence.timeZone", "type": "string", "required": false, "projectStandard": "always set; UTC unless the business calendar needs a local zone", "example": "UTC" },
+                { "name": "startTime", "path": "recurrence.startTime", "type": "string (ISO 8601)", "required": false },
+                { "name": "schedule", "path": "recurrence.schedule", "type": "object (hours, minutes, weekDays, monthDays)", "required": false, "description": "Fixed run times for Day/Week/Month frequencies" }
+            ],
+            "settings": { "applicable": ["setting.concurrency.trigger", "setting.triggerConditions"], "projectDefaults": { "concurrency": "runs: 1 unless every run is idempotent and overlap is safe" } },
+            "codeView": { "Recurrence_30_min": { "type": "Recurrence", "recurrence": { "frequency": "Minute", "interval": 30, "timeZone": "UTC" }, "runtimeConfiguration": { "concurrency": { "runs": 1 } } } },
+            "examples": [
+                { "id": "trigger.recurrence.ex.repoAsIs", "title": "As found in the repo (defect: runs every 30 HOURS)", "profile": "B", "source": "B:wf-leanix-syncall-recurring", "language": "json", "code": { "Recurrence_30_min": { "type": "Recurrence", "recurrence": { "interval": 30, "frequency": "Hour" } } }, "notes": "finding.F-001: name says 30 min; also no timeZone/concurrency (finding.F-018)." },
+                { "id": "trigger.recurrence.ex.profileA", "title": "Hourly, UTC, serial", "profile": "A", "source": "skill:logicapps-triggers section 4", "language": "json", "code": { "Recurrence": { "type": "Recurrence", "recurrence": { "frequency": "Hour", "interval": 1, "timeZone": "UTC" }, "runtimeConfiguration": { "concurrency": { "runs": 1 } } } } }
+            ],
+            "outputs": [ { "expression": "@utcNow()", "description": "use the run time, not trigger outputs, for windows" } ],
+            "standards": ["timeZone set (UTC default) and concurrency runs: 1 unless idempotent.", "Trigger name must agree with the cadence (validator warns on mismatch).", "Poll-and-process: Recurrence -> list -> Foreach (sequential) -> mark processed -> summary log (pattern.P9)."],
+            "pitfalls": ["frequency/interval mismatch with the name (finding.F-001).", "Overlapping runs when a run takes longer than the interval."]
+        },
+        {
+            "id": "trigger.serviceBus.queue.peekLock",
+            "kind": "trigger",
+            "title": "Service Bus queue, peek-lock (one run per message) - PROJECT DEFAULT (Profile A)",
+            "summary": "Receives messages from a queue with peek-lock; splitOn creates one run per message; every path must Complete or Dead-letter using the message lockToken.",
+            "tags": ["servicebus", "queue", "peek-lock", "messaging", "async"],
+            "profiles": ["A"],
+            "verification": { "tier": "verifiedInRepo", "evidence": ["A:wf-SolacetoMarsSFTP-BillingDocument (registry: /serviceProviders/serviceBus peekLockQueueMessagesV2)"] },
+            "skills": ["logicapps-triggers", "logicapps-error-handling", "logicapps-actions-connector"],
+            "related": ["op.serviceBus.completeQueueMessageV2", "op.serviceBus.deadLetterQueueMessageV2", "connection.serviceBus", "pattern.sbDisposition", "setting.splitOn"],
+            "about": { "designerName": "When messages are available in a queue (peek-lock)", "designerGroup": "Service Bus", "connector": "Service Bus", "connectorType": "In-app", "type": "ServiceProvider", "serviceProviderId": "/serviceProviders/serviceBus", "operationId": "peekLockQueueMessagesV2", "labelsVerified": false, "labelEvidence": "trigger key used by the skills" },
+            "parameters": [ { "name": "queueName", "path": "inputs.parameters.queueName", "type": "string", "required": true, "projectStandard": "@appsetting('<Entity>-SourceQueue')" } ],
+            "settings": { "applicable": ["setting.splitOn", "setting.concurrency.trigger", "setting.triggerConditions"], "projectDefaults": { "splitOn": "@triggerOutputs()?['body']", "concurrency": "runs 10 (<= host.json MaximumRunConcurrency); 1 when ordering matters" } },
+            "codeView": {
+                "When_messages_are_available_in_a_queue_(peek-lock)": {
+                    "type": "ServiceProvider",
+                    "inputs": {
+                        "parameters": { "queueName": "@appsetting('<Entity>-SourceQueue')" },
+                        "serviceProviderConfiguration": { "connectionName": "serviceBus", "operationId": "peekLockQueueMessagesV2", "serviceProviderId": "/serviceProviders/serviceBus" }
+                    },
+                    "runtimeConfiguration": { "concurrency": { "runs": 10 } },
+                    "splitOn": "@triggerOutputs()?['body']"
+                }
+            },
+            "outputs": [
+                { "expression": "@triggerBody()?['contentData']", "description": "message body (parsed JSON when content type is JSON; otherwise base64 -> base64ToString + json)" },
+                { "expression": "@triggerBody()?['lockToken']", "description": "needed to Complete / Dead-letter" },
+                { "expression": "@triggerBody()?['userProperties']", "description": "custom properties (e.g. messageType, x-correlation-id)" },
+                { "expression": "@triggerBody()?['messageId']", "description": "broker message id" }
+            ],
+            "standards": ["Pair with Complete/Dead-letter on every path (rule R4).", "Queue LockDuration (queue.json, default 0:05:00) must exceed worst-case run time.", "Queue in pipelines/Utilities/ServiceBus/<ENV>/queue.json for all 5 envs; <Entity>-SourceQueue setting in all env files."],
+            "required": { "connections": ["connection.serviceBus"], "appSettings": ["<Entity>-SourceQueue"], "files": ["pipelines/Utilities/ServiceBus/{DEV,QA,STAGE,PROD,DR}/queue.json"], "rbac": ["Azure Service Bus Data Receiver on the queue (when MI is used)"] },
+            "pitfalls": ["Missing splitOn -> array in one run.", "Lock lost (MessageLockLost) when the run outlives LockDuration.", "Trigger conditions leave filtered messages locked until expiry."]
+        },
+        {
+            "id": "trigger.serviceBus.queue.peekLock.batch",
+            "kind": "trigger",
+            "title": "Service Bus queue, BATCH peek-lock (N messages per run)",
+            "summary": "One run receives up to N messages as an array; each item is settled individually with its own lockToken.",
+            "tags": ["servicebus", "batch", "peek-lock", "throughput"],
+            "profiles": ["A"],
+            "verification": { "tier": "documentedUnverified", "evidence": ["skill:logicapps-triggers section 1b", "skill:design-intake examples/magento-petc-slsae-landscape.md (D2)"], "verifyBeforeUse": true, "notes": "Parameter maxMessageCount is UNVERIFIED (registry triggerParameters); confirm with a designer export." },
+            "skills": ["logicapps-triggers", "logicapps-loops", "quality-performance-limits"],
+            "related": ["trigger.serviceBus.queue.peekLock", "action.foreach", "loop.foreach.perItemTryCatch"],
+            "about": { "designerName": "When messages are available in a queue (peek-lock)", "connector": "Service Bus", "connectorType": "In-app", "type": "ServiceProvider", "serviceProviderId": "/serviceProviders/serviceBus", "operationId": "peekLockQueueMessagesV2", "labelsVerified": false },
+            "parameters": [
+                { "name": "queueName", "path": "inputs.parameters.queueName", "type": "string", "required": true, "projectStandard": "@appsetting('<Entity>-SourceQueue')" },
+                { "name": "maxMessageCount", "path": "inputs.parameters.maxMessageCount", "type": "integer", "required": "UNVERIFIED", "projectStandard": "@int(appsetting('<Entity>-MaxBatchSize'))" }
+            ],
+            "settings": { "applicable": ["setting.concurrency.trigger"], "projectDefaults": { "concurrency": "runs 1", "splitOn": "none" } },
+            "codeView": {
+                "When_messages_are_available_in_a_queue_(peek-lock)": {
+                    "type": "ServiceProvider",
+                    "inputs": {
+                        "parameters": { "queueName": "@appsetting('<Entity>-SourceQueue')", "maxMessageCount": "@int(appsetting('<Entity>-MaxBatchSize'))" },
+                        "serviceProviderConfiguration": { "connectionName": "serviceBus", "operationId": "peekLockQueueMessagesV2", "serviceProviderId": "/serviceProviders/serviceBus" }
+                    },
+                    "runtimeConfiguration": { "concurrency": { "runs": 1 } }
+                }
+            },
+            "outputs": [ { "expression": "@triggerBody()", "description": "array of messages: each has contentData, lockToken, messageId, userProperties" } ],
+            "standards": [
+                "Foreach over the array with repetitions = downstream limit; per-item Scope with its own try/catch; settle every message individually.",
+                "One bad message must not fail the batch; collect failures without parallel AppendToArray (return per-item results, then Select/Filter).",
+                "LockDuration > whole batch time; MaxDeliveryCount accounts for redelivery of the whole batch.",
+                "Log Received per message and a batch summary (received/succeeded/failed).",
+                "Settings <Entity>-MaxBatchSize, <Entity>-DownstreamConcurrency in all env files; no literal 50 in JSON."
+            ],
+            "pitfalls": ["Throughput: 1200 messages / batch 50 / runs 1 = 24 sequential runs - check the SLA."]
+        },
+        {
+            "id": "trigger.serviceBus.topic.peekLock",
+            "kind": "trigger",
+            "title": "Service Bus topic subscription, peek-lock",
+            "summary": "Like the queue trigger but reads a topic subscription; settle with the topic operations.",
+            "tags": ["servicebus", "topic", "subscription", "peek-lock"],
+            "profiles": ["A"],
+            "verification": { "tier": "documentedUnverified", "evidence": ["skill:logicapps-triggers section 2", "registry: peekLockTopicMessagesV2 documentedUnverified"], "verifyBeforeUse": true },
+            "skills": ["logicapps-triggers"],
+            "related": ["op.serviceBus.completeTopicMessageV2", "op.serviceBus.deadLetterTopicMessageV2"],
+            "about": { "designerName": "When messages are available in a topic subscription (peek-lock)", "connector": "Service Bus", "connectorType": "In-app", "type": "ServiceProvider", "serviceProviderId": "/serviceProviders/serviceBus", "operationId": "peekLockTopicMessagesV2", "labelsVerified": false },
+            "parameters": [
+                { "name": "topicName", "path": "inputs.parameters.topicName", "type": "string", "required": true, "projectStandard": "@appsetting('<Entity>-SourceTopic')" },
+                { "name": "subscriptionName", "path": "inputs.parameters.subscriptionName", "type": "string", "required": true, "projectStandard": "@appsetting('<Entity>-SourceSubscription')" }
+            ],
+            "settings": { "applicable": ["setting.splitOn", "setting.concurrency.trigger"] },
+            "codeView": {
+                "When_messages_are_available_in_a_topic_subscription_(peek-lock)": {
+                    "type": "ServiceProvider",
+                    "inputs": {
+                        "parameters": { "topicName": "@appsetting('<Entity>-SourceTopic')", "subscriptionName": "@appsetting('<Entity>-SourceSubscription')" },
+                        "serviceProviderConfiguration": { "connectionName": "serviceBus", "operationId": "peekLockTopicMessagesV2", "serviceProviderId": "/serviceProviders/serviceBus" }
+                    },
+                    "runtimeConfiguration": { "concurrency": { "runs": 10 } },
+                    "splitOn": "@triggerOutputs()?['body']"
+                }
+            },
+            "standards": ["Complete via completeTopicMessageV2 and dead-letter via deadLetterTopicMessageV2 (params topicName, subscriptionName, lockToken)."]
+        },
+        {
+            "id": "trigger.sftp.fileAdded",
+            "kind": "trigger",
+            "title": "SFTP - when a file is added (or modified)",
+            "summary": "Polls an SFTP folder; one run per file with splitOn; fetch content with getFileContent.",
+            "tags": ["sftp", "file", "polling"],
+            "profiles": ["A"],
+            "verification": { "tier": "documentedUnverified", "evidence": ["skill:logicapps-triggers section 5", "registry: whenFilesAreAdded / whenFilesAreAddedOrModified documentedUnverified"], "verifyBeforeUse": true, "notes": "Confirm the operationId (whenFilesAreAdded vs whenFilesAreAddedOrModified) against the installed extension bundle." },
+            "skills": ["logicapps-triggers", "logicapps-actions-connector"],
+            "related": ["op.sftp.getFileContent", "connection.sftp"],
+            "about": { "designerName": "When a file is added or modified", "connector": "SFTP", "connectorType": "In-app", "type": "ServiceProvider", "serviceProviderId": "/serviceProviders/Sftp", "operationId": "whenFilesAreAdded", "operationIdAlternatives": ["whenFilesAreAddedOrModified"], "labelsVerified": false },
+            "parameters": [ { "name": "folderPath", "path": "inputs.parameters.folderPath", "type": "string", "required": true, "projectStandard": "@appsetting('<Entity>-InboundFolder')" } ],
+            "settings": { "applicable": ["setting.splitOn", "setting.concurrency.trigger"] },
+            "codeView": {
+                "When_a_file_is_added_or_modified": {
+                    "type": "ServiceProvider",
+                    "inputs": {
+                        "parameters": { "folderPath": "@appsetting('<Entity>-InboundFolder')", "triggerCondition": "" },
+                        "serviceProviderConfiguration": { "connectionName": "Sftp", "operationId": "whenFilesAreAdded", "serviceProviderId": "/serviceProviders/Sftp" }
+                    },
+                    "recurrence": { "frequency": "Minute", "interval": 5 },
+                    "splitOn": "@triggerOutputs()?['body']"
+                }
+            },
+            "standards": ["Move/rename/delete the file after success (idempotency), never reprocess silently."]
+        },
+        {
+            "id": "trigger.httpWebhook",
+            "kind": "trigger",
+            "title": "HTTP Webhook trigger",
+            "summary": "Subscribes to an external service with a callback URL and waits for it to call back.",
+            "tags": ["webhook", "callback", "http"],
+            "profiles": ["A", "B"],
+            "verification": { "tier": "coreWdl", "evidence": ["registry triggerTypes.coreWdl"], "verifyBeforeUse": true, "notes": "Not used in either repo. Get the exact shape from a designer export before use." },
+            "skills": ["logicapps-triggers", "design-integration-patterns"],
+            "related": ["pattern.P12"],
+            "about": { "type": "HttpWebhook", "connectorType": "In-app", "labelsVerified": false },
+            "standards": ["Prefer a Request trigger + correlation id for callbacks (pattern.P12) unless the provider requires webhook subscribe/unsubscribe."]
+        },
+        {
+            "id": "trigger.apiConnection",
+            "kind": "trigger",
+            "title": "Managed connector polling trigger (ApiConnection)",
+            "summary": "Trigger of a managed (Shared) connector, e.g. a SaaS polling trigger.",
+            "tags": ["managed-connector", "apiConnection", "polling"],
+            "profiles": ["A", "B"],
+            "verification": { "tier": "coreWdl", "evidence": ["registry triggerTypes.coreWdl"], "verifyBeforeUse": true, "notes": "Not used; needs a managedApiConnections entry and designer export." },
+            "skills": ["logicapps-triggers", "logicapps-actions-connector"],
+            "related": ["connection.visualstudioteamservices"],
+            "about": { "type": "ApiConnection", "connectorType": "Shared", "labelsVerified": false },
+            "standards": ["Built-in (In-app) connectors first; managed only when no built-in exists - ask before introducing one."]
+        },
+        {
+            "id": "trigger.apiConnectionWebhook",
+            "kind": "trigger",
+            "title": "Managed connector webhook trigger (ApiConnectionWebhook)",
+            "summary": "Webhook-style trigger of a managed connector.",
+            "tags": ["managed-connector", "webhook"],
+            "profiles": ["A", "B"],
+            "verification": { "tier": "coreWdl", "evidence": ["registry triggerTypes.coreWdl"], "verifyBeforeUse": true, "notes": "Not used; get the designer export first." },
+            "skills": ["logicapps-triggers"],
+            "about": { "type": "ApiConnectionWebhook", "connectorType": "Shared", "labelsVerified": false }
+        },
+        {
+            "id": "trigger.serviceBus.queueSession",
+            "kind": "trigger",
+            "title": "Service Bus session queue (one message per run)",
+            "summary": "Polls a session-enabled queue and starts one run per message; settle with completeMessageInSession / deadLetterMessageInSession.",
+            "tags": ["servicebus", "queue", "session", "messaging", "async"],
+            "profiles": ["A"],
+            "verification": { "tier": "verifiedInRepo", "evidence": ["A:wf-Solace2Salesforce-Account-Process#Once_the_De-batched_Message_is_Availabe_in_Queue_Session (company reference build SF, 2026-12-01)"] },
+            "skills": ["logicapps-triggers", "logicapps-error-handling", "logicapps-actions-connector"],
+            "related": ["op.serviceBus.completeMessageInSession", "op.serviceBus.deadLetterMessageInSession", "connection.serviceBus", "pattern.sbDisposition"],
+            "about": { "designerName": "When a message is received in a queue session", "designerGroup": "Service Bus", "connector": "Service Bus", "connectorType": "In-app", "type": "ServiceProvider", "serviceProviderId": "/serviceProviders/serviceBus", "operationId": "onSingleNewMessageFromQueueSession", "labelsVerified": false, "labelEvidence": "operationId from the reference build; designer label not captured" },
+            "parameters": [ { "name": "queueName", "path": "inputs.parameters.queueName", "type": "string", "required": true, "projectStandard": "@appsetting('<Entity>-ProcessQueue')" } ],
+            "settings": { "applicable": ["setting.concurrency.trigger"], "projectDefaults": { "recurrence": "interval 5, frequency Second", "concurrency": "runs 5 (<= host.json MaximumRunConcurrency)" } },
+            "codeView": {
+                "When_a_message_is_received_in_a_queue_session": {
+                    "type": "ServiceProvider",
+                    "kind": "Polling",
+                    "inputs": {
+                        "parameters": { "queueName": "@appsetting('<Entity>-ProcessQueue')" },
+                        "serviceProviderConfiguration": { "connectionName": "serviceBus", "operationId": "onSingleNewMessageFromQueueSession", "serviceProviderId": "/serviceProviders/serviceBus" }
+                    },
+                    "recurrence": { "interval": 5, "frequency": "Second" },
+                    "runtimeConfiguration": { "concurrency": { "runs": 5 } }
+                }
+            },
+            "outputs": [
+                { "expression": "@triggerBody()?['contentData']", "description": "message body" },
+                { "expression": "@triggerBody()?['messageId']", "description": "needed to Complete / Dead-letter in the session" },
+                { "expression": "@triggerBody()?['userProperties']", "description": "custom properties" }
+            ],
+            "standards": ["No splitOn: the trigger already delivers one message per run.", "Settle on every path with the session operations (rule R4).", "Use when the producer sets a SessionId (e.g. de-batched messages that must stay in order per key)."]
+        }
+    ]
+}

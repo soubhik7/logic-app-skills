@@ -1,0 +1,13 @@
+{
+    "workflows": [
+        {
+            "name": "wf-orders-get-status",
+            "steps": [
+                { "id": "S1", "name": "Compose_Order", "kind": "compose" },
+                { "id": "S2", "name": "Lookup_Customer_Credit", "kind": "http" },
+                { "id": "S3", "name": "Send_Audit_Event", "kind": "http", "outOfScope": true },
+                { "id": "S4", "name": "Check_Order_Total", "kind": "if", "then": [ { "id": "S4a", "name": "Reject_Large_Order", "kind": "compose" } ] }
+            ]
+        }
+    ]
+}

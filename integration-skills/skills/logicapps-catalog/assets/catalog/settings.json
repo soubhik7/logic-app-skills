@@ -1,0 +1,302 @@
+{
+    "$schema": "../schema/catalog.schema.json",
+    "catalog": "settings",
+    "schemaVersion": 1,
+    "skillsVersion": "1.3.0",
+    "description": "Everything on the designer Settings tab of a trigger/action, with the JSON it writes into workflow.json, where it applies, the project standard value and pitfalls. Action/trigger entries reference these ids in settings.applicable.",
+    "conventions": {
+        "designerTabs": "Parameters | Settings | Code view | About (verified on an In-app ServiceProvider action, designer screenshot 2026-10-13)",
+        "serviceProviderSettingsSections": ["Networking (Retry policy)", "Run after", "Security (Secure inputs, Secure outputs)", "Tracking (Tracked properties)"],
+        "placement": "retryPolicy lives inside inputs for Http, ServiceProvider, ApiConnection and InvokeFunction actions; runtimeConfiguration, limit, operationOptions, trackedProperties and runAfter are siblings of inputs."
+    },
+    "entries": [
+        {
+            "id": "setting.retryPolicy",
+            "kind": "setting",
+            "title": "Retry policy (Networking)",
+            "summary": "How the runtime retries an outbound call that fails with 408, 429, 5xx or a connectivity exception. Choices: Default, None, Fixed interval, Exponential interval.",
+            "tags": ["retry", "networking", "resilience", "http", "serviceProvider", "apiConnection"],
+            "profiles": ["A", "B"],
+            "verification": {
+                "tier": "verifiedInRepo",
+                "evidence": ["A:wf-SolacetoMarsSFTP-BillingDocument (fixed 3 x PT10S on business Http, none on logger) per logicapps-actions-builtin", "A:wf-SendPOtoBiztalk#Lookup_Response_for_BizTalk_Routing_Codes (fixed 5 x PT10S); P2F LLD s.19: API connectivity failures retried 5 times, 10 s apart (company standard, 2026-12-01)", "B:all 14 workflows use {\"type\":\"none\"}", "example:src/LogicApp/wf-Comprehensive-OrderProcessing#HTTP_Post_ERP_Confirmation (exponential)"],
+                "designerEvidence": "Settings > Networking > Retry policy: 'A retry policy applies to intermittent failures, characterized as HTTP status codes 408, 429, and 5xx, in addition to any connectivity exceptions. The default is an exponential interval policy set to retry 4 times.' Dropdown value shown: None.",
+                "notes": "Documented properties: type, count, interval, minimumInterval, maximumInterval. 'httpStatusCodes' appears in the Profile A standard but is not part of that documented list - UNVERIFIED; the designer text says 408/429/5xx are retried anyway."
+            },
+            "skills": ["logicapps-error-handling", "logicapps-actions-builtin", "standards-project"],
+            "related": ["action.http", "op.*", "rule.R6", "finding.F-014"],
+            "designer": { "tab": "Settings", "section": "Networking", "label": "Retry policy", "control": "dropdown: Default | None | Exponential interval | Fixed interval (+ Count, Interval, Minimum/Maximum interval fields)" },
+            "json": {
+                "path": "inputs.retryPolicy",
+                "shapes": {
+                    "none": { "type": "none" },
+                    "fixed": { "type": "fixed", "count": 3, "interval": "PT10S" },
+                    "exponential": { "type": "exponential", "count": 3, "interval": "PT7S", "minimumInterval": "PT5S", "maximumInterval": "PT30S" },
+                    "default": "omit retryPolicy entirely (exponential, 4 retries)"
+                }
+            },
+            "appliesTo": ["Http", "ServiceProvider", "ApiConnection", "InvokeFunction", "Function"],
+            "projectStandard": [
+                "Profile A: business Http = {\"type\":\"fixed\",\"count\":5,\"interval\":\"PT10S\",\"httpStatusCodes\":[429,500,502,503,504,408]}; logger Http = {\"type\":\"none\"}; ServiceProvider (SB/SFTP) = default; transforms/variables = none.",
+                "Profile B: currently {\"type\":\"none\"} on every Http/ServiceProvider/ApiConnection/InvokeFunction action. Keep none for non-idempotent writes or when the caller re-runs the whole sync; use fixed 3 x PT10S on idempotent reads (GET, QueryDocuments, executeQuery). Record the decision (D-n).",
+                "Never omit the property on Http (rule R6): an explicit value documents intent and is checked by the validator."
+            ],
+            "pitfalls": [
+                "Retries multiply run time: count x interval must stay below the Service Bus lock duration (Profile A) and the 230 s sync limit (HTTP triggers).",
+                "400/401/403/404 are not retried. 400/403/404 are non-recoverable (Complete); 401 is recoverable (Dead-letter) so the message can be resubmitted after a credential fix.",
+                "Retrying a non-idempotent POST can duplicate side effects - pair with idempotency (pattern.P4)."
+            ],
+            "limits": [ { "item": "count", "value": "max 90 (docs; verify)", "source": "doc:Handle errors and exceptions in Azure Logic Apps" }, { "item": "default policy", "value": "exponential, 4 retries", "source": "designer text" } ]
+        },
+        {
+            "id": "setting.runAfter",
+            "kind": "setting",
+            "title": "Run after",
+            "summary": "Which predecessor(s) and which outcome(s) let this action start. The only thing that orders actions.",
+            "tags": ["runAfter", "ordering", "error-handling", "control-flow"],
+            "profiles": ["A", "B"],
+            "verification": { "tier": "verifiedInRepo", "evidence": ["A:wf-SolacetoMarsSFTP-BillingDocument", "B:wf-ado-status-master#Check_fetch", "B:wf-ado-ir-fetch#Response_-_IR_data_retrieved"], "designerEvidence": "Settings > Run after lists the predecessor (e.g. 'When an HTTP request is received') with its status selection." },
+            "skills": ["logicapps-error-handling", "standards-project", "logicapps-conditions"],
+            "related": ["pattern.errorHandling.profileA", "pattern.errorHandling.httpProfile", "cond.pattern.runAfterBranching"],
+            "designer": { "tab": "Settings", "section": "Run after", "label": "Run after", "control": "predecessor list; per predecessor tick: Is successful | Has failed | Is skipped | Has timed out" },
+            "json": {
+                "path": "runAfter",
+                "shapes": {
+                    "first action in a scope/branch": {},
+                    "default": { "ActionA": ["SUCCEEDED"] },
+                    "error handler": { "ActionA": ["FAILED", "TIMEDOUT"] },
+                    "always run": { "ActionA": ["SUCCEEDED", "FAILED", "TIMEDOUT", "SKIPPED"] },
+                    "join (AND)": { "BranchA": ["SUCCEEDED"], "BranchB": ["SUCCEEDED"] }
+                }
+            },
+            "appliesTo": ["every action"],
+            "projectStandard": [
+                "Set runAfter explicitly on every action; {} only for the first action of a scope/branch/loop (rule R8).",
+                "Multiple keys = AND: every listed predecessor must reach one of its listed states.",
+                "Include SKIPPED when a predecessor may be skipped, or the action is skipped too.",
+                "Business actions after a logger call must runAfter the previous BUSINESS action, never the logger (Profile A).",
+                "Catch scope: runAfter Try [FAILED, TIMEDOUT] (HTTP workflows: at least FAILED, TIMEDOUT strongly recommended).",
+                "Spell statuses in one style per workflow (validator lists SUCCEEDED/FAILED/SKIPPED/TIMEDOUT; comparison is case-insensitive, repo also has Succeeded)."
+            ],
+            "pitfalls": [
+                "A runAfter key must be a sibling action in the same scope (validator error otherwise).",
+                "runAfter on [SUCCEEDED] only, after an action allowed to fail, silently skips the rest of the branch.",
+                "Catch with runAfter Try [SUCCEEDED] never handles failures (finding.F-002)."
+            ]
+        },
+        {
+            "id": "setting.secureData",
+            "kind": "setting",
+            "title": "Secure inputs / Secure outputs (Security)",
+            "summary": "Hide an action's inputs and/or outputs in run history (shown as redacted).",
+            "tags": ["security", "secureData", "run-history", "pii", "secrets"],
+            "profiles": ["A", "B"],
+            "verification": {
+                "tier": "coreWdl",
+                "evidence": ["skill:logicapps-oauth-token-caching (Get_Access_Token, Call_Backend_Api)", "skill:standards-logging-datadog (Calling_Datadog_-_Error)", "doc:Secure access and data in Azure Logic Apps"],
+                "designerEvidence": "Settings > Security shows 'Secure inputs' and 'Secure outputs' toggles (both Off on Get_items-Watermarks).",
+                "verifyBeforeUse": true,
+                "notes": "Not used in any Profile B workflow today. Downstream propagation of secured values: check the doc before relying on it."
+            },
+            "skills": ["quality-security-review", "logicapps-oauth-token-caching", "standards-logging-datadog"],
+            "related": ["action.http", "action.workflow", "pattern.oauth.tokenCaching"],
+            "designer": { "tab": "Settings", "section": "Security", "label": "Secure inputs / Secure outputs", "control": "two toggles" },
+            "json": { "path": "runtimeConfiguration.secureData.properties", "shapes": { "inputs only": { "runtimeConfiguration": { "secureData": { "properties": ["inputs"] } } }, "both": { "runtimeConfiguration": { "secureData": { "properties": ["inputs", "outputs"] } } } } },
+            "appliesTo": ["Http", "ServiceProvider", "ApiConnection", "Workflow", "Compose", "SetVariable", "triggers"],
+            "projectStandard": [
+                "Turn on for actions carrying tokens, keys in headers, auth responses or PII (security review checklist).",
+                "Token workflow: inputs AND outputs secured on the caller's Workflow action and on the token Http call."
+            ],
+            "pitfalls": ["Secured data is also hidden from support during incident analysis - log business keys separately (logging pattern).", "Securing outputs of an action you later debug a lot: decide per environment via review, not ad hoc."]
+        },
+        {
+            "id": "setting.trackedProperties",
+            "kind": "setting",
+            "title": "Tracked properties (Tracking)",
+            "summary": "Key/value pairs evaluated from the action's own inputs/outputs and emitted with diagnostics telemetry for searching runs by business key.",
+            "tags": ["tracking", "telemetry", "monitoring", "correlation"],
+            "profiles": ["A", "B"],
+            "verification": { "tier": "coreWdl", "evidence": ["doc:Monitor workflow run history / tracked properties"], "designerEvidence": "Settings > Tracking > Tracked properties (Key | Value grid, empty on Get_items-Watermarks).", "verifyBeforeUse": true, "notes": "Not used in either profile. Values may reference only the current action: @action()?['inputs'] / @action()?['outputs']. Confirm where the values land (Application Insights / Log Analytics) in your telemetry setup." },
+            "skills": ["platform-monitoring-operations"],
+            "related": ["expr.fn.action"],
+            "designer": { "tab": "Settings", "section": "Tracking", "label": "Tracked properties", "control": "Key / Value rows" },
+            "json": { "path": "trackedProperties (sibling of inputs)", "shapes": { "example": { "trackedProperties": { "businessId": "@action()?['inputs']?['parameters']?['queryText']" } } } },
+            "appliesTo": ["most actions"],
+            "projectStandard": ["Use business keys only (no PII/secrets). Prefer the logging sink (Common Logger / Datadog) for business telemetry; tracked properties are a technical aid."],
+            "pitfalls": ["Referencing another action's outputs is not allowed in tracked properties."]
+        },
+        {
+            "id": "setting.concurrency.trigger",
+            "kind": "setting",
+            "title": "Trigger concurrency control",
+            "summary": "Limits how many workflow runs execute in parallel for one trigger; extra runs wait.",
+            "tags": ["concurrency", "trigger", "throughput", "ordering"],
+            "profiles": ["A", "B"],
+            "verification": { "tier": "verifiedInRepo", "evidence": ["A:Service Bus trigger runtimeConfiguration.concurrency.runs 10 (per logicapps-triggers)"], "notes": "Profile B triggers set none (Recurrence parent should set runs: 1)." },
+            "skills": ["logicapps-triggers", "quality-performance-limits"],
+            "related": ["trigger.serviceBus.queue.peekLock", "trigger.recurrence", "config.hostJson", "finding.F-018"],
+            "designer": { "tab": "Settings", "section": "Concurrency Control (triggers)", "label": "Limit / Degree of Parallelism", "control": "toggle + slider (labels UNVERIFIED)" },
+            "json": { "path": "runtimeConfiguration.concurrency.runs (+ maximumWaitingRuns)", "shapes": { "serial": { "runtimeConfiguration": { "concurrency": { "runs": 1 } } }, "bounded": { "runtimeConfiguration": { "concurrency": { "runs": 10 } } } } },
+            "appliesTo": ["triggers"],
+            "projectStandard": ["runs <= host.json Runtime.Trigger.MaximumRunConcurrency (Profile A).", "runs: 1 when ordering matters or for Recurrence parents.", "Batch triggers: runs x Foreach repetitions = concurrent downstream calls."],
+            "pitfalls": ["Raising runs without downstream capacity causes 429s and lock expiry."]
+        },
+        {
+            "id": "setting.concurrency.foreach",
+            "kind": "setting",
+            "title": "For each concurrency (degree of parallelism)",
+            "summary": "How many loop iterations run in parallel (1-50, default 20).",
+            "tags": ["concurrency", "foreach", "loops", "race-condition"],
+            "profiles": ["A", "B"],
+            "verification": { "tier": "verifiedInRepo", "evidence": ["B:wf-ado-status-master#For_each_epic (5)", "B:wf-ado-status-master#For_each_epic_publish (1)", "B:wf-leanix-sync-businessapp-paging#For_each (5), #Apply_to_each (1)"] },
+            "skills": ["logicapps-loops", "quality-performance-limits"],
+            "related": ["action.foreach", "setting.operationOptions", "loop.foreach.sequential"],
+            "designer": { "tab": "Settings", "section": "Concurrency Control", "label": "Degree of Parallelism", "control": "toggle + slider 1-50 (labels UNVERIFIED)" },
+            "json": { "path": "runtimeConfiguration.concurrency.repetitions", "shapes": { "sequential": { "runtimeConfiguration": { "concurrency": { "repetitions": 1 } } }, "parallel5": { "runtimeConfiguration": { "concurrency": { "repetitions": 5 } } } } },
+            "appliesTo": ["Foreach"],
+            "projectStandard": ["repetitions: 1 whenever iterations touch shared state (SetVariable/Append*/Increment*, same file/blob, ordered sends).", "Profile B DB upsert loops: 5; inner update loops: 1."],
+            "pitfalls": ["Default (20 parallel) applies when the property is absent.", "SetVariable in a parallel loop is a race condition."],
+            "limits": [ { "item": "repetitions", "value": "1-50, default 20", "source": "skill:logicapps-loops" } ]
+        },
+        {
+            "id": "setting.operationOptions",
+            "kind": "setting",
+            "title": "operationOptions (behaviour switches)",
+            "summary": "String flag(s) that change built-in behaviour: Sequential (Foreach), DisableAsyncPattern / SuppressWorkflowHeaders (Http), SuppressWorkflowHeadersOnResponse / IncludeAuthorizationHeadersInOutputs (Request trigger), SingleInstance (polling triggers).",
+            "tags": ["operationOptions", "sequential", "async", "headers"],
+            "profiles": ["A", "B"],
+            "verification": { "tier": "coreWdl", "evidence": ["B:wf-ado-ir-fetch#Foreach_work_item (Sequential)", "doc:Schema reference for trigger and action types - operation options"], "verifyBeforeUse": true, "notes": "Only 'Sequential' is used in a repo. Check the other flag names in the schema reference before use." },
+            "skills": ["logicapps-loops", "logicapps-actions-builtin", "logicapps-http-api"],
+            "related": ["setting.concurrency.foreach", "setting.asyncPattern", "action.foreach"],
+            "json": { "path": "operationOptions (sibling of inputs)", "shapes": { "foreachSequential": { "operationOptions": "Sequential" }, "httpNoAsync": { "operationOptions": "DisableAsyncPattern" } } },
+            "appliesTo": ["Foreach", "Http", "Request trigger", "polling triggers"],
+            "projectStandard": ["Use either operationOptions: Sequential or repetitions: 1 for a sequential Foreach - one style per repo."],
+            "pitfalls": ["APIM in front of the StarterKit read API deletes x-ms-workflow-* response headers in policy instead of using the trigger option."]
+        },
+        {
+            "id": "setting.contentTransfer",
+            "kind": "setting",
+            "title": "Content transfer - Allow chunking",
+            "summary": "Chunked transfer for large HTTP message bodies (download/upload in chunks).",
+            "tags": ["chunking", "http", "large-payload", "performance"],
+            "profiles": ["A", "B"],
+            "verification": { "tier": "verifiedInRepo", "evidence": ["A:Calling_Logger_Function_* (per standards-logging)", "B:wf-leanix-sync-*-paging#HTTP_get_nextPageUrl"] },
+            "skills": ["logicapps-actions-builtin", "quality-performance-limits"],
+            "related": ["action.http", "pattern.P8"],
+            "json": { "path": "runtimeConfiguration.contentTransfer.transferMode", "shapes": { "chunked": { "runtimeConfiguration": { "contentTransfer": { "transferMode": "Chunked" } } } } },
+            "appliesTo": ["Http"],
+            "projectStandard": ["Chunked on logger calls and on large-body Http calls (Profile A standard); LeanIX paging GETs use it (Profile B)."],
+            "pitfalls": ["The remote endpoint must support chunked/range transfer; verify before relying on it for uploads."]
+        },
+        {
+            "id": "setting.timeout",
+            "kind": "setting",
+            "title": "Action timeout",
+            "summary": "Maximum duration of one action execution (ISO 8601).",
+            "tags": ["timeout", "http", "sync", "limits"],
+            "profiles": ["A", "B"],
+            "verification": { "tier": "coreWdl", "evidence": ["skill:logicapps-sync-proxy (PT25S on backend call)", "doc:Limits and configuration reference"], "verifyBeforeUse": true, "notes": "Not set in any repo workflow." },
+            "skills": ["logicapps-sync-proxy", "quality-performance-limits"],
+            "related": ["action.http", "trigger.request"],
+            "json": { "path": "limit.timeout (sibling of inputs)", "shapes": { "25s": { "limit": { "timeout": "PT25S" } } } },
+            "appliesTo": ["Http", "ApiConnection", "Workflow", "Function"],
+            "projectStandard": ["Sync proxies: shorter than the caller/APIM timeout and well under ~230 s.", "Outbound Http default is about 2 min per request unless set (verify)."],
+            "pitfalls": ["Timeout x (retries + 1) is the real worst case."]
+        },
+        {
+            "id": "setting.asyncPattern",
+            "kind": "setting",
+            "title": "Asynchronous pattern (202 + polling)",
+            "summary": "Http action follows 202 Accepted + Location polling by default; disable to treat 202 as final.",
+            "tags": ["http", "async", "202", "polling"],
+            "profiles": ["A", "B"],
+            "verification": { "tier": "coreWdl", "evidence": ["doc:Schema reference - asynchronous pattern"], "verifyBeforeUse": true },
+            "skills": ["logicapps-actions-builtin", "design-integration-patterns"],
+            "related": ["action.http", "setting.operationOptions", "pattern.P12"],
+            "json": { "path": "operationOptions", "shapes": { "disable": { "operationOptions": "DisableAsyncPattern" } } },
+            "appliesTo": ["Http"],
+            "projectStandard": ["Leave default unless the downstream returns 202 with a Location you must not poll."]
+        },
+        {
+            "id": "setting.splitOn",
+            "kind": "setting",
+            "title": "Split on (debatching)",
+            "summary": "Creates one workflow run per array item of the trigger output.",
+            "tags": ["trigger", "splitOn", "debatch", "servicebus"],
+            "profiles": ["A"],
+            "verification": { "tier": "verifiedInRepo", "evidence": ["A:wf-SolacetoMarsSFTP-BillingDocument trigger (splitOn @triggerOutputs()?['body'])"] },
+            "skills": ["logicapps-triggers"],
+            "related": ["trigger.serviceBus.queue.peekLock", "trigger.serviceBus.queue.peekLock.batch"],
+            "json": { "path": "splitOn (trigger level)", "shapes": { "perMessage": { "splitOn": "@triggerOutputs()?['body']" } } },
+            "appliesTo": ["triggers returning arrays"],
+            "projectStandard": ["Mandatory on peek-lock queue/topic triggers unless the design is a batch trigger (maxMessageCount)."],
+            "pitfalls": ["Without splitOn one run receives an array and lockToken handling changes per item."]
+        },
+        {
+            "id": "setting.triggerConditions",
+            "kind": "setting",
+            "title": "Trigger conditions",
+            "summary": "Expressions evaluated before a run starts; false = no run is created.",
+            "tags": ["trigger", "conditions", "filter"],
+            "profiles": ["A", "B"],
+            "verification": { "tier": "coreWdl", "evidence": ["skill:logicapps-triggers"], "notes": "Not used in either repo." },
+            "skills": ["logicapps-triggers"],
+            "related": ["trigger.*"],
+            "json": { "path": "conditions (trigger level)", "shapes": { "example": { "conditions": [ { "expression": "@not(empty(triggerBody()?['contentData']?['billingDocumentNumber']))" } ] } } },
+            "appliesTo": ["triggers"],
+            "projectStandard": ["Prefer over an early Terminate when skipped items must not create failed runs."],
+            "pitfalls": ["A peek-lock message filtered out this way stays locked until expiry and is redelivered - use only when that is acceptable."]
+        },
+        {
+            "id": "setting.untilLimits",
+            "kind": "setting",
+            "title": "Until limits (count + timeout)",
+            "summary": "Maximum iterations and maximum duration of an Until loop.",
+            "tags": ["until", "loops", "limits", "paging"],
+            "profiles": ["A", "B"],
+            "verification": { "tier": "verifiedInRepo", "evidence": ["B:wf-leanix-sync-*-paging#Until (count 30, PT1H)"] },
+            "skills": ["logicapps-loops", "logicapps-watermark-paging"],
+            "related": ["action.until", "finding.F-012"],
+            "json": { "path": "limit (Until)", "shapes": { "example": { "limit": { "count": 30, "timeout": "PT1H" } } } },
+            "appliesTo": ["Until"],
+            "projectStandard": ["Always set both (validator error otherwise); defaults 60 / PT1H are too generous.", "After the loop, detect a limit exit and fail/log it."]
+        },
+        {
+            "id": "setting.staticResult",
+            "kind": "setting",
+            "title": "Static result (testing / mocking)",
+            "summary": "Return a configured mock result instead of calling the real operation.",
+            "tags": ["testing", "mock", "static-result"],
+            "profiles": ["A", "B"],
+            "verification": { "tier": "coreWdl", "evidence": ["doc:Test workflows with mock data (static results)"], "verifyBeforeUse": true, "notes": "Not used in either repo; never ship enabled to Prod." },
+            "skills": ["quality-traceability-testing"],
+            "json": { "path": "runtimeConfiguration.staticResult + definition.staticResults", "shapes": { "example": { "runtimeConfiguration": { "staticResult": { "name": "<staticResultName>", "staticResultOptions": "Enabled" } } } } },
+            "appliesTo": ["most actions"],
+            "projectStandard": ["Allowed only in test branches/environments; code review blocks Enabled static results in release builds."]
+        },
+        {
+            "id": "setting.pagination",
+            "kind": "setting",
+            "title": "Pagination (managed connector list actions)",
+            "summary": "Let a supporting connector action follow next links up to a minimum item count.",
+            "tags": ["pagination", "apiConnection", "paging"],
+            "profiles": ["A", "B"],
+            "verification": { "tier": "coreWdl", "evidence": ["doc:Get more data, items, or records by using pagination"], "verifyBeforeUse": true, "notes": "Not used; the LeanIX sync pages manually with Until because it is a plain Http call." },
+            "skills": ["logicapps-loops", "logicapps-watermark-paging"],
+            "json": { "path": "runtimeConfiguration.paginationPolicy.minimumItemCount", "shapes": { "example": { "runtimeConfiguration": { "paginationPolicy": { "minimumItemCount": 1000 } } } } },
+            "appliesTo": ["ApiConnection actions that support paging"]
+        },
+        {
+            "id": "setting.clientTrackingId",
+            "kind": "setting",
+            "title": "Custom tracking id (trigger correlation)",
+            "summary": "Set the run's client tracking id from trigger data so runs can be searched by business key.",
+            "tags": ["correlation", "tracking", "trigger"],
+            "profiles": ["A", "B"],
+            "verification": { "tier": "coreWdl", "evidence": ["doc:Schema reference - trigger correlation"], "verifyBeforeUse": true, "notes": "Not used; logging uses correlationId in LoggingData instead." },
+            "skills": ["platform-monitoring-operations", "standards-logging"],
+            "json": { "path": "correlation.clientTrackingId (trigger level)", "shapes": { "example": { "correlation": { "clientTrackingId": "@{coalesce(triggerBody()?['correlationId'], guid())}" } } } },
+            "appliesTo": ["triggers"]
+        }
+    ]
+}

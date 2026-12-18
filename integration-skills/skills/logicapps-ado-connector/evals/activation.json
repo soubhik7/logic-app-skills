@@ -1,0 +1,118 @@
+{
+  "schemaVersion": 1,
+  "skill": "logicapps-ado-connector",
+  "reviewStatus": "draft",
+  "note": "Generated from whenToUse / description / decision tables (should) and notFor / nearest skills / off-domain (should_not). A skill owner reviews, edits and sets reviewStatus to reviewed.",
+  "thresholds": {
+    "shouldPickRate": 0.8,
+    "shouldNotPickRate": 0.2
+  },
+  "should": [
+    {
+      "id": "S01",
+      "prompt": "Help me with this: a workflow reads Epics / Integration Requests / RAID items from ADO."
+    },
+    {
+      "id": "S02",
+      "prompt": "I am building on wf-ado-ir-fetch, wf-ado-spec-transform, wf-ado-status-master or wf-ado-ppt-generator - what do I need to do?"
+    },
+    {
+      "id": "S03",
+      "prompt": "Help me with this: a workflow reads Epics/Integration Requests/RAID items from ADO or builds on wf-ado-ir-fetch, wf-ado-spec-transform, wf-ado-status-master or wf-ado-ppt-generator."
+    },
+    {
+      "id": "S04",
+      "prompt": "Help me decide: Calls (all verified) - for my Azure DevOps connector & status-deck pipeline work."
+    },
+    {
+      "id": "S05",
+      "prompt": "Build the visualstudioteamservices connector for this integration."
+    },
+    {
+      "id": "S06",
+      "prompt": "What does the project standard say here: Actions are type ApiConnection with host.connection.referenceName visualstudioteamservices and queries.account = ADO organisation from the r?"
+    },
+    {
+      "id": "S07",
+      "prompt": "What does the project standard say here: encodeURIComponent on project and id path segments?"
+    },
+    {
+      "id": "S08",
+      "prompt": "What does the project standard say here: Read /httprequest results defensively: coalesce(body('A')?['relations'], body('A')?['body']?['relations'], json('[]')) (same for fields)?"
+    },
+    {
+      "id": "S09",
+      "prompt": "What does the project standard say here: Foreach over work items is Sequential because iterations append to irs/related/skipped?"
+    },
+    {
+      "id": "S10",
+      "prompt": "What does the project standard say here: Status-deck pipeline: master per epic -> fetch -> spec-transform (Liquid JsonToJson, {request, bundle} -> {spec, warnings, assets}) -> keyed?"
+    },
+    {
+      "id": "S11",
+      "prompt": "I need the Azure DevOps connector & status-deck pipeline rules for this Logic Apps / Azure integration task: Read Azure DevOps work items with the managed visualstudioteamservices ApiConnection (raw /httprequest, typed v2 work item, comments), handle field-name quirks,"
+    }
+  ],
+  "should_not": [
+    {
+      "id": "N01",
+      "prompt": "I am reading from or writing to Service Bus, SFTP, Blob, SQL, Cosmos DB, MQ or Azure DevOps - what do I need to do?",
+      "source": "near-miss",
+      "belongsTo": "logicapps-actions-connector"
+    },
+    {
+      "id": "N02",
+      "prompt": "I am adding any app setting, secret, connection, queue or route - what do I need to do?",
+      "source": "near-miss",
+      "belongsTo": "logicapps-settings-connections"
+    },
+    {
+      "id": "N03",
+      "prompt": "Help me with this: a workflow is triggered by an HTTP request (API, child workflow, orchestrator) rather than a queue.",
+      "source": "near-miss",
+      "belongsTo": "logicapps-http-api"
+    },
+    {
+      "id": "N04",
+      "prompt": "Help me with this: request/response integrations such as sales-order recalculation or material-availability lookups.",
+      "source": "near-miss",
+      "belongsTo": "logicapps-sync-proxy"
+    },
+    {
+      "id": "N05",
+      "prompt": "Help me with this: before creating or editing any workflow, settings, connection, map, test or doc.",
+      "source": "near-miss",
+      "belongsTo": "standards-project"
+    },
+    {
+      "id": "N06",
+      "prompt": "Help me with this: design Brief is APPROVED (Gate 3 passed) and the user wants to generate the workflow.json from a spec file.",
+      "source": "near-miss",
+      "belongsTo": "logicapps-workflow-generator"
+    },
+    {
+      "id": "N07",
+      "prompt": "Explain how Kubernetes horizontal pod autoscaling decides the replica count.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N08",
+      "prompt": "Fix the state update bug in this React component that renders twice.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N09",
+      "prompt": "Write a SQL window function that ranks salespeople by monthly revenue.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N10",
+      "prompt": "Summarise the meeting notes from yesterday into three bullet points.",
+      "source": "off-domain",
+      "belongsTo": null
+    }
+  ]
+}

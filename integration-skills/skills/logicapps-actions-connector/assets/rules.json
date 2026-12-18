@@ -1,0 +1,227 @@
+{
+    "$schema": "../../logicapps-catalog/assets/schema/rules.schema.json",
+    "schemaVersion": 1,
+    "name": "logicapps-actions-connector",
+    "legacyName": "logicapp-connector-actions",
+    "group": "logicapps",
+    "title": "ServiceProvider (built-in connector) actions",
+    "description": "Built-in ServiceProvider connector actions for Logic Apps Standard in this project - Service Bus (send, complete, dead-letter, abandon, defer), SFTP (upload, get, list, delete, rename), plus Azure Blob and SQL patterns - with exact operationIds, connection names and connections.json wiring. Use when reading from or writing to Service Bus, SFTP, Blob or SQL.",
+    "status": "approved",
+    "since": "1.0.0",
+    "phase": "build",
+    "profiles": [
+        "A",
+        "B"
+    ],
+    "summary": "Built-in ServiceProvider actions - Service Bus, SFTP, MQ, Azure Blob, Azure SQL, Cosmos DB - plus the managed Azure DevOps ApiConnection exception, with exact operationIds, parameters, connection names and connections.json wiring. Every operation: catalog connectors.json.",
+    "whenToUse": [
+        "Reading from or writing to Service Bus, SFTP, Blob, SQL, Cosmos DB, MQ or Azure DevOps"
+    ],
+    "loadFirst": [
+        "standards-project"
+    ],
+    "contract": {
+        "provides": [
+            "connector:serviceBus",
+            "connector:sftp",
+            "connector:azureBlob",
+            "connector:sql",
+            "connector:azureCosmosDB",
+            "connector:mq"
+        ],
+        "modes": [
+            "create"
+        ]
+    },
+    "related": [
+        "logicapps-settings-connections",
+        "logicapps-error-handling",
+        "logicapps-ado-connector",
+        "logicapps-watermark-paging",
+        "logicapps-catalog"
+    ],
+    "catalogRefs": [
+        "action.serviceProvider",
+        "action.apiConnection",
+        "connection.*",
+        "op.*",
+        "endpoint.*"
+    ],
+    "findingRefs": [
+        "finding.F-006",
+        "finding.F-007",
+        "finding.F-008"
+    ],
+    "rules": [
+        {
+            "id": "CON-01",
+            "level": "must",
+            "text": "Use ServiceProvider (built-in, In-app) connectors, not managed ApiConnection, unless no built-in exists; ask before introducing a new managed connector."
+        },
+        {
+            "id": "CON-02",
+            "level": "must",
+            "text": "connectionName MUST exist under serviceProviderConnections in connections.json (A: serviceBus, Sftp; B: AzureBlob-2 present, sql/AzureCosmosDB missing - add from a designer export)."
+        },
+        {
+            "id": "CON-03",
+            "level": "must",
+            "text": "Dead-letter description max 4096 chars -> slice(..., 0, 3700).",
+            "profiles": [
+                "A"
+            ]
+        },
+        {
+            "id": "CON-04",
+            "level": "must",
+            "text": "lockToken always from triggerBody()?['lockToken'] (splitOn trigger = the single message).",
+            "profiles": [
+                "A"
+            ]
+        },
+        {
+            "id": "CON-05",
+            "level": "info",
+            "text": "Send retries: default policy is ok; duplicate detection is on - use a stable messageId.",
+            "profiles": [
+                "A"
+            ]
+        },
+        {
+            "id": "CON-06",
+            "level": "must",
+            "text": "Complete only after the downstream side effect succeeded. Order: side effect -> Complete -> Logger(success).",
+            "profiles": [
+                "A"
+            ]
+        },
+        {
+            "id": "CON-07",
+            "level": "must",
+            "text": "SFTP uploads: overWriteFileIfExists false; file name from Set_GeneratedFileName; folder from routing; never log the SSH key; second target = new connection key with its own settings in all env files.",
+            "profiles": [
+                "A"
+            ]
+        },
+        {
+            "id": "CON-08",
+            "level": "must",
+            "text": "Blob: managed identity; container names from app settings; binary content as {\"$content-type\", \"$content\"}; readBlob bytes at body()?['content']?['$content']; archive-then-delete order.",
+            "profiles": [
+                "B"
+            ]
+        },
+        {
+            "id": "CON-09",
+            "level": "mustNot",
+            "text": "Concatenate request/API data into SQL query text; use parameters (UNVERIFIED parameter name - designer export) or executeStoredProcedure."
+        },
+        {
+            "id": "CON-10",
+            "level": "must",
+            "text": "SQL table names from app settings; executeQuery result = array of result sets (first(body()) = rows); executeStoredProcedure results at resultSets/ResultSets.",
+            "profiles": [
+                "B"
+            ]
+        },
+        {
+            "id": "CON-11",
+            "level": "must",
+            "text": "Cosmos: databaseId/containerId from app settings; QueryDocuments rows at body()?['items']; CreateOrUpdateDocument item is a JSON string with isUpsert true; QueryDocuments is tagged PREVIEW in the designer - record the decision.",
+            "profiles": [
+                "B"
+            ]
+        },
+        {
+            "id": "CON-12",
+            "level": "must",
+            "text": "Managed ApiConnection (Azure DevOps): host.connection.referenceName must exist under managedApiConnections; needs access-policy/RBAC deployment.",
+            "profiles": [
+                "B"
+            ]
+        },
+        {
+            "id": "CON-13",
+            "level": "must",
+            "text": "Publish to Solace with an Http POST to the Solace REST API, Basic auth (SolaceUsername / SolacePassword from Key Vault), topic path built from settings + lookup values, and the headers of the Publishing Application Header Standard in lowercase: solace-delivery-mode: persistent, solace-dmq-eligible: true, solace-user-property-x-correlation-id, -x-business-id, -x-transaction-id, -x-business-app-name, -x-tech-app-name, -x-message-schema, -x-applicable-business-segment (from the segment app setting, e.g. petc-rc); optional -x-custom-value, -x-file-name, -x-publisher-environment (DEV|QA|PRE-PROD|PROD|DR). Header values are propagated unchanged from LoggingData. Copy catalog pattern.solace.restPublish; asset asset.solace-rest-api."
+        },
+        {
+            "id": "CON-14",
+            "level": "must",
+            "text": "Read BAI lookup tables with one Http GET <SqlApiEndpoint>/lookups/asObject?tables=<t1>,<t2> (table names from app settings, APIM subscription key from Key Vault) and read values via body(...)?['lookupsAsObjectResponse']?['lookups']?[<table>]?[<key>]?['value1']. Copy catalog pattern.baiLookup.asObject; asset asset.bai-enterprise-lookup."
+        },
+        {
+            "id": "CON-15",
+            "level": "must",
+            "text": "SharePoint (company SharePoint Integration Standard): use Microsoft Graph over Http with the Logic App's system-assigned managed identity (authentication type ManagedServiceIdentity, audience https://graph.microsoft.com) and the Sites.Selected application permission granted to the specific site - least privilege, no user credentials, no tenant-wide Sites.* grant. The SharePoint connector is allowed only with an approved architecture exception (DEC record with justification, authentication, permission model, ownership and security review); without it, quality-security-review raises a High finding."
+        }
+    ],
+    "checklist": [
+        {
+            "id": "CON-CL-1",
+            "text": "serviceProviderConnections.<Name> / managedApiConnections.<Name> present with every param as @appsetting()"
+        },
+        {
+            "id": "CON-CL-2",
+            "text": "Each appsetting in all env files (secrets as Key Vault refs)"
+        },
+        {
+            "id": "CON-CL-3",
+            "text": "Action uses the exact connectionName / referenceName"
+        },
+        {
+            "id": "CON-CL-4",
+            "text": "Failure path covered in Catch"
+        },
+        {
+            "id": "CON-CL-5",
+            "text": "No literal container/table/database names; no SQL string interpolation"
+        },
+        {
+            "id": "CON-CL-6",
+            "text": "SharePoint via Graph + managed identity + Sites.Selected, or an approved exception DEC (CON-15)"
+        }
+    ],
+    "next": [
+        "logicapps-settings-connections",
+        "logicapps-error-handling"
+    ],
+    "notes": [
+        {
+            "at": "SFTP (`serviceProviderId: /serviceProviders/Sftp`, `connectionName: Sftp`)",
+            "text": "- `overWriteFileIfExists: false` is the default standard (a collision then fails -> dead-letter, rather than silently overwriting partner files)."
+        },
+        {
+            "at": "SFTP (`serviceProviderId: /serviceProviders/Sftp`, `connectionName: Sftp`)",
+            "text": "- Never log the SSH key; key comes from Key Vault via `sftp_<instance>_sshPrivateKey`."
+        },
+        {
+            "at": "Azure Blob (built-in `/serviceProviders/AzureBlob`) - verified in `wf-ado-ppt-generator`",
+            "text": "| `uploadBlob` | `containerName`, `blobName`, `content`, `overrideIfExists` | `content` = `{ \"$content-type\": \"<mime>\", \"$content\": \"@body('Fn')?['contentBase64']\" }`; `overrideIfExists` is passed as the string `\"true\"` |"
+        },
+        {
+            "at": "Azure Blob (built-in `/serviceProviders/AzureBlob`) - verified in `wf-ado-ppt-generator`",
+            "text": "| `readBlob` | `containerName`, `blobName` | bytes at `body('Read')?['content']?['$content']` (base64); the workflow treats a failed read as \"no deck yet\" (inferred: a missing blob fails the action), so consumers use `runAfter [Succeeded, Failed]` and test `actions('Read')?['status']` |"
+        },
+        {
+            "at": "Azure Blob (built-in `/serviceProviders/AzureBlob`) - verified in `wf-ado-ppt-generator`",
+            "text": "Connection (verified, `AzureBlob-2`): `parameterSetName: ManagedServiceIdentity`, `parameterValues: { authProvider: { Type: ManagedServiceIdentity }, blobStorageEndpoint: \"@appsetting('AzureBlob_2_blobStorageEndpoint')\", managedIdentityType: SystemAssigned }`. Container names come from an app setting (`skAdoPptStorageContainerName` exists; `wf-ado-ppt-generator` still hard-codes `\"test\"` - fix). Assign the Logic App identity `Storage Blob Data Contributor`."
+        },
+        {
+            "at": "Azure SQL (built-in `/serviceProviders/sql`) - verified in `wf-leanix-sync-*`, `wf-approved-ir-api`",
+            "text": "| `executeQuery` | `query` (string; result = array of result sets, row 1 at `first(body('A'))`) |"
+        },
+        {
+            "at": "Azure SQL (built-in `/serviceProviders/sql`) - verified in `wf-leanix-sync-*`, `wf-approved-ir-api`",
+            "text": "| `executeStoredProcedure` | `storedProcedureName`, `storedProcedureParameters` { name: expression }; result at `body('A')?['resultSets']` (also seen as `ResultSets`) |"
+        },
+        {
+            "at": "Azure SQL (built-in `/serviceProviders/sql`) - verified in `wf-leanix-sync-*`, `wf-approved-ir-api`",
+            "text": "Table names via `@appsetting('…SqlTableName')`. Existing queries interpolate API values into `query` (`WHERE [app_id] = '@{items(…)}'`) - do not copy; use query parameters (parameter name UNVERIFIED, confirm via designer export) or a stored procedure, as `wf-approved-ir-api` does. Retry: `retryPolicy none` is set on every SQL action today."
+        },
+        {
+            "at": "Managed (ApiConnection) connectors",
+            "text": "Prefer a built-in provider. A managed connector is acceptable when no built-in exists and is in use: Azure DevOps `visualstudioteamservices` (`type: ApiConnection`, `host.connection.referenceName`, `method`, `path`, `queries`) - see `logicapps-ado-connector`. Its `managedApiConnections` entry is required in `connections.json` (GAP today), plus access-policy/RBAC deployment in the pipeline. Ask the user before introducing a new one."
+        }
+    ]
+}

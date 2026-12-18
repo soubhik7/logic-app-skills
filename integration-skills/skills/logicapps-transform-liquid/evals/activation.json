@@ -1,0 +1,128 @@
+{
+  "schemaVersion": 1,
+  "skill": "logicapps-transform-liquid",
+  "reviewStatus": "draft",
+  "note": "Generated from whenToUse / description / decision tables (should) and notFor / nearest skills / off-domain (should_not). A skill owner reviews, edits and sets reviewStatus to reviewed.",
+  "thresholds": {
+    "shouldPickRate": 0.8,
+    "shouldNotPickRate": 0.2
+  },
+  "should": [
+    {
+      "id": "S01",
+      "prompt": "Help me with this: a JSON->JSON, JSON->text or XML->JSON/text mapping should be template-driven and readable."
+    },
+    {
+      "id": "S02",
+      "prompt": "Build the liquid map artifact for this integration."
+    },
+    {
+      "id": "S03",
+      "prompt": "Build the liquid transform for this integration."
+    },
+    {
+      "id": "S04",
+      "prompt": "What does the project standard say here: kind JsonToJson | JsonToText | XmlToJson | XmlToText?"
+    },
+    {
+      "id": "S05",
+      "prompt": "What does the project standard say here: Whitespace control with {%- -%}; emit commas yourself (unless forloop.last / forloop.last == false)?"
+    },
+    {
+      "id": "S06",
+      "prompt": "What does the project standard say here: Unquoted numbers must be numeric/non-empty: {{ x | Default: 0 }}; missing properties print empty?"
+    },
+    {
+      "id": "S07",
+      "prompt": "What does the project standard say here: Keep large maps commented ({% comment %} header: inputs, outputs, precedence, field-name style)?"
+    },
+    {
+      "id": "S08",
+      "prompt": "What does the project standard say here: DotLiquid Replace treats its first argument as a REGULAR EXPRESSION, not a literal: escape metacharacters (. * + ? ( ) [ ] { } | ^ $ and the?"
+    },
+    {
+      "id": "S09",
+      "prompt": "I need the Liquid Transforms rules for this Logic Apps / Azure integration task: Liquid action kinds (JsonToJson, JsonToText, XmlToJson, XmlToText), map files, DotLiquid syntax and filter naming (C#-style names verified in the StarterKit map"
+    }
+  ],
+  "should_not": [
+    {
+      "id": "N01",
+      "prompt": "Help me with this: xML with namespaces/grouping/sorting (XSLT).",
+      "source": "notFor",
+      "belongsTo": null
+    },
+    {
+      "id": "N02",
+      "prompt": "Help me with this: simple rename/filter of an array (Select).",
+      "source": "notFor",
+      "belongsTo": null
+    },
+    {
+      "id": "N03",
+      "prompt": "Help me with this: regex, crypto, date-zone math, lookups (custom code).",
+      "source": "notFor",
+      "belongsTo": null
+    },
+    {
+      "id": "N04",
+      "prompt": "Help me with this: a mapping is more than a flat rename.",
+      "source": "near-miss",
+      "belongsTo": "logicapps-transform-xslt"
+    },
+    {
+      "id": "N05",
+      "prompt": "Help me with this: any conversion or mapping question - then load the technique skill it points to.",
+      "source": "near-miss",
+      "belongsTo": "logicapps-transforms"
+    },
+    {
+      "id": "N06",
+      "prompt": "Help me with this: expressions, Select, Liquid or XSLT cannot express the logic (regex, crypto, binary/Excel/zip/PPTX, complex parsing, heavy calculation, reusable libraries).",
+      "source": "near-miss",
+      "belongsTo": "logicapps-transform-custom-code"
+    },
+    {
+      "id": "N07",
+      "prompt": "Help me with this: the source or target is IDoc, EDI, HL7 or another B2B/industry standard.",
+      "source": "near-miss",
+      "belongsTo": "logicapps-transform-edi-idoc"
+    },
+    {
+      "id": "N08",
+      "prompt": "Help me with this: the user asks for unit tests, unit test cases or mocked tests for a Logic App workflow or map.",
+      "source": "near-miss",
+      "belongsTo": "logicapps-unit-testing"
+    },
+    {
+      "id": "N09",
+      "prompt": "Help me with this: need the exact JSON shape, designer settings, operationId, parameters or expression signature.",
+      "source": "near-miss",
+      "belongsTo": "logicapps-catalog"
+    },
+    {
+      "id": "N10",
+      "prompt": "Explain how Kubernetes horizontal pod autoscaling decides the replica count.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N11",
+      "prompt": "Fix the state update bug in this React component that renders twice.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N12",
+      "prompt": "Write a SQL window function that ranks salespeople by monthly revenue.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N13",
+      "prompt": "Summarise the meeting notes from yesterday into three bullet points.",
+      "source": "off-domain",
+      "belongsTo": null
+    }
+  ]
+}

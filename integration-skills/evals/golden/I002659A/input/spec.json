@@ -1,0 +1,331 @@
+{
+    "schemaVersion": 1,
+    "project": {
+        "name": "lucernex-journalentry",
+        "profile": "A",
+        "lldRef": "src/Interfaces/Business Requirement/LLD AIS - I002659A - Lucernex - Fixed Assets.md (v0.2)",
+        "logicAppName": "logic-lucernex-<env>-eu2-01",
+        "settingDefaults": {
+            "LogicAppName": "logic-lucernex-<env>-eu2-01",
+            "severityInfo": "Information",
+            "severityWarning": "Warning",
+            "severityError": "Error",
+            "Lucernex-InboundFolder": "/Inbound",
+            "Lucernex-ArchiveFolder": "/Archive",
+            "Lucernex-AllowedFileExtension": ".pgp",
+            "Lucernex-MaxFileSizeBytes": "1048576",
+            "Lucernex-SystemInstanceAllowed": "BAU,SIT,SIT2",
+            "Lucernex-RouteEnabled": "<TODO:route_enabled flag value per env (LLD s.19)>",
+            "Lucernex-TargetQueue": "sbq-lucernexjournalentry-lucernextosolace-<env>",
+            "Lucernex-SourceQueue": "sbq-lucernexjournalentry-lucernextosolace-<env>",
+            "Lucernex-MediaType": "application/xml",
+            "Lucernex-NextBusinessAppName": "Solace",
+            "Lucernex-PrevBusinessAppName": "Lucernex",
+            "Lucernex-PrevTechAppName": "Mars SFTP",
+            "Lucernex-currentBusinessAppName": "<TODO:current business application name for the logger>",
+            "Lucernex-Region": "<TODO:logger region>",
+            "Lucernex-ServerName": "<TODO:logger server name>",
+            "PGP-ApimBaseUrl": "<TODO:PGP crypto API base URL (asset.pgp-crypto-api)>",
+            "PGP-PrivateKeySecretName": "Finance-Lucernex-JournalEntry-PGPPrivateKeypasscode",
+            "PGP-PassphraseSecretName": "lucernexjournalentry-PGPPrivateKeypassword",
+            "BAI-LookupBaseUrl": "<TODO:BAI Enterprise Lookup Service base URL (LLD 4.2 row 7, Confluence link only)>",
+            "Solace-BaseUrl": "<TODO:Solace REST base URL without topic>",
+            "Solace-TopicPrefix": "/fin/afc/s4shared/journalentry/1000/created/v1/live/lucernex",
+            "Solace-Username": "<TODO:Solace basic-auth user>"
+        },
+        "settingOverrides": {
+            "Dev":  { "environment": "DEV",  "Solace-BaseUrl": "https://glb-cus-saz-use2-dev01.internal-messaging.effem.com:9443",
+                      "Workflows.wf-MarsSFTP2ASB-JournalEntry.FlowState": "Disabled", "Workflows.wf-ASB2Solace-JournalEntry.FlowState": "Disabled" },
+            "QA":   { "environment": "QA",   "Solace-BaseUrl": "https://glb-cus-saz-use2-test01.internal-messaging.effem.com:9443" },
+            "Stage":{ "environment": "STAGE","Solace-BaseUrl": "<TODO:Stage Solace URL - not in LLD>" },
+            "Prod": { "environment": "PROD", "Solace-BaseUrl": "https://marsglbcusprod-primary.internal-messaging.effem.com:9443" },
+            "DR":   { "environment": "DR",   "Solace-BaseUrl": "<TODO:DR Solace URL - not in LLD>" }
+        },
+        "secretSettings": ["serviceBus_connectionString", "Sftp_connectionString", "loggerApimURL", "loggerApim_subscriptionKey", "BAI-SubscriptionKey", "Solace-Password"]
+    },
+    "connections": [
+        { "connectionKey": "serviceBus", "catalogId": "connection.serviceBus", "displayName": "sb-marsis-<env>-eu2-01" },
+        { "connectionKey": "Sftp", "catalogId": "connection.sftp", "displayName": "Mars SFTP - Lucernex" }
+    ],
+    "workflows": [
+        {
+            "name": "wf-MarsSFTP2ASB-JournalEntry",
+            "title": "Lucernex JE file from Mars SFTP -> decrypt, validate, route, split -> Service Bus",
+            "trigger": { "type": "sftpFileAdded", "connectionKey": "Sftp", "folderSetting": "Lucernex-InboundFolder" },
+            "logging": { "sink": "commonLogger", "entity": "Lucernex", "businessIdExpression": "@{triggerBody()?['name']}", "messageSchema": "lucernex-je-xml",
+                         "messageExpression": "@{base64(string(setProperty(json('{}'), 'fileName', coalesce(triggerBody()?['name'], ''))))}",
+                         "source": "Lucernex (Mars SFTP)", "destination": "Azure Service Bus",
+                         "businessMarkers": { "received": "Lucernex JE file received from Mars SFTP", "delivered": "Lucernex JE messages published to Service Bus; source file archived", "error": "Lucernex JE file processing failed" } },
+            "steps": [
+                {
+                    "id": "4.5-4a", "name": "Get_File_Content", "kind": "serviceProvider", "catalogId": "op.sftp.getFileContent", "connectionKey": "Sftp",
+                    "parameters": { "path": "@triggerBody()?['path']" }
+                },
+                {
+                    "id": "4.5-4", "name": "Check_File_Is_Invalid", "kind": "if",
+                    "condition": { "or": [
+                        { "not": { "endsWith": ["@toLower(triggerBody()?['name'])", "@toLower(appsetting('Lucernex-AllowedFileExtension'))"] } },
+                        { "lessOrEquals": ["@triggerBody()?['size']", 0] },
+                        { "greater": ["@triggerBody()?['size']", "@int(appsetting('Lucernex-MaxFileSizeBytes'))"] }
+                    ] },
+                    "then": [
+                        { "id": "4.5-4b", "name": "Calling_Logger_Function_-_Invalid_File", "kind": "raw", "catalogId": "action.http",
+                          "action": { "type": "Http", "inputs": { "method": "POST", "uri": "@appsetting('loggerApimURL')",
+                            "headers": { "Ocp-Apim-Subscription-Key": "@{appsetting('loggerApim_subscriptionKey')}", "Content-Type": "application/json" },
+                            "body": {
+                                "correlations.correlationId": "@{variables('LoggingData').correlationId}", "correlations.businessId": "@{variables('LoggingData').businessId}", "correlations.messageId": "@{variables('LoggingData').messageId}",
+                                "transactionId.current": "@{variables('LoggingData').runId}", "technicalApplicationName.current": "@{variables('LoggingData').logicAppName}",
+                                "businessMarker": "Lucernex JE file rejected - invalid name, extension or size", "environment": "@{variables('LoggingData').environment}",
+                                "message": "@{base64(string(setProperty(json('{}'), 'fileName', coalesce(triggerBody()?['name'], ''))))}",
+                                "messageSchemaName": "@{variables('LoggingData').messageSchema}", "mediaType": "@{variables('LoggingData').mediaType}", "serverName": "@{variables('LoggingData').serverName}",
+                                "severity": "@{variables('LoggingData').severityError}", "severityDescription": "@{variables('LoggingData').severityError}", "technicalMarker": "@{variables('LoggingData').workflowName}",
+                                "additionalProperties.TerminalState": "Error", "additionalProperties.ProcessingState": "Error", "additionalProperties.DeliveryStatus": "Failed",
+                                "additionalProperties.error.action": "Check_File_Is_Invalid",
+                                "additionalProperties.error.message": "@{concat('Invalid Lucernex file (name/extension/size): ', triggerBody()?['name'])}" },
+                            "retryPolicy": { "type": "none" } },
+                            "runtimeConfiguration": { "contentTransfer": { "transferMode": "Chunked" } }, "runAfter": {} } },
+                        { "id": "4.5-4c", "name": "Handle_Logger_Function_Error-Invalid_File", "kind": "raw", "catalogId": "action.compose",
+                          "action": { "type": "Compose", "inputs": "Terminator", "runAfter": { "Calling_Logger_Function_-_Invalid_File": ["FAILED", "TIMEDOUT"] } } },
+                        { "id": "4.5-4d", "name": "Terminate_Invalid_File", "kind": "raw", "catalogId": "action.terminate",
+                          "action": { "type": "Terminate", "inputs": { "runStatus": "Failed", "runError": { "code": "InvalidFile", "message": "@{concat('Invalid Lucernex file (name/extension/size): ', triggerBody()?['name'])}" } },
+                            "runAfter": { "Calling_Logger_Function_-_Invalid_File": ["SUCCEEDED", "FAILED", "TIMEDOUT"] } } }
+                    ]
+                },
+                {
+                    "id": "4.5-5", "name": "Decrypt_PGP_File", "kind": "raw", "catalogId": "action.http",
+                    "action": { "type": "Http", "inputs": {
+                        "method": "POST",
+                        "uri": "@{appsetting('PGP-ApimBaseUrl')}<TODO:decrypt route (asset.pgp-crypto-api)>",
+                        "authentication": { "type": "ManagedServiceIdentity", "audience": "<TODO:APIM audience / app id URI (asset.pgp-crypto-api)>" },
+                        "body": {
+                            "operation": "decrypt",
+                            "privateKeySecretName": "@{appsetting('PGP-PrivateKeySecretName')}",
+                            "passphraseSecretName": "@{appsetting('PGP-PassphraseSecretName')}",
+                            "content": "@{base64(body('Get_File_Content'))}" },
+                        "retryPolicy": { "type": "none" } } }
+                },
+                {
+                    "id": "4.5-6", "name": "Compose_Journal_Entry", "kind": "compose",
+                    "inputs": { "value": "@json(xml(body('Decrypt_PGP_File')?['content']))" }
+                },
+                {
+                    "id": "4.5-6a", "name": "Check_Mandatory_Header_Missing", "kind": "if",
+                    "condition": { "or": [
+                        { "equals": ["@coalesce(outputs('Compose_Journal_Entry')?['Header']?['CompanyCode'], '')", ""] },
+                        { "equals": ["@coalesce(outputs('Compose_Journal_Entry')?['Header']?['PostingDate'], '')", ""] },
+                        { "equals": ["@coalesce(outputs('Compose_Journal_Entry')?['Header']?['CurrencyKey'], '')", ""] },
+                        { "equals": ["@empty(outputs('Compose_Journal_Entry')?['Header']?['Row'])", true] }
+                    ] },
+                    "then": [
+                        { "id": "4.5-6b", "name": "Calling_Logger_Function_-_Invalid_Content", "kind": "raw", "catalogId": "action.http",
+                          "action": { "type": "Http", "inputs": { "method": "POST", "uri": "@appsetting('loggerApimURL')",
+                            "headers": { "Ocp-Apim-Subscription-Key": "@{appsetting('loggerApim_subscriptionKey')}", "Content-Type": "application/json" },
+                            "body": {
+                                "correlations.correlationId": "@{variables('LoggingData').correlationId}", "correlations.businessId": "@{variables('LoggingData').businessId}", "correlations.messageId": "@{variables('LoggingData').messageId}",
+                                "transactionId.current": "@{variables('LoggingData').runId}", "technicalApplicationName.current": "@{variables('LoggingData').logicAppName}",
+                                "businessMarker": "Lucernex JE file rejected - mandatory header or line fields missing", "environment": "@{variables('LoggingData').environment}",
+                                "message": "@{base64(string(setProperty(json('{}'), 'fileName', coalesce(triggerBody()?['name'], ''))))}",
+                                "messageSchemaName": "@{variables('LoggingData').messageSchema}", "mediaType": "@{variables('LoggingData').mediaType}", "serverName": "@{variables('LoggingData').serverName}",
+                                "severity": "@{variables('LoggingData').severityError}", "severityDescription": "@{variables('LoggingData').severityError}", "technicalMarker": "@{variables('LoggingData').workflowName}",
+                                "additionalProperties.TerminalState": "Error", "additionalProperties.ProcessingState": "Error", "additionalProperties.DeliveryStatus": "Failed",
+                                "additionalProperties.error.action": "Check_Mandatory_Header_Missing",
+                                "additionalProperties.error.message": "@{concat('Mandatory Journal Entry header/line fields missing: ', triggerBody()?['name'])}" },
+                            "retryPolicy": { "type": "none" } },
+                            "runtimeConfiguration": { "contentTransfer": { "transferMode": "Chunked" } }, "runAfter": {} } },
+                        { "id": "4.5-6c", "name": "Handle_Logger_Function_Error-Invalid_Content", "kind": "raw", "catalogId": "action.compose",
+                          "action": { "type": "Compose", "inputs": "Terminator", "runAfter": { "Calling_Logger_Function_-_Invalid_Content": ["FAILED", "TIMEDOUT"] } } },
+                        { "id": "4.5-6d", "name": "Terminate_Invalid_Content", "kind": "raw", "catalogId": "action.terminate",
+                          "action": { "type": "Terminate", "inputs": { "runStatus": "Failed", "runError": { "code": "InvalidContent", "message": "@{concat('Mandatory Journal Entry header/line fields missing: ', triggerBody()?['name'])}" } },
+                            "runAfter": { "Calling_Logger_Function_-_Invalid_Content": ["SUCCEEDED", "FAILED", "TIMEDOUT"] } } }
+                    ]
+                },
+                {
+                    "id": "4.5-7", "name": "Compose_Identifiers", "kind": "compose",
+                    "inputs": { "value": {
+                        "fileName": "@{triggerBody()?['name']}",
+                        "companyCode": "@{outputs('Compose_Journal_Entry')?['Header']?['CompanyCode']}",
+                        "sapS4Instance": "@{outputs('Compose_Journal_Entry')?['Header']?['SAPRegion']}",
+                        "correlationId": "@{variables('LoggingData')?['correlationId']}" } }
+                },
+                {
+                    "id": "4.5-8", "name": "Lookup_Routing_Via_BAI", "kind": "http", "method": "GET",
+                    "setting": { "uriSetting": "BAI-LookupBaseUrl", "subscriptionKeySetting": "BAI-SubscriptionKey" },
+                    "inputs": { "path": "<TODO:BAI route for companyCode + sapS4Instance -> region, country, segment>" }
+                },
+                {
+                    "id": "4.5-20", "name": "Check_Routing_Unresolved", "kind": "if",
+                    "condition": { "or": [
+                        { "equals": ["@coalesce(body('Lookup_Routing_Via_BAI')?['region'], '')", ""] },
+                        { "equals": ["@coalesce(body('Lookup_Routing_Via_BAI')?['country'], '')", ""] },
+                        { "equals": ["@coalesce(body('Lookup_Routing_Via_BAI')?['segment'], '')", ""] }
+                    ] },
+                    "then": [
+                        { "id": "4.5-20a", "name": "Calling_Logger_Function_-_Routing_Unresolved", "kind": "raw", "catalogId": "action.http",
+                          "action": { "type": "Http", "inputs": { "method": "POST", "uri": "@appsetting('loggerApimURL')",
+                            "headers": { "Ocp-Apim-Subscription-Key": "@{appsetting('loggerApim_subscriptionKey')}", "Content-Type": "application/json" },
+                            "body": {
+                                "correlations.correlationId": "@{variables('LoggingData').correlationId}", "correlations.businessId": "@{variables('LoggingData').businessId}", "correlations.messageId": "@{variables('LoggingData').messageId}",
+                                "transactionId.current": "@{variables('LoggingData').runId}", "technicalApplicationName.current": "@{variables('LoggingData').logicAppName}",
+                                "businessMarker": "Lucernex JE regional routing unresolved - not published", "environment": "@{variables('LoggingData').environment}",
+                                "message": "@{base64(string(outputs('Compose_Identifiers')))}",
+                                "messageSchemaName": "@{variables('LoggingData').messageSchema}", "mediaType": "@{variables('LoggingData').mediaType}", "serverName": "@{variables('LoggingData').serverName}",
+                                "severity": "@{variables('LoggingData').severityError}", "severityDescription": "@{variables('LoggingData').severityError}", "technicalMarker": "@{variables('LoggingData').workflowName}",
+                                "additionalProperties.TerminalState": "Error", "additionalProperties.ProcessingState": "Error", "additionalProperties.DeliveryStatus": "Failed",
+                                "additionalProperties.error.action": "Check_Routing_Unresolved",
+                                "additionalProperties.error.message": "@{concat('Regional routing mapping missing for company code ', outputs('Compose_Identifiers')?['companyCode'], ' / SAP instance ', outputs('Compose_Identifiers')?['sapS4Instance'])}" },
+                            "retryPolicy": { "type": "none" } },
+                            "runtimeConfiguration": { "contentTransfer": { "transferMode": "Chunked" } }, "runAfter": {} } },
+                        { "id": "4.5-20b", "name": "Handle_Logger_Function_Error-Routing_Unresolved", "kind": "raw", "catalogId": "action.compose",
+                          "action": { "type": "Compose", "inputs": "Terminator", "runAfter": { "Calling_Logger_Function_-_Routing_Unresolved": ["FAILED", "TIMEDOUT"] } } },
+                        { "id": "4.5-20c", "name": "Terminate_Routing_Unresolved", "kind": "raw", "catalogId": "action.terminate",
+                          "action": { "type": "Terminate", "inputs": { "runStatus": "Failed", "runError": { "code": "RoutingUnresolved", "message": "@{concat('Regional routing mapping missing for company code ', outputs('Compose_Identifiers')?['companyCode'], ' / SAP instance ', outputs('Compose_Identifiers')?['sapS4Instance'])}" } },
+                            "runAfter": { "Calling_Logger_Function_-_Routing_Unresolved": ["SUCCEEDED", "FAILED", "TIMEDOUT"] } } }
+                    ]
+                },
+                {
+                    "id": "4.5-9", "name": "Filter_System_Instance_Candidates", "kind": "query",
+                    "inputs": {
+                        "from": "split(replace(replace(triggerBody()?['name'], '-', '_'), '.', '_'), '_')",
+                        "where": "@contains(split(toUpper(appsetting('Lucernex-SystemInstanceAllowed')), ','), toUpper(item()))" }
+                },
+                {
+                    "id": "4.5-9a", "name": "Compose_System_Instance", "kind": "compose",
+                    "inputs": { "value": "@{toUpper(coalesce(first(body('Filter_System_Instance_Candidates')), ''))}" }
+                },
+                {
+                    "id": "4.5-10", "name": "For_Each_Journal_Entry", "kind": "foreach",
+                    "foreach": "createArray(outputs('Compose_Journal_Entry')?['Header'])",
+                    "body": [
+                        {
+                            "id": "4.5-11", "name": "Send_Journal_Entry_To_Queue", "kind": "serviceProvider", "catalogId": "op.serviceBus.sendMessage", "connectionKey": "serviceBus",
+                            "parameters": {
+                                "entityName": "@appsetting('Lucernex-TargetQueue')",
+                                "message": {
+                                    "contentData": "@items('For_Each_Journal_Entry')",
+                                    "contentType": "application/json",
+                                    "messageId": "@{guid()}",
+                                    "correlationId": "@{outputs('Compose_Identifiers')?['correlationId']}",
+                                    "userProperties": {
+                                        "Message": "JournalEntry",
+                                        "companyCode": "@{outputs('Compose_Identifiers')?['companyCode']}",
+                                        "sapS4Instance": "@{outputs('Compose_Identifiers')?['sapS4Instance']}",
+                                        "region": "@{body('Lookup_Routing_Via_BAI')?['region']}",
+                                        "country": "@{body('Lookup_Routing_Via_BAI')?['country']}",
+                                        "segment": "@{body('Lookup_Routing_Via_BAI')?['segment']}",
+                                        "regionalRouting": "true",
+                                        "System_Instance": "@{outputs('Compose_System_Instance')}",
+                                        "fileName": "@{outputs('Compose_Identifiers')?['fileName']}"
+                                    }
+                                }
+                            }
+                        }
+                    ]
+                },
+                {
+                    "id": "4.5-12", "name": "Archive_Source_File", "kind": "serviceProvider", "catalogId": "op.sftp.uploadFileContent", "connectionKey": "Sftp",
+                    "parameters": { "filePath": "@{concat(appsetting('Lucernex-ArchiveFolder'), '/', triggerBody()?['name'])}", "overWriteFileIfExists": false, "content": "@body('Get_File_Content')" }
+                },
+                {
+                    "id": "4.5-12a", "name": "Delete_Source_File", "kind": "serviceProvider", "catalogId": "op.sftp.deleteFile", "connectionKey": "Sftp",
+                    "parameters": { "filePath": "@triggerBody()?['path']" }
+                }
+            ],
+            "notes": [
+                "LLD 4.5 step 5/6: PGP, malformed-file and mapping failures are non-retryable (s.19) - Decrypt_PGP_File retry policy must be none (generator default is fixed 3x: change in refinement)",
+                "LLD 4.5 step 12: archive and delete only after every queue send succeeded",
+                "LLD s.19: logger calls must not carry the full financial payload, credentials or keys"
+            ]
+        },
+        {
+            "name": "wf-ASB2Solace-JournalEntry",
+            "title": "Journal Entry from Service Bus -> account mapping, Liquid, XSLT -> Solace regional topic",
+            "trigger": { "type": "serviceBusQueue", "connectionKey": "serviceBus", "queueSetting": "Lucernex-SourceQueue", "concurrency": 1 },
+            "logging": { "sink": "commonLogger", "entity": "Lucernex", "businessIdExpression": "@{triggerBody()?['userProperties']?['companyCode']}", "messageSchema": "lucernex-je-json",
+                         "messageExpression": "@{base64(string(setProperty(coalesce(triggerBody()?['userProperties'], json('{}')), 'solaceTopic', concat(appsetting('Solace-TopicPrefix'), '/', coalesce(triggerBody()?['userProperties']?['region'], ''), '/', coalesce(triggerBody()?['userProperties']?['country'], ''), '/na/', coalesce(triggerBody()?['userProperties']?['segment'], '')))))}",
+                         "source": "Azure Service Bus", "destination": "Solace",
+                         "businessMarkers": { "received": "Lucernex JE message received from Service Bus", "delivered": "Lucernex JE published to Solace regional topic", "error": "Lucernex JE publish to Solace failed" } },
+            "steps": [
+                {
+                    "id": "4.5-14", "name": "Compose_Solace_Topic", "kind": "compose",
+                    "inputs": { "value": "@{concat(appsetting('Solace-TopicPrefix'), '/', triggerBody()?['userProperties']?['region'], '/', triggerBody()?['userProperties']?['country'], '/na/', triggerBody()?['userProperties']?['segment'])}" }
+                },
+                {
+                    "id": "4.5-20", "name": "Check_Routing_Properties_Missing", "kind": "if",
+                    "condition": { "or": [
+                        { "equals": ["@coalesce(triggerBody()?['userProperties']?['region'], '')", ""] },
+                        { "equals": ["@coalesce(triggerBody()?['userProperties']?['country'], '')", ""] },
+                        { "equals": ["@coalesce(triggerBody()?['userProperties']?['segment'], '')", ""] }
+                    ] },
+                    "then": [
+                        { "id": "4.5-20d", "name": "Complete_Message_Routing_Missing", "kind": "serviceProvider", "catalogId": "op.serviceBus.completeQueueMessageV2", "connectionKey": "serviceBus",
+                          "parameters": { "queueName": "@appsetting('Lucernex-SourceQueue')", "lockToken": "@triggerBody()?['lockToken']" } },
+                        { "id": "4.5-20e", "name": "Calling_Logger_Function_-_Routing_Missing", "kind": "raw", "catalogId": "action.http",
+                          "action": { "type": "Http", "inputs": { "method": "POST", "uri": "@appsetting('loggerApimURL')",
+                            "headers": { "Ocp-Apim-Subscription-Key": "@{appsetting('loggerApim_subscriptionKey')}", "Content-Type": "application/json" },
+                            "body": {
+                                "correlations.correlationId": "@{variables('LoggingData').correlationId}", "correlations.businessId": "@{variables('LoggingData').businessId}", "correlations.messageId": "@{variables('LoggingData').messageId}",
+                                "transactionId.current": "@{variables('LoggingData').runId}", "technicalApplicationName.current": "@{variables('LoggingData').logicAppName}",
+                                "businessMarker": "Lucernex JE not published - region, country or segment missing on the message", "environment": "@{variables('LoggingData').environment}",
+                                "message": "@{base64(string(coalesce(triggerBody()?['userProperties'], json('{}'))))}",
+                                "messageSchemaName": "@{variables('LoggingData').messageSchema}", "mediaType": "@{variables('LoggingData').mediaType}", "serverName": "@{variables('LoggingData').serverName}",
+                                "severity": "@{variables('LoggingData').severityError}", "severityDescription": "@{variables('LoggingData').severityError}", "technicalMarker": "@{variables('LoggingData').workflowName}",
+                                "additionalProperties.TerminalState": "Error", "additionalProperties.ProcessingState": "Error", "additionalProperties.DeliveryStatus": "Failed",
+                                "additionalProperties.error.action": "Check_Routing_Properties_Missing",
+                                "additionalProperties.error.message": "Region, country or segment missing on the Service Bus message" },
+                            "retryPolicy": { "type": "none" } },
+                            "runtimeConfiguration": { "contentTransfer": { "transferMode": "Chunked" } },
+                            "runAfter": { "Complete_Message_Routing_Missing": ["SUCCEEDED", "FAILED", "TIMEDOUT"] } } },
+                        { "id": "4.5-20f", "name": "Handle_Logger_Function_Error-Routing_Missing", "kind": "raw", "catalogId": "action.compose",
+                          "action": { "type": "Compose", "inputs": "Terminator", "runAfter": { "Calling_Logger_Function_-_Routing_Missing": ["FAILED", "TIMEDOUT"] } } },
+                        { "id": "4.5-20g", "name": "Terminate_Routing_Missing", "kind": "raw", "catalogId": "action.terminate",
+                          "action": { "type": "Terminate", "inputs": { "runStatus": "Failed", "runError": { "code": "400", "message": "Region, country or segment missing on the Service Bus message" } },
+                            "runAfter": { "Calling_Logger_Function_-_Routing_Missing": ["SUCCEEDED", "FAILED", "TIMEDOUT"] } } }
+                    ]
+                },
+                {
+                    "id": "4.5-15", "name": "Lookup_Account_Mapping_Via_BAI", "kind": "http", "method": "GET",
+                    "setting": { "uriSetting": "BAI-LookupBaseUrl", "subscriptionKeySetting": "BAI-SubscriptionKey" },
+                    "inputs": { "path": "<TODO:BAI route for GL account mapping (mapping table owned by middleware team, sheet row 18)>" }
+                },
+                {
+                    "id": "4.5-16a", "name": "Compose_Journal_Entry_Rows", "kind": "compose",
+                    "inputs": { "value": "@if(startsWith(trim(string(coalesce(triggerBody()?['contentData']?['Row'], json('[]')))), '['), coalesce(triggerBody()?['contentData']?['Row'], json('[]')), createArray(triggerBody()?['contentData']?['Row']))" }
+                },
+                {
+                    "id": "4.5-16", "name": "Transform_JE_To_Intermediate_Liquid", "kind": "raw", "catalogId": "action.liquid",
+                    "action": { "type": "Liquid", "kind": "JsonToJson", "inputs": {
+                        "content": "@json(concat('{\"header\":', string(triggerBody()?['contentData']), ',\"rows\":', string(outputs('Compose_Journal_Entry_Rows')), ',\"accountMapping\":', string(coalesce(body('Lookup_Account_Mapping_Via_BAI'), json('[]'))), '}'))",
+                        "map": { "source": "LogicApp", "name": "lucernex-je-to-intermediate.liquid" } } }
+                },
+                {
+                    "id": "4.5-17", "name": "Transform_JE_To_S4_Xslt", "kind": "raw", "catalogId": "action.xslt",
+                    "action": { "type": "Xslt", "inputs": {
+                        "content": "@xml(json(concat('{\"JournalEntry\":', string(body('Transform_JE_To_Intermediate_Liquid')), '}')))",
+                        "map": { "source": "LogicApp", "name": "Lucernex-S4-JournalEntry.xslt" } } }
+                },
+                {
+                    "id": "4.5-18", "name": "Publish_To_Solace", "kind": "raw", "catalogId": "action.http",
+                    "action": { "type": "Http", "inputs": {
+                        "method": "POST",
+                        "uri": "@{concat(appsetting('Solace-BaseUrl'), outputs('Compose_Solace_Topic'))}",
+                        "headers": {
+                            "Content-Type": "application/xml",
+                            "Solace-Delivery-Mode": "Persistent",
+                            "System_Instance": "@{coalesce(triggerBody()?['userProperties']?['System_Instance'], '')}",
+                            "x-correlation-id": "@{coalesce(triggerBody()?['correlationId'], '')}" },
+                        "authentication": { "type": "Basic", "username": "@{appsetting('Solace-Username')}", "password": "@{appsetting('Solace-Password')}" },
+                        "body": "@body('Transform_JE_To_S4_Xslt')",
+                        "retryPolicy": { "type": "exponential", "count": 4, "interval": "PT10S" } },
+                        "runtimeConfiguration": { "secureData": { "properties": ["inputs"] } } }
+                }
+            ],
+            "serviceBus": { "completeAfterStep": "4.5-18",
+                            "deadLetterDescription": "@{slice(string(setProperty(setProperty(setProperty(setProperty(setProperty(coalesce(triggerBody()?['userProperties'], json('{}')), 'error', coalesce(body('Format_Errors')?[0]?['errorResult']?['error']?['message'], 'No details')), 'deliveryCount', coalesce(triggerBody()?['deliveryCount'], 0)), 'messageId', coalesce(triggerBody()?['messageId'], '')), 'correlationId', coalesce(triggerBody()?['correlationId'], '')), 'solaceTopic', concat(appsetting('Solace-TopicPrefix'), '/', coalesce(triggerBody()?['userProperties']?['region'], ''), '/', coalesce(triggerBody()?['userProperties']?['country'], ''), '/na/', coalesce(triggerBody()?['userProperties']?['segment'], '')))), 0, 3700)}" },
+            "notes": [
+                "LLD 4.5 step 13 / s.19: peek-lock, complete only after Solace success; dead-letter after retry exhaustion with payload, file name, error, delivery count, region, country, segment, topic, System_Instance, message and correlation id",
+                "LLD s.19: warning log when Lucernex-RouteEnabled is true and System_Instance is empty or unrecognised",
+                "Trigger concurrency 1: ASSUMED-DEFAULT (LLD s.18 < 10 messages/hour)"
+            ]
+        }
+    ]
+}

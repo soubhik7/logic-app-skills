@@ -1,0 +1,50 @@
+{
+  "definition": {
+    "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+    "contentVersion": "1.0.0.0",
+    "triggers": {
+      "manual": {
+        "type": "Request",
+        "kind": "Http",
+        "inputs": {
+          "method": "POST",
+          "schema": { "type": "object", "properties": { "orderId": { "type": "string" } }, "required": [ "orderId" ] }
+        }
+      }
+    },
+    "actions": {
+      "Scope-Try": {
+        "type": "Scope",
+        "actions": {
+          "HTTP_Get_Order_Status": {
+            "type": "Http",
+            "inputs": {
+              "method": "GET",
+              "uri": "@{appsetting('OrdersApiBaseUrl')}/orders/@{triggerBody()?['orderId']}/status",
+              "retryPolicy": { "type": "fixed", "count": 3, "interval": "PT10S" }
+            }
+          },
+          "Response_Success": {
+            "type": "Response",
+            "kind": "Http",
+            "inputs": { "statusCode": 200, "body": "@body('HTTP_Get_Order_Status')" },
+            "runAfter": { "HTTP_Get_Order_Status": [ "SUCCEEDED" ] }
+          }
+        }
+      },
+      "Scope-Catch": {
+        "type": "Scope",
+        "runAfter": { "Scope-Try": [ "FAILED", "TIMEDOUT" ] },
+        "actions": {
+          "Response_Error": {
+            "type": "Response",
+            "kind": "Http",
+            "inputs": { "statusCode": 500, "body": { "error": "@{result('Scope-Try')}", "runId": "@{workflow()['run']['name']}" } }
+          }
+        }
+      }
+    },
+    "outputs": {}
+  },
+  "kind": "Stateful"
+}

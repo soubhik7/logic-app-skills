@@ -1,0 +1,112 @@
+{
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "$id": "logicapps-catalog/assets/schema/catalog.schema.json",
+    "title": "Logic Apps skills catalog file",
+    "description": "Shape of every file in logicapps-catalog/assets/catalog/*.json. Each file holds an array of entries; every entry has the common fields below plus kind-specific blocks. Action/trigger/operation entries mirror the Logic Apps designer tabs: about (About tab), parameters (Parameters tab), settings (Settings tab), codeView (Code view tab).",
+    "type": "object",
+    "required": ["catalog", "schemaVersion", "skillsVersion", "description", "entries"],
+    "properties": {
+        "$schema": { "type": "string" },
+        "catalog": { "type": "string", "description": "File id, e.g. triggers, actions, connectors" },
+        "schemaVersion": { "type": "integer", "const": 1 },
+        "skillsVersion": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$" },
+        "description": { "type": "string" },
+        "conventions": { "type": "object", "description": "File-level notes (tiers, profile codes, id scheme)" },
+        "entries": { "type": "array", "items": { "$ref": "#/definitions/entry" } }
+    },
+    "definitions": {
+        "tier": {
+            "type": "string",
+            "enum": ["verifiedInRepo", "coreWdl", "documentedUnverified", "skillGuidance"],
+            "description": "verifiedInRepo = seen in a real workflow (evidence names it); coreWdl = documented Workflow Definition Language element; documentedUnverified = described but never seen in a repo/designer export (report as UNVERIFIED); skillGuidance = project rule/pattern/process (no runtime token to verify)."
+        },
+        "verification": {
+            "type": "object",
+            "required": ["tier", "evidence"],
+            "properties": {
+                "tier": { "$ref": "#/definitions/tier" },
+                "evidence": { "type": "array", "items": { "type": "string" }, "description": "A:<workflow>#<action> (Mars EDI), B:<workflow>#<action> (StarterKit), designer:<what>, doc:<page>, skill:<name>, example:<skills-repo example path> (authored example, not a deployment)" },
+                "designerEvidence": { "type": "string" },
+                "verifyBeforeUse": { "type": "boolean" },
+                "notes": { "type": "string" }
+            }
+        },
+        "about": {
+            "type": "object",
+            "description": "Designer About tab + WDL identity",
+            "properties": {
+                "designerName": { "type": ["string", "null"] },
+                "designerGroup": { "type": ["string", "null"] },
+                "connector": { "type": ["string", "null"] },
+                "connectorType": { "type": ["string", "null"], "description": "In-app (built-in) | Shared (managed) | Custom" },
+                "operationNote": { "type": ["string", "null"] },
+                "designerTags": { "type": ["array", "null"], "items": { "type": "string" } },
+                "type": { "type": "string", "description": "WDL type, e.g. Http, ServiceProvider" },
+                "kind": { "type": ["string", "null"] },
+                "serviceProviderId": { "type": ["string", "null"] },
+                "operationId": { "type": ["string", "null"] },
+                "labelsVerified": { "type": "boolean", "description": "true only when designer labels were captured (screenshot/export)" },
+                "labelEvidence": { "type": "string" }
+            }
+        },
+        "parameter": {
+            "type": "object",
+            "required": ["name", "required"],
+            "properties": {
+                "name": { "type": "string" },
+                "path": { "type": "string", "description": "JSON path inside the action/trigger, e.g. inputs.parameters.queryText" },
+                "type": { "type": "string" },
+                "required": { "type": ["boolean", "string"] },
+                "description": { "type": "string" },
+                "allowed": { "type": "array" },
+                "default": {},
+                "projectStandard": { "type": "string" },
+                "example": {}
+            }
+        },
+        "example": {
+            "type": "object",
+            "required": ["id", "title", "source"],
+            "properties": {
+                "id": { "type": "string" },
+                "title": { "type": "string" },
+                "profile": { "type": "string" },
+                "source": { "type": "string" },
+                "language": { "type": "string" },
+                "code": {},
+                "lines": { "type": "array", "items": { "type": "string" } },
+                "notes": { "type": "string" }
+            }
+        },
+        "entry": {
+            "type": "object",
+            "required": ["id", "kind", "title", "summary", "tags", "profiles", "verification", "skills"],
+            "properties": {
+                "id": { "type": "string", "pattern": "^[a-zA-Z0-9]+(\\.[a-zA-Z0-9_\\-]+)+$" },
+                "kind": {
+                    "type": "string",
+                    "enum": ["trigger", "action", "connection", "connectorOperation", "httpEndpoint", "setting", "conditionOperator", "conditionPattern", "loopPattern", "expressionSyntax", "expressionFunction", "expressionPattern", "expressionPitfall", "pattern", "standard", "rule", "configuration", "appSetting", "finding", "decisionTable"]
+                },
+                "title": { "type": "string" },
+                "summary": { "type": "string" },
+                "tags": { "type": "array", "items": { "type": "string" } },
+                "profiles": { "type": "array", "items": { "enum": ["A", "B"] }, "description": "A = Mars EDI / AIS (Service Bus, SFTP, Common Logger); B = StarterKit automation layer (HTTP, Recurrence, SQL, Cosmos, Blob, ADO)" },
+                "verification": { "$ref": "#/definitions/verification" },
+                "skills": { "type": "array", "items": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" } },
+                "related": { "type": "array", "items": { "type": "string" } },
+                "about": { "$ref": "#/definitions/about" },
+                "parameters": { "type": "array", "items": { "$ref": "#/definitions/parameter" } },
+                "settings": { "type": "object", "description": "Designer Settings tab: designerSections, applicable (setting ids), projectDefaults" },
+                "codeView": { "description": "Exact workflow.json fragment (object) as shown in the designer Code view" },
+                "examples": { "type": "array", "items": { "$ref": "#/definitions/example" } },
+                "outputs": { "type": "array", "items": { "type": "object" } },
+                "standards": { "type": "array", "items": { "type": "string" } },
+                "required": { "type": "object", "description": "appSettings, connections, rbac, files, provisioning" },
+                "antiPatterns": { "type": "array" },
+                "pitfalls": { "type": "array", "items": { "type": "string" } },
+                "limits": { "type": "array" },
+                "tests": { "type": "array" }
+            }
+        }
+    }
+}

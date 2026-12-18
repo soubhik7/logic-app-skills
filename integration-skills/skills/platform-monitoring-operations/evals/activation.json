@@ -1,0 +1,122 @@
+{
+  "schemaVersion": 1,
+  "skill": "platform-monitoring-operations",
+  "reviewStatus": "draft",
+  "note": "Generated from whenToUse / description / decision tables (should) and notFor / nearest skills / off-domain (should_not). A skill owner reviews, edits and sets reviewStatus to reviewed.",
+  "thresholds": {
+    "shouldPickRate": 0.8,
+    "shouldNotPickRate": 0.2
+  },
+  "should": [
+    {
+      "id": "S01",
+      "prompt": "I am designing observability - what do I need to do?"
+    },
+    {
+      "id": "S02",
+      "prompt": "I am writing alerts or KQL - what do I need to do?"
+    },
+    {
+      "id": "S03",
+      "prompt": "I am handling a production incident - what do I need to do?"
+    },
+    {
+      "id": "S04",
+      "prompt": "I am reprocessing failed messages - what do I need to do?"
+    },
+    {
+      "id": "S05",
+      "prompt": "I am designing observability, writing alerts or KQL, handling a production incident, or reprocessing failed messages - what do I need to do?"
+    },
+    {
+      "id": "S06",
+      "prompt": "Help me decide: Telemetry sources - for my Monitoring & Operations work."
+    },
+    {
+      "id": "S07",
+      "prompt": "Help me decide: Alert rules (Prod/DR page on-call, lower envs email) - for my Monitoring & Operations work."
+    },
+    {
+      "id": "S08",
+      "prompt": "Draft the Runbook template (per workflow) for this integration."
+    },
+    {
+      "id": "S09",
+      "prompt": "Help me with this: peek the DLQ; read DeadLetterReason, DeadLetterErrorDescription, user properties."
+    },
+    {
+      "id": "S10",
+      "prompt": "Help me with this: classify: transient -> resubmit as-is; data defect -> fix at source or patch then resubmit; bug -> fix, release, resubmit."
+    },
+    {
+      "id": "S11",
+      "prompt": "Help me with this: resubmit by sending a copy to the source queue (new MessageId normally; rely on idempotency); record who/when/why."
+    },
+    {
+      "id": "S12",
+      "prompt": "Help me with this: never bulk-resubmit before the cause is fixed (poison loop; MaxDeliveryCount)."
+    }
+  ],
+  "should_not": [
+    {
+      "id": "N01",
+      "prompt": "Help me with this: any new workflow.",
+      "source": "near-miss",
+      "belongsTo": "logicapps-error-handling"
+    },
+    {
+      "id": "N02",
+      "prompt": "Help me with this: the user reports an error, a failed run, or unexpected behaviour.",
+      "source": "near-miss",
+      "belongsTo": "logicapps-troubleshooting"
+    },
+    {
+      "id": "N03",
+      "prompt": "I am adding or changing a Logger call or the variables feeding it - what do I need to do?",
+      "source": "near-miss",
+      "belongsTo": "standards-logging"
+    },
+    {
+      "id": "N04",
+      "prompt": "Help me with this: the LLD/description says errors are logged in Datadog (or any non-Common-Logger sink).",
+      "source": "near-miss",
+      "belongsTo": "standards-logging-datadog"
+    },
+    {
+      "id": "N05",
+      "prompt": "Help me with this: after building or changing a workflow.",
+      "source": "near-miss",
+      "belongsTo": "quality-documentation"
+    },
+    {
+      "id": "N06",
+      "prompt": "Help me with this: after every workflow or settings change.",
+      "source": "near-miss",
+      "belongsTo": "logicapps-validate"
+    },
+    {
+      "id": "N07",
+      "prompt": "Explain how Kubernetes horizontal pod autoscaling decides the replica count.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N08",
+      "prompt": "Fix the state update bug in this React component that renders twice.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N09",
+      "prompt": "Write a SQL window function that ranks salespeople by monthly revenue.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N10",
+      "prompt": "Summarise the meeting notes from yesterday into three bullet points.",
+      "source": "off-domain",
+      "belongsTo": null
+    }
+  ]
+}

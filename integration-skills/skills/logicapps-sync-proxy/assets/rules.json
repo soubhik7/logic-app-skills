@@ -1,0 +1,227 @@
+{
+    "$schema": "../../logicapps-catalog/assets/schema/rules.schema.json",
+    "schemaVersion": 1,
+    "name": "logicapps-sync-proxy",
+    "legacyName": "logicapp-sync-api-proxy",
+    "group": "logicapps",
+    "title": "Sync API Proxy Workflow (APIM -> Logic App -> backend -> response)",
+    "description": "Synchronous API-facade workflows in Logic Apps Standard - an edge API (via APIM) is received by an HTTP Request trigger with a JSON schema, mapped (Liquid/XSLT) to a backend contract (e.g. SAP S/4 or BTP system layer, Magento), the backend is called with OAuth token, and the response is mapped back and returned with correct HTTP status. Covers request validation, whitelisted header and correlation passthrough, timeouts, error-to-status mapping, secure data, the logging points and why sync flows hold no Service Bus peek-lock. Use for request/response integrations such as sales-order recalculation or material-availability lookups.",
+    "status": "approved",
+    "since": "1.0.0",
+    "phase": "build",
+    "profiles": [
+        "A",
+        "B"
+    ],
+    "summary": "Synchronous API-facade workflows: HTTP Request (via APIM), map (Liquid/XSLT) to a backend contract, call the backend with OAuth token, map the response back and return the right HTTP status.",
+    "whenToUse": [
+        "Request/response integrations such as sales-order recalculation or material-availability lookups"
+    ],
+    "loadFirst": [
+        "standards-project",
+        "logicapps-triggers",
+        "logicapps-transforms",
+        "logicapps-transform-liquid",
+        "logicapps-oauth-token-caching",
+        "logicapps-error-handling",
+        "standards-logging"
+    ],
+    "contract": {
+        "provides": [
+            "pattern:sync-api-facade"
+        ],
+        "modes": [
+            "create"
+        ]
+    },
+    "related": [
+        "logicapps-http-api",
+        "design-hld-architecture",
+        "quality-security-review",
+        "logicapps-catalog"
+    ],
+    "catalogRefs": [
+        "pattern.syncApiProxy",
+        "pattern.P13",
+        "trigger.request",
+        "action.response",
+        "action.liquid",
+        "setting.timeout"
+    ],
+    "procedure": [
+        {
+            "step": 1,
+            "title": "Request trigger with JSON schema (invalid -> 400 automatically); APIM validates subscription/JWT; Logic App access restricted to APIM"
+        },
+        {
+            "step": 2,
+            "title": "Set_SourceData/Set_LoggingData: business key + correlation id from triggerOutputs()['headers']['x-correlation-id'] (fallback guid()); logger Received"
+        },
+        {
+            "step": 3,
+            "title": "Optional lookup (Lookup API / SQL) for reference data used by the map"
+        },
+        {
+            "step": 4,
+            "title": "Transform_Request_Using_Liquid (edge -> backend contract), kind JsonToJson"
+        },
+        {
+            "step": 5,
+            "title": "Get_Access_Token (child workflow, once)"
+        },
+        {
+            "step": 6,
+            "title": "Call_Backend_Api Http: explicit timeout (e.g. PT25S, shorter than caller/APIM timeout); retry only idempotent calls (fixed 3x on 5xx/408/429); headers Authorization, correlation id, content type; URL from app setting"
+        },
+        {
+            "step": 7,
+            "title": "Switch on outputs('Call_Backend_Api')['statusCode']: 2xx -> map; 4xx -> mapped client error; 5xx/timeout -> 502/504"
+        },
+        {
+            "step": 8,
+            "title": "Transform_Response_Using_Liquid (backend -> edge contract)"
+        },
+        {
+            "step": 9,
+            "title": "Logger Delivered, then Response 200 with mapped body, Content-Type and echoed x-correlation-id"
+        }
+    ],
+    "decisionTables": [
+        {
+            "id": "PRX-DT-status",
+            "title": "Error -> HTTP status mapping (Design Brief error matrix)",
+            "rows": [
+                {
+                    "condition": "Schema/mandatory field invalid",
+                    "response": "400 + error body (code, message, correlationId)",
+                    "class": "non-recoverable"
+                },
+                {
+                    "condition": "Not found at backend (404)",
+                    "response": "404",
+                    "class": "non-recoverable"
+                },
+                {
+                    "condition": "Backend 4xx business error",
+                    "response": "422/400 with backend error mapped (no raw stack)",
+                    "class": "non-recoverable"
+                },
+                {
+                    "condition": "Auth to backend failed (401/403 after refresh)",
+                    "response": "502 (internal config issue; alert)",
+                    "class": "non-recoverable, alert"
+                },
+                {
+                    "condition": "Backend 5xx / timeout / network",
+                    "response": "502/504 (retry-after hint if known)",
+                    "class": "recoverable (caller may retry)"
+                },
+                {
+                    "condition": "Transform failure",
+                    "response": "500",
+                    "class": "non-recoverable"
+                }
+            ]
+        }
+    ],
+    "rules": [
+        {
+            "id": "PRX-01",
+            "level": "must",
+            "text": "Bound by the ~230 s Request timeout: keep it short; long work -> async (202 + queue)."
+        },
+        {
+            "id": "PRX-02",
+            "level": "must",
+            "text": "Catch: log Error, Response with the mapped status and a sanitized body, then Terminate Failed; every path returns exactly one Response."
+        },
+        {
+            "id": "PRX-03",
+            "level": "mustNot",
+            "text": "Handle Service Bus locks in sync flows (no peek-lock)."
+        },
+        {
+            "id": "PRX-04",
+            "level": "mustNot",
+            "text": "Echo backend error bodies or tokens to callers; keep them in redacted logs / secureData."
+        },
+        {
+            "id": "PRX-05",
+            "level": "must",
+            "text": "Pass through only whitelisted headers; propagate traceparent/correlation."
+        },
+        {
+            "id": "PRX-06",
+            "level": "should",
+            "text": "Honour Idempotency-Key for state-changing POSTs when the contract has one."
+        },
+        {
+            "id": "PRX-07",
+            "level": "should",
+            "text": "Page large responses upstream rather than returning MBs synchronously."
+        },
+        {
+            "id": "PRX-08",
+            "level": "must",
+            "text": "State in the HLD whether Request-trigger concurrency or an APIM rate-limit policy throttles callers."
+        },
+        {
+            "id": "PRX-09",
+            "level": "must",
+            "text": "One workflow per operation (wf-<Source>to<Target>-<Operation>); shared pieces (token, lookup) as child workflows."
+        }
+    ],
+    "tests": [
+        {
+            "id": "PRX-T1",
+            "scenario": "valid request",
+            "expected": "mapped response"
+        },
+        {
+            "id": "PRX-T2",
+            "scenario": "invalid body",
+            "expected": "400"
+        },
+        {
+            "id": "PRX-T3",
+            "scenario": "backend 404 / 4xx / 5xx / timeout",
+            "expected": "per mapping table"
+        },
+        {
+            "id": "PRX-T4",
+            "scenario": "token refresh path",
+            "expected": "one retry"
+        },
+        {
+            "id": "PRX-T5",
+            "scenario": "missing correlation header",
+            "expected": "generated id echoed"
+        },
+        {
+            "id": "PRX-T6",
+            "scenario": "large item count / contract check",
+            "expected": "response matches the edge schema"
+        }
+    ],
+    "checklist": [
+        {
+            "id": "PRX-CL-1",
+            "text": "Timeout below caller/APIM timeout"
+        },
+        {
+            "id": "PRX-CL-2",
+            "text": "Status mapping implemented per table"
+        },
+        {
+            "id": "PRX-CL-3",
+            "text": "No backend internals or tokens returned"
+        },
+        {
+            "id": "PRX-CL-4",
+            "text": "One Response per path"
+        }
+    ],
+    "next": [
+        "quality-security-review"
+    ]
+}

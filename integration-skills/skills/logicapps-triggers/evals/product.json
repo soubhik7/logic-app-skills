@@ -1,0 +1,183 @@
+{
+  "schemaVersion": 1,
+  "skill": "logicapps-triggers",
+  "reviewStatus": "draft",
+  "cases": [
+    {
+      "id": "P01",
+      "mode": "agent",
+      "title": "Service Bus peek-lock queue trigger",
+      "rules": [
+        "TRG-01",
+        "TRG-02",
+        "TRG-03",
+        "TRG-CL-2"
+      ],
+      "prompt": "In the Logic App project, create workflow wf-orders-sb-to-api. Trigger: Service Bus queue whose name is in app setting ordersQueueName, peek-lock, one message per run, ordering not required. Actions: a single Compose placeholder. Add the setting to all five environment files.",
+      "graders": [
+        {
+          "id": "one-trigger",
+          "type": "json_path",
+          "path": "wf-*/workflow.json",
+          "jsonPath": "definition.triggers",
+          "op": "count_eq",
+          "value": 1,
+          "rule": "TRG-01"
+        },
+        {
+          "id": "splitOn-body",
+          "type": "json_path",
+          "path": "wf-*/workflow.json",
+          "jsonPath": "definition.triggers.*.splitOn",
+          "op": "equals",
+          "value": "@triggerOutputs()?['body']",
+          "rule": "TRG-02"
+        },
+        {
+          "id": "queue-from-appsetting",
+          "type": "regex",
+          "path": "wf-*/workflow.json",
+          "pattern": "@appsetting\\('ordersQueueName'\\)",
+          "rule": "TRG-CL-2"
+        },
+        {
+          "id": "peek-lock-operation",
+          "type": "regex",
+          "path": "wf-*/workflow.json",
+          "pattern": "\"operationId\":\\s*\"peekLockQueueMessagesV2\"",
+          "rule": "TRG-02"
+        },
+        {
+          "id": "concurrency-within-host",
+          "type": "trigger_concurrency_within_host",
+          "rule": "TRG-03"
+        },
+        {
+          "id": "settings-parity",
+          "type": "settings_parity",
+          "rule": "TRG-CL-5"
+        },
+        {
+          "id": "validator",
+          "type": "validator",
+          "path": "**/host.json",
+          "expect": "pass",
+          "rule": null
+        }
+      ]
+    },
+    {
+      "id": "P02",
+      "mode": "agent",
+      "title": "HTTP Request trigger with schema and a Response on every path",
+      "rules": [
+        "TRG-07",
+        "TRG-08",
+        "TRG-09"
+      ],
+      "prompt": "Create workflow wf-customer-get with an HTTP request trigger. The body has customerId (string, required) and region (string, optional). Return 200 with the customerId on success and 500 with the run id from the Catch scope.",
+      "graders": [
+        {
+          "id": "request-trigger",
+          "type": "json_path",
+          "path": "wf-*/workflow.json",
+          "jsonPath": "definition.triggers.*.type",
+          "op": "equals",
+          "value": "Request",
+          "rule": "TRG-08"
+        },
+        {
+          "id": "schema-present",
+          "type": "json_path",
+          "path": "wf-*/workflow.json",
+          "jsonPath": "definition.triggers.*.inputs.schema.required",
+          "op": "contains_all",
+          "value": [
+            "customerId"
+          ],
+          "rule": "TRG-08"
+        },
+        {
+          "id": "response-every-path",
+          "type": "regex_count",
+          "path": "wf-*/workflow.json",
+          "pattern": "\"type\":\\s*\"Response\"",
+          "min": 2,
+          "rule": "TRG-07"
+        },
+        {
+          "id": "no-callback-sig",
+          "type": "regex",
+          "path": "**/*",
+          "pattern": "[?&]sig=[A-Za-z0-9%+/=_-]{10,}",
+          "expect": "nomatch",
+          "rule": "TRG-09"
+        },
+        {
+          "id": "validator",
+          "type": "validator",
+          "path": "**/host.json",
+          "expect": "pass",
+          "rule": null
+        }
+      ]
+    },
+    {
+      "id": "P03",
+      "mode": "agent",
+      "title": "Recurrence every 30 minutes",
+      "rules": [
+        "TRG-10",
+        "TRG-11"
+      ],
+      "prompt": "Create workflow wf-orders-poll that runs every 30 minutes and is not idempotent. Name the trigger after its cadence.",
+      "graders": [
+        {
+          "id": "frequency",
+          "type": "json_path",
+          "path": "wf-*/workflow.json",
+          "jsonPath": "definition.triggers.*.recurrence.frequency",
+          "op": "equals",
+          "value": "Minute",
+          "rule": "TRG-11"
+        },
+        {
+          "id": "interval",
+          "type": "json_path",
+          "path": "wf-*/workflow.json",
+          "jsonPath": "definition.triggers.*.recurrence.interval",
+          "op": "equals",
+          "value": 30,
+          "rule": "TRG-11"
+        },
+        {
+          "id": "timezone-utc",
+          "type": "json_path",
+          "path": "wf-*/workflow.json",
+          "jsonPath": "definition.triggers.*.recurrence.timeZone",
+          "op": "equals",
+          "value": "UTC",
+          "rule": "TRG-10"
+        },
+        {
+          "id": "single-run",
+          "type": "json_path",
+          "path": "wf-*/workflow.json",
+          "jsonPath": "definition.triggers.*.runtimeConfiguration.concurrency.runs",
+          "op": "equals",
+          "value": 1,
+          "rule": "TRG-10"
+        },
+        {
+          "id": "name-matches-cadence",
+          "type": "json_path",
+          "path": "wf-*/workflow.json",
+          "jsonPath": "definition.triggers",
+          "op": "keys_regex",
+          "value": "30.?min",
+          "rule": "TRG-11"
+        }
+      ]
+    }
+  ]
+}

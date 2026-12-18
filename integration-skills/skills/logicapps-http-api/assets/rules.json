@@ -1,0 +1,247 @@
+{
+    "$schema": "../../logicapps-catalog/assets/schema/rules.schema.json",
+    "schemaVersion": 1,
+    "name": "logicapps-http-api",
+    "legacyName": "logicapp-http-api-workflows",
+    "group": "logicapps",
+    "title": "HTTP-triggered API / orchestrator workflows",
+    "description": "Patterns for HTTP-triggered (Request/Response) Logic Apps Standard workflows as used in the StarterKit automation layer - Scope-Try/Scope-Catch with a Response on every path (Catch body carries the runId; external callers get a generic message), query-parameter operations, stored-procedure-backed read APIs, APIM fronting (JWT, pinned operation, hidden callback signature), orchestrator workflows that call child workflows, branch on the child's statusCode and aggregate keyed per-item errors into a 200/502 result, caller-facing status codes, and -v2 versioning of breaking changes. Use when a workflow is triggered by an HTTP request (API, child workflow, orchestrator) rather than a queue.",
+    "status": "proposed",
+    "since": "1.2.0",
+    "phase": "build",
+    "profiles": [
+        "B"
+    ],
+    "summary": "Patterns for HTTP-triggered workflows in the StarterKit automation layer: Scope-Try/Scope-Catch with a Response on every path, query-parameter operations, stored-procedure-backed read APIs, APIM fronting, orchestrators that call child workflows and aggregate per-item errors into 200/502, status-code convention.",
+    "whenToUse": [
+        "A workflow is triggered by an HTTP request (API, child workflow, orchestrator) rather than a queue"
+    ],
+    "loadFirst": [
+        "standards-project",
+        "logicapps-triggers",
+        "logicapps-error-handling"
+    ],
+    "contract": {
+        "provides": [
+            "pattern:http-api"
+        ],
+        "modes": [
+            "create"
+        ]
+    },
+    "related": [
+        "design-decomposition",
+        "logicapps-sync-proxy",
+        "quality-security-review",
+        "logicapps-ado-connector",
+        "logicapps-catalog"
+    ],
+    "catalogRefs": [
+        "trigger.request",
+        "action.response",
+        "action.workflow",
+        "pattern.errorHandling.httpProfile",
+        "pattern.P16",
+        "pattern.P17",
+        "pattern.apimFrontedReadApi",
+        "pattern.statusCodes",
+        "cond.pattern.valueInSet",
+        "cond.pattern.childWorkflowSucceeded",
+        "expr.pattern.scalarOrArray",
+        "expr.pattern.setPropertyChain",
+        "config.apimNamedValues",
+        "op.sql.executeStoredProcedure"
+    ],
+    "findingRefs": [
+        "finding.F-003",
+        "finding.F-004",
+        "finding.F-005",
+        "finding.F-015",
+        "finding.F-016",
+        "finding.F-021",
+        "finding.F-024"
+    ],
+    "procedure": [
+        {
+            "step": "skeleton",
+            "title": "[Initialize_* variables] -> Scope-Try (business, ends in a success Response) -> Scope-Catch runAfter Scope-Try [FAILED, TIMEDOUT] -> Response 500 {error, runId}"
+        },
+        {
+            "step": "read-api",
+            "title": "Query-parameter operation whitelist (delimiter-wrapped contains) -> else Response 400 naming allowed values"
+        },
+        {
+            "step": "sp-response",
+            "title": "executeStoredProcedure -> Compose_result_sets (coalesce resultSets/ResultSets/body) -> Compose_row (first row, unwrap one nested array level) -> Response statusCode int(coalesce(row.status_code, 500)), body json(coalesce(row.body, '{\"error\":...}'))"
+        },
+        {
+            "step": "apim",
+            "title": "Front with APIM: validate-jwt, delete inbound Authorization, set-backend-service, rewrite-uri to the trigger invoke path, set api-version/sp/sv/sig (Key Vault named value), delete caller op, outbound delete x-ms-workflow-* headers; deploy with apim/deploy-dev.ps1"
+        },
+        {
+            "step": "orchestrator",
+            "title": "Normalise scalar-or-array inputs -> zip lists with Select over range() -> Phase A Foreach (repetitions 5) with Scope_<unit> + child calls tolerant of failure + status checks + errors array + unexpected-error sibling -> Phase B Foreach (repetitions 1) for side effects that must not race -> If length(errors)=0 Response 200 {results} else Response 502 {error, results, errors}"
+        }
+    ],
+    "decisionTables": [
+        {
+            "id": "HTTP-DT-status",
+            "title": "Status-code convention",
+            "rows": [
+                {
+                    "code": 200,
+                    "meaning": "ok"
+                },
+                {
+                    "code": 202,
+                    "meaning": "accepted async"
+                },
+                {
+                    "code": 400,
+                    "meaning": "bad operation/input"
+                },
+                {
+                    "code": 422,
+                    "meaning": "valid request, nothing to process"
+                },
+                {
+                    "code": 500,
+                    "meaning": "unexpected (Catch)"
+                },
+                {
+                    "code": 502,
+                    "meaning": "partial failure of downstream/children"
+                }
+            ]
+        }
+    ],
+    "rules": [
+        {
+            "id": "HTTP-01",
+            "level": "must",
+            "text": "Top-level scopes literally Scope-Try / Scope-Catch (validator accepts Try/Catch too). wf-ado-ppt-generator uses a top-level Response_-_Error instead of a Catch scope - acceptable for a pure HTTP worker, keep it on [FAILED, TIMEDOUT]."
+        },
+        {
+            "id": "HTTP-02",
+            "level": "must",
+            "text": "Trigger When_an_HTTP_request_is_received (Request/Http); child/orchestrator inputs carry a JSON schema with required; the public read API reads triggerOutputs()?['queries']."
+        },
+        {
+            "id": "HTTP-03",
+            "level": "must",
+            "text": "Every path (success, validation 4xx, Catch 5xx) returns a Response; a missing Response leaves the caller hanging until the ~230 s gateway limit."
+        },
+        {
+            "id": "HTTP-04",
+            "level": "must",
+            "text": "Catch listens to [FAILED, TIMEDOUT] (four ADO workflows list only FAILED)."
+        },
+        {
+            "id": "HTTP-05",
+            "level": "must",
+            "text": "Catch body always has runId = @workflow()?['run']?['name']; external callers get only a generic message + runId; result('Scope-Try') only between internal workflows."
+        },
+        {
+            "id": "HTTP-06",
+            "level": "must",
+            "text": "Never expose the callback URL; the sig lives only in an APIM named value (Key Vault) and rotates with the trigger key."
+        },
+        {
+            "id": "HTTP-07",
+            "level": "must",
+            "text": "Parallel appends to shared arrays are tolerated only when entries are keyed (index) and looked up later with Query; otherwise repetitions 1 (atomicity UNVERIFIED)."
+        },
+        {
+            "id": "HTTP-08",
+            "level": "must",
+            "text": "Build derived objects with chained Compose + setProperty (each step conditional on the optional input) instead of many variables."
+        },
+        {
+            "id": "HTTP-09",
+            "level": "must",
+            "text": "Children reply with the same status codes so the parent can branch on statusCode."
+        },
+        {
+            "id": "HTTP-10",
+            "level": "must",
+            "text": "Report gaps vs mandatory rules: no logger/Datadog calls exist; Foreach sources not coalesced; LeanIX Catch never responds."
+        },
+        {
+            "id": "HTTP-11",
+            "level": "must",
+            "text": "Versioning (company standard): only HTTP-triggered workflows are versioned. A breaking contract change creates a new workflow with the suffix -v2, -v3 ... (v1 has no suffix) next to the old one; callers move over and the old version is retired by decision. Non-breaking changes stay in the same workflow."
+        }
+    ],
+    "checklist": [
+        {
+            "id": "HTTP-CL-1",
+            "text": "Response on success, validation and Catch paths; Catch on [FAILED, TIMEDOUT]"
+        },
+        {
+            "id": "HTTP-CL-2",
+            "text": "Caller-facing error body free of internals; runId present"
+        },
+        {
+            "id": "HTTP-CL-3",
+            "text": "Callback URL/sig only in APIM named values (Key Vault)"
+        },
+        {
+            "id": "HTTP-CL-4",
+            "text": "Orchestrator aggregates per-item errors; 502 on partial failure"
+        },
+        {
+            "id": "HTTP-CL-5",
+            "text": "Child contract (schema, status codes) documented"
+        },
+        {
+            "id": "HTTP-CL-6",
+            "text": "Breaking change = new -vN workflow, old one kept until retired (HTTP-11)"
+        }
+    ],
+    "next": [
+        "logicapps-ado-connector",
+        "quality-security-review"
+    ],
+    "notes": [
+        {
+            "at": "1. Skeleton (every HTTP workflow)",
+            "text": "- Trigger `When_an_HTTP_request_is_received` (`Request`, `Http`). Child workflows and orchestrator inputs carry a JSON `schema` with `required`; the public read API has none and reads `triggerOutputs()?['queries']['…']`."
+        },
+        {
+            "at": "1. Skeleton (every HTTP workflow)",
+            "text": "- Catch body: always `runId` = `@workflow()?['run']?['name']`. For callers outside the platform return only the generic message + `runId`; `details: @result('Scope-Try')` (used by the internal ADO children) leaks action names/payload fragments and is acceptable only between internal workflows."
+        },
+        {
+            "at": "2. Query-parameter operations (read API)",
+            "text": "An empty `op` builds `'||'`, which already fails the `contains`; the extra `not(equals(op,''))` is belt-and-braces. `else` returns `400` with a message naming the allowed values. Whitelist by delimiter-wrapped `contains` (see `logicapps-conditions`) instead of a Switch when the branches are identical."
+        },
+        {
+            "at": "3. Stored-procedure-backed responses",
+            "text": "`executeStoredProcedure` (`storedProcedureName`, `storedProcedureParameters`) -> `Compose_result_sets` (`coalesce(body(sp)?['resultSets'], body(sp)?['ResultSets'], body(sp))`) -> `Compose_row` (first row; unwrap one nested array level) -> `Response` with `statusCode: @int(coalesce(row.status_code, 500))` and `body: @json(coalesce(row.body, '{\"error\":\"Empty result from stored procedure\"}'))`. The procedure owns status and body JSON, so the contract lives in one place (document it in the OpenAPI file). Settings like the approved status name use `if(empty(appsetting('x')), '<default>', appsetting('x'))`."
+        },
+        {
+            "at": "4. Fronting with APIM (never expose the callback URL)",
+            "text": "`apim/policy-api.xml`: `validate-jwt` (tenant, audience, required role claim) -> delete inbound `Authorization` -> `set-backend-service` from a named value -> `rewrite-uri` to `/api/<workflow>/triggers/When_an_HTTP_request_is_received/invoke` -> set `api-version`, `sp`, `sv`, `sig` (named value, Key Vault backed) -> delete caller-supplied `op` (each APIM operation pins its own) -> outbound delete `x-ms-workflow-run-id` / `x-ms-workflow-system-id`. Deploy with `apim/deploy-dev.ps1`; the `sig` rotates with the trigger key. Cross-reference `logicapps-sync-proxy`, `quality-security-review`."
+        },
+        {
+            "at": "5. Orchestrator with child workflows (`wf-ado-status-master`)",
+            "text": "2. Zip parallel lists into entries with `Select` over `range(0, length(list))` and `list[item()]` (guard `less(item(), length(other))`)."
+        },
+        {
+            "at": "5. Orchestrator with child workflows (`wf-ado-status-master`)",
+            "text": "3. Phase A `Foreach` (`repetitions: 5`): inside a `Scope_<unit>` call child (`Workflow`), `runAfter [Succeeded, Failed, TimedOut]`, then `If outputs('Call')?['statusCode'] = 200` -> next stage, else `AppendToArrayVariable errors { id, stage, details }`. A sibling `Append_error_unexpected` (`runAfter` Scope Failed/TimedOut, details `result('Scope_<unit>')`) catches anything else."
+        },
+        {
+            "at": "5. Orchestrator with child workflows (`wf-ado-status-master`)",
+            "text": "6. Build derived objects with chained `Compose` + `setProperty(...)` (each step conditional on the optional input) instead of many variables."
+        },
+        {
+            "at": "5. Orchestrator with child workflows (`wf-ado-status-master`)",
+            "text": "Rules: Phase A appends to shared arrays from a parallel loop (`repetitions: 5`), which `logicapps-loops` treats as a race. The flow tolerates it only because every entry is keyed (`index`) and looked up later with `Query` (order is irrelevant); atomicity of concurrent `AppendToArrayVariable` is UNVERIFIED, so prefer `repetitions: 1` unless entries are keyed like this."
+        },
+        {
+            "at": "6. Status-code convention",
+            "text": "`200` ok, `202` accepted async, `400` bad operation/input, `422` valid request but nothing to process, `500` unexpected (Catch), `502` partial failure of downstream/children. Child workflows reply with the same codes so the parent can branch on `statusCode`."
+        }
+    ]
+}

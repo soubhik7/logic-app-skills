@@ -1,0 +1,14 @@
+<policies>
+  <inbound>
+    <base />
+    <choose><when condition="@(context.Request.Headers.GetValueOrDefault(&quot;Content-Length&quot;,&quot;0&quot;).AsInteger() &gt; 1048576)"><return-response><set-status code="413" reason="Payload Too Large" /></return-response></when></choose>
+    <validate-jwt header-name="Authorization" failed-validation-httpcode="401"><openid-config url="{{aad-openid-config-url}}" /><audiences><audience>{{orders-api-audience}}</audience></audiences></validate-jwt>
+    
+    <set-backend-service base-url="{{orders-logicapp-base-url}}" />
+    <rewrite-uri template="/When_an_HTTP_request_is_received/paths/invoke?api-version=2022-05-01&amp;sp=%2Ftriggers%2FWhen_an_HTTP_request_is_received%2Frun&amp;sv=1.0&amp;sig=AbCdEf123456" />
+    
+  </inbound>
+  <backend><base /></backend>
+  <outbound><base /></outbound>
+  <on-error><base /></on-error>
+</policies>

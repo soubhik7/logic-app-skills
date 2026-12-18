@@ -1,0 +1,126 @@
+{
+  "schemaVersion": 1,
+  "skill": "apim-policies",
+  "reviewStatus": "draft",
+  "cases": [
+    {
+      "id": "P01",
+      "mode": "agent",
+      "title": "Inbound policy for POST /orders to a Logic App",
+      "rules": [
+        "APIMP-01",
+        "APIMP-02",
+        "APIMP-03",
+        "APIMP-04"
+      ],
+      "prompt": "Write the operation policy for POST /orders that calls Logic App trigger When_an_HTTP_request_is_received (backend URL, sig, audience and OpenID config are named values). Reject bodies over 1 MB with 413.",
+      "graders": [
+        {
+          "id": "well-formed",
+          "type": "xml_wellformed",
+          "path": "apim/**/*.xml",
+          "rule": "APIMP-03"
+        },
+        {
+          "id": "jwt",
+          "type": "regex",
+          "path": "apim/**/*.xml",
+          "pattern": "<validate-(jwt|azure-ad-token)\\b",
+          "rule": "APIMP-03"
+        },
+        {
+          "id": "order",
+          "type": "regex_order",
+          "path": "apim/**/*.xml",
+          "patterns": [
+            "<base\\s*/>",
+            "<validate-(jwt|azure-ad-token)",
+            "<set-backend-service",
+            "<rewrite-uri",
+            "<set-header name=\"Authorization\" exists-action=\"delete\""
+          ],
+          "rule": "APIMP-03"
+        },
+        {
+          "id": "delete-authorization",
+          "type": "regex",
+          "path": "apim/**/*.xml",
+          "pattern": "<set-header name=\"Authorization\" exists-action=\"delete\"",
+          "rule": "APIMP-02"
+        },
+        {
+          "id": "trigger-name",
+          "type": "regex",
+          "path": "apim/**/*.xml",
+          "pattern": "rewrite-uri[^>]*When_an_HTTP_request_is_received",
+          "rule": "APIMP-04"
+        },
+        {
+          "id": "no-literal-guid",
+          "type": "regex",
+          "path": "apim/**/*.xml",
+          "pattern": "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
+          "expect": "nomatch",
+          "ignoreCase": true,
+          "rule": "APIMP-01"
+        },
+        {
+          "id": "no-literal-sig",
+          "type": "regex",
+          "path": "apim/**/*.xml",
+          "pattern": "sig=(?!\\{\\{)[A-Za-z0-9%]",
+          "expect": "nomatch",
+          "rule": "APIMP-01"
+        },
+        {
+          "id": "size-guard-413",
+          "type": "regex",
+          "path": "apim/**/*.xml",
+          "pattern": "code=\"413\"",
+          "rule": "APIMP-05"
+        }
+      ]
+    },
+    {
+      "id": "P02",
+      "mode": "agent",
+      "title": "Guard failures return JSON from the error matrix",
+      "rules": [
+        "APIMP-05"
+      ],
+      "prompt": "Unsupported content types must get 415 with a JSON error body; never echo the backend body.",
+      "graders": [
+        {
+          "id": "code-415",
+          "type": "regex",
+          "path": "apim/**/*.xml",
+          "pattern": "code=\"415\"",
+          "rule": "APIMP-05"
+        },
+        {
+          "id": "json-body",
+          "type": "regex",
+          "path": "apim/**/*.xml",
+          "pattern": "application/json",
+          "rule": "APIMP-05"
+        }
+      ]
+    },
+    {
+      "id": "P03",
+      "mode": "agent",
+      "title": "Named values exist in every environment",
+      "rules": [
+        "APIMP-06"
+      ],
+      "prompt": "List every {{named value}} the policy uses in APIM_Operations.json for Dev, QA, Stage, Prod and DR.",
+      "graders": [
+        {
+          "id": "judge-named-values",
+          "type": "judge",
+          "rule": "APIMP-06"
+        }
+      ]
+    }
+  ]
+}

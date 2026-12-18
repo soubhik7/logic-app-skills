@@ -1,0 +1,106 @@
+{
+  "schemaVersion": 1,
+  "skill": "standards-logging",
+  "reviewStatus": "draft",
+  "cases": [
+    {
+      "id": "P01",
+      "mode": "agent",
+      "title": "Three log points with logger error handlers",
+      "rules": [
+        "LOG-01",
+        "LOG-02",
+        "LOG-06",
+        "LOG-09"
+      ],
+      "prompt": "Add the Common Azure Logger to wf-orders-sb-to-api: Message Received, Delivered/Success and Error, with the required settings in all environment files.",
+      "graders": [
+        {
+          "id": "three-logger-calls",
+          "type": "regex_count",
+          "path": "wf-*/workflow.json",
+          "pattern": "\"Calling_Logger_Function_-_[A-Za-z_]+\"\\s*:",
+          "min": 3,
+          "rule": "LOG-01"
+        },
+        {
+          "id": "logger-error-handlers",
+          "type": "regex_count",
+          "path": "wf-*/workflow.json",
+          "pattern": "\"Handle_Logger_Function_Error-[A-Za-z]+\"\\s*:",
+          "min": 3,
+          "rule": "LOG-09"
+        },
+        {
+          "id": "base64-null-guard",
+          "type": "regex",
+          "path": "wf-*/workflow.json",
+          "pattern": "if\\(empty\\([^)]*\\),\\s*null,\\s*base64\\(",
+          "rule": "LOG-06"
+        },
+        {
+          "id": "logger-url-kv",
+          "type": "setting_value",
+          "name": "loggerApimURL",
+          "regex": "^@Microsoft\\.KeyVault\\(",
+          "rule": "LOG-02"
+        },
+        {
+          "id": "logger-key-kv",
+          "type": "setting_value",
+          "name": "loggerApim_subscriptionKey",
+          "regex": "^@Microsoft\\.KeyVault\\(",
+          "rule": "LOG-02"
+        },
+        {
+          "id": "settings-parity",
+          "type": "settings_parity",
+          "rule": "LOG-02"
+        }
+      ]
+    },
+    {
+      "id": "P02",
+      "mode": "agent",
+      "title": "correlationId fallback",
+      "rules": [
+        "LOG-04"
+      ],
+      "prompt": "Set the correlationId from the message body, else the x-correlation-id user property, else a new GUID.",
+      "graders": [
+        {
+          "id": "guid-fallback",
+          "type": "regex",
+          "path": "wf-*/workflow.json",
+          "pattern": "guid\\(\\)",
+          "rule": "LOG-04"
+        },
+        {
+          "id": "coalesce",
+          "type": "regex",
+          "path": "wf-*/workflow.json",
+          "pattern": "coalesce\\(",
+          "rule": "LOG-04"
+        }
+      ]
+    },
+    {
+      "id": "P03",
+      "mode": "agent",
+      "title": "Error logger tolerates an empty Format_Error_Message",
+      "rules": [
+        "LOG-10"
+      ],
+      "prompt": "Make the Catch error logger safe when Format_Error_Message returns no rows.",
+      "graders": [
+        {
+          "id": "null-safe-index",
+          "type": "regex",
+          "path": "wf-*/workflow.json",
+          "pattern": "Format_Error_Message'\\)\\?\\[0\\]\\?",
+          "rule": "LOG-10"
+        }
+      ]
+    }
+  ]
+}

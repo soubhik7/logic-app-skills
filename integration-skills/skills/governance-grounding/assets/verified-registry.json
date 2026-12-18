@@ -1,0 +1,88 @@
+{
+    "schemaVersion": 1,
+    "description": "Evidence registry used by logicapps-validate. Tier meanings: verifiedInRepo = seen in a real workflow in a reference repo (see evidenceRepos); coreWdl = standard Workflow Definition Language element documented by Microsoft; documentedUnverified = described in docs/skills but NOT yet seen in repo or designer export (validator WARNS; agent must report as UNVERIFIED). Anything not listed here is unknown (validator ERRORS for action types, WARNS for operations). Changes to this file only via the skill-governance proposal process.",
+    "evidenceRepos": {
+        "mars-edi": "Mars EDI / AIS reference app (Service Bus + SFTP + Common Logger)",
+        "starterkit": "StarterKitLogicAppAutomationLayer/logicapp (HTTP + Recurrence, LeanIX/ADO/SQL/Cosmos/Blob)"
+    },
+    "actionTypes": {
+        "verifiedInRepo": [
+            "ApiConnection", "AppendToArrayVariable", "Compose", "Foreach", "Http", "If",
+            "IncrementVariable", "InitializeVariable", "InvokeFunction", "Liquid", "ParseJson",
+            "Query", "Response", "Scope", "Select", "ServiceProvider", "SetVariable",
+            "Terminate", "Until", "Wait", "Workflow", "Xslt"
+        ],
+        "coreWdl": [
+            "AppendToStringVariable", "DecrementVariable", "Join", "Switch", "Table", "Function"
+        ],
+        "documentedUnverified": [
+            "JavaScriptCode", "CSharpScriptCode",
+            "FlatFileDecoding", "FlatFileEncoding", "XmlValidation"
+        ]
+    },
+    "triggerTypes": {
+        "verifiedInRepo": ["ServiceProvider", "Request", "Recurrence"],
+        "coreWdl": ["HttpWebhook", "ApiConnection", "ApiConnectionWebhook"]
+    },
+    "serviceProviderOperations": {
+        "verifiedInRepo": [
+            { "serviceProviderId": "/serviceProviders/serviceBus", "operationId": "peekLockQueueMessagesV2", "evidence": "wf-SolacetoMarsSFTP-BillingDocument" },
+            { "serviceProviderId": "/serviceProviders/serviceBus", "operationId": "completeQueueMessageV2", "evidence": "wf-SolacetoMarsSFTP-BillingDocument" },
+            { "serviceProviderId": "/serviceProviders/serviceBus", "operationId": "deadLetterQueueMessageV2", "evidence": "wf-SolacetoMarsSFTP-BillingDocument" },
+            { "serviceProviderId": "/serviceProviders/serviceBus", "operationId": "onSingleNewMessageFromQueueSession", "evidence": "company reference build SF: wf-Solace2Salesforce-Account-Process (2026-12-01)" },
+            { "serviceProviderId": "/serviceProviders/serviceBus", "operationId": "completeMessageInSession", "evidence": "company reference build SF: wf-Solace2Salesforce-Account-Process (2026-12-01)" },
+            { "serviceProviderId": "/serviceProviders/serviceBus", "operationId": "deadLetterMessageInSession", "evidence": "company reference build SF: wf-Solace2Salesforce-Account-Process (2026-12-01)" },
+            { "serviceProviderId": "/serviceProviders/Sftp", "operationId": "uploadFileContent", "evidence": "wf-SolacetoMarsSFTP-BillingDocument" },
+            { "serviceProviderId": "/serviceProviders/mq", "operationId": "sendMessage", "evidence": "wf-process-inspection-lot-req" },
+            { "serviceProviderId": "/serviceProviders/sql", "operationId": "executeQuery", "evidence": "starterkit: wf-leanix-sync-businessapp-paging" },
+            { "serviceProviderId": "/serviceProviders/sql", "operationId": "insertRow", "evidence": "starterkit: wf-leanix-sync-businessapp-paging" },
+            { "serviceProviderId": "/serviceProviders/sql", "operationId": "updateRows", "evidence": "starterkit: wf-leanix-sync-businessapp-paging" },
+            { "serviceProviderId": "/serviceProviders/sql", "operationId": "executeStoredProcedure", "evidence": "starterkit: wf-approved-ir-api" },
+            { "serviceProviderId": "/serviceProviders/AzureCosmosDB", "operationId": "QueryDocuments", "evidence": "starterkit: wf-leanix-sync-businessapp-paging" },
+            { "serviceProviderId": "/serviceProviders/AzureCosmosDB", "operationId": "CreateOrUpdateDocument", "evidence": "starterkit: wf-leanix-sync-businessapp-paging" },
+            { "serviceProviderId": "/serviceProviders/AzureBlob", "operationId": "uploadBlob", "evidence": "starterkit: wf-ado-ppt-generator" },
+            { "serviceProviderId": "/serviceProviders/AzureBlob", "operationId": "readBlob", "evidence": "starterkit: wf-ado-ppt-generator" },
+            { "serviceProviderId": "/serviceProviders/AzureBlob", "operationId": "deleteBlob", "evidence": "starterkit: wf-ado-ppt-generator" }
+        ],
+        "documentedUnverified": [
+            { "serviceProviderId": "/serviceProviders/serviceBus", "operationId": "abandonQueueMessageV2" },
+            { "serviceProviderId": "/serviceProviders/serviceBus", "operationId": "deferQueueMessageV2" },
+            { "serviceProviderId": "/serviceProviders/serviceBus", "operationId": "sendMessage" },
+            { "serviceProviderId": "/serviceProviders/serviceBus", "operationId": "peekLockTopicMessagesV2" },
+            { "serviceProviderId": "/serviceProviders/serviceBus", "operationId": "completeTopicMessageV2" },
+            { "serviceProviderId": "/serviceProviders/serviceBus", "operationId": "deadLetterTopicMessageV2" },
+            { "serviceProviderId": "/serviceProviders/Sftp", "operationId": "whenFilesAreAdded" },
+            { "serviceProviderId": "/serviceProviders/Sftp", "operationId": "whenFilesAreAddedOrModified" },
+            { "serviceProviderId": "/serviceProviders/Sftp", "operationId": "getFileContent" },
+            { "serviceProviderId": "/serviceProviders/Sftp", "operationId": "getFileMetadata" },
+            { "serviceProviderId": "/serviceProviders/Sftp", "operationId": "listFolder" },
+            { "serviceProviderId": "/serviceProviders/Sftp", "operationId": "deleteFile" },
+            { "serviceProviderId": "/serviceProviders/Sftp", "operationId": "renameFile" },
+            { "serviceProviderId": "/serviceProviders/Sftp", "operationId": "createFolder" },
+            { "serviceProviderId": "/serviceProviders/AzureBlob", "operationId": "listBlobs" },
+            { "serviceProviderId": "/serviceProviders/sql", "operationId": "getRows" }
+        ]
+    },
+    "managedApiConnections": {
+        "verifiedInRepo": [
+            { "referenceName": "visualstudioteamservices", "operations": ["post /httprequest", "get /_apis/wit/v2/workitems/{id}", "get /_apis/wit/workitems/{id}/comments"], "evidence": "starterkit: wf-ado-ir-fetch (action usage only; the managedApiConnections entry is NOT in the repo connections.json)" }
+        ]
+    },
+    "liquidKinds": {
+        "verifiedInRepo": ["JsonToText", "JsonToJson"],
+        "documentedUnverified": ["XmlToJson", "XmlToText"]
+    },
+    "triggerParameters": {
+        "documentedUnverified": [
+            { "operationId": "peekLockQueueMessagesV2", "parameter": "maxMessageCount", "note": "batch trigger; confirm in designer export" }
+        ]
+    },
+  "expressionFunctions": { "description": "Documented Workflow Definition Language functions plus appsetting (Logic Apps Standard). validate-logicapp.ps1 fails on a function name not listed here (B-407); extend via a governance proposal with documentation evidence.", "coreWdl": ["add", "addDays", "addHours", "addMinutes", "addProperty", "addSeconds", "addToTime", "and", "appsetting", "array", "base64", "base64ToBinary", "base64ToString", "binary", "body", "bool", "chunk", "coalesce", "concat", "contains", "convertFromUtc", "convertTimeZone", "convertToUtc", "createArray", "dataUri", "dataUriToBinary", "dataUriToString", "dateDifference", "dayOfMonth", "dayOfWeek", "dayOfYear", "decimal", "decodeBase64", "decodeDataUri", "decodeUriComponent", "div", "empty", "encodeUriComponent", "endsWith", "equals", "first", "float", "formatDateTime", "formatNumber", "formDataMultiValues", "formDataValue", "getFutureTime", "getPastTime", "greater", "greaterOrEquals", "guid", "if", "indexOf", "int", "intersection", "isFloat", "isInt", "item", "items", "iterationIndexes", "join", "json", "last", "lastIndexOf", "length", "less", "lessOrEquals", "listCallbackUrl", "max", "min", "mod", "mul", "multipartBody", "not", "nthIndexOf", "or", "outputs", "parameters", "parseDateTime", "rand", "range", "removeProperty", "replace", "result", "reverse", "setProperty", "skip", "slice", "sort", "split", "startOfDay", "startOfHour", "startOfMonth", "startsWith", "string", "sub", "substring", "subtractFromTime", "take", "ticks", "toLower", "toUpper", "trigger", "triggerBody", "triggerFormDataMultiValues", "triggerFormDataValue", "triggerMultipartBody", "triggerOutputs", "trim", "union", "uriComponent", "uriComponentToBinary", "uriComponentToString", "uriHost", "uriPath", "uriPathAndQuery", "uriPort", "uriQuery", "uriScheme", "utcNow", "variables", "workflow", "xml", "xpath", "action", "actions"] },
+    "runtimeConfiguration": {
+        "verifiedInRepo": [
+            { "path": "Foreach.runtimeConfiguration.concurrency.repetitions", "evidence": "starterkit: wf-ado-status-master" },
+            { "path": "Foreach.operationOptions = Sequential", "evidence": "starterkit: wf-ado-ir-fetch" },
+            { "path": "Http.runtimeConfiguration.contentTransfer.transferMode = Chunked", "evidence": "starterkit: wf-leanix-sync-*-paging" }
+        ]
+    }
+}

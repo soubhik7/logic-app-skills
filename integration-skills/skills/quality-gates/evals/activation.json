@@ -1,0 +1,122 @@
+{
+  "schemaVersion": 1,
+  "skill": "quality-gates",
+  "reviewStatus": "draft",
+  "note": "Generated from whenToUse / description / decision tables (should) and notFor / nearest skills / off-domain (should_not). A skill owner reviews, edits and sets reviewStatus to reviewed.",
+  "thresholds": {
+    "shouldPickRate": 0.8,
+    "shouldNotPickRate": 0.2
+  },
+  "should": [
+    {
+      "id": "S01",
+      "prompt": "Help me with this: before declaring any workflow complete."
+    },
+    {
+      "id": "S02",
+      "prompt": "Help me with this: in the orchestrator final report (end of Phase 6)."
+    },
+    {
+      "id": "S03",
+      "prompt": "Help me with this: in code review."
+    },
+    {
+      "id": "S04",
+      "prompt": "I am declaring any workflow complete, in the orchestrator final report, and in code review - what do I need to do?"
+    },
+    {
+      "id": "S05",
+      "prompt": "Help me decide: Status values (exactly one per gate) - for my Workflow Quality Gates (evidence-based completion) work."
+    },
+    {
+      "id": "S06",
+      "prompt": "Help me decide: The gates - for my Workflow Quality Gates (evidence-based completion) work."
+    },
+    {
+      "id": "S07",
+      "prompt": "Draft the Report format for this integration."
+    },
+    {
+      "id": "S08",
+      "prompt": "What does the project standard say here: Report a gate Passed without evidence?"
+    },
+    {
+      "id": "S09",
+      "prompt": "What does the project standard say here: Anything that depends on an [UNVERIFIED] element is at best Blocked?"
+    },
+    {
+      "id": "S10",
+      "prompt": "What does the project standard say here: Overall READY only when every gate is Passed or Not Applicable?"
+    },
+    {
+      "id": "S11",
+      "prompt": "What does the project standard say here: Commands shown as evidence must have been run in the session?"
+    },
+    {
+      "id": "S12",
+      "prompt": "What does the project standard say here: Run project scripts with powershell -NoProfile -File <script> under the existing execution policy?"
+    }
+  ],
+  "should_not": [
+    {
+      "id": "N01",
+      "prompt": "Help me with this: before merge.",
+      "source": "near-miss",
+      "belongsTo": "quality-code-review"
+    },
+    {
+      "id": "N02",
+      "prompt": "Help me with this: after building a workflow and before declaring it done, especially for complex designs.",
+      "source": "near-miss",
+      "belongsTo": "quality-traceability-testing"
+    },
+    {
+      "id": "N03",
+      "prompt": "I am during HLD - what do I need to do?",
+      "source": "near-miss",
+      "belongsTo": "quality-security-review"
+    },
+    {
+      "id": "N04",
+      "prompt": "Help me with this: immediately after standards-project.",
+      "source": "near-miss",
+      "belongsTo": "governance-grounding"
+    },
+    {
+      "id": "N05",
+      "prompt": "Help me with this: the user hands over a BRD, HLD, LLD, meeting notes or diagram.",
+      "source": "near-miss",
+      "belongsTo": "orchestration-sdlc"
+    },
+    {
+      "id": "N06",
+      "prompt": "Help me with this: any non-trivial or complex workflow request.",
+      "source": "near-miss",
+      "belongsTo": "design-intake"
+    },
+    {
+      "id": "N07",
+      "prompt": "Explain how Kubernetes horizontal pod autoscaling decides the replica count.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N08",
+      "prompt": "Fix the state update bug in this React component that renders twice.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N09",
+      "prompt": "Write a SQL window function that ranks salespeople by monthly revenue.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N10",
+      "prompt": "Summarise the meeting notes from yesterday into three bullet points.",
+      "source": "off-domain",
+      "belongsTo": null
+    }
+  ]
+}

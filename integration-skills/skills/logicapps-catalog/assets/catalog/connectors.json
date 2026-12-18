@@ -1,0 +1,753 @@
+{
+    "$schema": "../schema/catalog.schema.json",
+    "catalog": "connectors",
+    "schemaVersion": 1,
+    "skillsVersion": "1.3.0",
+    "description": "Connections (connections.json entries) and connector operations. Built-in ServiceProvider operations show as 'In-app' in the designer About tab; managed ApiConnection operations are 'Shared'. Every ServiceProvider action has the same shape: inputs.parameters + inputs.serviceProviderConfiguration {connectionName, operationId, serviceProviderId} (+ inputs.retryPolicy).",
+    "conventions": {
+        "serviceProviderShape": { "type": "ServiceProvider", "inputs": { "parameters": {}, "serviceProviderConfiguration": { "connectionName": "<key in connections.json serviceProviderConnections>", "operationId": "<operation>", "serviceProviderId": "/serviceProviders/<provider>" }, "retryPolicy": { "type": "none" } }, "runAfter": {} },
+        "apiConnectionShape": { "type": "ApiConnection", "inputs": { "host": { "connection": { "referenceName": "<key in connections.json managedApiConnections>" } }, "method": "get|post", "path": "/...", "queries": {}, "body": {}, "retryPolicy": { "type": "none" } }, "runAfter": {} },
+        "settingsTabForServiceProvider": ["Networking: Retry policy", "Run after", "Security: Secure inputs, Secure outputs", "Tracking: Tracked properties"]
+    },
+    "entries": [
+        {
+            "id": "action.serviceProvider",
+            "kind": "action",
+            "title": "Built-in connector operation (ServiceProvider)",
+            "summary": "Generic shape of every In-app connector action (Service Bus, SFTP, Blob, SQL, Cosmos, MQ). Use the operation entry op.<connector>.<operationId> for its parameters.",
+            "tags": [
+                "serviceProvider",
+                "built-in",
+                "in-app",
+                "connector"
+            ],
+            "profiles": [
+                "A",
+                "B"
+            ],
+            "verification": {
+                "tier": "verifiedInRepo",
+                "evidence": [
+                    "A:wf-SolacetoMarsSFTP-BillingDocument",
+                    "B:58 ServiceProvider actions across the StarterKit workflows"
+                ],
+                "designerEvidence": "Settings tab sections Networking / Run after / Security / Tracking; About tab Connector type In-app (Cosmos DB screenshot)."
+            },
+            "skills": [
+                "logicapps-actions-connector"
+            ],
+            "related": [
+                "op.*",
+                "connection.*",
+                "setting.retryPolicy",
+                "setting.runAfter",
+                "setting.secureData",
+                "setting.trackedProperties"
+            ],
+            "about": {
+                "connectorType": "In-app",
+                "type": "ServiceProvider",
+                "labelsVerified": true,
+                "labelEvidence": "designer About tab screenshot (Azure Cosmos DB, In-app)"
+            },
+            "parameters": [
+                {
+                    "name": "parameters",
+                    "path": "inputs.parameters",
+                    "type": "object",
+                    "required": true,
+                    "description": "operation-specific; see the op.* entry"
+                },
+                {
+                    "name": "connectionName",
+                    "path": "inputs.serviceProviderConfiguration.connectionName",
+                    "type": "string",
+                    "required": true,
+                    "description": "key under serviceProviderConnections in connections.json (validator errors when missing)"
+                },
+                {
+                    "name": "operationId",
+                    "path": "inputs.serviceProviderConfiguration.operationId",
+                    "type": "string",
+                    "required": true,
+                    "description": "must be in verified-registry.json (validator warns UNVERIFIED/UNKNOWN otherwise)"
+                },
+                {
+                    "name": "serviceProviderId",
+                    "path": "inputs.serviceProviderConfiguration.serviceProviderId",
+                    "type": "string",
+                    "required": true,
+                    "allowed": [
+                        "/serviceProviders/serviceBus",
+                        "/serviceProviders/Sftp",
+                        "/serviceProviders/mq",
+                        "/serviceProviders/AzureBlob",
+                        "/serviceProviders/sql",
+                        "/serviceProviders/AzureCosmosDB"
+                    ]
+                },
+                {
+                    "name": "retryPolicy",
+                    "path": "inputs.retryPolicy",
+                    "type": "object",
+                    "required": false
+                }
+            ],
+            "settings": {
+                "designerSections": [
+                    "Networking",
+                    "Run after",
+                    "Security",
+                    "Tracking"
+                ],
+                "applicable": [
+                    "setting.retryPolicy",
+                    "setting.runAfter",
+                    "setting.secureData",
+                    "setting.trackedProperties"
+                ]
+            },
+            "codeView": {
+                "<Action_Name>": {
+                    "type": "ServiceProvider",
+                    "inputs": {
+                        "parameters": {},
+                        "serviceProviderConfiguration": {
+                            "connectionName": "<key in connections.json>",
+                            "operationId": "<operation>",
+                            "serviceProviderId": "/serviceProviders/<provider>"
+                        },
+                        "retryPolicy": {
+                            "type": "none"
+                        }
+                    },
+                    "runAfter": {}
+                }
+            },
+            "standards": [
+                "Use built-in (In-app) ServiceProvider connectors, not managed ApiConnection, unless no built-in exists.",
+                "Every connection parameter is @appsetting() in connections.json."
+            ]
+        },
+        {
+            "id": "action.apiConnection",
+            "kind": "action",
+            "title": "Managed connector operation (ApiConnection)",
+            "summary": "Generic shape of a managed (Shared) connector action; the only one in use is Azure DevOps (visualstudioteamservices).",
+            "tags": [
+                "apiConnection",
+                "managed",
+                "shared",
+                "connector"
+            ],
+            "profiles": [
+                "B"
+            ],
+            "verification": {
+                "tier": "verifiedInRepo",
+                "evidence": [
+                    "B:wf-ado-ir-fetch (11 ApiConnection actions)"
+                ]
+            },
+            "skills": [
+                "logicapps-actions-connector",
+                "logicapps-ado-connector"
+            ],
+            "related": [
+                "connection.visualstudioteamservices",
+                "op.visualstudioteamservices.*"
+            ],
+            "about": {
+                "connectorType": "Shared",
+                "type": "ApiConnection",
+                "labelsVerified": false
+            },
+            "parameters": [
+                {
+                    "name": "referenceName",
+                    "path": "inputs.host.connection.referenceName",
+                    "type": "string",
+                    "required": true,
+                    "description": "key under managedApiConnections in connections.json (validator warns when missing)"
+                },
+                {
+                    "name": "method",
+                    "path": "inputs.method",
+                    "type": "string",
+                    "required": true
+                },
+                {
+                    "name": "path",
+                    "path": "inputs.path",
+                    "type": "string",
+                    "required": true
+                },
+                {
+                    "name": "queries",
+                    "path": "inputs.queries",
+                    "type": "object",
+                    "required": false
+                },
+                {
+                    "name": "body",
+                    "path": "inputs.body",
+                    "type": "any",
+                    "required": false
+                },
+                {
+                    "name": "retryPolicy",
+                    "path": "inputs.retryPolicy",
+                    "type": "object",
+                    "required": false
+                }
+            ],
+            "settings": {
+                "applicable": [
+                    "setting.retryPolicy",
+                    "setting.runAfter",
+                    "setting.secureData",
+                    "setting.pagination",
+                    "setting.timeout"
+                ]
+            },
+            "codeView": {
+                "<Action_Name>": {
+                    "type": "ApiConnection",
+                    "inputs": {
+                        "host": {
+                            "connection": {
+                                "referenceName": "<key in managedApiConnections>"
+                            }
+                        },
+                        "method": "get",
+                        "path": "/...",
+                        "queries": {},
+                        "retryPolicy": {
+                            "type": "none"
+                        }
+                    },
+                    "runAfter": {}
+                }
+            },
+            "standards": [
+                "Ask the user before introducing a new managed connector; it needs a managedApiConnections entry and access-policy/RBAC deployment."
+            ]
+        },
+        {
+            "id": "connection.serviceBus",
+            "kind": "connection",
+            "title": "Service Bus connection (serviceProviderConnections.serviceBus)",
+            "summary": "Built-in Service Bus connection used by Profile A triggers and settle/send operations.",
+            "tags": ["servicebus", "connection", "connections.json"],
+            "profiles": ["A"],
+            "verification": { "tier": "skillGuidance", "evidence": ["skill:logicapps-settings-connections", "skill:logicapps-actions-connector (existing connection names serviceBus, Sftp)"], "verifyBeforeUse": true, "notes": "Shape from the skill template; copy the real entry from the Profile A connections.json." },
+            "skills": ["logicapps-settings-connections", "logicapps-actions-connector"],
+            "related": ["trigger.serviceBus.queue.peekLock", "op.serviceBus.*", "config.connectionsJson"],
+            "about": { "connector": "Service Bus", "connectorType": "In-app", "serviceProviderId": "/serviceProviders/serviceBus", "labelsVerified": false },
+            "codeView": { "serviceBus": { "displayName": "<readable name>", "parameterSetName": "connectionString", "parameterValues": { "connectionString": "@appsetting('serviceBus_connectionString')" }, "serviceProvider": { "id": "/serviceProviders/serviceBus" } } },
+            "required": { "appSettings": ["serviceBus_connectionString (Key Vault reference) or managed-identity parameters"], "rbac": ["Azure Service Bus Data Receiver / Data Sender on the entity when using managed identity"] },
+            "standards": ["Every parameter value is an @appsetting(); no literals.", "Prefer managed identity where supported; connection strings are Key Vault references."]
+        },
+        {
+            "id": "op.serviceBus.completeQueueMessageV2",
+            "kind": "connectorOperation",
+            "title": "Service Bus - Complete the message in a queue",
+            "summary": "Acknowledges (removes) a peek-locked message. Only after the side effect succeeded.",
+            "tags": ["servicebus", "complete", "settle", "peek-lock"],
+            "profiles": ["A"],
+            "verification": { "tier": "verifiedInRepo", "evidence": ["A:wf-SolacetoMarsSFTP-BillingDocument (registry)"] },
+            "skills": ["logicapps-actions-connector", "logicapps-error-handling"],
+            "related": ["pattern.sbDisposition", "op.serviceBus.deadLetterQueueMessageV2"],
+            "about": { "designerName": "Complete the message in a queue", "connector": "Service Bus", "connectorType": "In-app", "type": "ServiceProvider", "serviceProviderId": "/serviceProviders/serviceBus", "operationId": "completeQueueMessageV2", "labelsVerified": false, "labelEvidence": "action name used in the skills" },
+            "parameters": [ { "name": "queueName", "path": "inputs.parameters.queueName", "type": "string", "required": true, "projectStandard": "@appsetting('<Entity>-SourceQueue')" }, { "name": "lockToken", "path": "inputs.parameters.lockToken", "type": "string", "required": true, "projectStandard": "@triggerBody()?['lockToken']" } ],
+            "settings": { "designerSections": ["Networking", "Run after", "Security", "Tracking"], "applicable": ["setting.retryPolicy", "setting.runAfter", "setting.secureData", "setting.trackedProperties"], "projectDefaults": { "retryPolicy": "default" } },
+            "codeView": { "Complete_the_message_in_a_queue": { "type": "ServiceProvider", "inputs": { "parameters": { "queueName": "@appsetting('<Entity>-SourceQueue')", "lockToken": "@triggerBody()?['lockToken']" }, "serviceProviderConfiguration": { "connectionName": "serviceBus", "operationId": "completeQueueMessageV2", "serviceProviderId": "/serviceProviders/serviceBus" } }, "runAfter": { "Push_File_To_Mars_SFTP": ["SUCCEEDED"] } } },
+            "standards": ["Order: side effect -> Complete -> Logger(success).", "Non-recoverable business errors are Completed too (with Error log + Terminate 400)."]
+        },
+        {
+            "id": "op.serviceBus.deadLetterQueueMessageV2",
+            "kind": "connectorOperation",
+            "title": "Service Bus - Dead-letter the message in a queue",
+            "summary": "Moves a peek-locked message to the DLQ with reason and description (recoverable failures).",
+            "tags": ["servicebus", "dead-letter", "dlq", "settle", "recoverable"],
+            "profiles": ["A"],
+            "verification": { "tier": "verifiedInRepo", "evidence": ["A:wf-SolacetoMarsSFTP-BillingDocument (registry)"] },
+            "skills": ["logicapps-actions-connector", "logicapps-error-handling", "platform-monitoring-operations"],
+            "related": ["pattern.sbDisposition", "cond.pattern.recoverableError"],
+            "about": { "designerName": "Dead-letter the message in a queue", "connector": "Service Bus", "connectorType": "In-app", "type": "ServiceProvider", "serviceProviderId": "/serviceProviders/serviceBus", "operationId": "deadLetterQueueMessageV2", "labelsVerified": false },
+            "parameters": [
+                { "name": "queueName", "path": "inputs.parameters.queueName", "type": "string", "required": true },
+                { "name": "lockToken", "path": "inputs.parameters.lockToken", "type": "string", "required": true },
+                { "name": "deadLetterReason", "path": "inputs.parameters.deadLetterReason", "type": "string", "required": true, "projectStandard": "error code of the root-cause failure" },
+                { "name": "deadLetterErrorDescription", "path": "inputs.parameters.deadLetterErrorDescription", "type": "string", "required": true, "projectStandard": "slice(<error text>, 0, 3700) (broker max 4096 chars)" }
+            ],
+            "settings": { "designerSections": ["Networking", "Run after", "Security", "Tracking"], "applicable": ["setting.retryPolicy", "setting.runAfter", "setting.secureData"] },
+            "codeView": { "Dead-letter_the_message_in_a_queue": { "type": "ServiceProvider", "inputs": { "parameters": { "queueName": "@appsetting('<Entity>-SourceQueue')", "lockToken": "@triggerBody()?['lockToken']", "deadLetterReason": "<root-cause error code expression>", "deadLetterErrorDescription": "<slice(error text, 0, 3700) expression>" }, "serviceProviderConfiguration": { "connectionName": "serviceBus", "operationId": "deadLetterQueueMessageV2", "serviceProviderId": "/serviceProviders/serviceBus" } }, "runAfter": {} } },
+            "standards": ["Never dead-letter without reason/description.", "Copy the expressions from the reference workflow's Condition-Check_Recoverable_Error block."]
+        },
+        {
+            "id": "op.serviceBus.abandonQueueMessageV2",
+            "kind": "connectorOperation",
+            "title": "Service Bus - Abandon the message in a queue",
+            "summary": "Releases the lock so the message is redelivered.",
+            "tags": ["servicebus", "abandon", "settle"],
+            "profiles": ["A"],
+            "verification": { "tier": "documentedUnverified", "evidence": ["skill:logicapps-actions-connector"], "verifyBeforeUse": true },
+            "skills": ["logicapps-actions-connector"],
+            "about": { "connector": "Service Bus", "connectorType": "In-app", "type": "ServiceProvider", "serviceProviderId": "/serviceProviders/serviceBus", "operationId": "abandonQueueMessageV2", "labelsVerified": false },
+            "parameters": [ { "name": "queueName", "required": true }, { "name": "lockToken", "required": true } ],
+            "standards": ["Project rule prefers explicit Complete/Dead-letter (MaxDeliveryCount 2 makes abandon lead to DLQ quickly)."]
+        },
+        {
+            "id": "op.serviceBus.deferQueueMessageV2",
+            "kind": "connectorOperation",
+            "title": "Service Bus - Defer the message in a queue",
+            "summary": "Defers a message for later retrieval by sequence number.",
+            "tags": ["servicebus", "defer"],
+            "profiles": ["A"],
+            "verification": { "tier": "documentedUnverified", "evidence": ["skill:logicapps-actions-connector"], "verifyBeforeUse": true },
+            "skills": ["logicapps-actions-connector"],
+            "about": { "connector": "Service Bus", "connectorType": "In-app", "type": "ServiceProvider", "serviceProviderId": "/serviceProviders/serviceBus", "operationId": "deferQueueMessageV2", "labelsVerified": false },
+            "parameters": [ { "name": "queueName", "required": true }, { "name": "lockToken", "required": true } ]
+        },
+        {
+            "id": "op.serviceBus.sendMessage",
+            "kind": "connectorOperation",
+            "title": "Service Bus - Send message (queue or topic)",
+            "summary": "Sends a message to a queue/topic (entityName).",
+            "tags": ["servicebus", "send", "publish", "queue", "topic"],
+            "profiles": ["A"],
+            "verification": { "tier": "documentedUnverified", "evidence": ["skill:logicapps-actions-connector (Send_message_to_queue)", "registry: serviceBus sendMessage documentedUnverified"], "verifyBeforeUse": true },
+            "skills": ["logicapps-actions-connector", "design-decomposition"],
+            "related": ["pattern.decomposition.queueConnected", "pattern.P4"],
+            "about": { "connector": "Service Bus", "connectorType": "In-app", "type": "ServiceProvider", "serviceProviderId": "/serviceProviders/serviceBus", "operationId": "sendMessage", "labelsVerified": false },
+            "parameters": [ { "name": "entityName", "path": "inputs.parameters.entityName", "type": "string", "required": true, "projectStandard": "@appsetting('<Entity>-TargetQueue')" }, { "name": "message", "path": "inputs.parameters.message", "type": "object {contentData, contentType, userProperties, messageId, correlationId}", "required": true } ],
+            "codeView": { "Send_message_to_queue": { "type": "ServiceProvider", "inputs": { "parameters": { "entityName": "@appsetting('<Entity>-TargetQueue')", "message": { "contentData": "@body('Transform')", "contentType": "application/json", "userProperties": { "x-correlation-id": "@{variables('LoggingData').correlationId}" } } }, "serviceProviderConfiguration": { "connectionName": "serviceBus", "operationId": "sendMessage", "serviceProviderId": "/serviceProviders/serviceBus" } }, "runAfter": {} } },
+            "standards": ["Stable messageId (business key) so queue duplicate detection works.", "Send retries: default policy is ok."]
+        },
+        {
+            "id": "op.serviceBus.completeTopicMessageV2",
+            "kind": "connectorOperation",
+            "title": "Service Bus - Complete topic subscription message",
+            "summary": "Completes a peek-locked topic subscription message.",
+            "tags": ["servicebus", "topic", "complete"],
+            "profiles": ["A"],
+            "verification": { "tier": "documentedUnverified", "evidence": ["skill:logicapps-triggers section 2"], "verifyBeforeUse": true },
+            "skills": ["logicapps-triggers", "logicapps-actions-connector"],
+            "about": { "connector": "Service Bus", "connectorType": "In-app", "type": "ServiceProvider", "serviceProviderId": "/serviceProviders/serviceBus", "operationId": "completeTopicMessageV2", "labelsVerified": false },
+            "parameters": [ { "name": "topicName", "required": true }, { "name": "subscriptionName", "required": true }, { "name": "lockToken", "required": true } ]
+        },
+        {
+            "id": "op.serviceBus.deadLetterTopicMessageV2",
+            "kind": "connectorOperation",
+            "title": "Service Bus - Dead-letter topic subscription message",
+            "summary": "Dead-letters a topic subscription message with reason/description.",
+            "tags": ["servicebus", "topic", "dead-letter"],
+            "profiles": ["A"],
+            "verification": { "tier": "documentedUnverified", "evidence": ["skill:logicapps-triggers section 2"], "verifyBeforeUse": true },
+            "skills": ["logicapps-triggers", "logicapps-actions-connector"],
+            "about": { "connector": "Service Bus", "connectorType": "In-app", "type": "ServiceProvider", "serviceProviderId": "/serviceProviders/serviceBus", "operationId": "deadLetterTopicMessageV2", "labelsVerified": false },
+            "parameters": [ { "name": "topicName", "required": true }, { "name": "subscriptionName", "required": true }, { "name": "lockToken", "required": true }, { "name": "deadLetterReason", "required": true }, { "name": "deadLetterErrorDescription", "required": true } ]
+        },
+        {
+            "id": "connection.sftp",
+            "kind": "connection",
+            "title": "SFTP connection (serviceProviderConnections.Sftp)",
+            "summary": "Built-in SFTP-SSH connection; key-based auth with the private key in Key Vault.",
+            "tags": ["sftp", "connection", "ssh"],
+            "profiles": ["A"],
+            "verification": { "tier": "skillGuidance", "evidence": ["skill:logicapps-settings-connections (SFTP params)", "skill:logicapps-actions-connector"], "verifyBeforeUse": true, "notes": "Parameter list from the skill; app-setting names follow the documented <connector>_<instance>_<param> rule (sftp_mars_sshHostAddress, sftp_mars_sshPrivateKey are named in the skills). Copy the real entry." },
+            "skills": ["logicapps-settings-connections", "logicapps-actions-connector", "quality-security-review"],
+            "related": ["op.sftp.*", "trigger.sftp.fileAdded"],
+            "about": { "connector": "SFTP", "connectorType": "In-app", "serviceProviderId": "/serviceProviders/Sftp", "labelsVerified": false },
+            "parameters": [ { "name": "sshHostAddress", "required": true }, { "name": "portNumber", "required": true }, { "name": "username", "required": true }, { "name": "sshPrivateKey", "required": true, "projectStandard": "Key Vault reference" }, { "name": "rootDirectory", "required": false }, { "name": "disableConnectionCache", "required": false } ],
+            "codeView": { "Sftp": { "displayName": "<readable name>", "parameterValues": { "sshHostAddress": "@appsetting('sftp_mars_sshHostAddress')", "portNumber": "@appsetting('sftp_mars_portNumber')", "username": "@appsetting('sftp_mars_username')", "sshPrivateKey": "@appsetting('sftp_mars_sshPrivateKey')", "rootDirectory": "@appsetting('sftp_mars_rootDirectory')", "disableConnectionCache": "@appsetting('sftp_mars_disableConnectionCache')" }, "serviceProvider": { "id": "/serviceProviders/Sftp" } } },
+            "standards": ["Second SFTP target = new key (e.g. SftpPartnerB) with its own sftp_<instance>_* settings in all env files.", "Never log the SSH key; host key pinned if supported."]
+        },
+        {
+            "id": "op.sftp.uploadFileContent",
+            "kind": "connectorOperation",
+            "title": "SFTP - Upload file content",
+            "summary": "Writes text/XML/JSON to a remote path.",
+            "tags": ["sftp", "upload", "file", "delivery"],
+            "profiles": ["A"],
+            "verification": { "tier": "verifiedInRepo", "evidence": ["A:wf-SolacetoMarsSFTP-BillingDocument#Push_File_To_Mars_SFTP (registry)"] },
+            "skills": ["logicapps-actions-connector"],
+            "related": ["expr.pattern.fileNameStamp", "op.serviceBus.completeQueueMessageV2"],
+            "about": { "designerName": "Upload file content", "connector": "SFTP", "connectorType": "In-app", "type": "ServiceProvider", "serviceProviderId": "/serviceProviders/Sftp", "operationId": "uploadFileContent", "labelsVerified": false },
+            "parameters": [ { "name": "filePath", "path": "inputs.parameters.filePath", "type": "string", "required": true }, { "name": "content", "path": "inputs.parameters.content", "type": "string", "required": true }, { "name": "overWriteFileIfExists", "path": "inputs.parameters.overWriteFileIfExists", "type": "boolean", "required": false, "projectStandard": "false" } ],
+            "settings": { "designerSections": ["Networking", "Run after", "Security", "Tracking"], "applicable": ["setting.retryPolicy", "setting.runAfter", "setting.secureData"] },
+            "codeView": { "Push_File_To_Mars_SFTP": { "type": "ServiceProvider", "inputs": { "parameters": { "filePath": "@concat(variables('PartnerSftpPath'), '/', variables('GeneratedFileName'))", "overWriteFileIfExists": false, "content": "@body('Transform_JSON_To_XML_Using_XSLT')" }, "serviceProviderConfiguration": { "connectionName": "Sftp", "operationId": "uploadFileContent", "serviceProviderId": "/serviceProviders/Sftp" } } } },
+            "standards": ["overWriteFileIfExists false (collision fails -> dead-letter instead of overwriting partner files).", "File name from Set_GeneratedFileName: <DOCTYPE>_<yyyy.MM.dd>_<HH.mm.ss>_<UPPER(correlationId)>.xml.", "Folder from routing (PartnerSftpPath), never hard-coded.", "String content is uploaded BOM-less."]
+        },
+        {
+            "id": "op.sftp.getFileContent",
+            "kind": "connectorOperation",
+            "title": "SFTP - Get file content",
+            "summary": "Reads a file (decoded as UTF-8 text by default).",
+            "tags": ["sftp", "read", "file"],
+            "profiles": ["A"],
+            "verification": { "tier": "documentedUnverified", "evidence": ["skill:logicapps-actions-connector"], "verifyBeforeUse": true },
+            "skills": ["logicapps-actions-connector", "logicapps-transform-csv-flatfile"],
+            "about": { "connector": "SFTP", "connectorType": "In-app", "type": "ServiceProvider", "serviceProviderId": "/serviceProviders/Sftp", "operationId": "getFileContent", "labelsVerified": false },
+            "parameters": [ { "name": "filePath", "required": true } ],
+            "pitfalls": ["Non-UTF-8 files: take base64 content and decode in code."]
+        },
+        { "id": "op.sftp.getFileMetadata", "kind": "connectorOperation", "title": "SFTP - Get file metadata", "summary": "Reads metadata (existence check before write = idempotency).", "tags": ["sftp", "metadata", "idempotency"], "profiles": ["A"], "verification": { "tier": "documentedUnverified", "evidence": ["skill:logicapps-actions-connector"], "verifyBeforeUse": true }, "skills": ["logicapps-actions-connector", "design-integration-patterns"], "related": ["pattern.P4"], "about": { "connector": "SFTP", "connectorType": "In-app", "type": "ServiceProvider", "serviceProviderId": "/serviceProviders/Sftp", "operationId": "getFileMetadata", "labelsVerified": false }, "parameters": [ { "name": "filePath", "required": true } ] },
+        { "id": "op.sftp.listFolder", "kind": "connectorOperation", "title": "SFTP - List folder", "summary": "Lists a folder.", "tags": ["sftp", "list"], "profiles": ["A"], "verification": { "tier": "documentedUnverified", "evidence": ["skill:logicapps-actions-connector"], "verifyBeforeUse": true }, "skills": ["logicapps-actions-connector"], "about": { "connector": "SFTP", "connectorType": "In-app", "type": "ServiceProvider", "serviceProviderId": "/serviceProviders/Sftp", "operationId": "listFolder", "labelsVerified": false }, "parameters": [ { "name": "folderPath", "required": true } ] },
+        { "id": "op.sftp.deleteFile", "kind": "connectorOperation", "title": "SFTP - Delete file", "summary": "Deletes a file.", "tags": ["sftp", "delete"], "profiles": ["A"], "verification": { "tier": "documentedUnverified", "evidence": ["skill:logicapps-actions-connector"], "verifyBeforeUse": true }, "skills": ["logicapps-actions-connector"], "about": { "connector": "SFTP", "connectorType": "In-app", "type": "ServiceProvider", "serviceProviderId": "/serviceProviders/Sftp", "operationId": "deleteFile", "labelsVerified": false }, "parameters": [ { "name": "filePath", "required": true } ] },
+        { "id": "op.sftp.renameFile", "kind": "connectorOperation", "title": "SFTP - Rename file", "summary": "Renames/moves a file (archive after success).", "tags": ["sftp", "rename", "archive"], "profiles": ["A"], "verification": { "tier": "documentedUnverified", "evidence": ["skill:logicapps-actions-connector"], "verifyBeforeUse": true }, "skills": ["logicapps-actions-connector"], "about": { "connector": "SFTP", "connectorType": "In-app", "type": "ServiceProvider", "serviceProviderId": "/serviceProviders/Sftp", "operationId": "renameFile", "labelsVerified": false }, "parameters": [ { "name": "filePath", "required": true }, { "name": "newName", "required": true } ] },
+        { "id": "op.sftp.createFolder", "kind": "connectorOperation", "title": "SFTP - Create folder", "summary": "Creates a folder.", "tags": ["sftp", "folder"], "profiles": ["A"], "verification": { "tier": "documentedUnverified", "evidence": ["skill:logicapps-actions-connector"], "verifyBeforeUse": true }, "skills": ["logicapps-actions-connector"], "about": { "connector": "SFTP", "connectorType": "In-app", "type": "ServiceProvider", "serviceProviderId": "/serviceProviders/Sftp", "operationId": "createFolder", "labelsVerified": false }, "parameters": [ { "name": "folderPath", "required": true } ] },
+        {
+            "id": "op.mq.sendMessage",
+            "kind": "connectorOperation",
+            "title": "IBM MQ - Send message",
+            "summary": "Sends a message to an IBM MQ queue (built-in provider /serviceProviders/mq).",
+            "tags": ["mq", "ibm-mq", "send"],
+            "profiles": ["A"],
+            "verification": { "tier": "verifiedInRepo", "evidence": ["A:wf-process-inspection-lot-req (registry)"], "notes": "Only the operationId is recorded; parameters and connection shape are not in the skills - copy them from wf-process-inspection-lot-req." },
+            "skills": ["logicapps-actions-connector"],
+            "about": { "connector": "IBM MQ", "connectorType": "In-app", "type": "ServiceProvider", "serviceProviderId": "/serviceProviders/mq", "operationId": "sendMessage", "labelsVerified": false }
+        },
+        {
+            "id": "connection.azureBlob",
+            "kind": "connection",
+            "title": "Azure Blob connection with managed identity (AzureBlob-2)",
+            "summary": "Built-in Blob connection authenticating with the Logic App's system-assigned identity.",
+            "tags": ["blob", "storage", "connection", "managed-identity"],
+            "profiles": ["B"],
+            "verification": { "tier": "verifiedInRepo", "evidence": ["B:StarterKitLogicAppAutomationLayer/logicapp/connections.json#AzureBlob-2"] },
+            "skills": ["logicapps-settings-connections", "logicapps-actions-connector", "quality-security-review"],
+            "related": ["op.azureBlob.*", "appsetting.AzureBlob_2_blobStorageEndpoint"],
+            "about": { "connector": "Azure Blob Storage", "connectorType": "In-app", "serviceProviderId": "/serviceProviders/AzureBlob", "labelsVerified": false },
+            "codeView": { "AzureBlob-2": { "displayName": "ado-ppt-blob-msi", "parameterSetName": "ManagedServiceIdentity", "parameterValues": { "authProvider": { "Type": "ManagedServiceIdentity" }, "blobStorageEndpoint": "@appsetting('AzureBlob_2_blobStorageEndpoint')", "managedIdentityType": "SystemAssigned" }, "serviceProvider": { "id": "/serviceProviders/AzureBlob" } } },
+            "required": { "appSettings": ["AzureBlob_2_blobStorageEndpoint"], "rbac": ["Storage Blob Data Contributor for the Logic App identity on the account/container"] },
+            "standards": ["Managed identity over connection strings."]
+        },
+        {
+            "id": "op.azureBlob.uploadBlob",
+            "kind": "connectorOperation",
+            "title": "Azure Blob - Upload blob",
+            "summary": "Uploads content (text or base64 binary with content type) to a container.",
+            "tags": ["blob", "upload", "storage", "binary", "pptx"],
+            "profiles": ["B"],
+            "verification": { "tier": "verifiedInRepo", "evidence": ["B:wf-ado-ppt-generator#Upload_PPTX_to_blob, #Archive_previous_PPTX"] },
+            "skills": ["logicapps-actions-connector", "logicapps-ado-connector"],
+            "related": ["connection.azureBlob", "finding.F-007", "pattern.P8"],
+            "about": { "designerName": "Upload blob to storage container", "connector": "Azure Blob Storage", "connectorType": "In-app", "type": "ServiceProvider", "serviceProviderId": "/serviceProviders/AzureBlob", "operationId": "uploadBlob", "labelsVerified": false },
+            "parameters": [
+                { "name": "containerName", "path": "inputs.parameters.containerName", "type": "string", "required": true, "projectStandard": "@appsetting('skAdoPptStorageContainerName') (repo has the literal 'test' - finding.F-007)" },
+                { "name": "blobName", "path": "inputs.parameters.blobName", "type": "string", "required": true, "description": "may contain a virtual folder prefix (Archives/<name>)" },
+                { "name": "content", "path": "inputs.parameters.content", "type": "string | {$content-type, $content}", "required": true },
+                { "name": "overrideIfExists", "path": "inputs.parameters.overrideIfExists", "type": "string", "required": false, "example": "true" }
+            ],
+            "settings": { "designerSections": ["Networking", "Run after", "Security", "Tracking"], "applicable": ["setting.retryPolicy", "setting.runAfter", "setting.secureData", "setting.trackedProperties"] },
+            "codeViewNote": "Recommended form. Repo differs: containerName is the literal 'test' (finding.F-007).", "codeView": { "Upload_PPTX_to_blob": { "type": "ServiceProvider", "inputs": { "parameters": { "containerName": "@appsetting('skAdoPptStorageContainerName')", "blobName": "@outputs('Compose_deck_file_name')", "content": { "$content-type": "application/vnd.openxmlformats-officedocument.presentationml.presentation", "$content": "@body('Generate_ADO_status_PPTX')?['contentBase64']" }, "overrideIfExists": "true" }, "serviceProviderConfiguration": { "connectionName": "AzureBlob-2", "operationId": "uploadBlob", "serviceProviderId": "/serviceProviders/AzureBlob" }, "retryPolicy": { "type": "none" } }, "runAfter": { "Generate_ADO_status_PPTX": ["Succeeded"] } } },
+            "standards": ["Container name from an app setting.", "Binary content as {\"$content-type\": <mime>, \"$content\": <base64>}."]
+        },
+        {
+            "id": "op.azureBlob.readBlob",
+            "kind": "connectorOperation",
+            "title": "Azure Blob - Read blob content",
+            "summary": "Reads a blob; bytes at body()?['content']?['$content'] (base64).",
+            "tags": ["blob", "read", "storage"],
+            "profiles": ["B"],
+            "verification": { "tier": "verifiedInRepo", "evidence": ["B:wf-ado-ppt-generator#Read_existing_PPTX, #Read_previous_PPTX"] },
+            "skills": ["logicapps-actions-connector", "logicapps-ado-connector"],
+            "related": ["cond.pattern.actionOutcome"],
+            "about": { "designerName": "Read blob content", "connector": "Azure Blob Storage", "connectorType": "In-app", "type": "ServiceProvider", "serviceProviderId": "/serviceProviders/AzureBlob", "operationId": "readBlob", "labelsVerified": false },
+            "parameters": [ { "name": "containerName", "required": true }, { "name": "blobName", "required": true } ],
+            "settings": { "designerSections": ["Networking", "Run after", "Security", "Tracking"], "applicable": ["setting.retryPolicy", "setting.runAfter", "setting.secureData"] },
+            "codeViewNote": "Recommended form. Repo differs: containerName is the literal 'test' (finding.F-007).", "codeView": { "Read_existing_PPTX": { "type": "ServiceProvider", "inputs": { "parameters": { "containerName": "@appsetting('skAdoPptStorageContainerName')", "blobName": "@outputs('Compose_deck_file_name')" }, "serviceProviderConfiguration": { "connectionName": "AzureBlob-2", "operationId": "readBlob", "serviceProviderId": "/serviceProviders/AzureBlob" }, "retryPolicy": { "type": "none" } }, "runAfter": { "Compose_previous_deck_file_name": ["Succeeded"] } } },
+            "outputs": [ { "expression": "@body('Read_existing_PPTX')?['content']?['$content']", "description": "base64 bytes" }, { "expression": "@actions('Read_existing_PPTX')?['status']", "description": "Succeeded / Failed (missing blob)" } ],
+            "standards": ["When absence is normal (first run), let the consumer runAfter [Succeeded, Failed] and test actions('Read')?['status'] (the workflow treats a failed read as 'no deck yet'; inferred that a missing blob fails the action)."]
+        },
+        {
+            "id": "op.azureBlob.deleteBlob",
+            "kind": "connectorOperation",
+            "title": "Azure Blob - Delete blob",
+            "summary": "Deletes a blob (archive-then-delete pattern).",
+            "tags": ["blob", "delete", "archive"],
+            "profiles": ["B"],
+            "verification": { "tier": "verifiedInRepo", "evidence": ["B:wf-ado-ppt-generator#Delete_previous_PPTX"] },
+            "skills": ["logicapps-actions-connector"],
+            "about": { "designerName": "Delete blob", "connector": "Azure Blob Storage", "connectorType": "In-app", "type": "ServiceProvider", "serviceProviderId": "/serviceProviders/AzureBlob", "operationId": "deleteBlob", "labelsVerified": false },
+            "parameters": [ { "name": "containerName", "required": true }, { "name": "blobName", "required": true } ],
+            "codeViewNote": "Recommended form. Repo differs: containerName is the literal 'test' (finding.F-007).", "codeView": { "Delete_previous_PPTX": { "type": "ServiceProvider", "inputs": { "parameters": { "containerName": "@appsetting('skAdoPptStorageContainerName')", "blobName": "@outputs('Compose_previous_deck_file_name')" }, "serviceProviderConfiguration": { "connectionName": "AzureBlob-2", "operationId": "deleteBlob", "serviceProviderId": "/serviceProviders/AzureBlob" }, "retryPolicy": { "type": "none" } }, "runAfter": { "Archive_previous_PPTX": ["Succeeded"] } } },
+            "standards": ["Delete only after the archive copy succeeded."]
+        },
+        { "id": "op.azureBlob.listBlobs", "kind": "connectorOperation", "title": "Azure Blob - List blobs", "summary": "Lists blobs in a container/folder.", "tags": ["blob", "list"], "profiles": ["A", "B"], "verification": { "tier": "documentedUnverified", "evidence": ["skill:logicapps-actions-connector"], "verifyBeforeUse": true }, "skills": ["logicapps-actions-connector", "design-integration-patterns"], "about": { "connector": "Azure Blob Storage", "connectorType": "In-app", "type": "ServiceProvider", "serviceProviderId": "/serviceProviders/AzureBlob", "operationId": "listBlobs", "labelsVerified": false } },
+        {
+            "id": "connection.sql",
+            "kind": "connection",
+            "title": "Azure SQL connection (serviceProviderConnections.sql)",
+            "summary": "Built-in SQL Server connection used by the StarterKit sync workflows and the read API. NOT present in the repo connections.json.",
+            "tags": ["sql", "connection", "gap"],
+            "profiles": ["B"],
+            "verification": { "tier": "documentedUnverified", "evidence": ["B: actions use connectionName 'sql' (8 sync workflows, wf-approved-ir-api)", "B:README (Azure SQL, Managed Identity connector)"], "verifyBeforeUse": true, "notes": "Connection entry is missing from connections.json (finding.F-008). Export it from the designer/deployed app; do not invent parameter names." },
+            "skills": ["logicapps-settings-connections", "logicapps-actions-connector"],
+            "related": ["op.sql.*", "finding.F-008"],
+            "about": { "connector": "SQL Server", "connectorType": "In-app", "serviceProviderId": "/serviceProviders/sql", "labelsVerified": false },
+            "required": { "rbac": ["database user for the Logic App identity with the minimum rights (read/write tables, EXECUTE on procedures) when Entra auth is used"] }
+        },
+        {
+            "id": "op.sql.executeQuery",
+            "kind": "connectorOperation",
+            "title": "SQL - Execute query",
+            "summary": "Runs a SQL statement; result = array of result sets (first(body()) = rows of the first set).",
+            "tags": ["sql", "query", "read", "database"],
+            "profiles": ["B"],
+            "verification": { "tier": "verifiedInRepo", "evidence": ["B:wf-leanix-sync-businessapp-paging#Execute_a_SQL_query_-_Get_items"] },
+            "skills": ["logicapps-actions-connector", "logicapps-watermark-paging", "quality-security-review"],
+            "related": ["finding.F-006", "cond.pattern.rowNotExists"],
+            "about": { "designerName": "Execute query", "connector": "SQL Server", "connectorType": "In-app", "type": "ServiceProvider", "serviceProviderId": "/serviceProviders/sql", "operationId": "executeQuery", "labelsVerified": false },
+            "parameters": [ { "name": "query", "path": "inputs.parameters.query", "type": "string", "required": true }, { "name": "queryParameters", "path": "inputs.parameters.queryParameters", "type": "object", "required": false, "description": "UNVERIFIED parameter name for parameterised queries - confirm via designer export" } ],
+            "settings": { "designerSections": ["Networking", "Run after", "Security", "Tracking"], "applicable": ["setting.retryPolicy", "setting.runAfter", "setting.secureData"] },
+            "codeView": { "Execute_a_SQL_query_-_Get_items": { "type": "ServiceProvider", "inputs": { "parameters": { "query": "SELECT *\nFROM @{appsetting('leanixApplicationsSqlTableName')}\nWHERE [app_id] =  '@{items('For_each')?['Application_id']}';" }, "serviceProviderConfiguration": { "connectionName": "sql", "operationId": "executeQuery", "serviceProviderId": "/serviceProviders/sql" }, "retryPolicy": { "type": "none" } } } },
+            "outputs": [ { "expression": "@first(body('Execute_a_SQL_query_-_Get_items'))", "description": "rows of the first result set" } ],
+            "standards": ["Never interpolate request/API data into query (the repo example above does - finding.F-006); use parameters or a stored procedure.", "Table names from app settings."],
+            "antiPatterns": [ { "text": "WHERE [app_id] = '@{items(...)}' string interpolation", "fix": "parameterised query (UNVERIFIED param name) or executeStoredProcedure" } ]
+        },
+        {
+            "id": "op.sql.insertRow",
+            "kind": "connectorOperation",
+            "title": "SQL - Insert row",
+            "summary": "Inserts one row (setColumns map).",
+            "tags": ["sql", "insert", "write"],
+            "profiles": ["B"],
+            "verification": { "tier": "verifiedInRepo", "evidence": ["B:wf-leanix-sync-businessapp-paging#Insert_row_(V2)"] },
+            "skills": ["logicapps-actions-connector", "logicapps-watermark-paging"],
+            "about": { "designerName": "Insert row", "connector": "SQL Server", "connectorType": "In-app", "type": "ServiceProvider", "serviceProviderId": "/serviceProviders/sql", "operationId": "insertRow", "labelsVerified": false },
+            "parameters": [ { "name": "tableName", "path": "inputs.parameters.tableName", "type": "string", "required": true }, { "name": "setColumns", "path": "inputs.parameters.setColumns", "type": "object {column: value}", "required": true } ],
+            "codeViewNote": "Abridged column map, null-safe form. Repo uses items('For_each')['x'] without ? for most columns (finding.F-020).", "codeView": { "Insert_row_(V2)": { "type": "ServiceProvider", "inputs": { "parameters": { "tableName": "@appsetting('leanixApplicationsSqlTableName')", "setColumns": { "app_id": "@items('For_each')?['Application_id']", "name": "@items('For_each')?['Application_name']", "app_type": "Mars App", "created_at": "@items('For_each')?['Application_updatedAt']" } }, "serviceProviderConfiguration": { "connectionName": "sql", "operationId": "insertRow", "serviceProviderId": "/serviceProviders/sql" }, "retryPolicy": { "type": "none" } } } }
+        },
+        {
+            "id": "op.sql.updateRows",
+            "kind": "connectorOperation",
+            "title": "SQL - Update rows",
+            "summary": "Updates the row identified by primaryKey (setColumns map).",
+            "tags": ["sql", "update", "write", "upsert"],
+            "profiles": ["B"],
+            "verification": { "tier": "verifiedInRepo", "evidence": ["B:wf-leanix-sync-businessapp-paging#Update_row_(V2)"] },
+            "skills": ["logicapps-actions-connector", "logicapps-watermark-paging"],
+            "about": { "designerName": "Update rows", "connector": "SQL Server", "connectorType": "In-app", "type": "ServiceProvider", "serviceProviderId": "/serviceProviders/sql", "operationId": "updateRows", "labelsVerified": false },
+            "parameters": [ { "name": "tableName", "required": true }, { "name": "setColumns", "required": true }, { "name": "primaryKey", "path": "inputs.parameters.primaryKey", "type": "string", "required": true, "example": "@{items('Apply_to_each')?['id']}" } ],
+            "codeViewNote": "Abridged column map, null-safe form (finding.F-020).", "codeView": { "Update_row_(V2)": { "type": "ServiceProvider", "inputs": { "parameters": { "tableName": "@appsetting('leanixApplicationsSqlTableName')", "setColumns": { "name": "@items('For_each')?['Application_name']" }, "primaryKey": "@{items('Apply_to_each')?['id']}" }, "serviceProviderConfiguration": { "connectionName": "sql", "operationId": "updateRows", "serviceProviderId": "/serviceProviders/sql" }, "retryPolicy": { "type": "none" } } } }
+        },
+        {
+            "id": "op.sql.executeStoredProcedure",
+            "kind": "connectorOperation",
+            "title": "SQL - Execute stored procedure",
+            "summary": "Runs a procedure; result sets at body()?['resultSets'] (also seen as ResultSets).",
+            "tags": ["sql", "stored-procedure", "api"],
+            "profiles": ["B"],
+            "verification": { "tier": "verifiedInRepo", "evidence": ["B:wf-approved-ir-api#Execute_stored_procedure_-_usp_Approved_IR_Api"] },
+            "skills": ["logicapps-actions-connector", "logicapps-http-api"],
+            "related": ["pattern.apimFrontedReadApi", "action.response"],
+            "about": { "designerName": "Execute stored procedure", "connector": "SQL Server", "connectorType": "In-app", "type": "ServiceProvider", "serviceProviderId": "/serviceProviders/sql", "operationId": "executeStoredProcedure", "labelsVerified": false },
+            "parameters": [ { "name": "storedProcedureName", "required": true }, { "name": "storedProcedureParameters", "path": "inputs.parameters.storedProcedureParameters", "type": "object {name: value}", "required": false } ],
+            "codeViewNote": "Abridged: the repo also passes Project, StarterKit and IntegrationRequest query parameters.", "codeView": { "Execute_stored_procedure_-_usp_Approved_IR_Api": { "type": "ServiceProvider", "inputs": { "parameters": { "storedProcedureName": "usp_Approved_IR_Api", "storedProcedureParameters": { "Action": "@toUpper(triggerOutputs()?['queries']?['op'])", "ApprovedStatusName": "@if(empty(appsetting('skApprovedStatusName')), 'ACCEPTED', appsetting('skApprovedStatusName'))", "Program": "@triggerOutputs()?['queries']?['program']" } }, "serviceProviderConfiguration": { "connectionName": "sql", "operationId": "executeStoredProcedure", "serviceProviderId": "/serviceProviders/sql" }, "retryPolicy": { "type": "none" } } } },
+            "outputs": [ { "expression": "@coalesce(body('SP')?['resultSets'], body('SP')?['ResultSets'], body('SP'))", "description": "result sets (shape varies)" } ],
+            "standards": ["Preferred way to pass caller input to SQL (parameterised)."]
+        },
+        { "id": "op.sql.getRows", "kind": "connectorOperation", "title": "SQL - Get rows", "summary": "Reads rows of a table.", "tags": ["sql", "read"], "profiles": ["A", "B"], "verification": { "tier": "documentedUnverified", "evidence": ["skill:logicapps-actions-connector"], "verifyBeforeUse": true }, "skills": ["logicapps-actions-connector"], "about": { "connector": "SQL Server", "connectorType": "In-app", "type": "ServiceProvider", "serviceProviderId": "/serviceProviders/sql", "operationId": "getRows", "labelsVerified": false } },
+        {
+            "id": "connection.azureCosmosDB",
+            "kind": "connection",
+            "title": "Azure Cosmos DB connection (serviceProviderConnections.AzureCosmosDB)",
+            "summary": "Built-in Cosmos DB connection (watermark store). NOT present in the repo connections.json.",
+            "tags": ["cosmos", "connection", "gap"],
+            "profiles": ["B"],
+            "verification": { "tier": "documentedUnverified", "evidence": ["B: actions use connectionName 'AzureCosmosDB' (8 sync workflows)", "B:README (connection string - pending Key Vault migration)"], "verifyBeforeUse": true, "notes": "Missing entry (finding.F-008). Export from the designer; secret as Key Vault reference or managed identity." },
+            "skills": ["logicapps-settings-connections", "logicapps-actions-connector"],
+            "related": ["op.azureCosmosDB.*", "finding.F-008", "finding.F-019"],
+            "about": { "connector": "Azure Cosmos DB", "connectorType": "In-app", "serviceProviderId": "/serviceProviders/AzureCosmosDB", "labelsVerified": true, "labelEvidence": "designer About tab screenshot (Connector: Azure Cosmos DB, Connector type: In-app)" }
+        },
+        {
+            "id": "op.azureCosmosDB.QueryDocuments",
+            "kind": "connectorOperation",
+            "title": "Cosmos DB - Query items (QueryDocuments)",
+            "summary": "Runs a Cosmos SQL query against a container; rows at body()?['items'].",
+            "tags": ["cosmos", "query", "read", "watermark", "preview"],
+            "profiles": ["B"],
+            "verification": { "tier": "verifiedInRepo", "evidence": ["B:wf-leanix-sync-businessapp-paging#Get_items-Watermarks (and 7 siblings)"], "designerEvidence": "Screenshots 2026-10-13: Code view (shape below), Settings (Retry policy None; Run after the HTTP trigger; Secure inputs Off; Secure outputs Off; Tracked properties empty), About (Connector Azure Cosmos DB; Operation note 'Query items.'; Connector type In-app; Tags PREVIEW)." },
+            "skills": ["logicapps-actions-connector", "logicapps-watermark-paging"],
+            "related": ["op.azureCosmosDB.CreateOrUpdateDocument", "pattern.P15", "connection.azureCosmosDB"],
+            "about": { "designerName": "Query items", "designerGroup": "Azure Cosmos DB", "connector": "Azure Cosmos DB", "connectorType": "In-app", "operationNote": "Query items.", "designerTags": ["PREVIEW"], "type": "ServiceProvider", "serviceProviderId": "/serviceProviders/AzureCosmosDB", "operationId": "QueryDocuments", "labelsVerified": true, "labelEvidence": "designer About tab screenshot" },
+            "parameters": [
+                { "name": "databaseId", "path": "inputs.parameters.databaseId", "type": "string", "required": true, "projectStandard": "@appsetting('leanixCosmosDatabaseId')" },
+                { "name": "containerId", "path": "inputs.parameters.containerId", "type": "string", "required": true, "projectStandard": "@appsetting('leanixCosmosContainerId')" },
+                { "name": "queryText", "path": "inputs.parameters.queryText", "type": "string (Cosmos SQL)", "required": true, "example": "SELECT c.lastWatermark, c.partitionKey\nFROM c\nWHERE c.id = '@{variables('watermarkName')}'" }
+            ],
+            "settings": {
+                "designerSections": ["Networking", "Run after", "Security", "Tracking"],
+                "applicable": ["setting.retryPolicy", "setting.runAfter", "setting.secureData", "setting.trackedProperties"],
+                "observedInDesigner": { "retryPolicy": "None", "runAfter": "When an HTTP request is received (first action)", "secureInputs": false, "secureOutputs": false, "trackedProperties": {} },
+                "projectDefaults": { "retryPolicy": "none today; recommended fixed 3 x PT10S (idempotent read)" }
+            },
+            "codeView": { "type": "ServiceProvider", "inputs": { "parameters": { "databaseId": "@appsetting('leanixCosmosDatabaseId')", "containerId": "@appsetting('leanixCosmosContainerId')", "queryText": "SELECT c.lastWatermark, c.partitionKey\nFROM c\nWHERE c.id = '@{variables('watermarkName')}'" }, "serviceProviderConfiguration": { "connectionName": "AzureCosmosDB", "operationId": "QueryDocuments", "serviceProviderId": "/serviceProviders/AzureCosmosDB" }, "retryPolicy": { "type": "none" } } },
+            "outputs": [ { "expression": "@body('Get_items-Watermarks')?['items']", "description": "array of documents (empty on first run)" }, { "expression": "@body('Get_items-Watermarks')?['items']?[0]?['lastWatermark']", "description": "first document field" } ],
+            "standards": ["Database/container ids from app settings.", "Values interpolated into queryText come from settings/variables, never from untrusted input.", "PREVIEW tag: record the decision to use a preview operation (ADR) and re-check before Prod."],
+            "required": { "connections": ["connection.azureCosmosDB"], "appSettings": ["leanixCosmosDatabaseId", "leanixCosmosContainerId"] }
+        },
+        {
+            "id": "op.azureCosmosDB.CreateOrUpdateDocument",
+            "kind": "connectorOperation",
+            "title": "Cosmos DB - Create or update item (CreateOrUpdateDocument)",
+            "summary": "Creates or upserts a document; item is a JSON string.",
+            "tags": ["cosmos", "upsert", "write", "watermark"],
+            "profiles": ["B"],
+            "verification": { "tier": "verifiedInRepo", "evidence": ["B:wf-leanix-sync-businessapp-paging#Update_item_watermark, #Create_item_watermark", "B:wf-leanix-sync-dataobject-paging#Create_or_update_item (default action name)"] },
+            "skills": ["logicapps-actions-connector", "logicapps-watermark-paging"],
+            "related": ["op.azureCosmosDB.QueryDocuments", "finding.F-013", "finding.F-022"],
+            "about": { "designerName": "Create or update item", "connector": "Azure Cosmos DB", "connectorType": "In-app", "type": "ServiceProvider", "serviceProviderId": "/serviceProviders/AzureCosmosDB", "operationId": "CreateOrUpdateDocument", "labelsVerified": false, "labelEvidence": "default action name Create_or_update_item in wf-leanix-sync-dataobject-paging" },
+            "parameters": [ { "name": "databaseId", "required": true }, { "name": "containerId", "required": true }, { "name": "item", "path": "inputs.parameters.item", "type": "string (JSON document)", "required": true }, { "name": "isUpsert", "path": "inputs.parameters.isUpsert", "type": "boolean", "required": false, "projectStandard": "true" } ],
+            "settings": { "designerSections": ["Networking", "Run after", "Security", "Tracking"], "applicable": ["setting.retryPolicy", "setting.runAfter", "setting.secureData"] },
+            "codeViewNote": "lastWatermark expression reformatted onto one line; same logic as the repo.", "codeView": { "Update_item_watermark": { "type": "ServiceProvider", "inputs": { "parameters": { "databaseId": "@appsetting('leanixCosmosDatabaseId')", "containerId": "@appsetting('leanixCosmosContainerId')", "item": "{\n    \"id\": \"@{variables('watermarkName')}\",\n    \"partitionKey\": \"@{body('Get_items-Watermarks')?['items']?[0]?['partitionKey']}\",\n    \"lastWatermark\": \"@{if(empty(variables('newWatermark')), 0, div(sub(ticks(variables('newWatermark')), ticks('1970-01-01T00:00:00Z')), 10000000))}\"\n}", "isUpsert": true }, "serviceProviderConfiguration": { "connectionName": "AzureCosmosDB", "operationId": "CreateOrUpdateDocument", "serviceProviderId": "/serviceProviders/AzureCosmosDB" }, "retryPolicy": { "type": "none" } } } },
+            "standards": ["Write the watermark only after all records were stored.", "Define the partition key explicitly on first create (the create branch reads it from an empty query result - finding.F-022)."]
+        },
+        {
+            "id": "connection.visualstudioteamservices",
+            "kind": "connection",
+            "title": "Azure DevOps managed connection (managedApiConnections.visualstudioteamservices)",
+            "summary": "Managed (Shared) Azure DevOps connector used by wf-ado-ir-fetch. NOT present in the repo connections.json.",
+            "tags": ["azure-devops", "ado", "managed-connector", "apiConnection", "gap"],
+            "profiles": ["B"],
+            "verification": { "tier": "verifiedInRepo", "evidence": ["B:wf-ado-ir-fetch (11 ApiConnection actions with referenceName visualstudioteamservices)"], "verifyBeforeUse": true, "notes": "Action usage is verified; the connections.json entry (api id, connection id, authentication) is missing (finding.F-008) - export it, never invent it." },
+            "skills": ["logicapps-ado-connector", "logicapps-actions-connector", "logicapps-settings-connections"],
+            "related": ["op.visualstudioteamservices.*", "finding.F-008"],
+            "about": { "connector": "Azure DevOps", "connectorType": "Shared", "labelsVerified": false },
+            "required": { "connections": ["managedApiConnections.visualstudioteamservices entry"], "provisioning": ["API connection resource + access policy for the Logic App identity, deployed by the pipeline"] }
+        },
+        {
+            "id": "op.visualstudioteamservices.httpRequest",
+            "kind": "connectorOperation",
+            "title": "Azure DevOps - Send an HTTP request to Azure DevOps (/httprequest)",
+            "summary": "Raw ADO REST passthrough (e.g. work item with $expand=relations).",
+            "tags": ["azure-devops", "ado", "rest", "relations", "work-items"],
+            "profiles": ["B"],
+            "verification": { "tier": "verifiedInRepo", "evidence": ["B:wf-ado-ir-fetch#Get_epic_relations, #Get_IR_relations, #Get_related_work_item_raw"] },
+            "skills": ["logicapps-ado-connector"],
+            "related": ["expr.pattern.flatOrWrapped", "expr.pattern.idFromUrl"],
+            "about": { "designerName": "Send an HTTP request to Azure DevOps", "connector": "Azure DevOps", "connectorType": "Shared", "type": "ApiConnection", "labelsVerified": true, "labelEvidence": "B:wf-ado-ir-fetch#Response_-_No_work_items hint text names the action 'Send an HTTP request to Azure DevOps'" },
+            "parameters": [ { "name": "account", "path": "inputs.queries.account", "type": "string", "required": true, "projectStandard": "organisation from the request (triggerBody()?['organization'])" }, { "name": "Method", "path": "inputs.body.Method", "type": "string", "required": true }, { "name": "Uri", "path": "inputs.body.Uri", "type": "string", "required": true, "description": "<project>/_apis/... relative URI incl. api-version" } ],
+            "settings": { "applicable": ["setting.retryPolicy", "setting.runAfter", "setting.secureData"] },
+            "codeView": { "Get_epic_relations": { "type": "ApiConnection", "inputs": { "host": { "connection": { "referenceName": "visualstudioteamservices" } }, "method": "post", "path": "/httprequest", "queries": { "account": "@triggerBody()?['organization']" }, "body": { "Method": "GET", "Uri": "@{encodeURIComponent(triggerBody()?['project'])}/_apis/wit/workitems/@{triggerBody()?['epicId']}?$expand=relations&api-version=7.1" }, "retryPolicy": { "type": "none" } }, "runAfter": {} } },
+            "outputs": [ { "expression": "@coalesce(body('Get_epic_relations')?['relations'], body('Get_epic_relations')?['body']?['relations'], json('[]'))", "description": "relations (result may be flat or wrapped in body)" }, { "expression": "@coalesce(body('Get_epic_relations')?['fields'], body('Get_epic_relations')?['body']?['fields'], json('{}'))", "description": "fields with DOTTED names (System.AssignedTo)" } ],
+            "standards": ["encodeURIComponent on project/id path segments.", "Read flat and wrapped shapes defensively."]
+        },
+        {
+            "id": "op.visualstudioteamservices.getWorkItemDetails",
+            "kind": "connectorOperation",
+            "title": "Azure DevOps - Get work item details (typed, v2 path)",
+            "summary": "Typed work item read; fields use UNDERSCORE names (System_State, Custom_*).",
+            "tags": ["azure-devops", "ado", "work-items"],
+            "profiles": ["B"],
+            "verification": { "tier": "verifiedInRepo", "evidence": ["B:wf-ado-ir-fetch#Get_work_item_details_(V2), #Get_related_work_item_details_(V2)"] },
+            "skills": ["logicapps-ado-connector"],
+            "about": { "designerName": "Get work item details", "connector": "Azure DevOps", "connectorType": "Shared", "type": "ApiConnection", "labelsVerified": false, "labelEvidence": "default action name Get_work_item_details_(V2)" },
+            "parameters": [ { "name": "account", "path": "inputs.queries.account", "required": true }, { "name": "project", "path": "inputs.queries.project", "required": true }, { "name": "typeName", "path": "inputs.queries.typeName", "required": true, "projectStandard": "from the raw call fields['System.WorkItemType'] with a default" } ],
+            "codeView": { "Get_work_item_details_(V2)": { "type": "ApiConnection", "inputs": { "host": { "connection": { "referenceName": "visualstudioteamservices" } }, "method": "get", "path": "/_apis/wit/v2/workitems/@{encodeURIComponent(items('Foreach_work_item'))}", "queries": { "account": "@triggerBody()?['organization']", "project": "@triggerBody()?['project']", "typeName": "@coalesce(triggerBody()?['workItemType'], 'Integration Request')" }, "retryPolicy": { "type": "none" } }, "runAfter": {} } },
+            "outputs": [ { "expression": "@body('Get_work_item_details_(V2)')?['fields']?['System_State']", "description": "underscore field names" } ]
+        },
+        {
+            "id": "op.visualstudioteamservices.getWorkItemComments",
+            "kind": "connectorOperation",
+            "title": "Azure DevOps - Get work item comments",
+            "summary": "Lists comments (HTML text), newest first with order=desc.",
+            "tags": ["azure-devops", "ado", "comments"],
+            "profiles": ["B"],
+            "verification": { "tier": "verifiedInRepo", "evidence": ["B:wf-ado-ir-fetch#Get_epic_comments, #Get_work_item_comments, #Get_related_comments"] },
+            "skills": ["logicapps-ado-connector"],
+            "about": { "connector": "Azure DevOps", "connectorType": "Shared", "type": "ApiConnection", "labelsVerified": false },
+            "parameters": [ { "name": "account", "required": true }, { "name": "project", "required": true }, { "name": "order", "required": false, "example": "desc" }, { "name": "includeDeleted", "required": false, "example": false } ],
+            "codeView": { "Get_work_item_comments": { "type": "ApiConnection", "inputs": { "host": { "connection": { "referenceName": "visualstudioteamservices" } }, "method": "get", "path": "/_apis/wit/workitems/@{encodeURIComponent(items('Foreach_work_item'))}/comments", "queries": { "account": "@triggerBody()?['organization']", "project": "@triggerBody()?['project']", "order": "desc", "includeDeleted": false }, "retryPolicy": { "type": "none" } } } },
+            "outputs": [ { "expression": "@if(greater(length(coalesce(body('C')?['comments'], json('[]'))), 0), first(body('C')?['comments'])?['text'], '')", "description": "latest comment text (HTML)" } ],
+            "standards": ["Consumers runAfter [Succeeded, Failed, TimedOut] - a missing comment list must not drop the item."]
+        },
+        {
+            "id": "endpoint.commonLogger",
+            "kind": "httpEndpoint",
+            "title": "Common Azure Logger (via APIM)",
+            "summary": "Shared logging API called with an Http action at Received / Delivered / Error points (Profile A default sink). The payload goes only with Received; searchable fields become blob index tags (value <= 256 characters).",
+            "tags": ["logging", "apim", "logger", "telemetry"],
+            "profiles": ["A"],
+            "verification": { "tier": "verifiedInRepo", "evidence": ["A:Calling_Logger_Function_* (per standards-logging)"] },
+            "skills": ["standards-logging", "logicapps-error-handling"],
+            "related": ["pattern.logging.commonLogger", "pattern.loggerIsolation", "action.http"],
+            "required": { "appSettings": ["loggerApimURL (Key Vault ref)", "loggerApim_subscriptionKey (Key Vault ref)", "environment", "LogicAppName", "severityInfo", "severityError"] },
+            "standards": ["retryPolicy none, Chunked, followed by Handle_Logger_Function_Error-<Stage> Compose 'Terminator'.", "Never in the runAfter chain of business actions."]
+        },
+        {
+            "id": "endpoint.smartRouter",
+            "kind": "httpEndpoint",
+            "title": "Smart Router API (via APIM)",
+            "summary": "Returns the receivers (partners, SFTP paths) for a message; routing rows in src/AzureSQL/Routing/<ENV>/routing-data.json.",
+            "tags": ["routing", "apim", "receivers"],
+            "profiles": ["A"],
+            "verification": { "tier": "verifiedInRepo", "evidence": ["A:Invoke_Smart_Router_API, CheckIfReceiversExist (per skills)"] },
+            "skills": ["logicapps-actions-builtin", "logicapps-settings-connections", "design-integration-patterns"],
+            "related": ["action.http", "pattern.P6", "config.routingData"],
+            "required": { "appSettings": ["SmartRouting-BaseURL", "<Entity>-SmartRoutingAPI-SubscriptionKey (Key Vault ref)"] },
+            "standards": ["Default delivers to the first receiver only; multi-receiver delivery is a requirement change.", "Empty receivers = non-recoverable (Complete + Error log + Terminate 400)."]
+        },
+        {
+            "id": "endpoint.leanixOData",
+            "kind": "httpEndpoint",
+            "title": "LeanIX OData pages",
+            "summary": "Paged OData source for the StarterKit sync (value array + @odata.nextLink).",
+            "tags": ["leanix", "odata", "paging", "basic-auth"],
+            "profiles": ["B"],
+            "verification": { "tier": "verifiedInRepo", "evidence": ["B:wf-leanix-sync-*-paging#HTTP_get_nextPageUrl, #Parse_JSON_next_page"] },
+            "skills": ["logicapps-watermark-paging"],
+            "related": ["pattern.P15", "loop.until.paging"],
+            "required": { "appSettings": ["leanix<Entity>NextPageUrl (first page URL)", "leanixApiAuthToken (Basic auth value; must be a Key Vault reference)"] },
+            "standards": ["Authorization: Basic @{appsetting('leanixApiAuthToken')}.", "README still says Bearer token - keep docs aligned (finding.F-010)."]
+        },
+        {
+            "id": "endpoint.datadogLogsIntake",
+            "kind": "httpEndpoint",
+            "title": "Datadog Logs HTTP intake v2",
+            "summary": "Direct Datadog intake - only when the Design Brief explicitly decides it. An LLD that says 'logged in Datadog' means the Common Logger, which forwards to Datadog.",
+            "tags": ["logging", "datadog", "observability"],
+            "profiles": ["A"],
+            "verification": { "tier": "documentedUnverified", "evidence": ["skill:standards-logging-datadog"], "verifyBeforeUse": true, "notes": "Verify the intake URL for your Datadog site and field names against Datadog docs." },
+            "skills": ["standards-logging-datadog"],
+            "related": ["pattern.logging.datadog"],
+            "required": { "appSettings": ["datadogLogsUrl", "datadogApiKey (Key Vault ref)", "environment", "LogicAppName"] }
+        },
+        {
+            "id": "op.serviceBus.completeMessageInSession",
+            "kind": "connectorOperation",
+            "title": "Service Bus - Complete the message in a session",
+            "summary": "Settles a message received by the session trigger (onSingleNewMessageFromQueueSession). Session queues never use completeQueueMessageV2.",
+            "tags": ["servicebus", "session", "complete", "settle"],
+            "profiles": ["A"],
+            "verification": { "tier": "verifiedInRepo", "evidence": ["A:wf-Solace2Salesforce-Account-Process#Complete_the_message_in_a_session (company reference build SF, 2026-12-01)"] },
+            "skills": ["logicapps-actions-connector", "logicapps-error-handling", "logicapps-triggers"],
+            "related": ["trigger.serviceBus.queueSession", "op.serviceBus.deadLetterMessageInSession", "pattern.sbDisposition"],
+            "about": { "designerName": "Complete the message in a session", "connector": "Service Bus", "connectorType": "In-app", "type": "ServiceProvider", "serviceProviderId": "/serviceProviders/serviceBus", "operationId": "completeMessageInSession", "labelsVerified": false, "labelEvidence": "action name in the reference build" },
+            "parameters": [ { "name": "messageId", "path": "inputs.parameters.messageId", "type": "string", "required": true, "projectStandard": "@triggerBody()?['messageId']" } ],
+            "codeView": { "Complete_the_message_in_a_session": { "type": "ServiceProvider", "inputs": { "parameters": { "messageId": "@triggerBody()?['messageId']" }, "serviceProviderConfiguration": { "connectionName": "serviceBus", "operationId": "completeMessageInSession", "serviceProviderId": "/serviceProviders/serviceBus" } }, "runAfter": {} } },
+            "standards": ["Same disposition matrix as peek-lock queues: success and non-recoverable -> Complete; recoverable -> Dead-letter."]
+        },
+        {
+            "id": "op.serviceBus.deadLetterMessageInSession",
+            "kind": "connectorOperation",
+            "title": "Service Bus - Dead-letter the message in a session",
+            "summary": "Moves a session message to the DLQ (recoverable failures).",
+            "tags": ["servicebus", "session", "dead-letter", "dlq", "recoverable"],
+            "profiles": ["A"],
+            "verification": { "tier": "verifiedInRepo", "evidence": ["A:wf-Solace2Salesforce-Account-Process#Dead-letter_the_Message_in_a_Session_on_Salesforce_Failure (company reference build SF, 2026-12-01)"] },
+            "skills": ["logicapps-actions-connector", "logicapps-error-handling", "logicapps-triggers"],
+            "related": ["trigger.serviceBus.queueSession", "op.serviceBus.completeMessageInSession", "cond.pattern.recoverableError"],
+            "about": { "designerName": "Dead-letter the message in a session", "connector": "Service Bus", "connectorType": "In-app", "type": "ServiceProvider", "serviceProviderId": "/serviceProviders/serviceBus", "operationId": "deadLetterMessageInSession", "labelsVerified": false },
+            "parameters": [
+                { "name": "messageId", "path": "inputs.parameters.messageId", "type": "string", "required": true, "projectStandard": "@triggerBody()?['messageId']" },
+                { "name": "lockToken", "path": "inputs.parameters.lockToken", "type": "string", "required": false, "projectStandard": "@triggerBody()?['lockToken']" }
+            ],
+            "codeView": { "Dead-letter_the_message_in_a_session": { "type": "ServiceProvider", "inputs": { "parameters": { "messageId": "@triggerBody()?['messageId']", "lockToken": "@triggerBody()?['lockToken']" }, "serviceProviderConfiguration": { "connectionName": "serviceBus", "operationId": "deadLetterMessageInSession", "serviceProviderId": "/serviceProviders/serviceBus" } }, "runAfter": {} } },
+            "standards": ["The reference build passes no deadLetterReason/description; add them if the operation accepts them (verify in the designer) - rule: never dead-letter without a reason."]
+        }
+    ]
+}

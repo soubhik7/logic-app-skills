@@ -1,0 +1,300 @@
+{
+  "mode": "offline-tfidf-proxy",
+  "skills": {
+    "apim-api-design": {
+      "shouldPickRate": 0.917,
+      "shouldNotPickRate": 0.071,
+      "pass": true
+    },
+    "apim-policies": {
+      "shouldPickRate": 1.0,
+      "shouldNotPickRate": 0.0,
+      "pass": true
+    },
+    "design-decomposition": {
+      "shouldPickRate": 0.818,
+      "shouldNotPickRate": 0.0,
+      "pass": true
+    },
+    "design-hld-architecture": {
+      "shouldPickRate": 0.833,
+      "shouldNotPickRate": 0.0,
+      "pass": true
+    },
+    "design-intake": {
+      "shouldPickRate": 0.417,
+      "shouldNotPickRate": 0.1,
+      "pass": false
+    },
+    "design-integration-patterns": {
+      "shouldPickRate": 0.8,
+      "shouldNotPickRate": 0.0,
+      "pass": true
+    },
+    "design-lld-authoring": {
+      "shouldPickRate": 0.417,
+      "shouldNotPickRate": 0.0,
+      "pass": false
+    },
+    "design-lld-readiness": {
+      "shouldPickRate": 0.917,
+      "shouldNotPickRate": 0.083,
+      "pass": true
+    },
+    "design-mapping-spec": {
+      "shouldPickRate": 0.75,
+      "shouldNotPickRate": 0.0,
+      "pass": false
+    },
+    "design-migration": {
+      "shouldPickRate": 0.571,
+      "shouldNotPickRate": 0.0,
+      "pass": false
+    },
+    "design-requirements-analysis": {
+      "shouldPickRate": 0.667,
+      "shouldNotPickRate": 0.0,
+      "pass": false
+    },
+    "functions-app": {
+      "shouldPickRate": 0.833,
+      "shouldNotPickRate": 0.0,
+      "pass": true
+    },
+    "governance-decision-log": {
+      "shouldPickRate": 0.833,
+      "shouldNotPickRate": 0.0,
+      "pass": true
+    },
+    "governance-grounding": {
+      "shouldPickRate": 0.667,
+      "shouldNotPickRate": 0.0,
+      "pass": false
+    },
+    "governance-skill-learning": {
+      "shouldPickRate": 0.833,
+      "shouldNotPickRate": 0.083,
+      "pass": true
+    },
+    "governance-skills": {
+      "shouldPickRate": 0.917,
+      "shouldNotPickRate": 0.1,
+      "pass": true
+    },
+    "logicapps-actions-builtin": {
+      "shouldPickRate": 0.875,
+      "shouldNotPickRate": 0.0,
+      "pass": true
+    },
+    "logicapps-actions-connector": {
+      "shouldPickRate": 0.917,
+      "shouldNotPickRate": 0.0,
+      "pass": true
+    },
+    "logicapps-ado-connector": {
+      "shouldPickRate": 0.909,
+      "shouldNotPickRate": 0.0,
+      "pass": true
+    },
+    "logicapps-catalog": {
+      "shouldPickRate": 0.909,
+      "shouldNotPickRate": 0.0,
+      "pass": true
+    },
+    "logicapps-conditions": {
+      "shouldPickRate": 0.875,
+      "shouldNotPickRate": 0.0,
+      "pass": true
+    },
+    "logicapps-error-handling": {
+      "shouldPickRate": 0.917,
+      "shouldNotPickRate": 0.0,
+      "pass": true
+    },
+    "logicapps-expressions": {
+      "shouldPickRate": 0.875,
+      "shouldNotPickRate": 0.0,
+      "pass": true
+    },
+    "logicapps-http-api": {
+      "shouldPickRate": 0.9,
+      "shouldNotPickRate": 0.0,
+      "pass": true
+    },
+    "logicapps-loops": {
+      "shouldPickRate": 0.909,
+      "shouldNotPickRate": 0.0,
+      "pass": true
+    },
+    "logicapps-oauth-token-caching": {
+      "shouldPickRate": 0.833,
+      "shouldNotPickRate": 0.0,
+      "pass": true
+    },
+    "logicapps-settings-connections": {
+      "shouldPickRate": 0.917,
+      "shouldNotPickRate": 0.0,
+      "pass": true
+    },
+    "logicapps-shared-workflow": {
+      "shouldPickRate": 0.833,
+      "shouldNotPickRate": 0.0,
+      "pass": true
+    },
+    "logicapps-sync-proxy": {
+      "shouldPickRate": 0.917,
+      "shouldNotPickRate": 0.0,
+      "pass": true
+    },
+    "logicapps-transform-csv-flatfile": {
+      "shouldPickRate": 1.0,
+      "shouldNotPickRate": 0.0,
+      "pass": true
+    },
+    "logicapps-transform-custom-code": {
+      "shouldPickRate": 0.909,
+      "shouldNotPickRate": 0.0,
+      "pass": true
+    },
+    "logicapps-transform-edi-idoc": {
+      "shouldPickRate": 0.8,
+      "shouldNotPickRate": 0.0,
+      "pass": true
+    },
+    "logicapps-transform-liquid": {
+      "shouldPickRate": 1.0,
+      "shouldNotPickRate": 0.0,
+      "pass": true
+    },
+    "logicapps-transform-xslt": {
+      "shouldPickRate": 0.909,
+      "shouldNotPickRate": 0.0,
+      "pass": true
+    },
+    "logicapps-transforms": {
+      "shouldPickRate": 0.889,
+      "shouldNotPickRate": 0.0,
+      "pass": true
+    },
+    "logicapps-triggers": {
+      "shouldPickRate": 0.833,
+      "shouldNotPickRate": 0.0,
+      "pass": true
+    },
+    "logicapps-troubleshooting": {
+      "shouldPickRate": 0.833,
+      "shouldNotPickRate": 0.0,
+      "pass": true
+    },
+    "logicapps-unit-testing": {
+      "shouldPickRate": 0.917,
+      "shouldNotPickRate": 0.0,
+      "pass": true
+    },
+    "logicapps-validate": {
+      "shouldPickRate": 0.917,
+      "shouldNotPickRate": 0.0,
+      "pass": true
+    },
+    "logicapps-watermark-paging": {
+      "shouldPickRate": 1.0,
+      "shouldNotPickRate": 0.0,
+      "pass": true
+    },
+    "logicapps-workflow-generator": {
+      "shouldPickRate": 0.917,
+      "shouldNotPickRate": 0.083,
+      "pass": true
+    },
+    "logicapps-workflow-new": {
+      "shouldPickRate": 0.818,
+      "shouldNotPickRate": 0.0,
+      "pass": true
+    },
+    "orchestration-lld-build": {
+      "shouldPickRate": 0.75,
+      "shouldNotPickRate": 0.077,
+      "pass": false
+    },
+    "orchestration-sdlc": {
+      "shouldPickRate": 0.5,
+      "shouldNotPickRate": 0.2,
+      "pass": false
+    },
+    "platform-cicd-deployment": {
+      "shouldPickRate": 0.5,
+      "shouldNotPickRate": 0.0,
+      "pass": false
+    },
+    "platform-infra-bicep": {
+      "shouldPickRate": 0.667,
+      "shouldNotPickRate": 0.0,
+      "pass": false
+    },
+    "platform-monitoring-operations": {
+      "shouldPickRate": 0.917,
+      "shouldNotPickRate": 0.0,
+      "pass": true
+    },
+    "platform-sql-script": {
+      "shouldPickRate": 1.0,
+      "shouldNotPickRate": 0.071,
+      "pass": true
+    },
+    "quality-code-review": {
+      "shouldPickRate": 0.6,
+      "shouldNotPickRate": 0.0,
+      "pass": false
+    },
+    "quality-documentation": {
+      "shouldPickRate": 0.583,
+      "shouldNotPickRate": 0.0,
+      "pass": false
+    },
+    "quality-gates": {
+      "shouldPickRate": 0.833,
+      "shouldNotPickRate": 0.0,
+      "pass": true
+    },
+    "quality-judging": {
+      "shouldPickRate": 0.9,
+      "shouldNotPickRate": 0.0,
+      "pass": true
+    },
+    "quality-performance-limits": {
+      "shouldPickRate": 0.9,
+      "shouldNotPickRate": 0.1,
+      "pass": true
+    },
+    "quality-security-review": {
+      "shouldPickRate": 0.667,
+      "shouldNotPickRate": 0.0,
+      "pass": false
+    },
+    "quality-traceability-testing": {
+      "shouldPickRate": 0.583,
+      "shouldNotPickRate": 0.0,
+      "pass": false
+    },
+    "standards-logging": {
+      "shouldPickRate": 0.909,
+      "shouldNotPickRate": 0.0,
+      "pass": true
+    },
+    "standards-logging-datadog": {
+      "shouldPickRate": 0.778,
+      "shouldNotPickRate": 0.0,
+      "pass": false
+    },
+    "standards-project": {
+      "shouldPickRate": 0.667,
+      "shouldNotPickRate": 0.0,
+      "pass": false
+    },
+    "standards-shared-assets": {
+      "shouldPickRate": 1.0,
+      "shouldNotPickRate": 0.0,
+      "pass": true
+    }
+  }
+}

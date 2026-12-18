@@ -1,0 +1,36 @@
+{
+  "definition": {
+    "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+    "contentVersion": "1.0.0.0",
+    "triggers": {
+      "Recurrence_Every_1_Hour": {
+        "type": "Recurrence",
+        "recurrence": { "frequency": "Hour", "interval": 1, "timeZone": "UTC" },
+        "runtimeConfiguration": { "concurrency": { "runs": 1 } }
+      }
+    },
+    "actions": {
+      "Try": {
+        "type": "Scope",
+        "actions": {
+          "Compose_Batch": {
+            "type": "Compose",
+            "inputs": { "batch": "synthetic" }
+          }
+        }
+      },
+      "Catch": {
+        "type": "Scope",
+        "runAfter": { "Try": [ "SUCCEEDED" ] },
+        "actions": {
+          "Compose_Error": {
+            "type": "Compose",
+            "inputs": "@result('Try')"
+          }
+        }
+      }
+    },
+    "outputs": {}
+  },
+  "kind": "Stateful"
+}

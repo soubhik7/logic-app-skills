@@ -1,0 +1,184 @@
+{
+    "$schema": "../../logicapps-catalog/assets/schema/rules.schema.json",
+    "schemaVersion": 1,
+    "name": "quality-performance-limits",
+    "legacyName": "logicapp-performance-limits",
+    "group": "quality",
+    "title": "Performance & Limits",
+    "description": "Capacity, throughput and platform-limit guidance for Logic Apps Standard - trigger and workflow concurrency (host.json), Foreach degree of parallelism, Service Bus prefetch/lock/delivery count, message and payload size limits, HTTP timeouts, run duration/retention, chunking, throttling and backoff, scale-out of the Standard plan, and cost drivers. Use when a requirement states volume/latency, a design handles large payloads or high throughput, or a flow is slow or throttled.",
+    "status": "approved",
+    "since": "1.0.0",
+    "phase": "review",
+    "profiles": [
+        "A",
+        "B"
+    ],
+    "summary": "Capacity, throughput and platform-limit guidance: trigger/workflow concurrency, Foreach parallelism, Service Bus lock/delivery, payload limits, HTTP timeouts, run duration, chunking, throttling and backoff, scale-out, cost drivers. Limits change - verify current numbers in Microsoft docs and record the source.",
+    "whenToUse": [
+        "A requirement states volume/latency",
+        "A design handles large payloads or high throughput",
+        "A flow is slow or throttled"
+    ],
+    "loadFirst": [
+        "standards-project"
+    ],
+    "related": [
+        "logicapps-loops",
+        "logicapps-triggers",
+        "design-integration-patterns",
+        "design-decomposition",
+        "logicapps-catalog"
+    ],
+    "catalogRefs": [
+        "setting.concurrency.trigger",
+        "setting.concurrency.foreach",
+        "setting.contentTransfer",
+        "setting.timeout",
+        "setting.retryPolicy",
+        "loop.limits",
+        "pattern.P8",
+        "pattern.P11"
+    ],
+    "decisionTables": [
+        {
+            "id": "PERF-DT-figures",
+            "title": "Planning figures (verify)",
+            "rows": [
+                {
+                    "area": "Sync HTTP request/response",
+                    "figure": "~230 s inbound timeout on the Request trigger -> async (202 + queue) beyond this"
+                },
+                {
+                    "area": "Outbound HTTP timeout",
+                    "figure": "default ~2 min per request unless limit.timeout; set explicit timeout"
+                },
+                {
+                    "area": "Stateful run duration",
+                    "figure": "up to 90 days (configurable); Until default 1 h / 60 iterations - set limits"
+                },
+                {
+                    "area": "Foreach",
+                    "figure": "up to 100k items per array; concurrency 1-50"
+                },
+                {
+                    "area": "Message size",
+                    "figure": "Service Bus Standard 256 KB, Premium up to 100 MB; Logic Apps content ~100 MB with chunking; big files -> claim-check"
+                },
+                {
+                    "area": "Actions per workflow",
+                    "figure": "keep < ~40-100 for readability/designer performance"
+                },
+                {
+                    "area": "Variables",
+                    "figure": "large arrays in variables are slow and copied; prefer Select/Query/Compose"
+                },
+                {
+                    "area": "Run history / storage",
+                    "figure": "each action write costs storage transactions; stateless only if no run history needed (user approval)"
+                }
+            ]
+        },
+        {
+            "id": "PERF-DT-knobs",
+            "title": "Throughput knobs",
+            "rows": [
+                {
+                    "knob": "Trigger concurrency",
+                    "how": "host.json Runtime.Trigger.MaximumRunConcurrency + per-trigger runtimeConfiguration.concurrency.runs; set to what downstream can bear"
+                },
+                {
+                    "knob": "Service Bus",
+                    "how": "maxConcurrentCalls, LockDuration >= worst-case run, MaxDeliveryCount, prefetch, duplicate detection"
+                },
+                {
+                    "knob": "Foreach",
+                    "how": "sequential when order/variables matter; parallel repetitions only for independent items"
+                },
+                {
+                    "knob": "Batching",
+                    "how": "aggregate small messages (P3); split huge batches"
+                },
+                {
+                    "knob": "Chunking",
+                    "how": "contentTransfer Chunked for large HTTP bodies when the endpoint supports it"
+                },
+                {
+                    "knob": "Throttling (429)",
+                    "how": "exponential backoff honouring Retry-After; cap concurrency; queue-level leveling"
+                },
+                {
+                    "knob": "Scale",
+                    "how": "Standard plan WS1-3 elastic scale-out; always-ready instances for latency-sensitive Prod; all workflows share the plan (noisy neighbours)"
+                },
+                {
+                    "knob": "Latency",
+                    "how": "avoid needless synchronous hops; logger fire-and-forget (retry none, isolated)"
+                }
+            ]
+        }
+    ],
+    "templates": [
+        {
+            "id": "PERF-T-sizing",
+            "title": "Sizing worksheet (Design Brief)",
+            "language": "text",
+            "lines": [
+                "Peak msgs/min: __   Avg size: __ KB   Actions per run: __   Avg run time: __ s",
+                "Concurrent runs needed = peak/min * avg run s / 60 = __   -> set concurrency to __",
+                "Downstream capacity (req/s): __   Lock duration needed >= p99 run time * 1.5 = __",
+                "Daily action executions = msgs/day * actions per run = __   (cost driver on Consumption; Standard = plan + storage)"
+            ]
+        }
+    ],
+    "rules": [
+        {
+            "id": "PERF-01",
+            "level": "must",
+            "text": "Verify current limits in 'Limits and configuration reference for Azure Logic Apps' before committing a design to one; cite the source and date in the ADR."
+        },
+        {
+            "id": "PERF-02",
+            "level": "must",
+            "text": "Raise concurrency only with evidence of downstream capacity."
+        }
+    ],
+    "checklist": [
+        {
+            "id": "PERF-CL-1",
+            "text": "NFR volumes/latency mapped to concrete concurrency + lock settings"
+        },
+        {
+            "id": "PERF-CL-2",
+            "text": "Payload > broker limit handled by claim-check"
+        },
+        {
+            "id": "PERF-CL-3",
+            "text": "No unbounded loop/Until; no sequential Foreach over thousands of items with an HTTP call each without a plan"
+        },
+        {
+            "id": "PERF-CL-4",
+            "text": "Backoff + max retry bound so retries don't outlive the SB lock / sync timeout"
+        },
+        {
+            "id": "PERF-CL-5",
+            "text": "Load test scenario (volume ramp, large payload) with pass criteria"
+        },
+        {
+            "id": "PERF-CL-6",
+            "text": "Limits assumptions cited with documentation date"
+        }
+    ],
+    "next": [
+        "quality-code-review"
+    ],
+    "notes": [
+        {
+            "at": "Planning figures (verify)",
+            "text": "| Message size | Service Bus Standard 256 KB, Premium up to 100 MB (queue.json shows `MaxMessageSizeInKilobytes`); Logic Apps content ~100 MB with chunking; big files -> claim-check (Blob) |"
+        },
+        {
+            "at": "Throughput knobs",
+            "text": "5. Chunking: `runtimeConfiguration.contentTransfer.transferMode: Chunked` for large HTTP bodies when the endpoint supports it."
+        }
+    ]
+}

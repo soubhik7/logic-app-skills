@@ -1,0 +1,118 @@
+{
+  "schemaVersion": 1,
+  "skill": "logicapps-transform-custom-code",
+  "reviewStatus": "draft",
+  "note": "Generated from whenToUse / description / decision tables (should) and notFor / nearest skills / off-domain (should_not). A skill owner reviews, edits and sets reviewStatus to reviewed.",
+  "thresholds": {
+    "shouldPickRate": 0.8,
+    "shouldNotPickRate": 0.2
+  },
+  "should": [
+    {
+      "id": "S01",
+      "prompt": "Help me with this: expressions, Select, Liquid or XSLT cannot express the logic (regex, crypto, binary/Excel/zip/PPTX, complex parsing, heavy calculation, reusable libraries)."
+    },
+    {
+      "id": "S02",
+      "prompt": "Help me with this: expressions, Select, Liquid or XSLT cannot express the logic (regex, crypto, binary/Excel/zip, complex parsing, heavy calculation, reusable libraries)."
+    },
+    {
+      "id": "S03",
+      "prompt": "Help me decide: Options - for my Custom Code Transforms work."
+    },
+    {
+      "id": "S04",
+      "prompt": "Build the custom code function artifact for this integration."
+    },
+    {
+      "id": "S05",
+      "prompt": "Build the custom code transform for this integration."
+    },
+    {
+      "id": "S06",
+      "prompt": "What does the project standard say here: Code is the last resort: record why Select/Liquid/XSLT were not enough as an ADR (with the date docs were checked)?"
+    },
+    {
+      "id": "S07",
+      "prompt": "What does the project standard say here: The per-invocation DI container (SDK 1.3.0) does not inject ILogger: use NullLogger and return diagnostics in the result?"
+    },
+    {
+      "id": "S08",
+      "prompt": "What does the project standard say here: Contract: explicit inputs, one JSON output with a stable shape documented in the Design Brief?"
+    },
+    {
+      "id": "S09",
+      "prompt": "What does the project standard say here: Log payloads/PII from code?"
+    },
+    {
+      "id": "S10",
+      "prompt": "What does the project standard say here: Name the action with Transform/Validate/Parse so bad-data failures are non-recoverable?"
+    },
+    {
+      "id": "S11",
+      "prompt": "I need the Custom Code Transforms rules for this Logic Apps / Azure integration task: Code-based transformation options: Inline JavaScript, C# script (.csx), local custom .NET functions (InvokeFunction, verified in the StarterKit app) and externa"
+    }
+  ],
+  "should_not": [
+    {
+      "id": "N01",
+      "prompt": "Help me with this: any conversion or mapping question - then load the technique skill it points to.",
+      "source": "near-miss",
+      "belongsTo": "logicapps-transforms"
+    },
+    {
+      "id": "N02",
+      "prompt": "Help me with this: the artifact decision table (orchestration-lld-build LBO-DT-artifact) selects a Function App for a step.",
+      "source": "near-miss",
+      "belongsTo": "functions-app"
+    },
+    {
+      "id": "N03",
+      "prompt": "Help me with this: a JSON->JSON, JSON->text or XML->JSON/text mapping should be template-driven and readable.",
+      "source": "near-miss",
+      "belongsTo": "logicapps-transform-liquid"
+    },
+    {
+      "id": "N04",
+      "prompt": "Help me with this: before creating or editing any workflow, settings, connection, map, test or doc.",
+      "source": "near-miss",
+      "belongsTo": "standards-project"
+    },
+    {
+      "id": "N05",
+      "prompt": "Help me with this: a mapping is more than a flat rename.",
+      "source": "near-miss",
+      "belongsTo": "logicapps-transform-xslt"
+    },
+    {
+      "id": "N06",
+      "prompt": "Help me with this: a solution spec contains an artifact of type shared-workflow.",
+      "source": "near-miss",
+      "belongsTo": "logicapps-shared-workflow"
+    },
+    {
+      "id": "N07",
+      "prompt": "Explain how Kubernetes horizontal pod autoscaling decides the replica count.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N08",
+      "prompt": "Fix the state update bug in this React component that renders twice.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N09",
+      "prompt": "Write a SQL window function that ranks salespeople by monthly revenue.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N10",
+      "prompt": "Summarise the meeting notes from yesterday into three bullet points.",
+      "source": "off-domain",
+      "belongsTo": null
+    }
+  ]
+}

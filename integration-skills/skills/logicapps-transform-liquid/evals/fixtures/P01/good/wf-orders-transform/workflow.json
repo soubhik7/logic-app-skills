@@ -1,0 +1,23 @@
+{
+  "definition": {
+    "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+    "contentVersion": "1.0.0.0",
+    "triggers": {},
+    "actions": {
+      "Transform_JSON_To_JSON": {
+        "type": "Liquid",
+        "kind": "JsonToJson",
+        "inputs": {
+          "content": "@triggerBody()",
+          "map": {
+            "source": "LogicApp",
+            "name": "Orders-ERP-Order.liquid"
+          }
+        },
+        "runAfter": {}
+      }
+    },
+    "outputs": {}
+  },
+  "kind": "Stateful"
+}

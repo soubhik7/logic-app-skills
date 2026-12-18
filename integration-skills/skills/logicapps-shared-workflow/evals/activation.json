@@ -1,0 +1,140 @@
+{
+  "schemaVersion": 1,
+  "skill": "logicapps-shared-workflow",
+  "reviewStatus": "draft",
+  "note": "Generated from whenToUse / description / decision tables (should) and notFor / nearest skills / off-domain (should_not). A skill owner reviews, edits and sets reviewStatus to reviewed.",
+  "thresholds": {
+    "shouldPickRate": 0.8,
+    "shouldNotPickRate": 0.2
+  },
+  "should": [
+    {
+      "id": "S01",
+      "prompt": "Help me with this: a solution spec contains an artifact of type shared-workflow."
+    },
+    {
+      "id": "S02",
+      "prompt": "Help me with this: design-decomposition identified a reusable child workflow."
+    },
+    {
+      "id": "S03",
+      "prompt": "Help me with this: the same steps (lookup, token, notify) are about to be copied into a second workflow."
+    },
+    {
+      "id": "S04",
+      "prompt": "Help me with this: the artifact decision table selects a shared workflow."
+    },
+    {
+      "id": "S05",
+      "prompt": "Help me with this: the same steps appear in two or more workflows."
+    },
+    {
+      "id": "S06",
+      "prompt": "Help me with this: create mode only."
+    },
+    {
+      "id": "S07",
+      "prompt": "Draft the Caller step for this integration."
+    },
+    {
+      "id": "S08",
+      "prompt": "Draft the Contract record for this integration."
+    },
+    {
+      "id": "S09",
+      "prompt": "Help me with this: take the contract from design-decomposition: input fields, output fields, error behaviour (return an error body or fail), secure data. Missing = open question."
+    },
+    {
+      "id": "S10",
+      "prompt": "Build the shared workflow artifact for this integration."
+    },
+    {
+      "id": "S11",
+      "prompt": "What does the project standard say here: Build a shared workflow that standards-shared-assets already provides?"
+    },
+    {
+      "id": "S12",
+      "prompt": "What does the project standard say here: The contract is explicit and typed (request schema, response body, status codes)?"
+    }
+  ],
+  "should_not": [
+    {
+      "id": "N01",
+      "prompt": "Help me with this: an existing shared workflow: call it (standards-shared-assets reuseAsset), do not rebuild.",
+      "source": "notFor",
+      "belongsTo": "standards-shared-assets"
+    },
+    {
+      "id": "N02",
+      "prompt": "I am splitting one large workflow for size/readability only: design-decomposition - what do I need to do?",
+      "source": "notFor",
+      "belongsTo": "design-decomposition"
+    },
+    {
+      "id": "N03",
+      "prompt": "Help me with this: code the workflow expressions cannot express: logicapps-transform-custom-code or functions-app.",
+      "source": "notFor",
+      "belongsTo": "logicapps-transform-custom-code"
+    },
+    {
+      "id": "N04",
+      "prompt": "Help me with this: a design has more than ~40 actions, reusable sub-flows or independent stages.",
+      "source": "near-miss",
+      "belongsTo": "design-decomposition"
+    },
+    {
+      "id": "N05",
+      "prompt": "Help me with this: the artifact decision table (orchestration-lld-build LBO-DT-artifact) selects a Function App for a step.",
+      "source": "near-miss",
+      "belongsTo": "functions-app"
+    },
+    {
+      "id": "N06",
+      "prompt": "Help me with this: skills/orchestration-lld-build/scripts/Get-CapabilityMap.ps1 reports a GAP (no skill provides a capability).",
+      "source": "near-miss",
+      "belongsTo": "standards-shared-assets"
+    },
+    {
+      "id": "N07",
+      "prompt": "I am adding or changing a Logger call or the variables feeding it - what do I need to do?",
+      "source": "near-miss",
+      "belongsTo": "standards-logging"
+    },
+    {
+      "id": "N08",
+      "prompt": "Help me with this: the user hands over an LLD (or LLD-level design) and asks to build, implement or generate the integration.",
+      "source": "near-miss",
+      "belongsTo": "orchestration-lld-build"
+    },
+    {
+      "id": "N09",
+      "prompt": "Help me with this: a solution spec contains an artifact of type sql-script.",
+      "source": "near-miss",
+      "belongsTo": "platform-sql-script"
+    },
+    {
+      "id": "N10",
+      "prompt": "Explain how Kubernetes horizontal pod autoscaling decides the replica count.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N11",
+      "prompt": "Fix the state update bug in this React component that renders twice.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N12",
+      "prompt": "Write a SQL window function that ranks salespeople by monthly revenue.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N13",
+      "prompt": "Summarise the meeting notes from yesterday into three bullet points.",
+      "source": "off-domain",
+      "belongsTo": null
+    }
+  ]
+}

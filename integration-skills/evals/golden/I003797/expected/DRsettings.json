@@ -1,0 +1,97 @@
+[
+    {
+        "name":  "LogicAppName",
+        "value":  "logic-tetapetcfinsys-\u003cenv\u003e-eu2-01",
+        "slotSetting":  false
+    },
+    {
+        "name":  "severityInfo",
+        "value":  "Information",
+        "slotSetting":  false
+    },
+    {
+        "name":  "severityWarning",
+        "value":  "Warning",
+        "slotSetting":  false
+    },
+    {
+        "name":  "severityError",
+        "value":  "Error",
+        "slotSetting":  false
+    },
+    {
+        "name":  "Teta-TargetQueue",
+        "value":  "sbq-tetapetcfinsys-\u003cenv\u003e",
+        "slotSetting":  false
+    },
+    {
+        "name":  "Teta-SourceQueue",
+        "value":  "sbq-tetapetcfinsys-\u003cenv\u003e",
+        "slotSetting":  false
+    },
+    {
+        "name":  "Teta-PrevBusinessAppName",
+        "value":  "TetaPayroll",
+        "slotSetting":  false
+    },
+    {
+        "name":  "Teta-PrevTechAppName",
+        "value":  "TetaPayroll",
+        "slotSetting":  false
+    },
+    {
+        "name":  "Teta-currentBusinessAppName",
+        "value":  "AIS",
+        "slotSetting":  false
+    },
+    {
+        "name":  "Teta-Region",
+        "value":  "\u003cTODO:logger region\u003e",
+        "slotSetting":  false
+    },
+    {
+        "name":  "Teta-ServerName",
+        "value":  "logic-tetapetcfinsys-\u003cenv\u003e-eu2-01",
+        "slotSetting":  false
+    },
+    {
+        "name":  "Solace-BaseUrl",
+        "value":  "\u003cTODO:DR Solace URL - not in LLD\u003e",
+        "slotSetting":  false
+    },
+    {
+        "name":  "Teta-SolaceTopic",
+        "value":  "/fin/afc/s4petc/expense/1000/created/v1/live/teta/glob/ww",
+        "slotSetting":  false
+    },
+    {
+        "name":  "Solace-Username",
+        "value":  "\u003cTODO:Solace basic-auth user\u003e",
+        "slotSetting":  false
+    },
+    {
+        "name":  "environment",
+        "value":  "DR",
+        "slotSetting":  false
+    },
+    {
+        "name":  "serviceBus_connectionString",
+        "value":  "@Microsoft.KeyVault(SecretUri=\u003cTODO:kv-uri-for-serviceBus_connectionString\u003e)",
+        "slotSetting":  false
+    },
+    {
+        "name":  "loggerApimURL",
+        "value":  "@Microsoft.KeyVault(SecretUri=\u003cTODO:kv-uri-for-loggerApimURL\u003e)",
+        "slotSetting":  false
+    },
+    {
+        "name":  "loggerApim_subscriptionKey",
+        "value":  "@Microsoft.KeyVault(SecretUri=\u003cTODO:kv-uri-for-loggerApim_subscriptionKey\u003e)",
+        "slotSetting":  false
+    },
+    {
+        "name":  "Solace-Password",
+        "value":  "@Microsoft.KeyVault(SecretUri=\u003cTODO:kv-uri-for-Solace-Password\u003e)",
+        "slotSetting":  false
+    }
+]

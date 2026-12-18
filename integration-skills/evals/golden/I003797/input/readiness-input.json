@@ -1,0 +1,42 @@
+{
+    "$schema": "../../../logicapp-lld-build-orchestrator/spec/readiness-input.schema.json",
+    "schemaVersion": 1,
+    "solutionId": "I003797",
+    "lldPath": "lld.md",
+    "workflows": [
+        {
+            "id": "wf-TetaToASB-Publish",
+            "pattern": "api-to-queue",
+            "capabilities": ["trigger:request", "artifact:apim-api", "artifact:servicebus-entity"],
+            "findings": [
+                { "factId": "fact:trigger:request:method-path", "status": "AMBIGUOUS", "lldRef": "11 step 2", "notes": "Method POST is stated; the path is the placeholder 'xxxxxxxx' (the link text differs: .../crossblacklinefinafcsys/JournalEntryDocumentPost)" },
+                { "factId": "fact:trigger:request:auth", "status": "FOUND", "lldRef": "11 step 1, 16" },
+                { "factId": "fact:artifact:apim-api:instance", "status": "FOUND", "lldRef": "4.2 artifact row 1 (tetafinsys), 11 step 2 (apim-marsis-np-eu2-01)" },
+                { "factId": "fact:artifact:apim-api:operations", "status": "AMBIGUOUS", "lldRef": "11 step 2", "notes": "Operation path is 'xxxxxxxx' in the text and JournalEntryDocumentPost only inside the link target" },
+                { "factId": "fact:artifact:apim-api:backend", "status": "FOUND", "lldRef": "4.2, 11 step 3 (wf-TetaToASB-Publish)" },
+                { "factId": "fact:artifact:apim-api:auth", "status": "FOUND", "lldRef": "16" },
+                { "factId": "fact:artifact:apim-api:product", "status": "MISSING" },
+                { "factId": "fact:artifact:apim-api:rate-limit", "status": "MISSING", "notes": "Volumetrics (s.18: 1 doc/day, max 0.005 MB) given but no rate limit stated" },
+                { "factId": "fact:artifact:servicebus-entity:namespace", "status": "FOUND", "lldRef": "4.2 integration component table (sb-marsis-np-eu2-01, sbq-tetapetcfinsys-np)" },
+                { "factId": "fact:artifact:servicebus-entity:dead-letter", "status": "AMBIGUOUS", "lldRef": "11 step 4", "notes": "States the message is not moved to the DLQ; lock duration, TTL and max delivery count are not stated" }
+            ]
+        },
+        {
+            "id": "wf-ASBToSolace-Publish",
+            "pattern": "pub-sub",
+            "capabilities": ["trigger:serviceBusQueue", "connector:solace", "transform:xslt"],
+            "findings": [
+                { "factId": "fact:trigger:serviceBusQueue:queue-name", "status": "FOUND", "lldRef": "4.2 integration component table (sbq-tetapetcfinsys-np)" },
+                { "factId": "fact:trigger:serviceBusQueue:concurrency", "status": "MISSING" },
+                { "factId": "fact:connector:solace:base-url", "status": "MISSING", "notes": "s.10.3 connectivity table is empty; s.12 lists only the APIM URL" },
+                { "factId": "fact:connector:solace:topic", "status": "AMBIGUOUS", "lldRef": "10.2, 11 step 6", "notes": "10.2 gives .../live/mxp/glob, 11 step 6 gives .../live/teta/glob/ww" },
+                { "factId": "fact:connector:solace:auth", "status": "FOUND", "lldRef": "16 (Basic authentication)" },
+                { "factId": "fact:connector:solace:delivery-mode", "status": "MISSING" },
+                { "factId": "fact:connector:solace:retry", "status": "MISSING" },
+                { "factId": "fact:connector:solace:reuse", "status": "MISSING" },
+                { "factId": "fact:transform:xslt:mapping-sheet", "status": "FOUND", "lldRef": "14 (Delivery Kit workbook link)" },
+                { "factId": "fact:transform:xslt:target-schema", "status": "FOUND", "lldRef": "13 (S4Payload_F2.xml link)" }
+            ]
+        }
+    ]
+}

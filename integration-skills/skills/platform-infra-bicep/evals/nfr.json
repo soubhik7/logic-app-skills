@@ -1,0 +1,69 @@
+{
+  "schemaVersion": 1,
+  "skill": "platform-infra-bicep",
+  "reviewStatus": "draft",
+  "cases": [
+    {
+      "id": "NFR-REL-02",
+      "nfr": "REL-02",
+      "appliesTo": [
+        "P01"
+      ],
+      "graders": [
+        {
+          "id": "lock",
+          "type": "regex",
+          "path": "infra/**/*.bicep",
+          "pattern": "lockDuration:"
+        }
+      ]
+    },
+    {
+      "id": "NFR-REL-03",
+      "nfr": "REL-03",
+      "appliesTo": [
+        "P01"
+      ],
+      "graders": [
+        {
+          "id": "dupdetect",
+          "type": "regex",
+          "path": "infra/**/*.bicep",
+          "pattern": "requiresDuplicateDetection:\\s*true"
+        }
+      ]
+    },
+    {
+      "id": "NFR-SEC-01",
+      "nfr": "SEC-01",
+      "appliesTo": [
+        "P01",
+        "P02",
+        "P03"
+      ],
+      "graders": [
+        {
+          "id": "no-secret-values",
+          "type": "regex",
+          "path": "**/*",
+          "pattern": "(AccountKey|SharedAccessKey|client_secret|password)\\s*[=:]\\s*[\"\\']?[A-Za-z0-9+/=_-]{12,}",
+          "expect": "nomatch",
+          "ignoreCase": true
+        }
+      ]
+    },
+    {
+      "id": "NFR-COST-01",
+      "nfr": "COST-01",
+      "appliesTo": [
+        "P02"
+      ],
+      "graders": [
+        {
+          "id": "judge-throughput",
+          "type": "judge"
+        }
+      ]
+    }
+  ]
+}

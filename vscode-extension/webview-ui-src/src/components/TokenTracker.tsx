@@ -1,0 +1,355 @@
+import { useState } from 'react';
+import { Gauge, X, Trash2, ChevronDown, ChevronRight, Loader2, CheckCircle2, AlertCircle, CircleSlash, Activity, Layers, Recycle, TrendingUp, AlertTriangle, Coins, History } from 'lucide-react';
+import type { SessionView, TokenCallView, TokenForecastView, TokenHistoryView, TokenSectionView, TokenUsageView } from '@shared/types';
+import { act } from '../api';
+import { cx, timeAgo } from '../util';
+import { useT, type Key, type T } from '../i18n';
+import { en } from '../i18n/en';
+import { closeTokens } from '../ui';
+import { compact, usd, rate } from '../format';
+
+function requests(t: T, n: number): string {
+    return n === 1 ? t('tok.requestOne') : t('tok.requests', { n });
+}
+
+const pct = (part: number, whole: number) => (whole > 0 ? Math.round((100 * part) / whole) : 0);
+
+/**
+ * Prompt sections fold into seven categories, always in this order and always this color
+ * (color follows the category, never its rank) — palette slots 1–7, validated for both modes in this order.
+ */
+const CATEGORIES: Array<{ id: string; slot: number; sections: string[] }> = [
+    { id: 'rules', slot: 1, sections: ['core', 'governance', 'intake', 'decisionTables', 'profile', 'task', 'output', 'language', 'instruction'] },
+    { id: 'skills', slot: 2, sections: ['routedSkills', 'stepSkills'] },
+    { id: 'guidelines', slot: 7, sections: ['guidelines', 'guidelineMap', 'stepGuidelines'] },
+    { id: 'catalog', slot: 3, sections: ['catalogIndex', 'catalogShapes'] },
+    { id: 'lld', slot: 4, sections: ['documents', 'lldDigest', 'lldMap', 'lldSections'] },
+    { id: 'state', slot: 5, sections: ['outline', 'questions', 'decisions', 'containers', 'workflowJson'] },
+    { id: 'other', slot: 6, sections: ['feedback', 'other'] },
+];
+function categoryOf(sectionId: string): number {
+    const i = CATEGORIES.findIndex(c => c.sections.includes(sectionId));
+    return i < 0 ? CATEGORIES.length - 1 : i;
+}
+const swatch = (i: number) => `var(--tok-${CATEGORIES[i].slot})`;
+
+function sectionName(t: T, s: TokenSectionView): string {
+    const k = `tok.sec.${s.id}`;
+    return k in en ? t(k as Key) : s.title;
+}
+
+function StatusIcon({ status }: { status: TokenCallView['status'] }) {
+    if (status === 'running') { return <Loader2 size={14} className="spark" />; }
+    if (status === 'done') { return <CheckCircle2 size={14} style={{ color: 'var(--ok)' }} />; }
+    if (status === 'error') { return <AlertCircle size={14} style={{ color: 'var(--err)' }} />; }
+    return <CircleSlash size={14} className="muted" />;
+}
+
+/** Context-window meter: fill carries severity, the track is a lighter step of the same hue. */
+function ContextMeter({ used, max, t }: { used: number; max: number; t: T }) {
+    const share = Math.min(100, (100 * used) / max);
+    const level = share >= 90 ? 'err' : share >= 75 ? 'warn' : 'ok';
+    return (
+        <div className="tok-meter-wrap">
+            <div className="row small" style={{ gap: 6 }}>
+                <Gauge size={13} className="muted" />
+                <span className="strong">{t('tok.context')}</span>
+                <div className="spacer" />
+                <span>{t('tok.ofContext', { used: compact(used), max: compact(max), pct: Math.round(share) })}</span>
+            </div>
+            <div className={cx('tok-meter', level)} role="meter" aria-valuemin={0} aria-valuemax={max} aria-valuenow={used} aria-label={t('tok.context')}>
+                <i style={{ width: `${Math.max(share, 0.8)}%` }} />
+            </div>
+            {level !== 'ok' && <div className="tiny row" style={{ gap: 5, marginTop: 4 }}><AlertTriangle size={12} style={{ color: `var(--${level})` }} />{t('tok.nearLimit')}</div>}
+        </div>
+    );
+}
+
+/** Thin segmented bar of the six categories + a legend that always prints the values. */
+function SectionsBar({ call, t }: { call: TokenCallView; t: T }) {
+    const [hover, setHover] = useState<number | undefined>();
+    const totals = CATEGORIES.map(() => 0);
+    for (const s of call.sections) { totals[categoryOf(s.id)] += s.tokens; }
+    const sum = totals.reduce((a, b) => a + b, 0);
+    if (!sum) { return null; }
+    let offset = 0;
+    const segs = totals.map((v, i) => { const s = { i, v, left: offset, width: (100 * v) / sum }; offset += s.width; return s; }).filter(s => s.v > 0);
+    const hovered = segs.find(s => s.i === hover);
+    return (
+        <div style={{ marginTop: 12 }}>
+            <div className="small strong" style={{ marginBottom: 6 }}>{t('tok.whereTitle')}</div>
+            <div className="tok-seg-wrap">
+                {hovered && (
+                    <div className="tok-tip" style={{ insetInlineStart: `${Math.min(hovered.left, 70)}%` }}>
+                        <b>{t(`tok.cat.${CATEGORIES[hovered.i].id}` as Key)}</b> · {compact(hovered.v)} · {pct(hovered.v, sum)}%
+                    </div>
+                )}
+                <div className="tok-seg">
+                    {segs.map(s => (
+                        <span key={s.i} role="img" tabIndex={0} aria-label={`${t(`tok.cat.${CATEGORIES[s.i].id}` as Key)}: ${compact(s.v)} (${pct(s.v, sum)}%)`}
+                            style={{ flexGrow: s.v, background: swatch(s.i) }}
+                            onMouseEnter={() => setHover(s.i)} onMouseLeave={() => setHover(undefined)} onFocus={() => setHover(s.i)} onBlur={() => setHover(undefined)} />
+                    ))}
+                </div>
+            </div>
+            <div className="tok-legend">
+                {CATEGORIES.map((c, i) => totals[i] > 0 && (
+                    <span key={c.id} className="tok-legend-item">
+                        <i style={{ background: swatch(i) }} />{t(`tok.cat.${c.id}` as Key)} <span className="muted">{compact(totals[i])} · {pct(totals[i], sum)}%</span>
+                    </span>
+                ))}
+            </div>
+        </div>
+    );
+}
+
+/** Per-section rows (the table view of the bar). */
+function Sections({ call, t }: { call: TokenCallView; t: T }) {
+    const max = Math.max(1, ...call.sections.map(s => s.tokens));
+    const rows = [...call.sections].sort((a, b) => Number(b.stable) - Number(a.stable) || b.tokens - a.tokens);
+    return (
+        <div style={{ marginTop: 8 }}>
+            {rows.map(s => (
+                <div key={`${s.id}|${s.stable}|${s.title}`} className="tok-row">
+                    <i className="tok-dot" style={{ background: swatch(categoryOf(s.id)) }} />
+                    <span className="small ellipsis" title={s.title}>{sectionName(t, s)}</span>
+                    {s.stable && <span className="pill tiny" title={t('tok.prefixTitle')}>{t('tok.prefix')}</span>}
+                    <span className="tiny muted tok-num">{compact(s.tokens)}</span>
+                    <div className="tok-rowbar"><i style={{ width: `${(100 * s.tokens) / max}%`, background: swatch(categoryOf(s.id)) }} /></div>
+                </div>
+            ))}
+        </div>
+    );
+}
+
+function sourceText(t: T, c: TokenCallView): string {
+    return t(`tok.source.${c.source}` as Key);
+}
+
+function callSummary(t: T, c: TokenCallView): string {
+    if (c.fromCache) { return t('tok.savedCall', { n: compact(c.inputTokens) }); }
+    const parts = [t('tok.inOut', { in: compact(c.inputTokens), out: compact(c.outputTokens) })];
+    if (c.cacheReadTokens) { parts.push(t('tok.fromCache', { pct: pct(c.cacheReadTokens, c.inputTokens) })); }
+    if (c.costUsd !== undefined) { parts.push(usd(c.costUsd)); }
+    return parts.join(' · ');
+}
+
+function CallRow({ c, t, open, onToggle }: { c: TokenCallView; t: T; open: boolean; onToggle: () => void }) {
+    return (
+        <div className={cx('act', c.status === 'running' && 'running')}>
+            <div className="act-head" onClick={onToggle}>
+                {open ? <ChevronDown size={14} /> : <ChevronRight size={14} className="flip-rtl" />}
+                <StatusIcon status={c.status} />
+                <span className={cx('kind-badge', c.kind)}>{t(`kind.${c.kind}` as Key)}</span>
+                <span className="small ellipsis" style={{ flex: 1 }} title={c.label}>{c.label}</span>
+                {c.fromCache && <span className="pill ok tiny"><Recycle size={10} />{t('tok.local')}</span>}
+                <span className="tiny muted" style={{ whiteSpace: 'nowrap' }}>{callSummary(t, c)} · {timeAgo(c.startedAt)}</span>
+            </div>
+            {open && (
+                <div className="act-body">
+                    <div className="tiny muted" style={{ marginTop: 6 }} dir="ltr">{c.provider} / {c.model}{c.lldMode ? ` · LLD ${c.lldMode}` : ''} · {sourceText(t, c)}</div>
+                    {c.cacheWriteTokens ? <div className="tiny muted">{t('tok.cacheWrite', { n: compact(c.cacheWriteTokens) })}</div> : null}
+                    {c.detail && <div className="small" style={{ color: c.status === 'error' ? 'var(--err)' : undefined, marginTop: 4 }}>{c.detail}</div>}
+                    <Sections call={c} t={t} />
+                </div>
+            )}
+        </div>
+    );
+}
+
+function priceLine(t: T, f: TokenForecastView): string {
+    if (f.requestPriceUsd) { return t('tok.priceRequest', { price: usd(f.requestPriceUsd) }); }
+    if (!f.price) { return t('tok.priceNone', { model: f.model || f.provider }); }
+    const vars = { key: f.price.key, input: rate(f.price.input), output: rate(f.price.output), read: rate(f.price.cacheRead), asOf: f.price.asOf };
+    if (f.price.basis === 'custom') { return t('tok.priceCustom', vars); }
+    if (f.price.basis === 'apiEquivalent') { return t('tok.priceEquiv', vars); }
+    return t('tok.priceApi', vars);
+}
+
+function Forecast({ f, t }: { f?: TokenForecastView; t: T }) {
+    if (!f) { return null; }
+    const rows: Array<{ label: string; tokens: string; cost?: number; note?: string }> = [];
+    if (f.next) { rows.push({ label: t('tok.next'), tokens: t('tok.inOut', { in: compact(f.next.tokens), out: compact(f.next.outputTokens) }), cost: f.next.costUsd, note: f.next.cachedShare ? t('tok.fromCache', { pct: Math.round(f.next.cachedShare * 100) }) : undefined }); }
+    if (f.remaining) { rows.push({ label: t('tok.remaining', { r: requests(t, f.remainingSteps) }), tokens: t('tok.inOut', { in: compact(f.remaining.tokens), out: compact(f.remaining.outputTokens) }), cost: f.remaining.costUsd }); }
+    if (f.total) { rows.push({ label: t('tok.total'), tokens: t('tok.tokensN', { n: compact(f.total.tokens) }), cost: f.total.costUsd }); }
+    return (
+        <div className="tok-card">
+            <div className="row small" style={{ gap: 6, marginBottom: 6 }}><TrendingUp size={13} className="muted" /><span className="strong">{t('tok.forecast')}</span><span className="tiny muted ellipsis" dir="ltr">{f.provider} / {f.model}</span></div>
+            {rows.length ? (
+                <table className="tok-table">
+                    <tbody>
+                        {rows.map(r => (
+                            <tr key={r.label}>
+                                <th scope="row">{r.label}</th>
+                                <td>{r.tokens}{r.note ? <span className="muted"> · {r.note}</span> : null}</td>
+                                <td className="tok-cost">{usd(r.cost)}</td>
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+            ) : <div className="small muted">{t('tok.forecastNone')}</div>}
+            <div className="tiny muted" style={{ marginTop: 6 }}>{priceLine(t, f)}</div>
+            {f.next && f.assumesPrefixCache && <div className="tiny muted">{t('tok.assumesCache')}</div>}
+        </div>
+    );
+}
+
+function Tiles({ u, t }: { u: TokenUsageView; t: T }) {
+    const x = u.totals;
+    const tiles: Array<{ label: string; value: string; sub?: string }> = [
+        { label: t('tok.prompt'), value: compact(x.inputTokens), sub: requests(t, x.requests) },
+        { label: t('tok.output'), value: compact(x.outputTokens) },
+        { label: t('tok.providerCache'), value: `${pct(x.cacheReadTokens, x.inputTokens)}%`, sub: t('tok.tokensN', { n: compact(x.cacheReadTokens) }) },
+        { label: t('tok.localCache'), value: String(x.localHits), sub: t('tok.localSaved', { tokens: compact(x.savedTokens), usd: usd(x.savedUsd) }) },
+        { label: t('tok.cost'), value: usd(x.costUsd), sub: x.unpricedCalls ? t('tok.unpriced', { n: x.unpricedCalls }) : undefined },
+    ];
+    return (
+        <>
+            <div className="tok-tiles">
+                {tiles.map(tl => (
+                    <div key={tl.label} className="tok-tile">
+                        <div className="tiny muted">{tl.label}</div>
+                        <div className="tok-tile-value">{tl.value}</div>
+                        {tl.sub && <div className="tiny muted">{tl.sub}</div>}
+                    </div>
+                ))}
+            </div>
+            {x.estimated && <div className="tiny muted" style={{ marginBottom: 10 }}>{t('tok.estimated')}</div>}
+        </>
+    );
+}
+
+const when = (at: number) => new Date(at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+
+/** Every build session's token use: the current one live on top, the total of all of them above. */
+function Sessions({ h, t }: { h: TokenHistoryView; t: T }) {
+    const all = h.allTime;
+    const past = h.sessions.filter(x => !x.current).length;
+    return (
+        <div>
+            <div className="tok-card" style={{ marginBottom: 10 }}>
+                <div className="row small wrap" style={{ gap: 6 }}>
+                    <History size={13} className="muted" />
+                    <span className="strong">{t('tok.allSessions')}</span>
+                    <span className="tiny muted">{t('tok.allSessionsSub', { n: h.sessions.length, date: h.since ? new Date(h.since).toLocaleDateString() : '—' })}</span>
+                    <div className="spacer" />
+                    {past > 0 && <button className="btn ghost sm" onClick={() => void act('clearTokenHistory')}><Trash2 size={12} />{t('tok.clearHistory')}</button>}
+                </div>
+                <div className="tok-tiles" style={{ marginTop: 8, marginBottom: 0 }}>
+                    <div className="tok-tile"><div className="tiny muted">{t('tok.prompt')}</div><div className="tok-tile-value">{compact(all.inputTokens)}</div><div className="tiny muted">{requests(t, all.requests)}</div></div>
+                    <div className="tok-tile"><div className="tiny muted">{t('tok.output')}</div><div className="tok-tile-value">{compact(all.outputTokens)}</div></div>
+                    <div className="tok-tile"><div className="tiny muted">{t('tok.localCache')}</div><div className="tok-tile-value">{all.localHits}</div><div className="tiny muted">{t('tok.localSaved', { tokens: compact(all.savedTokens), usd: usd(all.savedUsd) })}</div></div>
+                    <div className="tok-tile"><div className="tiny muted">{t('tok.cost')}</div><div className="tok-tile-value">{usd(all.costUsd)}</div>{all.unpricedCalls ? <div className="tiny muted">{t('tok.unpriced', { n: all.unpricedCalls })}</div> : null}</div>
+                </div>
+            </div>
+            {past === 0 && <div className="small muted" style={{ marginBottom: 8 }}>{t('tok.noSessions')}</div>}
+            {h.sessions.map(x => (
+                <div key={x.id} className={cx('act', x.current && 'running')}>
+                    <div className="act-head" style={{ cursor: 'default' }}>
+                        {x.current ? <span className="live-dot" /> : <History size={13} className="muted" />}
+                        <span className="small strong ellipsis" style={{ flex: 1 }} title={x.title} dir="auto">{x.title}</span>
+                        {x.current ? <span className="pill accent tiny">{t('tok.current')}</span> : x.endedBy ? <span className="pill tiny">{t(`tok.ended.${x.endedBy}` as Key)}</span> : null}
+                        <span className="tiny muted" style={{ whiteSpace: 'nowrap' }}>{t('tok.inOut', { in: compact(x.totals.inputTokens), out: compact(x.totals.outputTokens) })} · {usd(x.totals.costUsd)}</span>
+                    </div>
+                    <div className="tiny muted" style={{ padding: '0 10px 8px' }} dir="auto">
+                        {[x.workspace, x.project].filter(Boolean).join(' / ')}{x.workspace || x.project ? ' · ' : ''}
+                        {when(x.startedAt)}{x.endedAt ? ` → ${when(x.endedAt)}` : ''} · {requests(t, x.totals.requests)}{x.totals.localHits ? ` · ${t('tok.localHits', { n: x.totals.localHits })}` : ''}
+                        {' · '}{t('tok.sessionSeen', { skills: x.skillsSeen ?? 0, entries: x.entriesSeen ?? 0, steps: x.steps ?? 0 })}
+                        {x.engines.length ? <span dir="ltr"> · {x.engines.join(', ')}</span> : null}
+                    </div>
+                </div>
+            ))}
+        </div>
+    );
+}
+
+export function TokenTracker({ s, embedded }: { s: SessionView; embedded?: boolean }) {
+    const t = useT();
+    const u = s.tokenUsage;
+    const [openIds, setOpenIds] = useState<Set<string>>(new Set());
+    const [tab, setTab] = useState<'calls' | 'kinds' | 'sessions'>('calls');
+    const focus = u.calls.find(c => c.id === u.runningId) ?? u.calls[0];
+    const toggle = (id: string) => setOpenIds(prev => { const n = new Set(prev); if (n.has(id)) { n.delete(id); } else { n.add(id); } return n; });
+    const ctxWindow = u.forecast?.contextWindow && focus && focus.model === u.forecast.model ? u.forecast.contextWindow : undefined;
+    const maxKind = Math.max(1, ...u.byKind.map(k => k.inputTokens));
+
+    const body = (
+        <div className="tok-viz">
+            {focus ? (
+                <div className={cx('act', focus.status === 'running' && 'running')} style={{ marginBottom: 12 }}>
+                    <div className="act-head" style={{ cursor: 'default' }}>
+                        {focus.status === 'running' ? <span className="live-dot" /> : <StatusIcon status={focus.status} />}
+                        <span className="strong small">{focus.status === 'running' ? t('skills.now') : t('skills.latest')}</span>
+                        <span className={cx('kind-badge', focus.kind)}>{t(`kind.${focus.kind}` as Key)}</span>
+                        <span className="small ellipsis" style={{ flex: 1 }} title={focus.label}>{focus.label}</span>
+                        <span className="tiny muted" style={{ whiteSpace: 'nowrap' }}>{focus.status === 'running' ? t('tok.sending', { n: compact(focus.inputTokens) }) : callSummary(t, focus)}</span>
+                    </div>
+                    <div className="act-body">
+                        {ctxWindow ? <ContextMeter used={focus.inputTokens} max={ctxWindow} t={t} /> : <div className="small" style={{ marginTop: 8 }}>{t('tok.promptTokens', { n: compact(focus.inputTokens) })} <span className="tiny muted">({sourceText(t, focus)})</span></div>}
+                        {focus.stableChars > 0 && (
+                            <div className="tiny muted" style={{ marginTop: 6 }}>{t('tok.prefixShare', { pct: pct(focus.stableChars, focus.promptChars) })}{focus.cacheReadTokens ? ` · ${t('tok.fromCache', { pct: pct(focus.cacheReadTokens, focus.inputTokens) })}` : ''}</div>
+                        )}
+                        <SectionsBar call={focus} t={t} />
+                    </div>
+                </div>
+            ) : <div className="banner info small" style={{ marginBottom: 12 }}><Activity size={15} /><div>{t('tok.none')}</div></div>}
+
+            <Forecast f={u.forecast} t={t} />
+            <div className="small" style={{ margin: '14px 0 8px' }}><span className="strong">{t('tok.session')}</span>{u.session ? <span className="tiny muted"> · {t('tok.sessionStarted', { ago: timeAgo(u.session.startedAt) })}</span> : null}</div>
+            <Tiles u={u} t={t} />
+
+            {(u.calls.length > 0 || (u.history?.sessions.length ?? 0) > 0) && (
+                <>
+                    <div className="tabs" style={{ padding: 0, marginBottom: 10 }}>
+                        <button className={cx('tab', tab === 'calls' && 'on')} onClick={() => setTab('calls')}><Activity size={13} />{t('tok.calls')}<span className="count">{u.calls.length}</span></button>
+                        <button className={cx('tab', tab === 'kinds' && 'on')} onClick={() => setTab('kinds')}><Layers size={13} />{t('tok.byKind')}<span className="count">{u.byKind.length}</span></button>
+                        {u.history && <button className={cx('tab', tab === 'sessions' && 'on')} onClick={() => setTab('sessions')}><History size={13} />{t('tok.sessions')}<span className="count">{u.history.sessions.length}</span></button>}
+                    </div>
+                    {tab === 'sessions' && u.history && <Sessions h={u.history} t={t} />}
+                    {tab !== 'sessions' && u.calls.length === 0 && <div className="small muted">{t('tok.none')}</div>}
+                    {tab === 'calls' && u.calls.map(c => <CallRow key={c.id} c={c} t={t} open={openIds.has(c.id)} onToggle={() => toggle(c.id)} />)}
+                    {tab === 'kinds' && u.byKind.map(k => (
+                        <div key={k.kind} className="act">
+                            <div className="act-head" style={{ cursor: 'default' }}>
+                                <span className={cx('kind-badge', k.kind)}>{t(`kind.${k.kind}` as Key)}</span>
+                                <span className="spacer" />
+                                <span className="tiny muted" style={{ whiteSpace: 'nowrap' }}>{requests(t, k.requests)}{k.localHits ? ` · ${t('tok.localHits', { n: k.localHits })}` : ''} · {t('tok.inOut', { in: compact(k.inputTokens), out: compact(k.outputTokens) })}{k.costUsd ? ` · ${usd(k.costUsd)}` : ''}</span>
+                            </div>
+                            <div style={{ padding: '0 10px 8px' }}><div className="bar"><i style={{ width: `${(100 * k.inputTokens) / maxKind}%` }} /></div></div>
+                        </div>
+                    ))}
+                </>
+            )}
+        </div>
+    );
+
+    if (embedded) {
+        return (
+            <div>
+                <div className="row small muted" style={{ marginBottom: 8 }}>
+                    <span>{t('tok.sub')}</span><div className="spacer" />
+                    <button className="btn ghost sm" onClick={() => void act('clearTokenUsage')}><Trash2 size={12} />{t('skills.clear')}</button>
+                </div>
+                {body}
+            </div>
+        );
+    }
+    return (
+        <>
+            <div className="drawer-backdrop" onClick={closeTokens} />
+            <aside className="drawer" role="dialog" aria-label={t('tok.title')}>
+                <div className="drawer-head">
+                    <div className="logo" style={{ width: 30, height: 30 }}><Coins size={15} /></div>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                        <div className="strong">{t('tok.title')}</div>
+                        <div className="small muted">{t('tok.sub')}</div>
+                        <div className="tiny muted" style={{ marginTop: 2 }}>{t('tok.headline', { tokens: compact(u.totals.inputTokens + u.totals.outputTokens), usd: usd(u.totals.costUsd) })}</div>
+                    </div>
+                    <button className="btn ghost sm" onClick={() => void act('clearTokenUsage')}><Trash2 size={13} />{t('skills.clear')}</button>
+                    <button className="btn ghost icon" onClick={closeTokens} title={t('common.close')}><X size={15} /></button>
+                </div>
+                <div className="drawer-body">{body}</div>
+            </aside>
+        </>
+    );
+}

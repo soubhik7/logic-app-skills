@@ -1,0 +1,47 @@
+# Required PR check in each PROJECT repo: the synced governance files in .github/ must equal the pinned central release.
+# Protect this file with CODEOWNERS and make "skills-integrity" a required status check.
+# Secret CENTRAL_SKILLS_READ_TOKEN: fine-grained token / GitHub App with read-only Contents on the central repo only.
+name: skills-integrity
+on:
+  pull_request:
+    branches: [ main ]
+permissions:
+  contents: read
+env:
+  # Set here (protected file), NOT read from the lock, so editing the lock cannot redirect the check.
+  CENTRAL_REPO: your-org/integration-skills
+jobs:
+  skills-integrity:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Read pinned tag
+        id: lock
+        shell: pwsh
+        run: |
+          $lockPath = '.github/.skills-lock.json'
+          if (-not (Test-Path $lockPath)) { Write-Error 'No .github/.skills-lock.json: install with pipelines/scripts/Sync-Skills.ps1'; exit 1 }
+          $ref = (Get-Content $lockPath -Raw | ConvertFrom-Json).ref
+          if ($ref -notmatch '^v\d+\.\d+\.\d+$') { Write-Error "Lock ref '$ref' is not a release tag vX.Y.Z"; exit 1 }
+          "ref=$ref" >> $env:GITHUB_OUTPUT
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: ${{ env.CENTRAL_REPO }}
+          ref: ${{ steps.lock.outputs.ref }}
+          path: _central
+          token: ${{ secrets.CENTRAL_SKILLS_READ_TOKEN }}
+          persist-credentials: false
+      - name: Verify synced files, sync script and Copilot instructions against the central tag
+        shell: pwsh
+        run: |
+          & ./_central/skills/governance-skills/scripts/Test-SkillsIntegrity.ps1 -Root .github -ReferencePath ./_central
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          function NormHash($p) { $t = [IO.File]::ReadAllText($p) -replace "`r`n", "`n"; ([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($t))) -replace '-', '') }
+          if ((NormHash 'pipelines/scripts/Sync-Skills.ps1') -ne (NormHash './_central/tools/sync/Sync-Skills.ps1')) { Write-Error 'pipelines/scripts/Sync-Skills.ps1 differs from the central tag'; exit 1 }
+          $ci = '.github/copilot-instructions.md'
+          if (-not (Test-Path $ci)) { Write-Error "$ci missing"; exit 1 }
+          foreach ($must in 'governance-skills', 'governance-grounding', 'governance-decision-log', 'quality-gates', 'Test-SkillsIntegrity.ps1') {
+            if ((Get-Content $ci -Raw) -notmatch [regex]::Escape($must)) { Write-Error "$ci no longer references $must"; exit 1 }
+          }

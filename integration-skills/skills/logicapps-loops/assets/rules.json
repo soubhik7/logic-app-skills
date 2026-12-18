@@ -1,0 +1,204 @@
+{
+    "$schema": "../../logicapps-catalog/assets/schema/rules.schema.json",
+    "schemaVersion": 1,
+    "name": "logicapps-loops",
+    "legacyName": "logicapp-loops",
+    "group": "logicapps",
+    "title": "Loops & Collections",
+    "description": "All loop and collection-iteration patterns for Logic Apps Standard in this project - Foreach (sequential and parallel, concurrency), Until (with limits), and the loop-free alternatives Select, Filter array (Query), Join, Table, Compose with xpath/union. Includes variable-in-loop rules and error handling inside loops. Use when iterating over arrays or repeating until a condition.",
+    "status": "approved",
+    "since": "1.0.0",
+    "phase": "build",
+    "profiles": [
+        "A",
+        "B"
+    ],
+    "summary": "Foreach (sequential/parallel, concurrency, capped), Until (limits, polling, paging) and the loop-free alternatives Select, Filter array, Join, Table; variable-in-loop rules and per-item error handling. Prefer data-shaping actions over loops.",
+    "whenToUse": [
+        "Iterating over arrays",
+        "Repeating until a condition / paging",
+        "Aggregating or reshaping collections"
+    ],
+    "loadFirst": [
+        "standards-project"
+    ],
+    "contract": {
+        "provides": [
+            "pattern:loop"
+        ],
+        "modes": [
+            "create"
+        ]
+    },
+    "related": [
+        "logicapps-conditions",
+        "logicapps-error-handling",
+        "quality-performance-limits",
+        "logicapps-watermark-paging",
+        "logicapps-http-api",
+        "logicapps-catalog"
+    ],
+    "catalogRefs": [
+        "loop.*",
+        "action.foreach",
+        "action.until",
+        "action.select",
+        "action.query",
+        "action.join",
+        "action.table",
+        "setting.concurrency.foreach",
+        "setting.operationOptions",
+        "setting.untilLimits"
+    ],
+    "findingRefs": [
+        "finding.F-012",
+        "finding.F-016",
+        "finding.F-021"
+    ],
+    "rules": [
+        {
+            "id": "LOOP-01",
+            "level": "should",
+            "text": "Prefer Select/Query/Join/Table over Foreach (one action, faster, cheaper, no variables)."
+        },
+        {
+            "id": "LOOP-02",
+            "level": "must",
+            "text": "Wrap every Foreach source in coalesce(<array>, json('[]'))."
+        },
+        {
+            "id": "LOOP-03",
+            "level": "must",
+            "text": "Reference the item with items('<Exact_Loop_Name>'); nested loops use the named form for outer items."
+        },
+        {
+            "id": "LOOP-04",
+            "level": "must",
+            "text": "Default concurrency is 20; set repetitions 1 (or operationOptions Sequential) whenever iterations touch shared state (variables, same file/blob, ordered sends). Max 50."
+        },
+        {
+            "id": "LOOP-05",
+            "level": "mustNot",
+            "text": "SetVariable / AppendToArrayVariable / IncrementVariable inside a parallel Foreach (race) - unless entries are keyed and order-independent (wf-ado-status-master Phase A; atomicity UNVERIFIED)."
+        },
+        {
+            "id": "LOOP-06",
+            "level": "must",
+            "text": "Variables cannot be initialised inside a loop."
+        },
+        {
+            "id": "LOOP-07",
+            "level": "must",
+            "text": "Large sets: batch/chunk with take()/skip() windows in Until (chunk() availability is a CONFLICT to verify)."
+        },
+        {
+            "id": "LOOP-08",
+            "level": "should",
+            "text": "Per-item failure policy: Scope + runAfter-FAILED sibling only when partial success is acceptable; otherwise let the loop fail into Catch."
+        },
+        {
+            "id": "LOOP-09",
+            "level": "must",
+            "text": "Cap fan-out to external APIs with take(<array>, N), name the cap in the Design Brief and report how many items were dropped."
+        },
+        {
+            "id": "LOOP-10",
+            "level": "must",
+            "text": "Until: always both limit.count and limit.timeout (defaults 60 / PT1H are too generous); expression evaluated after each iteration (do-while); condition variables initialised at top level."
+        },
+        {
+            "id": "LOOP-11",
+            "level": "must",
+            "text": "After an Until, detect a limit exit and treat it as an error (Terminate/log; do not advance a watermark)."
+        },
+        {
+            "id": "LOOP-12",
+            "level": "must",
+            "text": "SetVariable cannot reference its own variable: merge through a temp variable (tmpCollection) when paging."
+        },
+        {
+            "id": "LOOP-13",
+            "level": "must",
+            "text": "Variable aggregation (AppendToArrayVariable) only when unavoidable, in a sequential Foreach, array declared at top level."
+        }
+    ],
+    "antiPatterns": [
+        {
+            "id": "LOOP-AP-1",
+            "text": "Foreach over body('X') without coalesce",
+            "fix": "coalesce(..., json('[]'))"
+        },
+        {
+            "id": "LOOP-AP-2",
+            "text": "Foreach just to build a new array",
+            "fix": "Select"
+        },
+        {
+            "id": "LOOP-AP-3",
+            "text": "Parallel Foreach mutating a variable",
+            "fix": "repetitions 1 / Select / keyed entries"
+        },
+        {
+            "id": "LOOP-AP-4",
+            "text": "Until without limits; Until calling non-idempotent actions",
+            "fix": "limits + idempotent steps"
+        },
+        {
+            "id": "LOOP-AP-5",
+            "text": "Logger at Info once per item",
+            "fix": "summary log after the loop"
+        }
+    ],
+    "checklist": [
+        {
+            "id": "LOOP-CL-1",
+            "text": "Loop-free alternative considered"
+        },
+        {
+            "id": "LOOP-CL-2",
+            "text": "Sources coalesced; concurrency explicit and justified"
+        },
+        {
+            "id": "LOOP-CL-3",
+            "text": "No shared-state races"
+        },
+        {
+            "id": "LOOP-CL-4",
+            "text": "Until limits set and limit exit detected"
+        },
+        {
+            "id": "LOOP-CL-5",
+            "text": "Caps reported; per-item failure policy decided"
+        }
+    ],
+    "next": [
+        "logicapps-conditions",
+        "logicapps-error-handling"
+    ],
+    "notes": [
+        {
+            "at": "Sequential and capped iteration (seen in `wf-ado-ir-fetch`)",
+            "text": "- `\"operationOptions\": \"Sequential\"` is equivalent to `concurrency.repetitions: 1`; use one style per repo."
+        },
+        {
+            "at": "Sequential and capped iteration (seen in `wf-ado-ir-fetch`)",
+            "text": "- Per-item isolation: `Scope_<unit>` + sibling `Append_error_*` / `Record_skipped_item` with `runAfter [Failed, TimedOut]`; the action after the loop uses `runAfter [Succeeded, Failed, TimedOut, Skipped]` so the summary is always produced."
+        },
+        {
+            "at": "Sequential and capped iteration (seen in `wf-ado-ir-fetch`)",
+            "text": "- Zip two arrays: `Select` over `range(0, length(a))` with `a[item()]` and `if(less(item(), length(b)), b[item()], null)`."
+        },
+        {
+            "at": "Sequential and capped iteration (seen in `wf-ado-ir-fetch`)",
+            "text": "- DB upsert loops use `repetitions: 5`; the inner \"update the found row(s)\" loop uses `1`."
+        },
+        {
+            "at": "Until",
+            "text": "- Paging variant (`stopLooping` boolean, `counter`, `nextPageUrl`, merge through a temp variable because `SetVariable` cannot reference itself): see `logicapps-watermark-paging`. The current paging workflows use `limit.count: 30` and never inspect why the loop ended."
+        },
+        {
+            "at": "Query (Filter array)",
+            "text": "Result: `body('Filter_Failed')`. This exact pattern is mandatory in `Catch` (see `logicapps-error-handling`)."
+        }
+    ]
+}

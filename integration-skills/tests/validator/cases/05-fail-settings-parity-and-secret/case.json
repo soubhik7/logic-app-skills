@@ -1,0 +1,23 @@
+{
+    "description": "Plain-text secret in app settings is an ERROR per environment file; a key missing from one environment is a parity ERROR and an unresolved appsetting() ERROR",
+    "settings": [
+        { "name": "OrdersApiBaseUrl", "value": "https://orders.example.invalid" },
+        { "name": "ErpApiKey", "value": "synthetic-plain-text-value" }
+    ],
+    "settingsOverrides": {
+        "QAsettings": [
+            { "name": "ErpApiKey", "value": "synthetic-plain-text-value" }
+        ]
+    },
+    "expect": {
+        "exitCode": 1,
+        "errorCount": 7,
+        "warningCount": 0,
+        "errors": [
+            "Devsettings.json : 'ErpApiKey' looks like a secret but is not a Key Vault reference",
+            "DRsettings.json : 'ErpApiKey' looks like a secret but is not a Key Vault reference",
+            "QAsettings.json : missing setting 'OrdersApiBaseUrl'",
+            "appsetting 'OrdersApiBaseUrl' missing in QAsettings.json"
+        ]
+    }
+}

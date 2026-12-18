@@ -1,0 +1,208 @@
+{
+    "$schema": "../../logicapps-catalog/assets/schema/rules.schema.json",
+    "schemaVersion": 1,
+    "name": "design-decomposition",
+    "legacyName": "logicapp-decomposition",
+    "group": "design",
+    "title": "Decomposition",
+    "description": "How to split a large or complex Logic Apps Standard design into a parent workflow plus child workflows (or several workflows connected by queues) - when to split, child workflow contract (HTTP Request trigger + Response), how the parent calls the child (Http action to an app-setting URL with the ##replace-signature## placeholder when the parent is synchronous and the child logs; Workflow action only for a full end-to-end dependency), passing correlation/logging context, error propagation, naming, and Standard limits. Use when a design has more than ~40 actions, reusable sub-flows, or independent stages.",
+    "status": "approved",
+    "since": "1.0.0",
+    "phase": "lld",
+    "profiles": [
+        "A",
+        "B"
+    ],
+    "summary": "Split a large or complex design into a parent plus child workflows (synchronous) or queue-connected stages (asynchronous): when to split, child contract, how to call the child (non-blocking Http call vs Workflow action, DEC-11), correlation context, error propagation, naming, limits; observed StarterKit chains.",
+    "whenToUse": [
+        "A design has more than ~40 actions, reusable sub-flows or independent stages"
+    ],
+    "loadFirst": [
+        "standards-project",
+        "design-intake"
+    ],
+    "contract": {
+        "provides": [
+            "pattern:child-workflow"
+        ],
+        "modes": [
+            "create"
+        ]
+    },
+    "related": [
+        "design-integration-patterns",
+        "logicapps-http-api",
+        "logicapps-oauth-token-caching",
+        "logicapps-catalog",
+        "logicapps-settings-connections"
+    ],
+    "catalogRefs": [
+        "pattern.decomposition.childWorkflow",
+        "pattern.decomposition.queueConnected",
+        "action.http.childWorkflow",
+        "action.workflow",
+        "trigger.request",
+        "pattern.P14",
+        "pattern.P16",
+        "standard.naming.workflowFolder"
+    ],
+    "decisionTables": [
+        {
+            "id": "DEC-DT-split",
+            "title": "When to split",
+            "rows": [
+                {
+                    "signal": "> ~40 actions or > 3 nesting levels",
+                    "action": "split into stages"
+                },
+                {
+                    "signal": "Same sub-flow used by 2+ workflows",
+                    "action": "shared child workflow"
+                },
+                {
+                    "signal": "Independent stage with its own retry/recovery",
+                    "action": "separate workflow joined by queue"
+                },
+                {
+                    "signal": "Per-item processing needing its own Try/Catch and logs",
+                    "action": "child workflow called from Foreach"
+                },
+                {
+                    "signal": "Different trigger/lifecycle (callback, schedule)",
+                    "action": "separate workflow"
+                },
+                {
+                    "signal": "Otherwise",
+                    "action": "keep ONE workflow (simpler, one run history)"
+                }
+            ]
+        }
+    ],
+    "rules": [
+        {
+            "id": "DEC-01",
+            "level": "info",
+            "text": "Design around limits: 500 actions/workflow (stateful), nesting depth 8, 100k Foreach iterations, 5000 actions per Foreach iteration set; large definitions slow the designer."
+        },
+        {
+            "id": "DEC-02",
+            "level": "must",
+            "text": "Child: Request trigger (POST) with an explicit schema, its own Try/Catch, Catch returns a 4xx/5xx Response (not Terminate-only) so the parent can branch."
+        },
+        {
+            "id": "DEC-03",
+            "level": "must",
+            "text": "Child input contract includes context: {correlationId, businessId, parentRunId, payload}; child sets transactionId.previous = parentRunId and keeps the correlationId (Profile B has no correlation fields yet - add them with a logging sink)."
+        },
+        {
+            "id": "DEC-04",
+            "level": "must",
+            "text": "Parent reads outputs('Call')?['statusCode'] and body(...); a non-2xx child fails the action -> Catch, unless the next action runs after Failed/TimedOut and branches on statusCode; child Response body shaped {status, errorKind, message} so recoverability can be decided (400-class = non-recoverable)."
+        },
+        {
+            "id": "DEC-05",
+            "level": "must",
+            "text": "The Service Bus lock belongs to the parent; children never complete/dead-letter it.",
+            "profiles": [
+                "A"
+            ]
+        },
+        {
+            "id": "DEC-06",
+            "level": "must",
+            "text": "Add Workflows.<child>.FlowState to all env files; test each child independently (HTTP) and in the parent."
+        },
+        {
+            "id": "DEC-07",
+            "level": "must",
+            "text": "Queue-connected stages: new queue in all env queue.json + <Stage>-SourceQueue setting; correlationId in body AND userProperties; stage 1 completes its message only after the send succeeded.",
+            "profiles": [
+                "A"
+            ]
+        },
+        {
+            "id": "DEC-08",
+            "level": "must",
+            "text": "Naming: parent wf-<Source>to<Target>-<Entity>; children wf-Child-<Verb><Noun>; stages wf-<Entity>-Stage<n>-<Purpose>; Profile B wf-<domain>-<verb>-<entity>; document the relationship in README."
+        },
+        {
+            "id": "DEC-09",
+            "level": "must",
+            "text": "Each workflow builds its own LoggingData and logs received/delivered/error; businessMarker says 'Child <name> ...'."
+        },
+        {
+            "id": "DEC-10",
+            "level": "info",
+            "text": "Observed (B): wf-leanix-syncall-recurring -> 7 sync children (clock + fan-out, no payload); wf-ado-status-master -> wf-ado-ir-fetch -> wf-ado-spec-transform -> wf-ado-ppt-generator (typed contracts, preview mode, only the deck writer touches Blob, run sequentially).",
+            "profiles": [
+                "B"
+            ]
+        },
+        {
+            "id": "DEC-11",
+            "level": "must",
+            "text": "How the parent calls a child (company standard Non-Blocking Child Workflow Calls): when the parent runs synchronously, the child logs, and logging must not delay the parent, call the child with an Http action whose uri is @appsetting('<child URL setting>') (CFG-14, catalog action.http.childWorkflow) and let the child answer with its Response as soon as the business result is known, before its own logging (early response). The built-in Workflow action (action.workflow) makes the parent wait for the whole child run, logging included: use it only when the parent needs full end-to-end completion and the child's logging is lightweight and guaranteed. State the choice per child in the Design Brief. Never put a trigger callback URL or signature in workflow.json."
+        }
+    ],
+    "templates": [
+        {
+            "id": "DEC-T-brief9",
+            "title": "Design Brief section 9 additions",
+            "language": "text",
+            "lines": [
+                "For each child: name, trigger/contract JSON, responses, owner of lock, error mapping, tests."
+            ]
+        }
+    ],
+    "checklist": [
+        {
+            "id": "DEC-CL-1",
+            "text": "Child contract has schema + correlation context"
+        },
+        {
+            "id": "DEC-CL-2",
+            "text": "Child has Try/Catch and always returns a Response"
+        },
+        {
+            "id": "DEC-CL-3",
+            "text": "Only the parent touches the Service Bus lock"
+        },
+        {
+            "id": "DEC-CL-4",
+            "text": "Parent maps child failure to recoverable/non-recoverable"
+        },
+        {
+            "id": "DEC-CL-5",
+            "text": "FlowState settings and README relationship added"
+        },
+        {
+            "id": "DEC-CL-6",
+            "text": "logicapps-validate passes for all workflows (child folders exist)"
+        },
+        {
+            "id": "DEC-CL-7",
+            "text": "Each child call is an Http call to an app-setting URL (DEC-11) or a justified Workflow action"
+        }
+    ],
+    "next": [
+        "logicapps-workflow-new"
+    ],
+    "notes": [
+        {
+            "at": "A. Child workflow (synchronous, in-process) - same Logic App",
+            "text": "- Folder `wf-<Parent-ish-or-shared-name>` e.g. `wf-Child-SendToPartner`; trigger `Request` (kind Http, POST) with an explicit schema; ends with `Response`."
+        },
+        {
+            "at": "A. Child workflow (synchronous, in-process) - same Logic App",
+            "text": "- Parent reads `outputs('Call_Child_...')?['statusCode']` and `body(...)`. A non-2xx from the child fails the action -> parent Catch. Keep the child's `Response` body shaped `{ \"status\": \"\", \"errorKind\": \"\", \"message\": \"\" }` so recoverability can be decided (400-class = non-recoverable)."
+        },
+        {
+            "at": "B. Queue-connected workflows (asynchronous, decoupled)",
+            "text": "Stage 1 sends to an internal queue (`sbq-petcenrichscxwhmprc-<stage>-<env>`), stage 2 triggers on it. Use when stages must scale/fail independently or are long-running."
+        },
+        {
+            "at": "Observed in the StarterKit app (Profile B)",
+            "text": "- Contracts are the child's trigger `schema` plus status codes (`200` ok, `422` nothing to do, `500` failure); there is no `correlationId`/`parentRunId` yet - add them when a logging sink is chosen so child runs can be tied to the parent."
+        }
+    ]
+}

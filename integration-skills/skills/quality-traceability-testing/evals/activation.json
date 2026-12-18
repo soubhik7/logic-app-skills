@@ -1,0 +1,122 @@
+{
+  "schemaVersion": 1,
+  "skill": "quality-traceability-testing",
+  "reviewStatus": "draft",
+  "note": "Generated from whenToUse / description / decision tables (should) and notFor / nearest skills / off-domain (should_not). A skill owner reviews, edits and sets reviewStatus to reviewed.",
+  "thresholds": {
+    "shouldPickRate": 0.8,
+    "shouldNotPickRate": 0.2
+  },
+  "should": [
+    {
+      "id": "S01",
+      "prompt": "Help me with this: after building a workflow and before declaring it done, especially for complex designs."
+    },
+    {
+      "id": "S02",
+      "prompt": "I am building a workflow and before declaring it done, especially for complex designs - what do I need to do?"
+    },
+    {
+      "id": "S03",
+      "prompt": "Help me decide: Minimum scenario matrix - for my Traceability & Testing work."
+    },
+    {
+      "id": "S04",
+      "prompt": "Draft the Traceability table for this integration."
+    },
+    {
+      "id": "S05",
+      "prompt": "Draft the Completion report for this integration."
+    },
+    {
+      "id": "S06",
+      "prompt": "Help me with this: traceability audit for every Design Brief row (sections 4-7)."
+    },
+    {
+      "id": "S07",
+      "prompt": "Help me with this: static checks: logicapps-validate (0 errors) + manual checklist; diagram arrows vs runAfter edges."
+    },
+    {
+      "id": "S08",
+      "prompt": "Help me with this: scenario matrix (TST-DT-matrix) with input file, user properties/headers, expected queue state / Response, target effect, log fields."
+    },
+    {
+      "id": "S09",
+      "prompt": "Build the integration tests artifact for this integration."
+    },
+    {
+      "id": "S10",
+      "prompt": "What does the project standard say here: Any MISSING/DEVIATION is fixed or explicitly accepted by the user?"
+    },
+    {
+      "id": "S11",
+      "prompt": "What does the project standard say here: One feature file per workflow?"
+    },
+    {
+      "id": "S12",
+      "prompt": "What does the project standard say here: Leave REPLACE_WITH_* placeholders?"
+    }
+  ],
+  "should_not": [
+    {
+      "id": "N01",
+      "prompt": "Help me with this: the user asks for unit tests, unit test cases or mocked tests for a Logic App workflow or map.",
+      "source": "near-miss",
+      "belongsTo": "logicapps-unit-testing"
+    },
+    {
+      "id": "N02",
+      "prompt": "Help me with this: the user has an HLD/requirements but no LLD.",
+      "source": "near-miss",
+      "belongsTo": "design-lld-authoring"
+    },
+    {
+      "id": "N03",
+      "prompt": "Help me with this: before declaring any workflow complete.",
+      "source": "near-miss",
+      "belongsTo": "quality-gates"
+    },
+    {
+      "id": "N04",
+      "prompt": "Help me with this: a requirement transforms or enriches messages between formats or systems.",
+      "source": "near-miss",
+      "belongsTo": "design-mapping-spec"
+    },
+    {
+      "id": "N05",
+      "prompt": "Help me with this: before merge.",
+      "source": "near-miss",
+      "belongsTo": "quality-code-review"
+    },
+    {
+      "id": "N06",
+      "prompt": "Help me with this: immediately after standards-project.",
+      "source": "near-miss",
+      "belongsTo": "governance-grounding"
+    },
+    {
+      "id": "N07",
+      "prompt": "Explain how Kubernetes horizontal pod autoscaling decides the replica count.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N08",
+      "prompt": "Fix the state update bug in this React component that renders twice.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N09",
+      "prompt": "Write a SQL window function that ranks salespeople by monthly revenue.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N10",
+      "prompt": "Summarise the meeting notes from yesterday into three bullet points.",
+      "source": "off-domain",
+      "belongsTo": null
+    }
+  ]
+}

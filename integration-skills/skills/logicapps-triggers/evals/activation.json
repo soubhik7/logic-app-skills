@@ -1,0 +1,122 @@
+{
+  "schemaVersion": 1,
+  "skill": "logicapps-triggers",
+  "reviewStatus": "draft",
+  "note": "Generated from whenToUse / description / decision tables (should) and notFor / nearest skills / off-domain (should_not). A skill owner reviews, edits and sets reviewStatus to reviewed.",
+  "thresholds": {
+    "shouldPickRate": 0.8,
+    "shouldNotPickRate": 0.2
+  },
+  "should": [
+    {
+      "id": "S01",
+      "prompt": "I am creating or changing a workflow trigger - what do I need to do?"
+    },
+    {
+      "id": "S02",
+      "prompt": "Help me decide: Which trigger - for my Triggers work."
+    },
+    {
+      "id": "S03",
+      "prompt": "Build the request trigger for this integration."
+    },
+    {
+      "id": "S04",
+      "prompt": "Build the recurrence trigger for this integration."
+    },
+    {
+      "id": "S05",
+      "prompt": "Build the service bus queue trigger for this integration."
+    },
+    {
+      "id": "S06",
+      "prompt": "Build the service bus topic trigger for this integration."
+    },
+    {
+      "id": "S07",
+      "prompt": "What does the project standard say here: Exactly one trigger under definition.triggers?"
+    },
+    {
+      "id": "S08",
+      "prompt": "What does the project standard say here: concurrency.runs <= host.json Runtime.Trigger.MaximumRunConcurrency?"
+    },
+    {
+      "id": "S09",
+      "prompt": "What does the project standard say here: Batch trigger: Foreach with repetitions = downstream limit, per-item Scope with its own try/catch, settle every message individually with it?"
+    },
+    {
+      "id": "S10",
+      "prompt": "What does the project standard say here: HTTP Request: a Response on every path (success and Catch)?"
+    },
+    {
+      "id": "S11",
+      "prompt": "What does the project standard say here: Secure HTTP triggers through APIM; never expose or commit the callback URL/SAS sig?"
+    },
+    {
+      "id": "S12",
+      "prompt": "I need the Triggers rules for this Logic Apps / Azure integration task: How to define every trigger: Service Bus peek-lock queue (Profile A default), batch, topic subscription, HTTP Request (Profile B), Recurrence, SFTP file trigger"
+    }
+  ],
+  "should_not": [
+    {
+      "id": "N01",
+      "prompt": "Help me with this: before creating or editing any workflow, settings, connection, map, test or doc.",
+      "source": "near-miss",
+      "belongsTo": "standards-project"
+    },
+    {
+      "id": "N02",
+      "prompt": "I am adding any app setting, secret, connection, queue or route - what do I need to do?",
+      "source": "near-miss",
+      "belongsTo": "logicapps-settings-connections"
+    },
+    {
+      "id": "N03",
+      "prompt": "Help me with this: a solution spec contains an artifact of type infra-bicep.",
+      "source": "near-miss",
+      "belongsTo": "platform-infra-bicep"
+    },
+    {
+      "id": "N04",
+      "prompt": "I am reading from or writing to Service Bus, SFTP, Blob, SQL, Cosmos DB, MQ or Azure DevOps - what do I need to do?",
+      "source": "near-miss",
+      "belongsTo": "logicapps-actions-connector"
+    },
+    {
+      "id": "N05",
+      "prompt": "Help me with this: asked to create a new workflow or integration flow (Phase 4 of the orchestrator).",
+      "source": "near-miss",
+      "belongsTo": "logicapps-workflow-new"
+    },
+    {
+      "id": "N06",
+      "prompt": "Help me with this: a design has more than ~40 actions, reusable sub-flows or independent stages.",
+      "source": "near-miss",
+      "belongsTo": "design-decomposition"
+    },
+    {
+      "id": "N07",
+      "prompt": "Explain how Kubernetes horizontal pod autoscaling decides the replica count.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N08",
+      "prompt": "Fix the state update bug in this React component that renders twice.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N09",
+      "prompt": "Write a SQL window function that ranks salespeople by monthly revenue.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N10",
+      "prompt": "Summarise the meeting notes from yesterday into three bullet points.",
+      "source": "off-domain",
+      "belongsTo": null
+    }
+  ]
+}

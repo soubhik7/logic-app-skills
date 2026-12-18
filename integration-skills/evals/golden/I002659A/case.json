@@ -1,0 +1,22 @@
+{
+    "id": "I002659A",
+    "title": "Lucernex journal entry (SFTP to Service Bus to Solace)",
+    "patterns": [
+        "file-to-queue,pub-sub"
+    ],
+    "lld": "input/lld.md",
+    "spec": "input/spec.json",
+    "solution": "input/solution.json",
+    "readinessInput": "input/readiness-input.json",
+    "answers": null,
+    "expected": "expected",
+    "workflows": [
+        "wf-ASB2Solace-JournalEntry",
+        "wf-MarsSFTP2ASB-JournalEntry"
+    ],
+    "reviewStatus": "baseline-unreviewed",
+    "reviewedBy": null,
+    "reviewedOn": null,
+    "createdOn": "2026-10-29",
+    "acceptance": "acceptance.json"
+}

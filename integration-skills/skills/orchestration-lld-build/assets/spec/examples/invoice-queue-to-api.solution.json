@@ -1,0 +1,66 @@
+{
+    "$schema": "../solution-spec.schema.json",
+    "schemaVersion": 1,
+    "solution": {
+        "id": "INT-DEMO-001",
+        "name": "Invoice queue to partner API (synthetic example)",
+        "mode": "create",
+        "profile": "A",
+        "lld": { "path": "docs/lld/INT-DEMO-001-invoice.md", "version": "0.1" },
+        "targetRoot": "src/LogicApp",
+        "reqIds": ["REQ-001", "REQ-002", "REQ-003"]
+    },
+    "artifacts": [
+        {
+            "id": "la-billing",
+            "type": "logicapp-project",
+            "name": "la-billing-demo",
+            "lldRefs": ["4.2 Integration Component", "4.5 steps 1-6"],
+            "reqIds": ["REQ-001", "REQ-002"],
+            "workflowSpec": "../../../logicapps-workflow-generator/assets/spec/examples/queue-to-api.spec.json",
+            "dependsOn": ["map-invoice-ob"]
+        },
+        {
+            "id": "map-invoice-ob",
+            "type": "liquid-map",
+            "name": "Invoice-OB.liquid",
+            "lldRefs": ["14 Data Mapping"],
+            "reqIds": ["REQ-002"],
+            "details": { "transformationType": "JsonToJson", "source": "Invoice canonical JSON", "target": "Partner invoice JSON", "mappingSheet": "<TODO:mapping sheet link from LLD s.14>" }
+        },
+        {
+            "id": "fn-pgp-encrypt",
+            "type": "custom-code-function",
+            "name": "<TODO:function name>",
+            "lldRefs": ["4.5 step 4"],
+            "reqIds": ["REQ-003"],
+            "capabilities": ["capability:pgp-encrypt-decrypt"],
+            "notes": ["Partner requires PGP-encrypted payload; key names only, held in Key Vault"]
+        },
+        {
+            "id": "sql-partner-lookup",
+            "type": "sql-script",
+            "name": "<TODO:lookup table name>",
+            "lldRefs": ["15 DB Configurations"],
+            "details": { "objects": ["lookup table partner code -> endpoint key"] }
+        },
+        {
+            "id": "tests-billing",
+            "type": "integration-tests",
+            "name": "la-billing-demo.Tests",
+            "lldRefs": ["17 Test Section"],
+            "dependsOn": ["la-billing"]
+        }
+    ],
+    "openQuestions": [
+        { "id": "Q1", "question": "Which mapping sheet version is approved for Invoice-OB?", "lldRef": "14 Data Mapping", "proposedDefault": "Latest version linked in the LLD", "status": "open" },
+        { "id": "Q2", "question": "Previous/next business application names for the logger settings?", "lldRef": "19 Logging", "proposedDefault": "<TODO> placeholders in settings", "status": "assumed" }
+    ],
+    "assumedDefaults": [
+        { "id": "AD1", "item": "Service Bus trigger concurrency", "value": "10", "reason": "LLD s.18 volumes < 10 msg/hour; project default" }
+    ],
+    "provisioning": [
+        { "kind": "keyVaultSecret", "name": "Invoice-ApiSubscriptionKey", "environments": ["Dev", "QA", "Stage", "Prod", "DR"], "lldRef": "16 Authentication" },
+        { "kind": "serviceBusQueue", "name": "sbq-invoice-demo", "lldRef": "4.2 Integration Component", "notes": "with DLQ" }
+    ]
+}

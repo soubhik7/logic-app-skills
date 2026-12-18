@@ -1,0 +1,118 @@
+{
+  "schemaVersion": 1,
+  "skill": "logicapps-catalog",
+  "reviewStatus": "draft",
+  "note": "Generated from whenToUse / description / decision tables (should) and notFor / nearest skills / off-domain (should_not). A skill owner reviews, edits and sets reviewStatus to reviewed.",
+  "thresholds": {
+    "shouldPickRate": 0.8,
+    "shouldNotPickRate": 0.2
+  },
+  "should": [
+    {
+      "id": "S01",
+      "prompt": "Help me with this: need the exact JSON shape, designer settings, operationId, parameters or expression signature."
+    },
+    {
+      "id": "S02",
+      "prompt": "I am filtering skills or entries by id, kind, tag, profile or evidence tier - what do I need to do?"
+    },
+    {
+      "id": "S03",
+      "prompt": "I am citing evidence for a token in the Design Brief - what do I need to do?"
+    },
+    {
+      "id": "S04",
+      "prompt": "Help me with this: you need the exact JSON shape, designer settings, operationId, parameters, expression signature, setting name or rule for something, or want to filter skills/entries by id, kind, tag, profile or evidence tier."
+    },
+    {
+      "id": "S05",
+      "prompt": "Help me decide: Which file - for my Skills catalog (JSON) work."
+    },
+    {
+      "id": "S06",
+      "prompt": "What does the project standard say here: Look entries up by id/kind/tag instead of recalling shapes from memory?"
+    },
+    {
+      "id": "S07",
+      "prompt": "What does the project standard say here: Respect verification.tier and verifyBeforeUse: documentedUnverified or verifyBeforeUse items follow governance-grounding section 4 and are r?"
+    },
+    {
+      "id": "S08",
+      "prompt": "What does the project standard say here: Since 3.0.0 SKILL.md is rendered from assets/rules.json (Agent Skills spec)?"
+    },
+    {
+      "id": "S09",
+      "prompt": "What does the project standard say here: Maintainers: update assets/rules.json content and description when guidance changes, keep ids unique and references resolvable, mirror regis?"
+    },
+    {
+      "id": "S10",
+      "prompt": "What does the project standard say here: Findings describe repo state: set status fixed/accepted when resolved?"
+    },
+    {
+      "id": "S11",
+      "prompt": "I need the Skills catalog (JSON) rules for this Logic Apps / Azure integration task: Machine-readable JSON knowledge base for all Logic Apps skills: catalog entries per trigger, action, connector operation, connection, setting, condition, loop p"
+    }
+  ],
+  "should_not": [
+    {
+      "id": "N01",
+      "prompt": "Help me with this: the capability map shows GAP or PARTIAL for a connector operation, trigger or action.",
+      "source": "near-miss",
+      "belongsTo": "governance-skill-learning"
+    },
+    {
+      "id": "N02",
+      "prompt": "Help me with this: design Brief is APPROVED (Gate 3 passed) and the user wants to generate the workflow.json from a spec file.",
+      "source": "near-miss",
+      "belongsTo": "logicapps-workflow-generator"
+    },
+    {
+      "id": "N03",
+      "prompt": "Help me with this: before creating or editing any workflow, settings, connection, map, test or doc.",
+      "source": "near-miss",
+      "belongsTo": "standards-project"
+    },
+    {
+      "id": "N04",
+      "prompt": "I am reading from or writing to Service Bus, SFTP, Blob, SQL, Cosmos DB, MQ or Azure DevOps - what do I need to do?",
+      "source": "near-miss",
+      "belongsTo": "logicapps-actions-connector"
+    },
+    {
+      "id": "N05",
+      "prompt": "Help me with this: immediately after standards-project.",
+      "source": "near-miss",
+      "belongsTo": "governance-grounding"
+    },
+    {
+      "id": "N06",
+      "prompt": "I am adding any app setting, secret, connection, queue or route - what do I need to do?",
+      "source": "near-miss",
+      "belongsTo": "logicapps-settings-connections"
+    },
+    {
+      "id": "N07",
+      "prompt": "Explain how Kubernetes horizontal pod autoscaling decides the replica count.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N08",
+      "prompt": "Fix the state update bug in this React component that renders twice.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N09",
+      "prompt": "Write a SQL window function that ranks salespeople by monthly revenue.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N10",
+      "prompt": "Summarise the meeting notes from yesterday into three bullet points.",
+      "source": "off-domain",
+      "belongsTo": null
+    }
+  ]
+}

@@ -1,0 +1,118 @@
+{
+  "schemaVersion": 1,
+  "skill": "logicapps-loops",
+  "reviewStatus": "draft",
+  "note": "Generated from whenToUse / description / decision tables (should) and notFor / nearest skills / off-domain (should_not). A skill owner reviews, edits and sets reviewStatus to reviewed.",
+  "thresholds": {
+    "shouldPickRate": 0.8,
+    "shouldNotPickRate": 0.2
+  },
+  "should": [
+    {
+      "id": "S01",
+      "prompt": "I am iterating over arrays - what do I need to do?"
+    },
+    {
+      "id": "S02",
+      "prompt": "I am repeating until a condition / paging - what do I need to do?"
+    },
+    {
+      "id": "S03",
+      "prompt": "I am aggregating or reshaping collections - what do I need to do?"
+    },
+    {
+      "id": "S04",
+      "prompt": "I am iterating over arrays or repeating until a condition - what do I need to do?"
+    },
+    {
+      "id": "S05",
+      "prompt": "Build the loop pattern for this integration."
+    },
+    {
+      "id": "S06",
+      "prompt": "What does the project standard say here: Prefer Select/Query/Join/Table over Foreach (one action, faster, cheaper, no variables)?"
+    },
+    {
+      "id": "S07",
+      "prompt": "What does the project standard say here: Reference the item with items('<Exact_Loop_Name>')?"
+    },
+    {
+      "id": "S08",
+      "prompt": "What does the project standard say here: SetVariable / AppendToArrayVariable / IncrementVariable inside a parallel Foreach (race) - unless entries are keyed and order-independent (w?"
+    },
+    {
+      "id": "S09",
+      "prompt": "What does the project standard say here: Large sets: batch/chunk with take()/skip() windows in Until (chunk() availability is a CONFLICT to verify)?"
+    },
+    {
+      "id": "S10",
+      "prompt": "What does the project standard say here: Cap fan-out to external APIs with take(<array>, N), name the cap in the Design Brief and report how many items were dropped?"
+    },
+    {
+      "id": "S11",
+      "prompt": "I need the Loops & Collections rules for this Logic Apps / Azure integration task: Foreach (sequential/parallel, concurrency, capped), Until (limits, polling, paging) and the loop-free alternatives Select, Filter array, Join, Table; variable-i"
+    }
+  ],
+  "should_not": [
+    {
+      "id": "N01",
+      "prompt": "I am adding or editing any built-in action - what do I need to do?",
+      "source": "near-miss",
+      "belongsTo": "logicapps-actions-builtin"
+    },
+    {
+      "id": "N02",
+      "prompt": "Help me with this: a JSON->JSON, JSON->text or XML->JSON/text mapping should be template-driven and readable.",
+      "source": "near-miss",
+      "belongsTo": "logicapps-transform-liquid"
+    },
+    {
+      "id": "N03",
+      "prompt": "Help me with this: before creating or editing any workflow, settings, connection, map, test or doc.",
+      "source": "near-miss",
+      "belongsTo": "standards-project"
+    },
+    {
+      "id": "N04",
+      "prompt": "I am syncing an external system (LeanIX, ERP, SaaS API) into a database on a schedule - what do I need to do?",
+      "source": "near-miss",
+      "belongsTo": "logicapps-watermark-paging"
+    },
+    {
+      "id": "N05",
+      "prompt": "Help me with this: need the exact JSON shape, designer settings, operationId, parameters or expression signature.",
+      "source": "near-miss",
+      "belongsTo": "logicapps-catalog"
+    },
+    {
+      "id": "N06",
+      "prompt": "I am adding any conditional logic - what do I need to do?",
+      "source": "near-miss",
+      "belongsTo": "logicapps-conditions"
+    },
+    {
+      "id": "N07",
+      "prompt": "Explain how Kubernetes horizontal pod autoscaling decides the replica count.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N08",
+      "prompt": "Fix the state update bug in this React component that renders twice.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N09",
+      "prompt": "Write a SQL window function that ranks salespeople by monthly revenue.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N10",
+      "prompt": "Summarise the meeting notes from yesterday into three bullet points.",
+      "source": "off-domain",
+      "belongsTo": null
+    }
+  ]
+}

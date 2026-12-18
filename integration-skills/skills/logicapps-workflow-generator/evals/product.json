@@ -1,0 +1,217 @@
+{
+  "schemaVersion": 1,
+  "skill": "logicapps-workflow-generator",
+  "reviewStatus": "draft",
+  "cases": [
+    {
+      "id": "P01",
+      "mode": "tool",
+      "title": "Generate from example spec queue-to-api.spec.json",
+      "rules": [
+        "GEN-03",
+        "GEN-04",
+        "GEN-05"
+      ],
+      "inputs": [
+        "assets/spec/examples/queue-to-api.spec.json"
+      ],
+      "command": [
+        "{skill}/scripts/New-LogicAppFromSpec.ps1",
+        "-SpecFile",
+        "{skill}/assets/spec/examples/queue-to-api.spec.json",
+        "-OutputRoot",
+        "{out}",
+        "-Root",
+        "{root}/skills"
+      ],
+      "expectExit": [
+        0
+      ],
+      "graders": [
+        {
+          "id": "report",
+          "type": "file_exists",
+          "path": "**/GENERATION-REPORT.md",
+          "rule": "GEN-05"
+        },
+        {
+          "id": "report-unverified",
+          "type": "regex",
+          "path": "**/GENERATION-REPORT.md",
+          "pattern": "UNVERIFIED",
+          "ignoreCase": true,
+          "rule": "GEN-03"
+        },
+        {
+          "id": "report-lldref",
+          "type": "regex",
+          "path": "**/GENERATION-REPORT.md",
+          "pattern": "(?i)lld",
+          "rule": "GEN-05"
+        },
+        {
+          "id": "secrets-are-kv-placeholders",
+          "type": "regex",
+          "path": "**/*settings*.json",
+          "pattern": "\"value\":\\s*\"(?!@Microsoft\\.KeyVault)[^\"]*(password|secret|key)[^\"]*\"",
+          "expect": "nomatch",
+          "ignoreCase": true,
+          "rule": "GEN-04"
+        },
+        {
+          "id": "workflow-json-valid",
+          "type": "json_parses",
+          "path": "**/workflow.json",
+          "rule": "GEN-06"
+        },
+        {
+          "id": "validator",
+          "type": "validator",
+          "path": "**/host.json",
+          "expect": "pass",
+          "rule": "GEN-01"
+        }
+      ]
+    },
+    {
+      "id": "P02",
+      "mode": "tool",
+      "title": "Generate from example spec http-api.spec.json",
+      "rules": [
+        "GEN-03",
+        "GEN-04",
+        "GEN-05"
+      ],
+      "inputs": [
+        "assets/spec/examples/http-api.spec.json"
+      ],
+      "command": [
+        "{skill}/scripts/New-LogicAppFromSpec.ps1",
+        "-SpecFile",
+        "{skill}/assets/spec/examples/http-api.spec.json",
+        "-OutputRoot",
+        "{out}",
+        "-Root",
+        "{root}/skills"
+      ],
+      "expectExit": [
+        0
+      ],
+      "graders": [
+        {
+          "id": "report",
+          "type": "file_exists",
+          "path": "**/GENERATION-REPORT.md",
+          "rule": "GEN-05"
+        },
+        {
+          "id": "report-unverified",
+          "type": "regex",
+          "path": "**/GENERATION-REPORT.md",
+          "pattern": "UNVERIFIED",
+          "ignoreCase": true,
+          "rule": "GEN-03"
+        },
+        {
+          "id": "report-lldref",
+          "type": "regex",
+          "path": "**/GENERATION-REPORT.md",
+          "pattern": "(?i)lld",
+          "rule": "GEN-05"
+        },
+        {
+          "id": "secrets-are-kv-placeholders",
+          "type": "regex",
+          "path": "**/*settings*.json",
+          "pattern": "\"value\":\\s*\"(?!@Microsoft\\.KeyVault)[^\"]*(password|secret|key)[^\"]*\"",
+          "expect": "nomatch",
+          "ignoreCase": true,
+          "rule": "GEN-04"
+        },
+        {
+          "id": "workflow-json-valid",
+          "type": "json_parses",
+          "path": "**/workflow.json",
+          "rule": "GEN-06"
+        },
+        {
+          "id": "validator",
+          "type": "validator",
+          "path": "**/host.json",
+          "expect": "pass",
+          "rule": "GEN-01"
+        }
+      ]
+    },
+    {
+      "id": "P03",
+      "mode": "tool",
+      "title": "Generate from example spec transform-and-call.spec.json",
+      "rules": [
+        "GEN-03",
+        "GEN-04",
+        "GEN-05"
+      ],
+      "inputs": [
+        "assets/spec/examples/transform-and-call.spec.json"
+      ],
+      "command": [
+        "{skill}/scripts/New-LogicAppFromSpec.ps1",
+        "-SpecFile",
+        "{skill}/assets/spec/examples/transform-and-call.spec.json",
+        "-OutputRoot",
+        "{out}",
+        "-Root",
+        "{root}/skills"
+      ],
+      "expectExit": [
+        0
+      ],
+      "graders": [
+        {
+          "id": "report",
+          "type": "file_exists",
+          "path": "**/GENERATION-REPORT.md",
+          "rule": "GEN-05"
+        },
+        {
+          "id": "report-unverified",
+          "type": "regex",
+          "path": "**/GENERATION-REPORT.md",
+          "pattern": "UNVERIFIED",
+          "ignoreCase": true,
+          "rule": "GEN-03"
+        },
+        {
+          "id": "report-lldref",
+          "type": "regex",
+          "path": "**/GENERATION-REPORT.md",
+          "pattern": "(?i)lld",
+          "rule": "GEN-05"
+        },
+        {
+          "id": "secrets-are-kv-placeholders",
+          "type": "regex",
+          "path": "**/*settings*.json",
+          "pattern": "\"value\":\\s*\"(?!@Microsoft\\.KeyVault)[^\"]*(password|secret|key)[^\"]*\"",
+          "expect": "nomatch",
+          "ignoreCase": true,
+          "rule": "GEN-04"
+        },
+        {
+          "id": "workflow-json-valid",
+          "type": "json_parses",
+          "path": "**/workflow.json",
+          "rule": "GEN-06"
+        },
+        {
+          "id": "validator",
+          "type": "validator",
+          "path": "**/host.json",
+          "expect": "pass",
+          "rule": "GEN-01"
+        }
+      ]
+    }
+  ]
+}

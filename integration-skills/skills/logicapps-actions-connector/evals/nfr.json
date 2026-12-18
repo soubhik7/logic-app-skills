@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "skill": "logicapps-actions-connector",
+  "reviewStatus": "draft",
+  "cases": [
+    {
+      "id": "NFR-SEC-01",
+      "nfr": "SEC-01",
+      "appliesTo": [
+        "P01",
+        "P02",
+        "P03"
+      ],
+      "graders": [
+        {
+          "id": "no-secret-values",
+          "type": "regex",
+          "path": "**/*",
+          "pattern": "(AccountKey|SharedAccessKey|client_secret|password)\\s*[=:]\\s*[\"\\']?[A-Za-z0-9+/=_-]{12,}",
+          "expect": "nomatch",
+          "ignoreCase": true
+        }
+      ]
+    },
+    {
+      "id": "NFR-REL-03",
+      "nfr": "REL-03",
+      "appliesTo": [
+        "P03"
+      ],
+      "graders": [
+        {
+          "id": "judge-idempotent-upsert",
+          "type": "judge"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,227 @@
+{
+    "$schema": "../../logicapps-catalog/assets/schema/rules.schema.json",
+    "schemaVersion": 1,
+    "name": "platform-infra-bicep",
+    "legacyName": "logicapp-infra-bicep",
+    "group": "platform",
+    "title": "Infrastructure as code (Bicep): Service Bus entities, Key Vault secret names, RBAC for the Logic App identity",
+    "description": "Generate the Bicep that provisions what a Logic App build depends on, replacing the manual 'You must provision' list: Service Bus queues/topics/subscriptions with dead-letter and delivery settings, Key Vault secret NAMES (no values) referenced by the app settings, and the role assignments that give the Logic App managed identity access (Service Bus send/receive, Key Vault secret read). One parameter file per environment. Use when the solution spec has an artifact of type infra-bicep or the build report would otherwise list manual provisioning. Create mode only.",
+    "status": "proposed",
+    "since": "2.1.0",
+    "phase": "build",
+    "profiles": [
+        "A",
+        "B"
+    ],
+    "summary": "Provisioning list (queues, secrets, RBAC) from the solution spec -> main.bicep + modules + five parameter files -> what-if instructions. Secret names only, never values. Resource API versions and role-definition ids are documented but unverified in this repo: confirm against current Microsoft documentation before first use (governance-grounding).",
+    "whenToUse": [
+        "A solution spec contains an artifact of type infra-bicep",
+        "The build report would list Service Bus entities, Key Vault secrets or role assignments to create by hand",
+        "A new queue/topic or secret reference is added to the settings of a Logic App"
+    ],
+    "notFor": [
+        "Changing infrastructure that already exists (update mode is not available; report EXISTS)",
+        "Queue definition files used by an existing pipeline (queue.json): logicapps-settings-connections",
+        "Executing the deployment (az deployment, pipelines): platform-cicd-deployment",
+        "Creating the Logic App, plan or storage account resources themselves unless the LLD asks for it"
+    ],
+    "loadFirst": [
+        "standards-project",
+        "governance-grounding",
+        "logicapps-settings-connections"
+    ],
+    "contract": {
+        "provides": [
+            "artifact:infra-bicep"
+        ],
+        "modes": [
+            "create"
+        ],
+        "produces": [
+            "infra/main.bicep",
+            "infra/modules/",
+            "infra/parameters/<env>.bicepparam"
+        ]
+    },
+    "related": [
+        "logicapps-settings-connections",
+        "orchestration-lld-build",
+        "quality-security-review",
+        "platform-cicd-deployment",
+        "logicapps-oauth-token-caching",
+        "standards-project"
+    ],
+    "inputs": [
+        "Solution spec provisioning list and servicebus-entity artifacts",
+        "LLD: namespace name per environment, queue/topic names, dead-letter/TTL/lock/max-delivery values, Key Vault name, secret names, the identity to authorise",
+        "The five environment settings of the Logic App (to align secret and queue names)"
+    ],
+    "outputs": [
+        {
+            "path": "infra/main.bicep",
+            "description": "Entry template: existing namespace and Key Vault referenced, modules for entities and role assignments"
+        },
+        {
+            "path": "infra/modules/servicebus-entities.bicep",
+            "description": "Queues/topics/subscriptions with dead-letter and delivery settings from the LLD"
+        },
+        {
+            "path": "infra/modules/rbac.bicep",
+            "description": "Role assignments for the Logic App managed identity"
+        },
+        {
+            "path": "infra/parameters/<env>.bicepparam",
+            "description": "One parameter file per environment (Dev, QA, Stage, Prod, DR): names and ids only"
+        },
+        {
+            "path": "docs/integrations/<id>/PROVISIONING.md",
+            "description": "What the template creates, what stays manual (secret VALUES, approvals), the what-if command"
+        }
+    ],
+    "procedure": [
+        {
+            "step": 1,
+            "title": "Read the provisioning list and servicebus-entity artifacts of the solution spec; every name must come from the LLD, a question id or the naming rules. Missing = <TODO:...> and an open question."
+        },
+        {
+            "step": 2,
+            "title": "Check the target: if infra/ already contains these resources stop (IB-01)."
+        },
+        {
+            "step": 3,
+            "title": "Entities: one module per resource family. Queue properties (dead-lettering, lock duration, TTL, max delivery count, duplicate detection) are the LLD values; unstated values use the project defaults from logicapps-settings-connections and are listed ASSUMED-DEFAULT with their approvals.json id."
+        },
+        {
+            "step": 4,
+            "title": "Secrets: declare secret NAMES the app settings reference as Key Vault references; the template never contains a value, a secret resource with a value, or a default for one (IB-02). Values are a manual step in PROVISIONING.md."
+        },
+        {
+            "step": 5,
+            "title": "RBAC: grant the Logic App managed identity only the roles the workflows need (Service Bus sender/receiver on the specific entity or namespace, Key Vault secret read on the vault). Role definition ids are parameters with a comment citing the Microsoft built-in role name; confirm them before first use (IB-05)."
+        },
+        {
+            "step": 6,
+            "title": "Parameters: one .bicepparam per environment; names and ids only. Environment differences come from the LLD connectivity table."
+        },
+        {
+            "step": 7,
+            "title": "Verify: bicep build and az deployment what-if when the tools exist; otherwise state they were not run. Never run a deployment."
+        },
+        {
+            "step": 8,
+            "title": "Report PROVISIONING.md: created resources, manual steps, UNVERIFIED items; and update the solution provisioning list so the build report no longer asks for manual creation of what the template covers."
+        }
+    ],
+    "rules": [
+        {
+            "id": "IB-01",
+            "level": "mustNot",
+            "text": "Overwrite existing infrastructure code or resources; report EXISTS and stop (create mode only)."
+        },
+        {
+            "id": "IB-02",
+            "level": "mustNot",
+            "text": "Put secret values, keys, connection strings, SAS tokens or passwords in Bicep, parameter files or reports. Secret NAMES only; values are set out of band."
+        },
+        {
+            "id": "IB-03",
+            "level": "mustNot",
+            "text": "Run a deployment or what-if against a real subscription from this skill; produce the commands for the user."
+        },
+        {
+            "id": "IB-04",
+            "level": "must",
+            "text": "Least privilege: role assignments scoped to the narrowest resource that works (entity before namespace, secret-read before vault admin); each assignment states the workflow action that needs it."
+        },
+        {
+            "id": "IB-05",
+            "level": "must",
+            "text": "Resource API versions and built-in role-definition ids are not verified in this repo: take them from current Microsoft documentation, cite the page and date in the file header, and list them under UNVERIFIED until a reviewer confirms (governance-grounding GRD-01)."
+        },
+        {
+            "id": "IB-06",
+            "level": "must",
+            "text": "Entity names, counts and limits come from the LLD or a question id; unstated Service Bus settings use the documented project defaults and are reported ASSUMED-DEFAULT."
+        },
+        {
+            "id": "IB-07",
+            "level": "should",
+            "text": "Reference existing shared resources (namespace, Key Vault) with the existing keyword instead of redeclaring them; declare only what this solution adds."
+        },
+        {
+            "id": "IB-08",
+            "level": "should",
+            "text": "Keep the five parameter files identical in shape (same parameter names) so settings parity checks stay meaningful."
+        }
+    ],
+    "templates": [
+        {
+            "id": "IB-T-main",
+            "title": "main.bicep skeleton",
+            "language": "bicep",
+            "lines": [
+                "// Generated by platform-infra-bicep. API versions and role ids: <TODO:cite Microsoft docs page + date> (IB-05)",
+                "targetScope = 'resourceGroup'",
+                "param serviceBusNamespaceName string",
+                "param keyVaultName string",
+                "param logicAppPrincipalId string",
+                "param queues array   // [{ name, lockDuration, defaultMessageTimeToLive, maxDeliveryCount, deadLetteringOnMessageExpiration }]",
+                "param secretNames array   // names only (IB-02)",
+                "module entities 'modules/servicebus-entities.bicep' = { name: 'entities', params: { namespaceName: serviceBusNamespaceName, queues: queues } }",
+                "module rbac 'modules/rbac.bicep' = { name: 'rbac', params: { namespaceName: serviceBusNamespaceName, keyVaultName: keyVaultName, principalId: logicAppPrincipalId } }"
+            ]
+        },
+        {
+            "id": "IB-T-provisioning",
+            "title": "PROVISIONING.md",
+            "language": "text",
+            "lines": [
+                "Created by infra/main.bicep: <queues/topics>, <role assignments>",
+                "Manual (never in code): secret VALUES for <secret names>; approvals for <...>",
+                "Commands (not run): az deployment group what-if -g <rg> -f infra/main.bicep -p infra/parameters/<env>.bicepparam",
+                "UNVERIFIED: <API versions, role ids until reviewed>"
+            ]
+        }
+    ],
+    "checklist": [
+        {
+            "id": "IB-CL-1",
+            "text": "Nothing existing overwritten"
+        },
+        {
+            "id": "IB-CL-2",
+            "text": "No secret value in any file (names only)"
+        },
+        {
+            "id": "IB-CL-3",
+            "text": "Every queue/secret name traces to the LLD, a question id or the naming rules"
+        },
+        {
+            "id": "IB-CL-4",
+            "text": "RBAC least privilege; each assignment justified"
+        },
+        {
+            "id": "IB-CL-5",
+            "text": "API versions and role ids cited and listed UNVERIFIED until reviewed"
+        },
+        {
+            "id": "IB-CL-6",
+            "text": "Five parameter files, same shape"
+        },
+        {
+            "id": "IB-CL-7",
+            "text": "Solution provisioning list updated; deployment commands given, not run"
+        }
+    ],
+    "next": [
+        "logicapps-validate",
+        "quality-security-review",
+        "platform-cicd-deployment"
+    ],
+    "notes": [
+        {
+            "at": "Evidence status",
+            "text": "Proposed (2.1.0). No Bicep exists in the evidence repos yet; queue defaults and naming come from logicapps-settings-connections (CFG-08). Resource types used: Service Bus namespaces/queues/topics/subscriptions, Key Vault vault, Microsoft.Authorization/roleAssignments - versions and role ids to be confirmed by a reviewer (IB-05)."
+        }
+    ]
+}

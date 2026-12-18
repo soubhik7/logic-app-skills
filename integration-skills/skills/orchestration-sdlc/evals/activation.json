@@ -1,0 +1,122 @@
+{
+  "schemaVersion": 1,
+  "skill": "orchestration-sdlc",
+  "reviewStatus": "draft",
+  "note": "Generated from whenToUse / description / decision tables (should) and notFor / nearest skills / off-domain (should_not). A skill owner reviews, edits and sets reviewStatus to reviewed.",
+  "thresholds": {
+    "shouldPickRate": 0.8,
+    "shouldNotPickRate": 0.2
+  },
+  "should": [
+    {
+      "id": "S01",
+      "prompt": "Help me with this: the user hands over a BRD, HLD, LLD, meeting notes or diagram."
+    },
+    {
+      "id": "S02",
+      "prompt": "Help me with this: the user asks for a full end-to-end solution."
+    },
+    {
+      "id": "S03",
+      "prompt": "Help me with this: before loading any other skill for such requests."
+    },
+    {
+      "id": "S04",
+      "prompt": "Help me decide: Input triage - for my Logic App SDLC Orchestrator (BRD / HLD / LLD -> production) work."
+    },
+    {
+      "id": "S05",
+      "prompt": "Help me decide: Phases, artifacts, gates - for my Logic App SDLC Orchestrator (BRD / HLD / LLD -> production) work."
+    },
+    {
+      "id": "S06",
+      "prompt": "Help me decide: Scope sizing - for my Logic App SDLC Orchestrator (BRD / HLD / LLD -> production) work."
+    },
+    {
+      "id": "S07",
+      "prompt": "Draft the Final response format for this integration."
+    },
+    {
+      "id": "S08",
+      "prompt": "Help me with this: integrity check (governance-skills); stop on failure; note the skills version."
+    },
+    {
+      "id": "S09",
+      "prompt": "Help me with this: load governance-grounding; every concrete token needs a source tag."
+    },
+    {
+      "id": "S10",
+      "prompt": "Help me with this: look for an existing Design Brief, requirements, evidence register and skill proposals - resume instead of restarting."
+    },
+    {
+      "id": "S11",
+      "prompt": "Help me with this: inspect before generating: list existing workflows, shared child flows, maps, settings keys and connections; pick the reference workflow (per profile)."
+    },
+    {
+      "id": "S12",
+      "prompt": "What does the project standard say here: Skip a gate, or write workflow.json before Gate 3?"
+    }
+  ],
+  "should_not": [
+    {
+      "id": "N01",
+      "prompt": "Help me with this: asked to create a new workflow or integration flow (Phase 4 of the orchestrator).",
+      "source": "near-miss",
+      "belongsTo": "logicapps-workflow-new"
+    },
+    {
+      "id": "N02",
+      "prompt": "Help me with this: any non-trivial or complex workflow request.",
+      "source": "near-miss",
+      "belongsTo": "design-intake"
+    },
+    {
+      "id": "N03",
+      "prompt": "Help me with this: the user hands over an LLD (or LLD-level design) and asks to build, implement or generate the integration.",
+      "source": "near-miss",
+      "belongsTo": "orchestration-lld-build"
+    },
+    {
+      "id": "N04",
+      "prompt": "Help me with this: a request arrives as business language rather than a technical design.",
+      "source": "near-miss",
+      "belongsTo": "design-requirements-analysis"
+    },
+    {
+      "id": "N05",
+      "prompt": "Help me with this: the user has an HLD/requirements but no LLD.",
+      "source": "near-miss",
+      "belongsTo": "design-lld-authoring"
+    },
+    {
+      "id": "N06",
+      "prompt": "Help me with this: after requirements are confirmed (Phase 2).",
+      "source": "near-miss",
+      "belongsTo": "design-hld-architecture"
+    },
+    {
+      "id": "N07",
+      "prompt": "Explain how Kubernetes horizontal pod autoscaling decides the replica count.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N08",
+      "prompt": "Fix the state update bug in this React component that renders twice.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N09",
+      "prompt": "Write a SQL window function that ranks salespeople by monthly revenue.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N10",
+      "prompt": "Summarise the meeting notes from yesterday into three bullet points.",
+      "source": "off-domain",
+      "belongsTo": null
+    }
+  ]
+}

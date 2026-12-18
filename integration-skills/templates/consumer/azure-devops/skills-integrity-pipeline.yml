@@ -1,0 +1,39 @@
+# Azure Pipelines - required PR validation in each PROJECT repo.
+# Fails if the synced governance files in .github/ differ from the central repo at the tag pinned in .github/.skills-lock.json.
+# Protect this file with CODEOWNERS / required reviewers (Skill Owners).
+trigger: none
+pr:
+  branches:
+    include: [ main ]
+variables:
+  # Set here (protected file), NOT read from the lock, so editing the lock cannot redirect the check to another repo.
+  centralRepoUrl: 'https://<host>/<org>/<project>/_git/integration-skills'
+  githubPath: '.github'
+pool:
+  vmImage: windows-latest
+steps:
+  - checkout: self
+    persistCredentials: false
+  - pwsh: |
+      $lockPath = Join-Path '$(githubPath)' '.skills-lock.json'
+      if (-not (Test-Path $lockPath)) { Write-Error 'No .skills-lock.json: skills must be installed with Sync-Skills.ps1'; exit 1 }
+      $lock = Get-Content $lockPath -Raw | ConvertFrom-Json
+      if (-not $lock.ref -or $lock.ref -notmatch '^v\d+\.\d+\.\d+$') { Write-Error "Lock ref '$($lock.ref)' is not a release tag vX.Y.Z"; exit 1 }
+      $ref = Join-Path $env:AGENT_TEMPDIRECTORY 'central-skills'
+      git -c http.extraheader="AUTHORIZATION: bearer $env:SYSTEM_ACCESSTOKEN" clone --quiet --depth 1 --branch $lock.ref '$(centralRepoUrl)' $ref
+      if ($LASTEXITCODE -ne 0) { Write-Error 'Cannot fetch central skills at pinned tag'; exit 1 }
+      # Use the CENTRAL copy of the verifier, never the local one. Invoked directly under the agent's existing execution policy (never overridden).
+      & (Join-Path $ref 'skills/governance-skills/scripts/Test-SkillsIntegrity.ps1') -Root '$(githubPath)' -ReferencePath $ref
+      if ($LASTEXITCODE -ne 0) { exit 1 }
+      # Pipeline must not be weakened: Sync script must match the central tool (line endings normalised). Hard fail.
+      function NormHash($p) { $t = [IO.File]::ReadAllText($p) -replace "`r`n", "`n"; ([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($t))) -replace '-', '') }
+      if ((NormHash 'pipelines/scripts/Sync-Skills.ps1') -ne (NormHash (Join-Path $ref 'tools/sync/Sync-Skills.ps1'))) { Write-Error 'pipelines/scripts/Sync-Skills.ps1 differs from central tools/sync/Sync-Skills.ps1 at the pinned tag - re-copy it via a reviewed PR'; exit 1 }
+      # Copilot instructions must still contain the governance rules (cannot be silently weakened).
+      $ci = '.github/copilot-instructions.md'
+      if (-not (Test-Path $ci)) { Write-Error "$ci missing"; exit 1 }
+      foreach ($must in 'governance-skills', 'governance-grounding', 'governance-decision-log', 'quality-gates', 'Test-SkillsIntegrity.ps1') {
+        if ((Get-Content $ci -Raw) -notmatch [regex]::Escape($must)) { Write-Error "$ci no longer references $must"; exit 1 }
+      }
+    displayName: Verify synced governance files against the central repo at the pinned tag
+    env:
+      SYSTEM_ACCESSTOKEN: $(System.AccessToken)

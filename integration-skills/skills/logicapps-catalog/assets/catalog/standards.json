@@ -1,0 +1,136 @@
+{
+    "$schema": "../schema/catalog.schema.json",
+    "catalog": "standards",
+    "schemaVersion": 1,
+    "skillsVersion": "1.3.0",
+    "description": "Project standards as data: application profiles, repository layout, naming, workflow skeletons, the non-negotiable rules R1-R11 and how conflicts with an LLD are resolved. Source: standards-project.",
+    "entries": [
+        {
+            "id": "standard.profiles", "kind": "standard", "title": "Application profiles (A = Mars EDI, B = StarterKit)", "summary": "Identify the profile before copying anything; Profile A rules apply to B unless a topic skill has a StarterKit/HTTP section.", "tags": ["profiles", "standards", "starterkit", "mars"], "profiles": ["A", "B"],
+            "verification": { "tier": "skillGuidance", "evidence": ["skill:standards-project"] }, "skills": ["standards-project"],
+            "rows": [
+                { "aspect": "root", "A": "src/LogicApp/", "B": "StarterKitLogicAppAutomationLayer/logicapp/" },
+                { "aspect": "reference workflow", "A": "wf-SolacetoMarsSFTP-BillingDocument", "B": "wf-leanix-sync-businessapp-paging (sync), wf-ado-status-master (HTTP orchestrator), wf-approved-ir-api (read API)" },
+                { "aspect": "triggers", "A": "Service Bus peek-lock, SFTP", "B": "HTTP Request, Recurrence (parent fan-out)" },
+                { "aspect": "scopes", "A": "Try / Catch", "B": "Scope-Try / Scope-Catch" },
+                { "aspect": "catch ends with", "A": "logger + SB settle + Terminate Failed", "B": "Response (HTTP) or error filter (see pattern.errorHandling.httpProfile)" },
+                { "aspect": "connectors", "A": "Service Bus, SFTP, MQ, APIM Http", "B": "sql, AzureCosmosDB, AzureBlob-2 (MSI), managed visualstudioteamservices, Http (LeanIX), InvokeFunction, Liquid" },
+                { "aspect": "naming", "A": "wf-<Source>to<Target>-<Entity>", "B": "wf-<domain>-<verb>-<entity>[-paging]" },
+                { "aspect": "kind", "A": "stateful", "B": "Stateful (case-insensitive)" },
+                { "aspect": "settings", "A": "*settings.json per env + Key Vault", "B": "local.settings.json.sample documents keys; camelCase prefixed names (leanix..., sk...)" },
+                { "aspect": "logging", "A": "Common Azure Logger (or Datadog by decision)", "B": "none today (run history only) - open question" },
+                { "aspect": "Service Bus lock rules", "A": "apply", "B": "do not apply" }
+            ],
+            "standards": ["When unsure which profile applies, ask.", "Security and reliability rules apply to both."]
+        },
+        {
+            "id": "standard.alwaysFirst", "kind": "standard", "title": "Always first (every task)", "summary": "Integrity check, grounding, read-only skills.", "tags": ["governance", "start", "integrity"], "profiles": ["A", "B"],
+            "verification": { "tier": "skillGuidance", "evidence": ["skill:standards-project"] }, "skills": ["standards-project", "governance-skills", "governance-grounding"],
+            "steps": ["Run the skills integrity check (governance-skills section 2); stop on failure.", "Load governance-grounding: no invented operationIds, parameters, names, endpoints, secrets or limits.", "Skills, registry, validator and governance files are read-only; gaps go to Skill Change Proposals."]
+        },
+        {
+            "id": "standard.layout.profileA", "kind": "standard", "title": "Repository layout - Profile A", "summary": "Do not deviate.", "tags": ["layout", "folders"], "profiles": ["A"],
+            "verification": { "tier": "skillGuidance", "evidence": ["skill:standards-project"] }, "skills": ["standards-project"],
+            "lines": [
+                "src/LogicApp/",
+                "  host.json                         # extension bundle + Runtime.Trigger.MaximumRunConcurrency",
+                "  connections.json                  # serviceProviderConnections (values are @appsetting())",
+                "  Devsettings.json QAsettings.json Stagesettings.json Prodsettings.json DRsettings.json",
+                "  Artifacts/Maps/*.xslt             # XSLT/Liquid maps (map.source = LogicApp)",
+                "  Artifacts/Schemas/*.xsd           # validation / flat-file schemas",
+                "  wf-<Source>to<Target>-<Entity>/workflow.json",
+                "pipelines/Utilities/ServiceBus/<ENV>/queue.json   # queues the pipeline creates",
+                "pipelines/Variables/<Env>Vars                     # ReplaceToken values",
+                "src/AzureSQL/Routing/<ENV>/routing-data.json      # smart-router receivers",
+                "src/Test/Integration/                             # SpecFlow tests",
+                "manifest.yml                                      # Azure resource names per env"
+            ]
+        },
+        {
+            "id": "standard.layout.profileB", "kind": "standard", "title": "Repository layout - Profile B (StarterKit)", "summary": "Logic App folder plus custom-code functions and APIM assets.", "tags": ["layout", "folders", "starterkit"], "profiles": ["B"],
+            "verification": { "tier": "verifiedInRepo", "evidence": ["B:StarterKitLogicAppAutomationLayer (directory listing)"] }, "skills": ["standards-project"],
+            "lines": [
+                "StarterKitLogicAppAutomationLayer/",
+                "  logicapp/",
+                "    host.json  connections.json  local.settings.json.sample",
+                "    Artifacts/Maps/ado-status-spec.liquid",
+                "    wf-leanix-syncall-recurring/  wf-leanix-sync-*-paging/  wf-leanix-sync-externalsystem/",
+                "    wf-ado-status-master/  wf-ado-ir-fetch/  wf-ado-spec-transform/  wf-ado-ppt-generator/  wf-approved-ir-api/",
+                "  functions/                 # net8 custom-code project (starterkit.csproj, Program.cs, Functions/, Services/, Models/, Assets/)",
+                "  apim/                      # openapi.yaml, policy-api.xml, policy-op-*.xml, deploy-dev.ps1",
+                "  docs/                      # diagrams, reports, ado-status-dashboard-setup.md, sample"
+            ]
+        },
+        {
+            "id": "standard.naming.workflowFolder", "kind": "standard", "title": "Workflow folder naming", "summary": "One folder = one workflow.json; never rename an existing folder (callers and APIM reference it).", "tags": ["naming", "workflow", "folder"], "profiles": ["A", "B"],
+            "verification": { "tier": "verifiedInRepo", "evidence": ["A:wf-SolacetoMarsSFTP-BillingDocument", "B:wf-ado-ir-fetch, wf-leanix-sync-interface-paging"] }, "skills": ["standards-project", "design-decomposition"],
+            "rows": [ { "profile": "A", "pattern": "wf-<Source>to<Target>-<Entity>", "example": "wf-SolacetoMarsSFTP-BillingDocument" }, { "profile": "A (children)", "pattern": "wf-Child-<Verb><Noun>", "example": "wf-Child-SendToPartner" }, { "profile": "A (stages)", "pattern": "wf-<Entity>-Stage<n>-<Purpose>" }, { "profile": "B", "pattern": "wf-<domain>-<verb>-<entity>[-paging]", "example": "wf-leanix-sync-businessapp-paging" }, { "profile": "LLD-given", "pattern": "verbatim from the LLD", "example": "wf-solace-mgnto-matl-pr" } ]
+        },
+        {
+            "id": "standard.naming.actions", "kind": "standard", "title": "Action naming", "summary": "Verb_Noun_With_Underscores, unique across the entire workflow (incl. nested scopes/branches), max 80 chars, avoid . ' \".", "tags": ["naming", "actions"], "profiles": ["A", "B"],
+            "verification": { "tier": "skillGuidance", "evidence": ["skill:standards-project"] }, "skills": ["standards-project", "quality-code-review"],
+            "rows": [
+                { "item": "logger calls", "rule": "Calling_Logger_Function_-_<Stage> + sibling Handle_Logger_Function_Error-<Stage>", "profile": "A" },
+                { "item": "transforms", "rule": "name contains Transform (Catch classifies failures as non-recoverable)", "profile": "A" },
+                { "item": "validation/parsing", "rule": "contains Validate / Parse", "profile": "A" },
+                { "item": "responses", "rule": "Response_-_<Outcome> (Response_-_Error, Response_-_Done)", "profile": "B (observed)" },
+                { "item": "child calls", "rule": "Call_<child> / Call_workflow_<child>", "profile": "B (observed)" }
+            ]
+        },
+        { "id": "standard.naming.scopes", "kind": "standard", "title": "Top-level scope names", "summary": "Profile A: literally Try and Catch. Profile B: Scope-Try and Scope-Catch. The validator accepts both.", "tags": ["naming", "scopes", "try-catch"], "profiles": ["A", "B"], "verification": { "tier": "verifiedInRepo", "evidence": ["A: Try/Catch", "B: Scope-Try/Scope-Catch in 13 of 14 workflows"] }, "skills": ["standards-project", "logicapps-error-handling", "logicapps-validate"] },
+        { "id": "standard.naming.variables", "kind": "standard", "title": "Variable naming", "summary": "Profile A PascalCase (LoggingData, SourceData, GeneratedFileName). Profile B uses camelCase (watermarkName, nextPageUrl, irs, errors) - keep the style of the workflow you edit.", "tags": ["naming", "variables"], "profiles": ["A", "B"], "verification": { "tier": "verifiedInRepo", "evidence": ["A: per skills", "B:wf-leanix-sync-*-paging, wf-ado-*"] }, "skills": ["standards-project"] },
+        {
+            "id": "standard.naming.appSettings", "kind": "standard", "title": "App setting naming", "summary": "Entity-specific, global and connection settings follow fixed patterns.", "tags": ["naming", "appsettings", "configuration"], "profiles": ["A", "B"],
+            "verification": { "tier": "verifiedInRepo", "evidence": ["skill:standards-project", "B:local.settings.json.sample, workflow appsetting() calls"] }, "skills": ["standards-project", "logicapps-settings-connections"],
+            "rows": [
+                { "kind": "entity-specific (A)", "pattern": "<Entity>-<Purpose>", "example": "BillingDoc-SourceQueue" },
+                { "kind": "global (A)", "pattern": "camelCase / lowercase", "example": "environment, LogicAppName, loggerApimURL" },
+                { "kind": "connection parameter (A)", "pattern": "<connector>_<instance>_<param>", "example": "sftp_mars_sshHostAddress" },
+                { "kind": "domain (B)", "pattern": "<domain><Entity><Purpose> camelCase", "example": "leanixApplicationsSqlTableName, skApprovedStatusName" },
+                { "kind": "connection parameter (B)", "pattern": "<ConnectionName>_<param>", "example": "AzureBlob_2_blobStorageEndpoint" },
+                { "kind": "workflow state", "pattern": "Workflows.<workflow-folder>.FlowState", "example": "Workflows.wf-x.FlowState = Disabled" }
+            ]
+        },
+        { "id": "standard.naming.resources", "kind": "standard", "title": "Azure resource naming (Profile A)", "summary": "Queue sbq-petcenrichscxwhmprc-<entity>-<env>; Logic App logic-PetcEnrichScxwhmPrc-<env>-eu2-01. LLD-given names win (verbatim) - placeholders resolved from manifest.yml or asked.", "tags": ["naming", "resources", "queues"], "profiles": ["A"], "verification": { "tier": "skillGuidance", "evidence": ["skill:standards-project"] }, "skills": ["standards-project"] },
+        { "id": "standard.naming.maps", "kind": "standard", "title": "Map file naming", "summary": "Profile A: Artifacts/Maps/<Source>-<Target>-<Entity>.xslt (e.g. S4-Zoocent-BillingDocument.xslt). Profile B: <domain>-<purpose>.liquid (ado-status-spec.liquid). LLD-given map names verbatim.", "tags": ["naming", "maps", "xslt", "liquid"], "profiles": ["A", "B"], "verification": { "tier": "verifiedInRepo", "evidence": ["A:S4-Zoocent-BillingDocument.xslt", "B:ado-status-spec.liquid"] }, "skills": ["logicapps-transforms", "logicapps-transform-liquid"] },
+        {
+            "id": "standard.skeleton.profileA", "kind": "standard", "title": "workflow.json skeleton - Profile A", "summary": "Always start from this.", "tags": ["skeleton", "template", "workflow"], "profiles": ["A"],
+            "verification": { "tier": "skillGuidance", "evidence": ["skill:standards-project"] }, "skills": ["standards-project", "logicapps-workflow-new"],
+            "codeView": { "definition": { "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#", "contentVersion": "1.0.0.0", "actions": { "Initialize_variables": { "type": "InitializeVariable", "inputs": { "variables": [] }, "runAfter": {} }, "Try": { "type": "Scope", "actions": {}, "runAfter": { "Initialize_variables": ["SUCCEEDED"] } }, "Catch": { "type": "Scope", "actions": {}, "runAfter": { "Try": ["FAILED", "TIMEDOUT"] } } }, "outputs": {}, "triggers": {} }, "kind": "stateful" }
+        },
+        {
+            "id": "standard.skeleton.profileB.http", "kind": "standard", "title": "workflow.json skeleton - Profile B HTTP workflow", "summary": "Scope-Try ends in a success Response; Scope-Catch answers 500 with runId.", "tags": ["skeleton", "template", "http", "starterkit"], "profiles": ["B"],
+            "verification": { "tier": "verifiedInRepo", "evidence": ["B:wf-approved-ir-api", "B:wf-ado-spec-transform"] }, "skills": ["logicapps-http-api", "logicapps-workflow-new"],
+            "codeView": { "definition": { "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#", "contentVersion": "1.0.0.0", "actions": { "Scope-Try": { "type": "Scope", "actions": { "Response_-_Done": { "type": "Response", "kind": "Http", "inputs": { "statusCode": 200, "body": {} }, "runAfter": {} } }, "runAfter": {} }, "Scope-Catch": { "type": "Scope", "actions": { "Response_-_Error": { "type": "Response", "kind": "Http", "inputs": { "statusCode": 500, "headers": { "Content-Type": "application/json" }, "body": { "error": "<what failed>", "runId": "@workflow()?['run']?['name']" } } } }, "runAfter": { "Scope-Try": ["FAILED", "TIMEDOUT"] } } }, "outputs": {}, "triggers": { "When_an_HTTP_request_is_received": { "type": "Request", "kind": "Http", "inputs": { "schema": { "type": "object", "properties": {}, "required": [] } } } } }, "kind": "Stateful" }
+        },
+        { "id": "standard.kind", "kind": "standard", "title": "Workflow kind", "summary": "stateful unless the user explicitly asks for stateless (no run history, limits on chunking/retry). The validator compares case-insensitively (B writes Stateful).", "tags": ["kind", "stateful", "stateless"], "profiles": ["A", "B"], "verification": { "tier": "verifiedInRepo", "evidence": ["A: stateful", "B: Stateful"] }, "skills": ["standards-project"] },
+        { "id": "standard.initializeVariables", "kind": "standard", "title": "InitializeVariable only at top level", "summary": "Declare all variables up front, then SetVariable inside Try (validator error otherwise).", "tags": ["variables", "initialize", "structure"], "profiles": ["A", "B"], "verification": { "tier": "skillGuidance", "evidence": ["skill:standards-project", "validator rule"] }, "skills": ["standards-project", "logicapps-actions-builtin"], "related": ["action.initializeVariable"] },
+        { "id": "standard.jsonFormatting", "kind": "standard", "title": "JSON formatting", "summary": "4-space indent in workflow.json, 2-space in *settings.json; keys ordered type, inputs, runAfter, runtimeConfiguration.", "tags": ["formatting", "json"], "profiles": ["A", "B"], "verification": { "tier": "skillGuidance", "evidence": ["skill:standards-project"] }, "skills": ["standards-project", "quality-code-review"] },
+        {
+            "id": "standard.overrides", "kind": "standard", "title": "When the LLD says something different (resolution order)", "summary": "Security/reliability never bend; explicit approved design wins over defaults; silent LLD = default marked ASSUMED-DEFAULT; contradiction of a mandatory rule = question + decision D-n.", "tags": ["overrides", "lld", "design-brief", "decisions"], "profiles": ["A", "B"],
+            "verification": { "tier": "skillGuidance", "evidence": ["skill:standards-project"] }, "skills": ["standards-project", "design-intake"],
+            "steps": [
+                "1. Security and reliability rules never bend (no secrets/hard-coded env values, every message settled, Try/Catch, explicit retries, logging failure isolated).",
+                "2. An explicit statement in the approved Design Brief / LLD / user message wins over a project default (logging sink, batch trigger, names from the LLD, Liquid instead of XSLT).",
+                "3. If the LLD is silent, use the project default and mark it ASSUMED-DEFAULT.",
+                "4. If the LLD contradicts a mandatory rule: list it as a question with a recommendation; record the outcome as a decision (D-n)."
+            ]
+        },
+        { "id": "rule.R1", "kind": "rule", "title": "R1 No hard-coded environment values", "summary": "URLs, queue names, keys, hosts, region, server and container names come from @appsetting('Name'); add the setting to all five env files.", "tags": ["rule", "mandatory", "configuration"], "profiles": ["A", "B"], "verification": { "tier": "skillGuidance", "evidence": ["skill:standards-project rule 1"] }, "skills": ["standards-project", "logicapps-settings-connections"], "related": ["finding.F-007", "finding.F-011"], "level": "must" },
+        { "id": "rule.R2", "kind": "rule", "title": "R2 No secrets in the repo", "summary": "Secrets are Key Vault references @Microsoft.KeyVault(SecretUri=https://<vault>.vault.azure.net/secrets/<name>).", "tags": ["rule", "mandatory", "security", "secrets"], "profiles": ["A", "B"], "verification": { "tier": "skillGuidance", "evidence": ["skill:standards-project rule 2"] }, "skills": ["standards-project", "quality-security-review"], "related": ["config.keyVaultReference", "finding.F-019"], "level": "must" },
+        { "id": "rule.R3", "kind": "rule", "title": "R3 Try + Catch + logging", "summary": "Every workflow = Try scope + Catch scope (B: Scope-Try/Scope-Catch) + logging calls (start, success, error) to the sink named in the Design Brief.", "tags": ["rule", "mandatory", "error-handling", "logging"], "profiles": ["A", "B"], "verification": { "tier": "skillGuidance", "evidence": ["skill:standards-project rule 3"] }, "skills": ["standards-project", "logicapps-error-handling", "standards-logging"], "related": ["finding.F-015"], "level": "must" },
+        { "id": "rule.R4", "kind": "rule", "title": "R4 Settle every Service Bus message", "summary": "Every peek-lock message is completed or dead-lettered on every path (success, non-recoverable, recoverable).", "tags": ["rule", "mandatory", "servicebus"], "profiles": ["A"], "verification": { "tier": "skillGuidance", "evidence": ["skill:standards-project rule 4"] }, "skills": ["standards-project", "logicapps-error-handling"], "related": ["pattern.sbDisposition"], "level": "must" },
+        { "id": "rule.R5", "kind": "rule", "title": "R5 Null-safe access", "summary": "?[...] and coalesce(...) for any value from trigger body, HTTP responses or arrays.", "tags": ["rule", "mandatory", "expressions"], "profiles": ["A", "B"], "verification": { "tier": "skillGuidance", "evidence": ["skill:standards-project rule 5"] }, "skills": ["standards-project", "logicapps-expressions"], "related": ["expr.syntax.nullSafe", "finding.F-020"], "level": "must" },
+        { "id": "rule.R6", "kind": "rule", "title": "R6 Explicit retry policy on every Http", "summary": "Logger = none; business APIs = fixed 5 x PT10S with listed status codes (Profile A). Profile B: decide per action and record it.", "tags": ["rule", "mandatory", "retry", "http"], "profiles": ["A", "B"], "verification": { "tier": "skillGuidance", "evidence": ["skill:standards-project rule 6"] }, "skills": ["standards-project", "logicapps-error-handling"], "related": ["setting.retryPolicy", "finding.F-014"], "level": "must" },
+        { "id": "rule.R7", "kind": "rule", "title": "R7 Logging never breaks the business flow", "summary": "Logger failures route to a Handle_Logger_Function_Error-* Compose 'Terminator' and are excluded from Catch's error filter.", "tags": ["rule", "mandatory", "logging"], "profiles": ["A"], "verification": { "tier": "skillGuidance", "evidence": ["skill:standards-project rule 7"] }, "skills": ["standards-project", "logicapps-error-handling"], "related": ["pattern.loggerIsolation"], "level": "must" },
+        { "id": "rule.R8", "kind": "rule", "title": "R8 Explicit runAfter", "summary": "runAfter on every action ({} only for the first); dependencies are the only thing that orders actions.", "tags": ["rule", "mandatory", "runAfter"], "profiles": ["A", "B"], "verification": { "tier": "skillGuidance", "evidence": ["skill:standards-project rule 8"] }, "skills": ["standards-project"], "related": ["setting.runAfter"], "level": "must" },
+        { "id": "rule.R9", "kind": "rule", "title": "R9 JSON formatting and key order", "summary": "4-space workflow.json, 2-space settings; type, inputs, runAfter, runtimeConfiguration.", "tags": ["rule", "formatting"], "profiles": ["A", "B"], "verification": { "tier": "skillGuidance", "evidence": ["skill:standards-project rule 9"] }, "skills": ["standards-project"], "level": "should" },
+        { "id": "rule.R10", "kind": "rule", "title": "R10 Validate and document every change", "summary": "Run logicapps-validate after any change; update README when flow behaviour changed.", "tags": ["rule", "validation", "documentation"], "profiles": ["A", "B"], "verification": { "tier": "skillGuidance", "evidence": ["skill:standards-project rule 10"] }, "skills": ["standards-project", "logicapps-validate", "quality-documentation"], "related": ["finding.F-010"], "level": "must" },
+        { "id": "rule.R11", "kind": "rule", "title": "R11 Skills and evidence are read-only", "summary": "Never modify the skills folder, verified-registry.json, the validator, lock/manifest, sync script, integrity pipeline or Copilot instructions in a project; report anything not evidenced as UNVERIFIED.", "tags": ["rule", "mandatory", "governance"], "profiles": ["A", "B"], "verification": { "tier": "skillGuidance", "evidence": ["skill:standards-project rule 11"] }, "skills": ["standards-project", "governance-skills", "governance-grounding"], "level": "must" },
+        {
+            "id": "standard.newSettingTouchList", "kind": "standard", "title": "When adding a setting / queue / route", "summary": "Files to touch together.", "tags": ["configuration", "checklist"], "profiles": ["A", "B"],
+            "verification": { "tier": "skillGuidance", "evidence": ["skill:standards-project", "skill:logicapps-settings-connections"] }, "skills": ["standards-project", "logicapps-settings-connections"],
+            "rows": [ { "profile": "A", "touch": "5 settings files, pipelines/Variables/<Env>Vars (if tokenised), queue.json x5 (if a queue), routing-data.json (if routing), README" }, { "profile": "B", "touch": "local.settings.json.sample, the per-env settings files (to be restored - finding.F-009), connections.json (if a connector), README" } ]
+        }
+    ]
+}

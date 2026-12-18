@@ -1,0 +1,60 @@
+{
+    "schemaVersion": 1,
+    "project": {
+        "name": "journal-transform-demo",
+        "profile": "A",
+        "lldRef": "docs/design/wf-QueueToSolace-Journal.md",
+        "logicAppName": "la-journal-demo",
+        "settingDefaults": {
+            "environment": "DEV",
+            "LogicAppName": "la-journal-demo",
+            "severityInfo": "Information",
+            "severityError": "Error",
+            "Journal-SourceQueue": "sbq-journal-demo",
+            "Journal-SolaceBaseUrl": "https://solace.example.invalid",
+            "Journal-SolaceUser": "demo-user",
+            "Journal-TargetAudience": "api://demo-audience"
+        },
+        "secretSettings": ["serviceBus_connectionString", "loggerApimURL", "loggerApim_subscriptionKey", "Journal-SolacePassword"]
+    },
+    "connections": [
+        { "connectionKey": "serviceBus", "catalogId": "connection.serviceBus", "displayName": "Service Bus (demo)" }
+    ],
+    "workflows": [
+        {
+            "name": "wf-QueueToSolace-Journal",
+            "title": "Journal queue to Solace (liquid + xslt + http auth)",
+            "reqIds": ["REQ-010"],
+            "trigger": { "type": "serviceBusQueue", "connectionKey": "serviceBus", "queueSetting": "Journal-SourceQueue", "concurrency": 1 },
+            "logging": { "sink": "commonLogger", "entity": "Journal", "businessIdExpression": "@{coalesce(triggerBody()?['contentData']?['id'], '')}", "messageSchema": "journal-json" },
+            "steps": [
+                {
+                    "id": "S1", "name": "Transform_Journal_To_Intermediate_Liquid", "kind": "liquid", "reqIds": ["REQ-010"],
+                    "inputs": { "content": "@json(string(triggerBody()?['contentData']))", "mapName": "journal-to-intermediate.liquid" }
+                },
+                {
+                    "id": "S2", "name": "Transform_Journal_To_Target_Xslt", "kind": "xslt", "reqIds": ["REQ-010"],
+                    "inputs": { "content": "@xml(json(concat('{\"Journal\":', string(body('Transform_Journal_To_Intermediate_Liquid')), '}')))", "mapName": "journal-target.xslt" }
+                },
+                {
+                    "id": "S3", "name": "Post_Journal_To_Solace", "kind": "http", "reqIds": ["REQ-010"],
+                    "method": "POST",
+                    "setting": { "uriSetting": "Journal-SolaceBaseUrl" },
+                    "headers": { "Content-Type": "application/xml" },
+                    "auth": { "type": "Basic", "usernameSetting": "Journal-SolaceUser", "passwordSetting": "Journal-SolacePassword" },
+                    "retryPolicy": { "type": "fixed", "count": 2, "interval": "PT30S" },
+                    "secureData": true,
+                    "inputs": { "path": "/publish", "body": "@body('Transform_Journal_To_Target_Xslt')" }
+                },
+                {
+                    "id": "S4", "name": "Notify_Downstream_Via_Msi", "kind": "http", "reqIds": ["REQ-010"],
+                    "method": "POST",
+                    "setting": { "uriSetting": "Journal-SolaceBaseUrl" },
+                    "auth": { "type": "ManagedServiceIdentity", "audienceSetting": "Journal-TargetAudience" },
+                    "inputs": { "uriExpression": "@concat(appsetting('Journal-SolaceBaseUrl'), '/notify/', triggerBody()?['contentData']?['id'])", "body": { "status": "sent" } }
+                }
+            ],
+            "serviceBus": { "completeAfterStep": "S4" }
+        }
+    ]
+}

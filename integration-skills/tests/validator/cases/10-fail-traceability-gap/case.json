@@ -1,0 +1,15 @@
+{
+    "description": "LLD traceability (B-409): spec steps with no action are ERRORs (including nested then/else/body steps); steps marked outOfScope are accepted. Needs -Spec spec.json",
+    "settings": [],
+    "specFile": "spec.json",
+    "expect": {
+        "exitCode": 1,
+        "errorCount": 3,
+        "warningCount": 0,
+        "errors": [
+            "spec step 'S2'",
+            "spec step 'S4'",
+            "spec step 'S4a'"
+        ]
+    }
+}

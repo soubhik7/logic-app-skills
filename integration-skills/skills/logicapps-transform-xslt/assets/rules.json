@@ -1,0 +1,270 @@
+{
+    "$schema": "../../logicapps-catalog/assets/schema/rules.schema.json",
+    "schemaVersion": 1,
+    "name": "logicapps-transform-xslt",
+    "legacyName": "logicapp-transform-xslt",
+    "group": "logicapps-transforms",
+    "title": "XSLT Recipes",
+    "description": "Advanced XSLT recipes for Logic Apps Standard Xslt action - XML to XML, XML to JSON and JSON to JSON with XSLT 3.0 (xml-to-json, json-to-xml, maps/arrays), namespaces, grouping (xsl:for-each-group), lookups with inline key tables, parameters, conditional output, date/number formatting, CSV via tokenize, debugging and local testing. Use when a mapping is more than a flat rename or the target is XML.",
+    "status": "approved",
+    "since": "1.0.0",
+    "phase": "build",
+    "profiles": [
+        "A",
+        "B"
+    ],
+    "summary": "Advanced XSLT recipes for the Xslt action: XML->XML with namespaces, XML->JSON and JSON->JSON with XSLT 3.0, grouping, lookups, parameters, conditional output, dates/numbers, CSV via tokenize, testing and failure behaviour.",
+    "whenToUse": [
+        "A mapping is more than a flat rename",
+        "The target is XML"
+    ],
+    "loadFirst": [
+        "standards-project",
+        "logicapps-transforms",
+        "design-mapping-spec"
+    ],
+    "contract": {
+        "provides": [
+            "artifact:xslt-map",
+            "transform:xslt"
+        ],
+        "modes": [
+            "create"
+        ],
+        "produces": [
+            "Artifacts/Maps/*.xslt"
+        ]
+    },
+    "related": [
+        "logicapps-transform-liquid",
+        "logicapps-transform-csv-flatfile",
+        "logicapps-catalog"
+    ],
+    "catalogRefs": [
+        "action.xslt",
+        "expr.pattern.xmlWrapRoot",
+        "standard.naming.maps"
+    ],
+    "examples": [
+        {
+            "id": "XSL-EX-action",
+            "title": "Action shape",
+            "source": "skill:logicapps-transform-xslt",
+            "language": "json",
+            "code": {
+                "Transform_XML_To_XML": {
+                    "type": "Xslt",
+                    "inputs": {
+                        "content": "@body('Get_Source_File')",
+                        "map": {
+                            "source": "LogicApp",
+                            "name": "Src-Tgt-Entity.xslt"
+                        },
+                        "parameters": {
+                            "CorrelationId": "@{variables('LoggingData').correlationId}"
+                        }
+                    },
+                    "runAfter": {
+                        "Get_Source_File": [
+                            "SUCCEEDED"
+                        ]
+                    }
+                }
+            }
+        },
+        {
+            "id": "XSL-EX-ns",
+            "title": "XML -> XML with namespaces",
+            "source": "skill:logicapps-transform-xslt",
+            "language": "xml",
+            "lines": [
+                "<xsl:stylesheet version=\"2.0\" xmlns:xsl=\"http://www.w3.org/1999/XSL/Transform\"",
+                "  xmlns:s=\"urn:source:ns\" xmlns=\"urn:target:ns\" exclude-result-prefixes=\"s\">",
+                "  <xsl:output method=\"xml\" indent=\"yes\" encoding=\"UTF-8\"/>",
+                "  <xsl:template match=\"/s:Order\">",
+                "    <PurchaseOrder>",
+                "      <Id><xsl:value-of select=\"s:Header/s:No\"/></Id>",
+                "      <xsl:for-each select=\"s:Lines/s:Line\">",
+                "        <Line n=\"{position()}\"><Qty><xsl:value-of select=\"s:Qty\"/></Qty></Line>",
+                "      </xsl:for-each>",
+                "    </PurchaseOrder>",
+                "  </xsl:template>",
+                "</xsl:stylesheet>"
+            ]
+        },
+        {
+            "id": "XSL-EX-xml2json",
+            "title": "XML -> JSON (XSLT 3.0 maps/arrays)",
+            "source": "skill:logicapps-transform-xslt",
+            "language": "xml",
+            "lines": [
+                "<xsl:stylesheet version=\"3.0\" xmlns:xsl=\"http://www.w3.org/1999/XSL/Transform\"",
+                "  xmlns:xs=\"http://www.w3.org/2001/XMLSchema\" xmlns:map=\"http://www.w3.org/2005/xpath-functions/map\"",
+                "  xmlns:array=\"http://www.w3.org/2005/xpath-functions/array\" exclude-result-prefixes=\"xs map array\">",
+                "  <xsl:output method=\"json\" indent=\"yes\"/>",
+                "  <xsl:template match=\"/Order\">",
+                "    <xsl:sequence select=\"map{",
+                "      'id': string(Header/No),",
+                "      'total': number(Total),",
+                "      'lines': array{ for $l in Lines/Line return map{'sku': string($l/Sku), 'qty': number($l/Qty)} }",
+                "    }\"/>",
+                "  </xsl:template>",
+                "</xsl:stylesheet>"
+            ],
+            "notes": "Output is a JSON string -> json(body(...)). array{ for ... } guarantees an array for 1 item. If method='json' is not honoured, emit xml-to-json() over fn: array markup with method='text'. Test on a deployed run."
+        },
+        {
+            "id": "XSL-EX-json2json",
+            "title": "JSON -> JSON (XSLT 3.0)",
+            "source": "skill:logicapps-transform-xslt",
+            "language": "xml",
+            "lines": [
+                "<xsl:template match=\"/Wrapper\">",
+                "  <xsl:variable name=\"j\" select=\"parse-json(.)\"/>",
+                "  <xsl:sequence select=\"map{'id': $j?header?id, 'items': array{ for $i in $j?items?* return map{'sku': $i?sku} }}\"/>",
+                "</xsl:template>"
+            ],
+            "notes": "Feed content as @xml(json(concat('{\"Wrapper\":', string(body('Compose_Json')), '}'))); if conversion alters the JSON text prefer Liquid or expressions."
+        },
+        {
+            "id": "XSL-EX-group",
+            "title": "Grouping",
+            "source": "skill:logicapps-transform-xslt",
+            "language": "xml",
+            "lines": [
+                "<xsl:for-each-group select=\"Lines/Line\" group-by=\"Plant\">",
+                "  <Plant id=\"{current-grouping-key()}\" total=\"{sum(current-group()/Qty)}\"/>",
+                "</xsl:for-each-group>"
+            ],
+            "notes": "XSLT 1.0: Muenchian grouping with xsl:key."
+        },
+        {
+            "id": "XSL-EX-csv",
+            "title": "CSV text -> XML (2.0+)",
+            "source": "skill:logicapps-transform-xslt",
+            "language": "xml",
+            "lines": [
+                "<xsl:for-each select=\"tokenize(Csv, '\\r?\\n')[normalize-space()]\">",
+                "  <xsl:variable name=\"c\" select=\"tokenize(., ',')\"/>",
+                "  <Row><A><xsl:value-of select=\"$c[1]\"/></A></Row>",
+                "</xsl:for-each>"
+            ],
+            "notes": "Naive split breaks on quoted commas - use logicapps-transform-csv-flatfile for real CSV."
+        }
+    ],
+    "rules": [
+        {
+            "id": "XSL-01",
+            "level": "must",
+            "text": "Maps live in Artifacts/Maps/<Source>-<Target>-<Entity>.xslt; content must be well-formed XML (JSON input wrapped and xml(json(...)) first); output body() is a string."
+        },
+        {
+            "id": "XSL-02",
+            "level": "must",
+            "text": "Declare version 3.0 only for 3.0 features (xml-to-json, json-to-xml, maps, xsl:iterate); else 1.0 for portability; verify on a deployed run - local processors differ."
+        },
+        {
+            "id": "XSL-03",
+            "level": "must",
+            "text": "Match on the real namespace URI (wrong namespace = empty output, no error); local-name() only as last resort."
+        },
+        {
+            "id": "XSL-04",
+            "level": "mustNot",
+            "text": "Use document() for external files; embed small lookup tables (key()), pass them as parameters, or pre-join; large/changing tables -> SQL lookup before the transform."
+        },
+        {
+            "id": "XSL-05",
+            "level": "must",
+            "text": "Optional output with xsl:if normalize-space; defaults (Qty[normalize-space()], '0')[1] (2.0+); keep time-zone conversion out of XSLT unless the spec requires it."
+        },
+        {
+            "id": "XSL-06",
+            "level": "info",
+            "text": "Output control: xsl:output method xml|text|json; xsl:strip-space elements='*'."
+        },
+        {
+            "id": "XSL-07",
+            "level": "must",
+            "text": "Parameters: declare xsl:param and pass via inputs.parameters; values are strings - cast with xs:integer() etc."
+        },
+        {
+            "id": "XSL-08",
+            "level": "must",
+            "text": "Test locally (Saxon-HE CLI, VS Code XSLT extension, dotnet XslCompiledTransform for 1.0) and diff to the expected file; state if not run."
+        },
+        {
+            "id": "XSL-09",
+            "level": "must",
+            "text": "Bad/missing input fails the action: name it with Transform (non-recoverable); xsl:message terminate='yes' for mandatory-field violations."
+        },
+        {
+            "id": "XSL-10",
+            "level": "info",
+            "text": "Pitfalls: single-element arrays from xml(json()); invalid XML names in JSON keys; BOM; non-UTF-8; very large inputs; XSLT 1.0 for-each order is document order - add xsl:sort."
+        }
+    ],
+    "checklist": [
+        {
+            "id": "XSL-CL-1",
+            "text": "Version declared minimal; namespaces exact"
+        },
+        {
+            "id": "XSL-CL-2",
+            "text": "1..n repeats handled; optional output guarded"
+        },
+        {
+            "id": "XSL-CL-3",
+            "text": "Local test against fixtures run (or stated)"
+        },
+        {
+            "id": "XSL-CL-4",
+            "text": "Action named Transform*; map exists"
+        }
+    ],
+    "next": [
+        "logicapps-validate"
+    ],
+    "notes": [
+        {
+            "at": "XSLT Recipes",
+            "text": "Load `standards-project`, `logicapps-transforms` (decision + the JSON->XML wrapper rule) and `design-mapping-spec`. Maps live in `src/LogicApp/Artifacts/Maps/<Source>-<Target>-<Entity>.xslt`."
+        },
+        {
+            "at": "Action shape",
+            "text": "Output: `body('Transform_XML_To_XML')` (string). Content must be well-formed XML; for JSON input wrap and `xml(json(...))` first."
+        },
+        {
+            "at": "XML -> JSON (XSLT 3.0)",
+            "text": "Output is a JSON string -> `json(body('Transform_...'))` for later use. The `array{ for ... }` construct guarantees an array even for 1 item (solves the 1-vs-many problem of `json(xml())`). If `method=\"json\"` is not honoured by the runtime, emit with `xml-to-json()` over `<array xmlns=\"http://www.w3.org/2005/xpath-functions\">` markup (`xsl:output method=\"text\"`). Test on a deployed run."
+        },
+        {
+            "at": "JSON -> JSON (XSLT 3.0, for heavy restructuring)",
+            "text": "Input is JSON text: wrap as a string element, then `<xsl:value-of select=\"json-to-xml(.)\"/>` / `parse-json()`:"
+        },
+        {
+            "at": "Lookup / code translation",
+            "text": "Avoid `document()` for external files (not available). Embed a small table in the stylesheet (`<my:uom><item k=\"PCE\" v=\"EA\"/></my:uom>` and use `key()`), or pass the table as an Xslt `parameter` / pre-join in the input. Large or frequently changing tables -> SQL lookup before the transform (`src/AzureSQL/Lookup`)."
+        },
+        {
+            "at": "Conditional / optional output",
+            "text": "`<xsl:if test=\"normalize-space(Note)\"><Note>...</Note></xsl:if>`; defaults `<xsl:value-of select=\"(Qty[normalize-space()], '0')[1]\"/>` (2.0+)."
+        },
+        {
+            "at": "Dates & numbers",
+            "text": "`format-number(Amount, '#0.00')`, `substring(Date,1,4)`; 2.0+: `format-date(xs:date(Date), '[Y0001]-[M01]-[D01]')`, `xs:dateTime` arithmetic. Keep time-zone conversion out of XSLT unless the mapping spec requires it."
+        },
+        {
+            "at": "Output control",
+            "text": "`<xsl:output method=\"xml|text|json\" omit-xml-declaration=\"no\"/>`; `method=\"text\"` to emit flat/EDI-like text. Strip whitespace: `<xsl:strip-space elements=\"*\"/>`."
+        },
+        {
+            "at": "Parameters from the workflow",
+            "text": "Declare `<xsl:param name=\"CorrelationId\"/>` and pass via `inputs.parameters`. Parameters are strings; cast with `xs:integer()` etc."
+        },
+        {
+            "at": "Failure behaviour",
+            "text": "Bad/missing input -> action fails; name the action with `Transform` so the Catch classifies it non-recoverable. Add `xsl:message terminate=\"yes\"` for mandatory-field violations you want surfaced explicitly."
+        }
+    ]
+}

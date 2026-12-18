@@ -1,0 +1,183 @@
+{
+    "$schema": "../../logicapps-catalog/assets/schema/rules.schema.json",
+    "schemaVersion": 1,
+    "name": "design-hld-architecture",
+    "legacyName": "logicapp-hld-architecture",
+    "group": "design",
+    "title": "HLD / Architecture",
+    "description": "Produce or review a High-Level Design for an Azure Logic Apps Standard integration - context diagram, component and integration-style choice (queue, topic, HTTP, batch, file), platform fit (Logic Apps vs Functions vs Data Factory vs Event Grid), reuse of existing Smart Router/Logger/APIM, sequence diagram, environment topology, NFR mapping and Architecture Decision Records. Use after requirements are confirmed, or when the user supplies an HLD to validate.",
+    "status": "approved",
+    "since": "1.0.0",
+    "phase": "hld",
+    "profiles": [
+        "A",
+        "B"
+    ],
+    "summary": "Produce or review a High-Level Design: context diagram, component and integration-style choices, platform fit, reuse of shared services, sequence diagram, environment topology, NFR mapping and ADRs.",
+    "whenToUse": [
+        "After requirements are confirmed (Phase 2)",
+        "When the user supplies an HLD to validate (list gaps instead of rewriting)"
+    ],
+    "loadFirst": [
+        "standards-project"
+    ],
+    "related": [
+        "design-requirements-analysis",
+        "design-lld-authoring",
+        "quality-security-review",
+        "quality-performance-limits",
+        "design-decomposition"
+    ],
+    "inputs": [
+        "docs/requirements/<feature>.md"
+    ],
+    "outputs": [
+        {
+            "artifact": "HLD",
+            "location": "docs/architecture/<feature>-hld.md"
+        },
+        {
+            "artifact": "ADRs",
+            "location": "docs/architecture/adr/ADR-nnn-*.md"
+        }
+    ],
+    "decisionTables": [
+        {
+            "id": "HLDA-DT-decisions",
+            "title": "Decision guide (record each as an ADR)",
+            "rows": [
+                {
+                    "question": "Orchestration engine",
+                    "default": "Logic Apps Standard",
+                    "otherwise": "heavy compute/custom code -> Azure Function called from workflow (or local custom code); bulk ETL/TB data -> Data Factory; simple event reaction -> Event Grid + Function"
+                },
+                {
+                    "question": "Ingress",
+                    "default": "Service Bus queue, peek-lock (Profile A)",
+                    "otherwise": "fan-out to many consumers -> topic+subscriptions; caller needs answer -> HTTP Request + Response (sync, <= 230 s); files -> SFTP/Blob trigger; time-based -> Recurrence (Profile B sync parent)"
+                },
+                {
+                    "question": "Delivery guarantee",
+                    "default": "at-least-once + idempotent receiver",
+                    "otherwise": "strict once -> dedupe store (SQL/Table), design-integration-patterns"
+                },
+                {
+                    "question": "Large payload (> ~100 MB / > 1 MB on SB std)",
+                    "default": "claim-check via Blob",
+                    "otherwise": "-"
+                },
+                {
+                    "question": "Transform",
+                    "default": "XSLT map in Artifacts/Maps",
+                    "otherwise": "simple reshaping -> Select/Compose; JSON templates -> Liquid; complex -> Function/custom code"
+                },
+                {
+                    "question": "Routing",
+                    "default": "Smart Router + routing-data (Profile A)",
+                    "otherwise": "static -> app setting"
+                },
+                {
+                    "question": "Logging",
+                    "default": "Common Azure Logger via APIM (Profile A mandatory)",
+                    "otherwise": "sink named in the Design Brief (Datadog); Profile B has none yet - decide"
+                },
+                {
+                    "question": "Single vs many workflows",
+                    "default": "design-decomposition",
+                    "otherwise": "-"
+                },
+                {
+                    "question": "Sync vs async to caller",
+                    "default": "async (202 + queue)",
+                    "otherwise": "caller needs the result within seconds"
+                }
+            ]
+        }
+    ],
+    "rules": [
+        {
+            "id": "HLDA-01",
+            "level": "must",
+            "text": "Use fenced mermaid blocks (flowchart LR, sequenceDiagram) so diagrams stay in the repo."
+        },
+        {
+            "id": "HLDA-02",
+            "level": "must",
+            "text": "Every REQ/NFR maps to a component or decision (none orphaned)."
+        },
+        {
+            "id": "HLDA-03",
+            "level": "must",
+            "text": "Every hop states protocol, auth, retry, failure disposition and idempotency."
+        },
+        {
+            "id": "HLDA-04",
+            "level": "must",
+            "text": "Reuse shared components (Logger, APIM, Smart Router, Key Vault, Service Bus namespace) - name them, do not re-invent."
+        },
+        {
+            "id": "HLDA-05",
+            "level": "must",
+            "text": "Resource names follow project standards / manifest.yml; new resources listed for provisioning."
+        },
+        {
+            "id": "HLDA-06",
+            "level": "must",
+            "text": "Limits sanity check done (quality-performance-limits); DR behaviour stated."
+        },
+        {
+            "id": "HLDA-07",
+            "level": "must",
+            "text": "Gate G2: present context diagram + component table + ADR list + open questions; wait for approval."
+        }
+    ],
+    "templates": [
+        {
+            "id": "HLDA-T-hld",
+            "title": "HLD template",
+            "path": "docs/architecture/<feature>-hld.md",
+            "language": "markdown",
+            "lines": [
+                "# HLD: <feature>",
+                "Status: DRAFT | APPROVED by <name> <date>   Requirements: docs/requirements/<feature>.md",
+                "## 1. Context (mermaid C4-style: systems, protocols, direction, auth)",
+                "## 2. Solution overview (what is built, what is reused)",
+                "## 3. Components",
+                "| ID | Component | Responsibility | New/Reuse | Covers REQ |",
+                "|---|---|---|---|---|",
+                "| HLD-C01 | wf-<Src>to<Tgt>-<Entity> | ... | New | REQ-001,002 |",
+                "## 4. Integration style per hop (hop, pattern, protocol, sync/async, delivery guarantee)",
+                "## 5. Sequence diagram (happy + main failure)",
+                "## 6. Data & contracts (canonical model? payload owners, schema versions)",
+                "## 7. NFR mapping (NFR id -> design decision -> how verified)",
+                "## 8. Security (identity, secrets, network, PII) - see quality-security-review",
+                "## 9. Environment & deployment topology (Dev/QA/Stage/Prod/DR, resource names from manifest.yml)",
+                "## 10. Operations (logging, alerts, reprocessing)",
+                "## 11. Risks, constraints, dependencies",
+                "## 12. ADR index"
+            ]
+        }
+    ],
+    "checklist": [
+        {
+            "id": "HLDA-CL-1",
+            "text": "Every REQ/NFR mapped"
+        },
+        {
+            "id": "HLDA-CL-2",
+            "text": "Every hop: protocol, auth, retry, failure disposition, idempotency"
+        },
+        {
+            "id": "HLDA-CL-3",
+            "text": "Shared components reused and named"
+        },
+        {
+            "id": "HLDA-CL-4",
+            "text": "Limits and DR checked; ADRs written"
+        }
+    ],
+    "next": [
+        "design-lld-authoring",
+        "quality-security-review (early threat pass)"
+    ]
+}

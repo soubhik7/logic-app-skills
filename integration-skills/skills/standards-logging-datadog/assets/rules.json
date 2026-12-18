@@ -1,0 +1,139 @@
+{
+    "$schema": "../../logicapps-catalog/assets/schema/rules.schema.json",
+    "schemaVersion": 1,
+    "name": "standards-logging-datadog",
+    "legacyName": "logicapp-logging-datadog",
+    "group": "standards",
+    "title": "Logging to Datadog (sink override)",
+    "description": "Direct Datadog sink (exception) - send workflow log/error events straight to the Datadog Logs HTTP intake instead of the Common Azure Logger, keeping the project's Try/Catch structure, correlation ids, severity and failure isolation. Covers payload shape, API key handling, tags, settings and retry/failure rules. Use ONLY when the approved Design Brief explicitly decides a direct Datadog call. An LLD that just says 'logged in Datadog' means the Common Logger (standards-logging), which forwards to Datadog.",
+    "status": "approved",
+    "since": "1.0.0",
+    "phase": "build",
+    "profiles": [
+        "A",
+        "B"
+    ],
+    "summary": "Exception: direct calls to the Datadog Logs intake instead of the Common Logger, only when the Design Brief decides it. 'Logged in Datadog' in an LLD = Common Logger (standards-logging).",
+    "whenToUse": [
+        "The approved Design Brief explicitly decides direct Datadog intake calls (no Common Logger) and records the decision (D-n)"
+    ],
+    "loadFirst": [
+        "standards-project",
+        "standards-logging"
+    ],
+    "contract": {
+        "provides": [
+            "pattern:logging-datadog"
+        ],
+        "modes": [
+            "create"
+        ]
+    },
+    "related": [
+        "logicapps-error-handling",
+        "quality-security-review",
+        "platform-monitoring-operations",
+        "logicapps-catalog"
+    ],
+    "catalogRefs": [
+        "pattern.logging.datadog",
+        "endpoint.datadogLogsIntake",
+        "appsetting.datadogFamily",
+        "setting.secureData"
+    ],
+    "rules": [
+        {
+            "id": "DDG-01",
+            "level": "must",
+            "text": "An LLD saying logs/errors go to Datadog means the Common Azure Logger via APIM (loggerApimURL), which forwards to Datadog - use standards-logging, not this skill (company standard; all P2F and SF reference builds do this). Use this skill only when the approved Design Brief explicitly decides a direct Datadog intake call; record it as a numbered decision and do not add Common Logger calls as well unless the Brief says both."
+        },
+        {
+            "id": "DDG-02",
+            "level": "must",
+            "text": "Same log points (Received, Delivered, Error where required; 'errors only' if the LLD says so), same SourceData/LoggingData variables, same correlation id, same Catch structure."
+        },
+        {
+            "id": "DDG-03",
+            "level": "must",
+            "text": "A logging failure never fails the business flow: isolate with Handle_Datadog_Error-<Stage> Compose 'Terminator' (runAfter FAILED/TIMEDOUT), excluded from Catch's error filter."
+        },
+        {
+            "id": "DDG-04",
+            "level": "must",
+            "text": "Verify the intake URL for your Datadog site (https://http-intake.logs.<site>/api/v2/logs) and the field names against Datadog docs; the body is a JSON array of events."
+        },
+        {
+            "id": "DDG-05",
+            "level": "must",
+            "text": "status info / warn / error; keep payloads flat and small (~1 MB per event, 5 MB per request - verify); no full message bodies, no PII/secrets."
+        },
+        {
+            "id": "DDG-06",
+            "level": "should",
+            "text": "Prefer calling Datadog through APIM / a shared logging endpoint if the platform hides API keys there (ask); a direct call needs datadogApiKey as a Key Vault reference and secured inputs."
+        },
+        {
+            "id": "DDG-07",
+            "level": "must",
+            "text": "Settings in all env files: datadogLogsUrl, datadogApiKey, environment, LogicAppName."
+        },
+        {
+            "id": "DDG-08",
+            "level": "must",
+            "text": "retryPolicy none so a Datadog outage never stalls processing."
+        },
+        {
+            "id": "DDG-09",
+            "level": "should",
+            "text": "Batch/Foreach: log failures per item from the item's Catch scope plus one batch summary (received, succeeded, failed, dead-lettered); no per-item success logs unless required."
+        },
+        {
+            "id": "DDG-10",
+            "level": "info",
+            "text": "Datadog dashboards/monitors are provisioned outside the repo - list as an operations dependency."
+        }
+    ],
+    "tests": [
+        {
+            "id": "DDG-T1",
+            "scenario": "Datadog unreachable",
+            "expected": "flow still completes, message settled"
+        },
+        {
+            "id": "DDG-T2",
+            "scenario": "invalid API key",
+            "expected": "same as T1"
+        },
+        {
+            "id": "DDG-T3",
+            "scenario": "error event",
+            "expected": "payload fields present, no secrets/PII"
+        },
+        {
+            "id": "DDG-T4",
+            "scenario": "multiple events in a run",
+            "expected": "identical correlation id"
+        }
+    ],
+    "checklist": [
+        {
+            "id": "DDG-CL-1",
+            "text": "Sink decision recorded in the Design Brief"
+        },
+        {
+            "id": "DDG-CL-2",
+            "text": "Isolation handler after every Datadog call"
+        },
+        {
+            "id": "DDG-CL-3",
+            "text": "API key in Key Vault; inputs secured"
+        },
+        {
+            "id": "DDG-CL-4",
+            "text": "Tests DDG-T1..T4 in the scenario matrix"
+        }
+    ],
+    "next": [
+        "platform-monitoring-operations"
+    ]
+}

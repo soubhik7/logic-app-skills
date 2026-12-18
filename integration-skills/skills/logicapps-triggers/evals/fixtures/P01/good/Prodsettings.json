@@ -1,0 +1,22 @@
+[
+  {
+    "name": "LogicAppName",
+    "value": "logic-demo-prod-01",
+    "slotSetting": false
+  },
+  {
+    "name": "environment",
+    "value": "PROD",
+    "slotSetting": false
+  },
+  {
+    "name": "serviceBus_connectionString",
+    "value": "@Microsoft.KeyVault(SecretUri=https://kv-demo-prod.vault.azure.net/secrets/sb-conn)",
+    "slotSetting": false
+  },
+  {
+    "name": "ordersQueueName",
+    "value": "sbq-orders-prod",
+    "slotSetting": false
+  }
+]

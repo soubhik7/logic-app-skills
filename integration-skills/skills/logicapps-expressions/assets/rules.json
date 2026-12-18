@@ -1,0 +1,188 @@
+{
+    "$schema": "../../logicapps-catalog/assets/schema/rules.schema.json",
+    "schemaVersion": 1,
+    "name": "logicapps-expressions",
+    "legacyName": "logicapp-expressions",
+    "group": "logicapps",
+    "title": "Expressions",
+    "description": "Workflow Definition Language expression rules and tested patterns for this project - syntax forms (@ vs @{} interpolation), null-safe access ?[...], coalesce, string/date/collection/JSON/XML functions, item()/items('Loop') scope in nested Select and Foreach, multi-line expressions, escaping, keys that contain dots, and common mistakes. Use whenever writing or debugging any \"@...\" expression.",
+    "status": "approved",
+    "since": "1.0.0",
+    "phase": "build",
+    "profiles": [
+        "A",
+        "B"
+    ],
+    "summary": "Workflow Definition Language expression rules and tested patterns: @ vs @{} interpolation, null-safe access, coalesce, string/date/collection/JSON/XML functions, multi-line expressions, escaping, StarterKit patterns and common mistakes. Function reference: catalog expression-functions.json; syntax/patterns/pitfalls: expressions.json.",
+    "whenToUse": [
+        "Writing or debugging any \"@...\" expression"
+    ],
+    "loadFirst": [
+        "standards-project"
+    ],
+    "related": [
+        "logicapps-conditions",
+        "logicapps-loops",
+        "logicapps-troubleshooting",
+        "governance-grounding",
+        "logicapps-catalog"
+    ],
+    "catalogRefs": [
+        "expr.*"
+    ],
+    "findingRefs": [
+        "finding.F-020",
+        "finding.F-025"
+    ],
+    "decisionTables": [
+        {
+            "id": "EXP-DT-syntax",
+            "title": "Syntax forms",
+            "rows": [
+                {
+                    "form": "\"@expr\"",
+                    "meaning": "evaluates; keeps its type (object/array/number/bool)",
+                    "use": "whole value is one expression"
+                },
+                {
+                    "form": "\"text @{expr} text\"",
+                    "meaning": "interpolation; always a string",
+                    "use": "embedding in text, object leaves (Profile A envelope)"
+                },
+                {
+                    "form": "\"@@\"",
+                    "meaning": "literal @",
+                    "use": "ParseJson schema keys such as @@odata.nextLink"
+                },
+                {
+                    "form": "'it''s'",
+                    "meaning": "single quote escape",
+                    "use": "always double the quote"
+                }
+            ]
+        }
+    ],
+    "rules": [
+        {
+            "id": "EXP-01",
+            "level": "must",
+            "text": "String literals inside expressions use single quotes; JSON strings use double quotes (escape \\\" when needed)."
+        },
+        {
+            "id": "EXP-02",
+            "level": "must",
+            "text": "Null-safety: ?[] on every hop of external data; coalesce defaults '' / json('[]') / json('{}'); first()/last() on [] return null; body('A')['x'] without ? throws when missing."
+        },
+        {
+            "id": "EXP-03",
+            "level": "must",
+            "text": "Logger body keys such as \"correlations.correlationId\" are flat dotted names - keep exactly.",
+            "profiles": [
+                "A"
+            ]
+        },
+        {
+            "id": "EXP-04",
+            "level": "must",
+            "text": "Generate timestamps in UTC; use HH (24h) not hh."
+        },
+        {
+            "id": "EXP-05",
+            "level": "info",
+            "text": "div(int, int) is integer division - use 1024.0 for float."
+        },
+        {
+            "id": "EXP-06",
+            "level": "must",
+            "text": "xml() needs a single root and valid element names: xml(json(concat('{\"Root\":', string(coalesce(body, json('{}'))), '}')))."
+        },
+        {
+            "id": "EXP-07",
+            "level": "must",
+            "text": "Use the function reference (catalog) for names/signatures; newer functions (chunk, sort, reverse, isInt, isFloat, nthIndexOf, decimal, dateDifference, parseDateTime) are verifyBeforeUse."
+        },
+        {
+            "id": "EXP-08",
+            "level": "should",
+            "text": "Split very long expressions (> ~8192 chars or unreadable) into Compose steps or move into tested custom code."
+        },
+        {
+            "id": "EXP-09",
+            "level": "must",
+            "text": "Service Bus contentData is parsed only for JSON content type; otherwise json(base64ToString(...)).",
+            "profiles": [
+                "A"
+            ]
+        },
+        {
+            "id": "EXP-10",
+            "level": "must",
+            "text": "Inside a nested Select in a Foreach use items('Loop') for the outer item; item() is the Select element."
+        },
+        {
+            "id": "EXP-11",
+            "level": "must",
+            "text": "Move literal dates/tunables (bootstrap watermarks, cadences) into app settings."
+        },
+        {
+            "id": "EXP-12",
+            "level": "info",
+            "text": "Connector results can be flat or wrapped in body: coalesce both shapes (ADO /httprequest)."
+        }
+    ],
+    "checklist": [
+        {
+            "id": "EXP-CL-1",
+            "text": "Every external-sourced path uses ?[]"
+        },
+        {
+            "id": "EXP-CL-2",
+            "text": "coalesce on all collection inputs"
+        },
+        {
+            "id": "EXP-CL-3",
+            "text": "Types explicit where compared"
+        },
+        {
+            "id": "EXP-CL-4",
+            "text": "Every referenced action/variable exists (run logicapps-validate)"
+        }
+    ],
+    "next": [
+        "logicapps-validate"
+    ],
+    "notes": [
+        {
+            "at": "Syntax rules",
+            "text": "| `\"@expr\"` | Evaluates; result keeps its type (object/array/number/bool) | whole value is one expression, e.g. `\"uri\": \"@appsetting('X')\"` |"
+        },
+        {
+            "at": "Syntax rules",
+            "text": "- Multi-line expressions are allowed (project uses `\\n`/tabs for readability in `concat`, `if`)."
+        },
+        {
+            "at": "Strings",
+            "text": "`concat`, `toUpper`, `toLower`, `trim`, `replace(s, old, new)`, `substring(s, start, len)`, `slice(s, start, end)`, `split(s, ',')`, `indexOf`, `startsWith`, `endsWith`, `contains`, `length`, `base64(s)`, `base64ToString`, `uriComponent`, `guid()`, `formatNumber(n, '0.00')`, `string(x)`."
+        },
+        {
+            "at": "Date/time",
+            "text": "`utcNow()`, `formatDateTime(ts, 'yyyy-MM-ddTHH:mm:ssZ')`, `addDays/addHours/addMinutes(ts, n)`, `convertTimeZone(ts, 'UTC', 'W. Europe Standard Time', 'yyyy-MM-dd')`, `ticks()`, `dayOfWeek()`. Always generate timestamps in UTC. Use `HH` (24h) not `hh`."
+        },
+        {
+            "at": "Math/logic",
+            "text": "`add sub mul div mod min max`, `int float bool string`, `and or not equals less greater lessOrEquals greaterOrEquals`, `if(cond, a, b)`, `coalesce(a, b, ...)`, `empty(x)`. `div(int, int)` is integer division - use `1024.0` for float."
+        },
+        {
+            "at": "JSON / XML",
+            "text": "`json(str|xml)`, `string(obj)`, `xml(json)`, `xpath(xml, '/a/b/text()')`, `addProperty(obj,'k',v)`, `setProperty`, `removeProperty`."
+        },
+        {
+            "at": "Patterns seen in the StarterKit workflows",
+            "text": "- `items('Loop')['field']` (no `?`) appears in the sync workflows and throws when a column is absent; use `?['field']`."
+        },
+        {
+            "at": "Common failure modes",
+            "text": "6. Variables referenced before `Set_*` ran (runAfter ordering wrong)."
+        }
+    ]
+}

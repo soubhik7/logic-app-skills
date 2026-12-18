@@ -1,0 +1,211 @@
+{
+    "$schema": "../../logicapps-catalog/assets/schema/rules.schema.json",
+    "schemaVersion": 1,
+    "name": "logicapps-conditions",
+    "legacyName": "logicapp-conditions",
+    "group": "logicapps",
+    "title": "Conditions & Branching",
+    "description": "All branching patterns for Logic Apps Standard in this project - If (and/or/not JSON shapes, comparison operators, else), Switch (cases/default), expression-level branching with if()/coalesce, runAfter-based branching, and the project's recoverable vs non-recoverable error decision (every branch that handles a Service Bus message ends in Complete or Dead-letter). Use when adding any conditional logic.",
+    "status": "approved",
+    "since": "1.0.0",
+    "phase": "build",
+    "profiles": [
+        "A",
+        "B"
+    ],
+    "summary": "If (and/or/not, comparison operators, else), Switch (cases/default), expression-level if()/coalesce(), runAfter-based branching, the StarterKit condition patterns and the recoverable vs non-recoverable decision. Operators and patterns: catalog conditions.json.",
+    "whenToUse": [
+        "Adding any conditional logic"
+    ],
+    "loadFirst": [
+        "standards-project"
+    ],
+    "contract": {
+        "provides": [
+            "pattern:condition"
+        ],
+        "modes": [
+            "create"
+        ]
+    },
+    "related": [
+        "logicapps-error-handling",
+        "logicapps-expressions",
+        "logicapps-loops",
+        "logicapps-http-api",
+        "logicapps-catalog"
+    ],
+    "catalogRefs": [
+        "cond.*",
+        "action.if",
+        "action.switch"
+    ],
+    "rules": [
+        {
+            "id": "COND-01",
+            "level": "must",
+            "text": "If expression = object tree of and/or/not with comparison leaves (equals, greater, greaterOrEquals, less, lessOrEquals, contains, startsWith, endsWith); each leaf takes exactly two operands [left, right]."
+        },
+        {
+            "id": "COND-02",
+            "level": "must",
+            "text": "Literals keep their JSON type: 0 != '0'; cast mismatched types with string()/int()."
+        },
+        {
+            "id": "COND-03",
+            "level": "must",
+            "text": "not wraps a single node: {\"not\": {\"equals\": [\"@variables('X')\", \"\"]}}."
+        },
+        {
+            "id": "COND-04",
+            "level": "may",
+            "text": "Compute a complex boolean in one expression and compare to true (Condition-Check_Recoverable_Error)."
+        },
+        {
+            "id": "COND-05",
+            "level": "must",
+            "text": "Include else whenever the false path has meaning (missing data, no receiver); silent false = silent data loss. An empty else only for a deliberate no-op, named accordingly."
+        },
+        {
+            "id": "COND-06",
+            "level": "must",
+            "text": "Every If branch that handles a Service Bus message ends in Complete or Dead-letter.",
+            "profiles": [
+                "A"
+            ]
+        },
+        {
+            "id": "COND-07",
+            "level": "must",
+            "text": "Branch actions have independent runAfter chains (first action {}) and globally unique names."
+        },
+        {
+            "id": "COND-08",
+            "level": "info",
+            "text": "The If shows Succeeded when a branch ran; a failing inner action makes the If Failed."
+        },
+        {
+            "id": "COND-09",
+            "level": "should",
+            "text": "Use Switch for one value against 3+ constants; else nested If. Case values are literal constants and case-sensitive -> normalise with toLower(); always a default that logs + completes/dead-letters; case keys unique."
+        },
+        {
+            "id": "COND-10",
+            "level": "should",
+            "text": "Use expression-level if()/coalesce() for value selection; use an If action only when branches contain actions."
+        },
+        {
+            "id": "COND-11",
+            "level": "info",
+            "text": "runAfter branching (FAILED/TIMEDOUT handlers) is for error paths, not business decisions."
+        },
+        {
+            "id": "COND-12",
+            "level": "must",
+            "text": "Child workflow / tolerant calls: If runAfter [Succeeded, Failed, TimedOut] and test outputs('Call')?['statusCode'] = 200; else append the error.",
+            "profiles": [
+                "B"
+            ]
+        },
+        {
+            "id": "COND-13",
+            "level": "must",
+            "text": "Fixed-set membership: delimiter-wrapped contains with the haystack first; normalise case on the needle.",
+            "profiles": [
+                "B"
+            ]
+        },
+        {
+            "id": "COND-14",
+            "level": "must",
+            "text": "Previous-action outcome tests use actions('X')?['status'] equals 'Succeeded' and require the consumer to runAfter [Succeeded, Failed].",
+            "profiles": [
+                "B"
+            ]
+        },
+        {
+            "id": "COND-15",
+            "level": "info",
+            "text": "runAfter status text is case-insensitive (Succeeded / SUCCEEDED both occur); use one spelling per workflow."
+        },
+        {
+            "id": "COND-16",
+            "level": "must",
+            "text": "Profile A Catch decision: recoverable = root-cause statusCode in 401, 429, 500, 502, 503, 504 -> Dead-letter (reason + description <= 3700 chars) + Error log + Terminate mapped code; everything else (other 4xx, transform/schema/expression failures without statusCode, no receiver) is non-recoverable -> Complete + Error log + Terminate 400. Copy Condition-Check_Recoverable_Error from catalog cond.pattern.recoverableError.",
+            "profiles": [
+                "A"
+            ]
+        },
+        {
+            "id": "COND-17",
+            "level": "must",
+            "text": "Profile B decision: caller error 4xx -> respond 400/422; 5xx/timeout -> 500/502.",
+            "profiles": [
+                "B"
+            ]
+        }
+    ],
+    "checklist": [
+        {
+            "id": "COND-CL-1",
+            "text": "Null-safe operands (?[] + coalesce)"
+        },
+        {
+            "id": "COND-CL-2",
+            "text": "Types match in equals"
+        },
+        {
+            "id": "COND-CL-3",
+            "text": "else/default present and handled"
+        },
+        {
+            "id": "COND-CL-4",
+            "text": "Message lock resolved in every branch (A) / every path responds (B)"
+        },
+        {
+            "id": "COND-CL-5",
+            "text": "Branch action names globally unique"
+        }
+    ],
+    "next": [
+        "logicapps-error-handling"
+    ],
+    "notes": [
+        {
+            "at": "If (project form)",
+            "text": "- `expression` is an object tree of `and` / `or` / `not` with a comparison leaf: `equals`, `greater`, `greaterOrEquals`, `less`, `lessOrEquals`, `contains`, `startsWith`, `endsWith`. Each leaf takes exactly two operands `[left, right]`."
+        },
+        {
+            "at": "If (project form)",
+            "text": "- Leaf operands are expressions (`\"@...\"`) or literals. Literals keep their JSON type: `0` (number) != `\"0\"` (string). `equals` of mismatched types is false — cast with `string()`/`int()`."
+        },
+        {
+            "at": "If (project form)",
+            "text": "- Nest `and`/`or` as needed: `{ \"and\": [ {...}, { \"or\": [ {...}, {...} ] } ] }`."
+        },
+        {
+            "at": "Common leaf patterns",
+            "text": "| array has items | `{\"greater\": [\"@length(coalesce(<arr>, json('[]')))\", 0]}` |"
+        },
+        {
+            "at": "Patterns used in the StarterKit workflows (Profile B, all seen in the repo)",
+            "text": "| child workflow / call succeeded | `{\"equals\": [\"@outputs('Call_fetch')?['statusCode']\", 200]}` on an `If` whose `runAfter` lists `Succeeded, Failed, TimedOut` (the `If` decides; `else` appends the error) |"
+        },
+        {
+            "at": "Patterns used in the StarterKit workflows (Profile B, all seen in the repo)",
+            "text": "| value is one of a fixed set | `{\"contains\": [\"\\|LIST\\|GET\\|\", \"@concat('\\|', toUpper(coalesce(<x>, '')), '\\|')\"]}` - haystack first, delimiter-wrapped so `GE` cannot match `GET`; wrap in `not` for exclusion lists (`\\|done\\|closed\\|cancelled\\|...\\|`) |"
+        },
+        {
+            "at": "Patterns used in the StarterKit workflows (Profile B, all seen in the repo)",
+            "text": "| nothing was filtered out | `{\"equals\": [\"@length(body('Parse')?['value'])\", \"@length(body('Filter'))\"]}` (both operands are expressions) |"
+        },
+        {
+            "at": "Patterns used in the StarterKit workflows (Profile B, all seen in the repo)",
+            "text": "| row does not exist yet | `{\"equals\": [\"@length(coalesce(first(body('Query_SQL')), json('[]')))\", 0]}` |"
+        },
+        {
+            "at": "Patterns used in the StarterKit workflows (Profile B, all seen in the repo)",
+            "text": "- Optional property on an object: `@if(empty(x), obj, setProperty(obj, 'key', x))` instead of an `If` action."
+        }
+    ]
+}

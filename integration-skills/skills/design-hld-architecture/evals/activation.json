@@ -1,0 +1,122 @@
+{
+  "schemaVersion": 1,
+  "skill": "design-hld-architecture",
+  "reviewStatus": "draft",
+  "note": "Generated from whenToUse / description / decision tables (should) and notFor / nearest skills / off-domain (should_not). A skill owner reviews, edits and sets reviewStatus to reviewed.",
+  "thresholds": {
+    "shouldPickRate": 0.8,
+    "shouldNotPickRate": 0.2
+  },
+  "should": [
+    {
+      "id": "S01",
+      "prompt": "Help me with this: after requirements are confirmed (Phase 2)."
+    },
+    {
+      "id": "S02",
+      "prompt": "When the user supplies an HLD to validate (list gaps instead of rewriting)?"
+    },
+    {
+      "id": "S03",
+      "prompt": "Help me with this: requirements are confirmed,."
+    },
+    {
+      "id": "S04",
+      "prompt": "Help me with this: the user supplies an HLD to validate."
+    },
+    {
+      "id": "S05",
+      "prompt": "Help me decide: Decision guide (record each as an ADR) - for my HLD / Architecture work."
+    },
+    {
+      "id": "S06",
+      "prompt": "Draft the HLD template for this integration."
+    },
+    {
+      "id": "S07",
+      "prompt": "What does the project standard say here: Use fenced mermaid blocks (flowchart LR, sequenceDiagram) so diagrams stay in the repo?"
+    },
+    {
+      "id": "S08",
+      "prompt": "What does the project standard say here: Every REQ/NFR maps to a component or decision (none orphaned)?"
+    },
+    {
+      "id": "S09",
+      "prompt": "What does the project standard say here: Every hop states protocol, auth, retry, failure disposition and idempotency?"
+    },
+    {
+      "id": "S10",
+      "prompt": "What does the project standard say here: Reuse shared components (Logger, APIM, Smart Router, Key Vault, Service Bus namespace) - name them, do not re-invent?"
+    },
+    {
+      "id": "S11",
+      "prompt": "What does the project standard say here: Resource names follow project standards / manifest.yml?"
+    },
+    {
+      "id": "S12",
+      "prompt": "I need the HLD / Architecture rules for this Logic Apps / Azure integration task: Produce or review a High-Level Design: context diagram, component and integration-style choices, platform fit, reuse of shared services, sequence diagram, envir"
+    }
+  ],
+  "should_not": [
+    {
+      "id": "N01",
+      "prompt": "Help me with this: the user has an HLD/requirements but no LLD.",
+      "source": "near-miss",
+      "belongsTo": "design-lld-authoring"
+    },
+    {
+      "id": "N02",
+      "prompt": "Help me with this: any new workflow.",
+      "source": "near-miss",
+      "belongsTo": "logicapps-error-handling"
+    },
+    {
+      "id": "N03",
+      "prompt": "Help me with this: the user hands over a BRD, HLD, LLD, meeting notes or diagram.",
+      "source": "near-miss",
+      "belongsTo": "orchestration-sdlc"
+    },
+    {
+      "id": "N04",
+      "prompt": "I am during HLD - what do I need to do?",
+      "source": "near-miss",
+      "belongsTo": "quality-security-review"
+    },
+    {
+      "id": "N05",
+      "prompt": "Help me with this: skills/orchestration-lld-build/scripts/Get-CapabilityMap.ps1 reports a GAP (no skill provides a capability).",
+      "source": "near-miss",
+      "belongsTo": "standards-shared-assets"
+    },
+    {
+      "id": "N06",
+      "prompt": "Help me with this: the LLD exposes an API to a consumer through APIM (an APIM row in the integration component table, an API URL in the connectivity section).",
+      "source": "near-miss",
+      "belongsTo": "apim-api-design"
+    },
+    {
+      "id": "N07",
+      "prompt": "Explain how Kubernetes horizontal pod autoscaling decides the replica count.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N08",
+      "prompt": "Fix the state update bug in this React component that renders twice.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N09",
+      "prompt": "Write a SQL window function that ranks salespeople by monthly revenue.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N10",
+      "prompt": "Summarise the meeting notes from yesterday into three bullet points.",
+      "source": "off-domain",
+      "belongsTo": null
+    }
+  ]
+}

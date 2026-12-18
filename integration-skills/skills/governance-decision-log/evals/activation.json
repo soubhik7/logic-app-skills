@@ -1,0 +1,134 @@
+{
+  "schemaVersion": 1,
+  "skill": "governance-decision-log",
+  "reviewStatus": "draft",
+  "note": "Generated from whenToUse / description / decision tables (should) and notFor / nearest skills / off-domain (should_not). A skill owner reviews, edits and sets reviewStatus to reviewed.",
+  "thresholds": {
+    "shouldPickRate": 0.8,
+    "shouldNotPickRate": 0.2
+  },
+  "should": [
+    {
+      "id": "S01",
+      "prompt": "I am recording a design choice, default, assumption, deviation from the LLD, open question / GAP, or Gate A / Gate B - what do I need to do?"
+    },
+    {
+      "id": "S02",
+      "prompt": "I am starting a session on an integration (review pending decisions and reconciliation.md first) - what do I need to do?"
+    },
+    {
+      "id": "S03",
+      "prompt": "I am changing an earlier decision (propose a superseding entry) - what do I need to do?"
+    },
+    {
+      "id": "S04",
+      "prompt": "I am explaining to a person how to approve a decision - what do I need to do?"
+    },
+    {
+      "id": "S05",
+      "prompt": "Help me with this: a choice, default, assumption, deviation, GAP or Gate A/B is made for an integration, and at session start to review pending decisions."
+    },
+    {
+      "id": "S06",
+      "prompt": "Help me decide: Which entry type - for my Decision log (inner-loop decision store) work."
+    },
+    {
+      "id": "S07",
+      "prompt": "Help me decide: verify expressions (joined with ' && ') - for my Decision log (inner-loop decision store) work."
+    },
+    {
+      "id": "S08",
+      "prompt": "Help me decide: Reconciliation findings - for my Decision log (inner-loop decision store) work."
+    },
+    {
+      "id": "S09",
+      "prompt": "Draft the Decision entry (written by Add-DecisionEntry.ps1) for this integration."
+    },
+    {
+      "id": "S10",
+      "prompt": "Help me with this: read state."
+    },
+    {
+      "id": "S11",
+      "prompt": "Help me with this: wait for approval."
+    },
+    {
+      "id": "S12",
+      "prompt": "Help me with this: build and cite."
+    }
+  ],
+  "should_not": [
+    {
+      "id": "N01",
+      "prompt": "I am changing skills or standards (use governance-skill-learning) - what do I need to do?",
+      "source": "notFor",
+      "belongsTo": "governance-skill-learning"
+    },
+    {
+      "id": "N02",
+      "prompt": "I am answering readiness questions (questions.json, design-lld-readiness) - what do I need to do?",
+      "source": "notFor",
+      "belongsTo": "design-lld-readiness"
+    },
+    {
+      "id": "N03",
+      "prompt": "Help me with this: any non-trivial or complex workflow request.",
+      "source": "near-miss",
+      "belongsTo": "design-intake"
+    },
+    {
+      "id": "N04",
+      "prompt": "Help me with this: at the start of every task (integrity check).",
+      "source": "near-miss",
+      "belongsTo": "governance-skills"
+    },
+    {
+      "id": "N05",
+      "prompt": "Help me with this: need the exact JSON shape, designer settings, operationId, parameters or expression signature.",
+      "source": "near-miss",
+      "belongsTo": "logicapps-catalog"
+    },
+    {
+      "id": "N06",
+      "prompt": "Help me with this: after requirements are confirmed (Phase 2).",
+      "source": "near-miss",
+      "belongsTo": "design-hld-architecture"
+    },
+    {
+      "id": "N07",
+      "prompt": "Help me with this: before the LLD build orchestrator extracts a solution/workflow spec (step 0 of orchestration-lld-build).",
+      "source": "near-miss",
+      "belongsTo": "design-lld-readiness"
+    },
+    {
+      "id": "N08",
+      "prompt": "Help me with this: the capability map shows GAP or PARTIAL for a connector operation, trigger or action.",
+      "source": "near-miss",
+      "belongsTo": "governance-skill-learning"
+    },
+    {
+      "id": "N09",
+      "prompt": "Explain how Kubernetes horizontal pod autoscaling decides the replica count.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N10",
+      "prompt": "Fix the state update bug in this React component that renders twice.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N11",
+      "prompt": "Write a SQL window function that ranks salespeople by monthly revenue.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N12",
+      "prompt": "Summarise the meeting notes from yesterday into three bullet points.",
+      "source": "off-domain",
+      "belongsTo": null
+    }
+  ]
+}

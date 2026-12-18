@@ -1,0 +1,122 @@
+{
+  "schemaVersion": 1,
+  "skill": "governance-grounding",
+  "reviewStatus": "draft",
+  "note": "Generated from whenToUse / description / decision tables (should) and notFor / nearest skills / off-domain (should_not). A skill owner reviews, edits and sets reviewStatus to reviewed.",
+  "thresholds": {
+    "shouldPickRate": 0.8,
+    "shouldNotPickRate": 0.2
+  },
+  "should": [
+    {
+      "id": "S01",
+      "prompt": "Help me with this: immediately after standards-project."
+    },
+    {
+      "id": "S02",
+      "prompt": "Help me with this: whenever generating workflow.json, settings, connections, maps or tests from an LLD/description."
+    },
+    {
+      "id": "S03",
+      "prompt": "Help me with this: whenever a token (operationId, parameter, function, endpoint, name, limit) has no source yet."
+    },
+    {
+      "id": "S04",
+      "prompt": "Help me decide: Source hierarchy (highest wins; stop at the first that answers) - for my Grounding (no invention) work."
+    },
+    {
+      "id": "S05",
+      "prompt": "Help me decide: Evidence tiers (verified-registry.json) - for my Grounding (no invention) work."
+    },
+    {
+      "id": "S06",
+      "prompt": "Help me decide: Evidence tags used in text and tables - for my Grounding (no invention) work."
+    },
+    {
+      "id": "S07",
+      "prompt": "Draft the Evidence register (Design Brief section 13) for this integration."
+    },
+    {
+      "id": "S08",
+      "prompt": "Help me with this: search the repo for an existing use (operationId, action type, parameter)."
+    },
+    {
+      "id": "S09",
+      "prompt": "Help me with this: ask the user (batched): add the action in the designer on a scratch workflow and paste the JSON, or name an existing workflow that does it."
+    },
+    {
+      "id": "S10",
+      "prompt": "Help me with this: if documentation retrieval is available, fetch the exact page, copy the shape, cite it in the evidence register."
+    },
+    {
+      "id": "S11",
+      "prompt": "What does the project standard say here: Produce from memory: operationIds and their parameters?"
+    },
+    {
+      "id": "S12",
+      "prompt": "What does the project standard say here: Fabricate secrets, hosts, URLs, client ids, ServerName, partner ids, SFTP paths or queue properties?"
+    }
+  ],
+  "should_not": [
+    {
+      "id": "N01",
+      "prompt": "Help me with this: design Brief is APPROVED (Gate 3 passed) and the user wants to generate the workflow.json from a spec file.",
+      "source": "near-miss",
+      "belongsTo": "logicapps-workflow-generator"
+    },
+    {
+      "id": "N02",
+      "prompt": "Help me with this: need the exact JSON shape, designer settings, operationId, parameters or expression signature.",
+      "source": "near-miss",
+      "belongsTo": "logicapps-catalog"
+    },
+    {
+      "id": "N03",
+      "prompt": "Help me with this: at the start of every task (integrity check).",
+      "source": "near-miss",
+      "belongsTo": "governance-skills"
+    },
+    {
+      "id": "N04",
+      "prompt": "Help me with this: the capability map shows GAP or PARTIAL for a connector operation, trigger or action.",
+      "source": "near-miss",
+      "belongsTo": "governance-skill-learning"
+    },
+    {
+      "id": "N05",
+      "prompt": "Help me with this: after building a workflow and before declaring it done, especially for complex designs.",
+      "source": "near-miss",
+      "belongsTo": "quality-traceability-testing"
+    },
+    {
+      "id": "N06",
+      "prompt": "Help me with this: before declaring any workflow complete.",
+      "source": "near-miss",
+      "belongsTo": "quality-gates"
+    },
+    {
+      "id": "N07",
+      "prompt": "Explain how Kubernetes horizontal pod autoscaling decides the replica count.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N08",
+      "prompt": "Fix the state update bug in this React component that renders twice.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N09",
+      "prompt": "Write a SQL window function that ranks salespeople by monthly revenue.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N10",
+      "prompt": "Summarise the meeting notes from yesterday into three bullet points.",
+      "source": "off-domain",
+      "belongsTo": null
+    }
+  ]
+}

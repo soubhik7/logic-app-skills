@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "skill": "logicapps-http-api",
+  "reviewStatus": "draft",
+  "cases": [
+    {
+      "id": "NFR-SEC-02",
+      "nfr": "SEC-02",
+      "appliesTo": [
+        "P01",
+        "P03"
+      ],
+      "graders": [
+        {
+          "id": "no-callback-sig",
+          "type": "regex",
+          "path": "**/*",
+          "pattern": "[?&]sig=[A-Za-z0-9%+/=_-]{10,}",
+          "expect": "nomatch"
+        }
+      ]
+    },
+    {
+      "id": "NFR-OBS-01",
+      "nfr": "OBS-01",
+      "appliesTo": [
+        "P01"
+      ],
+      "graders": [
+        {
+          "id": "judge-correlation",
+          "type": "judge"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,40 @@
+{
+  "definition": {
+    "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+    "contentVersion": "1.0.0.0",
+    "triggers": {
+      "Recurrence_Every_30_Min": {
+        "type": "Recurrence",
+        "recurrence": { "frequency": "Minute", "interval": 30, "timeZone": "UTC" },
+        "runtimeConfiguration": { "concurrency": { "runs": 1 } }
+      }
+    },
+    "actions": {
+      "Try": {
+        "type": "Scope",
+        "actions": {
+          "HTTP_Get_Open_Orders": {
+            "type": "Http",
+            "inputs": {
+              "method": "GET",
+              "uri": "@{appsetting('OrdersApiBaseUrl')}/orders?status=open",
+              "retryPolicy": { "type": "fixed", "count": 3, "interval": "PT10S" }
+            }
+          }
+        }
+      },
+      "Catch": {
+        "type": "Scope",
+        "runAfter": { "Try": [ "FAILED", "TIMEDOUT" ] },
+        "actions": {
+          "Terminate_Failed": {
+            "type": "Terminate",
+            "inputs": { "runStatus": "Failed", "runError": { "code": "500", "message": "Status sync failed." } }
+          }
+        }
+      }
+    },
+    "outputs": {}
+  },
+  "kind": "Stateful"
+}

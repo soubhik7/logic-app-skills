@@ -1,0 +1,67 @@
+{
+  "schemaVersion": 1,
+  "skill": "logicapps-validate",
+  "reviewStatus": "draft",
+  "cases": [
+    {
+      "id": "P01",
+      "mode": "tool",
+      "title": "Clean HTTP API project passes",
+      "rules": [
+        "VAL-02"
+      ],
+      "inputs": [
+        "tests/validator/cases/01-pass-http-api"
+      ],
+      "command": [
+        "{skill}/scripts/validate-logicapp.ps1",
+        "-Root",
+        "{root}/tests/validator/cases/01-pass-http-api"
+      ],
+      "expectExit": [
+        0
+      ],
+      "graders": []
+    },
+    {
+      "id": "P02",
+      "mode": "tool",
+      "title": "Hard-coded endpoint and credential fail",
+      "rules": [
+        "VAL-02"
+      ],
+      "inputs": [
+        "tests/validator/cases/04-fail-hardcoded-endpoint-and-credential"
+      ],
+      "command": [
+        "{skill}/scripts/validate-logicapp.ps1",
+        "-Root",
+        "{root}/tests/validator/cases/04-fail-hardcoded-endpoint-and-credential"
+      ],
+      "expectExit": [
+        1
+      ],
+      "graders": []
+    },
+    {
+      "id": "P03",
+      "mode": "tool",
+      "title": "Catch that never runs fails",
+      "rules": [
+        "VAL-02"
+      ],
+      "inputs": [
+        "tests/validator/cases/07-fail-catch-never-runs"
+      ],
+      "command": [
+        "{skill}/scripts/validate-logicapp.ps1",
+        "-Root",
+        "{root}/tests/validator/cases/07-fail-catch-never-runs"
+      ],
+      "expectExit": [
+        1
+      ],
+      "graders": []
+    }
+  ]
+}

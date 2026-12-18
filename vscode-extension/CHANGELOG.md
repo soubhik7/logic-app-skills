@@ -1,0 +1,216 @@
+# Changelog
+
+## Unreleased
+
+**A workflow designer that looks and works like the Azure Logic Apps designer.**
+
+- **Cards in the Logic Apps style.** Every step is a card with its operation's brand colour: a coloured edge stripe, an icon tile and the operation type. Scope, Condition, Switch, For each and Until have a coloured header card above a framed area that holds their steps. Condition and Switch branches start with a *True*, *False* or case card.
+- **Connectors you can read.** Arrows join the steps and are highlighted when a connected step is selected. A step that runs only after a failure, a skip or a timeout is joined by a dashed line with run-after lights; the lights' label names the step and the statuses. Parallel branches split and join with rounded fork and join lines.
+- **Pan, zoom and minimap.** Drag the canvas or use the wheel to move around, and Ctrl/⌘ + wheel to zoom at the pointer. The controls at the bottom left zoom in, zoom out, go back to 100 %, fit the whole workflow and show or hide a minimap. With the canvas focused, the arrow keys move it, + and − zoom and 0 goes back to 100 %. Opening a finding centres its step, and a new or suggested step is moved into view.
+- **Collapse scopes.** Each scope header can be collapsed into a summary card that shows how many steps it holds. One control collapses or expands every scope. A collapsed scope opens again by itself when a finding or a suggestion points inside it.
+- **A step panel like the designer's.** Clicking a card, a Switch case or a check opens the step's panel in place of the right column. The panel has the icon, an editable title, a description, *More commands* (Copy action, Delete) and four tabs. **Parameters** shows the operation's own fields in the designer's order, with required marks, expression tokens, *Advanced parameters*, a query builder for conditions, key-value and schema editors, and *Use sample payload*. **Settings** shows the sections General, Data handling, Networking, Run after (statuses as checkboxes; the canvas line turns dashed at once), Security and Tracking. **Code view** shows the JSON with line numbers and can edit it. **About** shows the connector, the operation note, *Learn more*, tags and build details. A field is saved when you leave it, and Escape closes the panel.
+- **The designer's real icons.** Triggers, actions, conditions, loops and scopes show the operation icons the Azure Logic Apps designer uses, taken from LogicAppsUX (MIT, © Microsoft). Service Bus, Blob, SFTP, SQL, Cosmos DB and MQ steps show their connector icons, and any other connector gets the designer's default connector icon. Expression, parameter and loop-item tokens use the designer's token icons too.
+- **Card badges.** Cards show the designer's footer badges: a **lock** when secure inputs or outputs are on, a **comment** with the description, a **link** with the connection name (grey: *Connection required*), and a **beaker** when testing (static results) is configured. Scope headers show the description badge.
+- Works in right-to-left languages and in every theme. No new dependencies: the layout and the build steps are unchanged.
+- Fix: *Paste corrected workflow* scrolls to the workflow editor reliably. If the smooth scroll is cut short, the view jumps to the editor.
+- Fix: plain *ghost* buttons no longer pulse and no longer get the dashed border meant for suggested steps.
+
+**Builds grounded in the LLD and the catalog, and kept up to date when the documents change.**
+
+- **The documents can change.** The outline keeps a fingerprint of every document section it was made from. When the LLD or a supporting document changes, the builder lists the sections that changed, were added or were removed, and the workflows and outline items they affect. Nothing is rebuilt or removed automatically. Accepted work is kept, and affected items are marked *changed in the LLD* until you mark them **Reviewed**. You then choose one of three actions. **Update the changed parts** sends only the changed sections and the current outline to the AI. **Analyze again** is suggested when most sections changed; accepted and saved work carries over to matching workflows and steps. **Keep the outline** leaves everything as it is.
+- **Values read from the LLD.** The analysis lists the concrete values a build needs (queue, topic and setting names, schedules, retry counts, endpoints), each with the section and quote it comes from. A value counts as *checked* only when the quote is found in the documents; unchecked values are shown as assumptions. Each analysis makes a new version of the list, so a changed value is visible.
+- **Coverage and gaps.** After the analysis, the outline lists the LLD requirement sections that no workflow, trigger, step or value refers to. An outline step that no catalog building block fits becomes a question in the outline. Answer it and re-analyze, skip the step, or tell the AI how to build it.
+- **Catalog assembly** (`logicAppBuilder.build.catalogAssembly`, on). For catalog entries that can be built from parameters, the AI gives only the values and the builder writes the definition from the catalog entry. The type, operation identity and setting shapes therefore never come from the model. Sample values from reference projects are never copied, and a required value the LLD does not give becomes `<TODO:…>`. Each suggestion is labelled *Assembled from the catalog*, *Built without AI* or *Written by the AI*.
+- **Catalog checks.** Every step and saved workflow is checked against the catalog entry it comes from: operation identity, allowed values, required parameters, and values copied from a reference sample. These findings are warnings. An expression that names an action or variable the workflow does not have is an error, because Logic Apps rejects it on save. An entity name or endpoint (queue, topic, table, path, URL…) that appears in no document, answer, LLD value, catalog entry or the workflow itself is flagged as a possible guess.
+- **Project conventions.** New steps reuse the names the project already uses: the connection names in `connections.json`, the app setting names and the action naming. The builder doesn't invent a second name for the same thing. Setting values are never read.
+- **Add settings & connections**, offered after saving, adds what the workflow needs to the project's existing `connections.json`, `host.json` and settings files. It only adds: an existing value is never changed, and a different value is listed as a conflict. Each file is first copied to `<project>.versions/_config/<time>/`, beside the project, so the copy is not deployed.
+- **Skills updated.** When the skills change, workflows saved in this workspace with an older skills version are checked again with the new skills. Nothing in them is changed. Open one to correct it, or **Acknowledge** the re-check.
+- **Search in other words.** Finding LLD sections and catalog entries also counts word forms (*orders / ordering*), parts of identifiers (*SalesOrderQueue*), joined words (*service bus / servicebus*), integration synonyms (*mail / email / smtp*) and close spellings. These always count less than an exact match. A synonym or close spelling alone never brings a section or entry into a prompt.
+
+**Fewer tokens, and answers that always parse.**
+
+- **Structured output** (`logicAppBuilder.ai.structuredOutput`, on). Claude and Gemini get the exact JSON schema for recommendations and judge verdicts, so the answer always parses and has every required field. A model that rejects the schema is asked once more without it, and the builder remembers this for that model. Copilot, watsonx and Bob keep the prompt's JSON contract. A broken answer is first repaired locally, then by a small call that sends only the broken answer; only after that is the whole request sent again. A cut-off answer is never patched into a whole one.
+- `logicAppBuilder.ai.routineModel`: an optional cheaper model per engine for the judges and the JSON repair call. The analysis and the recommendations keep the model chosen in the builder, and if the routine model fails, the main model answers. Read from user settings only.
+- `logicAppBuilder.ai.effort` (Claude): reasoning effort per kind of call. With `auto`, the analysis, recommendations, skill proposals and pictures stay at high, the judges use medium and JSON repair uses low.
+- `logicAppBuilder.tokens.summarizeWorkflow` (on): once the workflow is larger than 16,000 characters, large properties of the actions the step does not touch (a Parse JSON schema, a long body) are shortened in the prompt. The structure, every action, runAfter and expressions stay. The AI is told not to update a shortened action, and an update of one is flagged.
+- `logicAppBuilder.build.planFirst` (`auto`): a full auto build recommends the next plain outline items in one request. Each item is still checked against the workflow when its turn comes. If one does not fit, it and every item after it are recommended step by step. Step-by-step building is not affected.
+- `logicAppBuilder.build.ruleSteps` (off, opt-in): a plain step with one catalog candidate, whose required values are all checked LLD values, is built with no AI call. Any check finding, TODO or doubt sends the step to the AI as usual.
+- `logicAppBuilder.analysis.staged` (on): documents too large for one analysis request are analyzed in parts instead of being cut off. The first request finds which workflows there are, then each workflow gets its own request.
+- The product judge reads at most 40,000 characters of the LLD (the sections the outline refers to) instead of filling the model's context window. Judge calls use the local response cache, so judging an unchanged workflow again sends no request. With Claude, the `auto` mode of `logicAppBuilder.tokens.lldContext` sends whole documents only when caching them costs less over the workflow's steps than sending sections. The trigger step sends the outline's trigger candidates and up to 3 close alternatives (at most 5), not every trigger in the catalog.
+- The interface is fully translated in all 10 languages, including about 110 older strings that were still shown in English.
+
+**IBM Bob as an AI engine, connected safely.**
+
+- **IBM Bob** is a fifth engine in **Settings ▸ AI engine**, next to Copilot, Claude, watsonx and Gemini. IBM documents no HTTP API for Bob, so the builder calls the Bob Shell CLI (`bob run --format json`), the documented programmatic route. You need Bob Shell installed and a Bob API key. A key with Scope = Inference is recommended; a key with Scope = General also needs your Team ID.
+- Bob is a coding agent, and `bob run` approves every tool by default, so each call is locked down. Every tool group (read, edit, execute, browser, mcp, skill, todo, subagent, mode), MCP servers and subagents are off; it runs in ask mode with a turn limit and a Bobcoin cap (`logicAppBuilder.bob.maxCostPerCall`, default 5). Bob works in a new, empty, private temporary folder, which is deleted afterwards and never marked trusted. The IBM license is never accepted on your behalf.
+- The key is kept in VS Code secret storage and is passed to Bob only as `BOB_API_KEY` in an allow-listed environment. It never appears on the command line, and VS Code's other variables (tokens, `NODE_OPTIONS`) do not reach Bob. The prompt goes in on stdin and passes the egress privacy guard first. No shell is used: an npm `bob.cmd` runs through `cmd.exe` with fixed, checked arguments only. Cancel or timeout kills the whole process tree. Error messages never show the key, the temporary folder or your home folder.
+- `logicAppBuilder.bob.path` (machine scope) and `logicAppBuilder.bob.maxCostPerCall` (application scope) are read from user settings only, so a repository's `.vscode/settings.json` cannot point the builder at another program or raise the cap. A relative `PATH` entry is never used to find `bob`.
+- Bob reads text only here; for pictures or PDFs, the builder points to Claude, Gemini or Copilot. Bob picks the model itself, so the model list shows "Auto-routed by IBM Bob". **Test connection** sends one short prompt and spends at most 1 Bobcoin.
+
+**Every workflow of the project on the canvas; learn from the actual workflow.**
+
+- The workflow name above the canvas is now a list of the project's workflows, plus any started in this session. Opening one keeps the workflow on the canvas, with its unsaved changes and judge verdicts, and brings back its own when you return. A workflow saved in the project opens with its steps matched to the catalog. Its `JUDGE-<workflow>.json` verdicts are loaded when they are newer than the workflow. You can then judge, validate, correct and save it as a new version. Full auto runs offer **Open on canvas** for each saved workflow. Building the next outline workflow after opening one no longer takes the opened workflow's name.
+- **Learn from it** in the workflow.json editor: paste the actual, working workflow, and the learning agent turns its corrections into a skill change. Only replaced or missing catalog steps and connector operations count, and the change runs the full eval gate. One engineer is enough, because the change only reaches a review branch. It is pushed with your Git login, never merged automatically, to `learning/<version>-from-workflow-<id>`, and **Open pull request** opens GitHub's compare page. A folder hub keeps it as a proposal for the owners. The Git-login hub (download-only until now) can push such review branches. It writes through git plumbing in its own cache, never pushes to the published branch, runs without prompts and keeps your Git hooks.
+- Judge verdicts are written to `JUDGE-<workflow>.json` only when they still match the canvas, and they replace that workflow's earlier verdicts.
+
+**One live version per workflow.**
+
+- Saving a workflow that exists no longer creates a copy beside it (`wf-x-v2`, `wf-x-v2-v2` …). Every workflow folder in a Logic App project is deployed and runs, so copies ran side by side. Now your build becomes the workflow's new version under its own name, and the previous version moves to `<project>.versions/<workflow>/v<N>` with its generation report and judge verdicts. That folder sits beside the project, so it is not deployed. Nothing is deleted, and a failed save moves everything back. Step by step asks first (**Save new version** or **Save under another name**); full auto does it itself. The generation report states the version.
+- The Save button reads **Saved** while the canvas is what was saved (saving it again wrote another copy before), and **Save as new version** when the workflow exists. A finished full auto run that saved nothing no longer hides the Saved banner.
+- Judge findings stay on one line and are truncated instead of widening the pane; the summary starts at the step name rather than its JSON path. The judges header wraps in narrow panes.
+- Settings ▸ Learning says how published skill changes reach everyone and shows how many skill folders and catalog entries the synced skills hold.
+
+**Skill grades and guideline priorities.**
+
+- Every governed skill gets an A–F grade (skills tracker ▸ **Grades**, and on each skill chip / row). It combines the skill's own quality — approved or proposed, eval coverage (activation, product, NFR, rubric, fixtures), rules and decision tables, verification tier of its catalog entries — with how it worked in your builds: steps that applied its rules or entries accepted, edited, refined, skipped or removed later, and judge findings citing its rules. Build evidence counts more as it grows (up to 70 %) and is smoothed, so one bad step never fails a skill. Kept on this machine across sessions; *Reset* forgets the build evidence. Each grade lists why its quality is not 100.
+- Project guideline pages and documents have a **priority**: *Must follow* (always in the cached prompt prefix, with up to one extra guideline budget of room; binding), *High*, *Normal* (default) or *Low* (background, only when clearly relevant). Selection weighs sections by priority, the prompt tags each section (`[MUST FOLLOW]`, `[HIGH]`, `[LOW]`) and tells the model the higher priority wins when pages disagree — the governed skills still win over every page. Set it when adding a page or on each page in **Settings ▸ Project guidelines** (`priority` in `logicAppBuilder.guidelines.sources`).
+- The skills chip reads "AI saw 8/59 skills · 3/417 entries" to make clear it counts what went to the AI in this session.
+
+**Live, per-session numbers.**
+
+- The skills chip shows what the AI has seen in this build session, out of the whole library — `Skills 3.0.0 · 8/59 skills · 14/417 entries` — instead of the library size only. "Seen" means sent in a prompt, the `@logicapp` chat or a Copilot agent tool; reads for local checks are counted separately (tooltip and tracker). The skills tracker opens with the same numbers, bars and the list of skills seen.
+- **New** starts the token tracker and the skills tracker at zero. Before, token totals kept growing across build sessions.
+- Token history: each finished session (workflow, workspace / project, engines, requests, tokens, cache savings, cost, skills seen, steps) is kept in a new **Sessions** tab of the token tracker, with the total of all sessions; the token chip's tooltip shows it too. Kept in VS Code global state on this machine (up to 200 sessions); *Clear history* empties it. *Clear* in the tracker archives the numbers before resetting them, so the all-sessions total stays complete.
+
+**Nothing sensitive leaves the machine.**
+
+- Credentials and client-confidential values are now protected as well as personal data, everywhere text leaves VS Code. Before, documents were only PII-redacted: connection strings, passwords, keys, tokens, SAS signatures, private keys, hosts, IPs and tenant ids in an LLD reached the AI. Three placeholder families: `[PII:…]` (LBO-12), `[SECRET:…]` and `[CONFIDENTIAL:…]`.
+- Feedback (*Refine*), answers to open questions, the decision log, `@logicapp` chat questions, the workflow JSON (also for the judges and the `#logicappDraft` agent tool) are protected before every request; before, they were sent as typed.
+- Egress guard: every prompt to every engine (Copilot, Claude, Gemini, watsonx), the chat and the agent tools is checked once more right before it is sent. It is tuned to leave the governed skills untouched.
+- Workflow values the model must repeat come back as `[HIDDEN:…]` and are restored locally — only into the action they came from, so a model (or a prompt-injected document) cannot move a secret into another action.
+- New detection: labels in JSON, XML, YAML, `.config`, `.env`, CLI flags, inline "Label: value", Markdown / CSV tables (mapping specs keep field names, only sample values are hidden), env matrices and docx key/value rows; names after "contact / approved by / …", honorifics, `@mentions`, "Last, First"; checksummed ids (Luhn, IBAN, Verhoeff, NHS, CPF); unlabelled long numbers and random codes.
+- `logicAppBuilder.privacy.sensitiveTerms`: client / project names hidden everywhere (also inside identifiers like `wf-GlobexToSap`) and put back locally in workflow names. **Hide** under a document preview adds a word and protects every document at once.
+- `logicAppBuilder.privacy.protectMyIdentity` (on): your OS user name, git name / e-mail and machine name are protected.
+- The shared learning hub sanitiser keeps key context: an edit `{path: "…password", value: "…"}` or a settings row `{name, value}` no longer passes a secret through as a plain string.
+
+**Security hardening (2026-11 audit).**
+
+- Skills hub sync (GitHub): archive entries with backslash, drive, stream, device or `..` paths stop the sync instead of being written. On Windows, `skills/x/..\..\file` could previously land outside the skills cache.
+- Saving a workflow no longer follows a symbolic link or junction out of the workspace, and the generation report and judge verdict file are never written through a link left in their place.
+- *Forget credential* (project guidelines) now deletes the stored token when the host was entered as a link.
+- Project guideline pages are size-capped while they download, so a page without a `Content-Length` is never fully buffered.
+- Catalog entries proposed by the learning agent may only name skills, never paths.
+
+**Fix the workflow by hand, from the judges.**
+
+- Each judge finding is clickable. It opens in full, selects and highlights the step(s) it cites on the canvas, and shows an editor for that step in place. Steps are found from the outline id (product judge) or the JSON pointers and names in the evidence. A failed finding also offers *Fix with AI*, which asks for an update of that step.
+- Any trigger or action can be edited as JSON (the judges card or the Inspector) and renamed. A rename also updates runAfter and expressions such as `body('…')`. Without `runAfter` the step keeps its wiring. Invalid JSON never changes the workflow, and Undo reverts every edit.
+- The workflow.json tab edits or pastes the whole workflow (or just its `definition`): *Apply*, or *Apply & judge*. Accepted steps follow their actions; an action that disappeared while one of the same type and operation appeared counts as renamed.
+- *Add from JSON* on every insertion slot (and on the empty trigger): paste one action with a name, several by name, or a copy from the designer's code view.
+- The judges are no longer limited to a saved workflow. Their verdicts show *workflow changed — judge again* once the canvas differs from what they judged.
+
+**Learning from corrections.**
+
+- A hand correction of a recommended step is shared like an edit made before accepting it (anonymised). So are recommended steps the user removed and connector operations added by hand. A judged workflow is shared once per distinct version.
+- Settings ▸ Learning: *Open the hub policy* for its owners. When no signal qualifies because too few different users reported it, the panel says so and how a single-owner hub can lower `minDistinctUsers`. All signals of the last run can be listed.
+
+**Parallel flows.**
+
+- Recommendations now carry a placement:
+  - *append* (the default; it joins any open branches);
+  - *after X*;
+  - *parallel with X* (a new branch with X's runAfter, nothing re-wired);
+  - *join A + B*.
+
+  Before, an "after X" request moved X's successor behind the new step, so every flow came out sequential.
+- The LLD analysis records `dependsOn` per outline step. The next step gets a placement hint, and the pattern P1 shape is offered when the LLD has branches. Settlement, Response and Terminate are never parallelised.
+- The canvas draws parallel lanes with the join below. The recommendation card shows a placement badge, and the preview comes from a dry-run insert.
+- New checks:
+  - a variable set in two parallel branches is an error (CPX-03);
+  - a Response or Terminate that can end the run while a branch is running is a warning.
+
+**Project guidelines.**
+
+- Add GitHub wiki / GitHub files, Confluence (Cloud and Data Center), Azure DevOps wiki pages, any https page or workspace documents in the new **Settings ▸ Project guidelines** tab. New settings: `logicAppBuilder.guidelines.*`. New commands: **Add Project Guideline Page**, **Refresh Project Guidelines** and **Project Guidelines**.
+- Pages are PII-redacted, cached per workspace, and fetched over https only. Credentials are stored per host in secret storage, and nothing follows a redirect to another host.
+- The agent reads them beside the skills, and the skills win on a conflict. They go into the analysis, every recommendation and `@logicapp` chat, in token-saving form: build sections in the cached prefix, step sections per step. Both trackers show them.
+
+**Token saver:** smaller recommend prompts with the same grounding, and caching for every engine.
+
+- **LLD-first skill routing.** Topic skills are chosen once per build from the LLD text and the analysis outline, instead of per step from the candidate entries. A step's own catalog skills are still added when routing missed them.
+- **Step-relevant LLD sections.** An LLD over 24,000 characters is split at its headings. Each recommend call gets the sections the step implements, plus a section map and the analysis summary. A value in a section the model was not shown becomes `<TODO:see LLD …>`. The analysis still reads the whole documents. New setting: `logicAppBuilder.tokens.lldContext`.
+- **Cacheable prompt.** The recommend prompt is now a byte-identical prefix (rules, routed skills, catalog index, task, output contract and the whole LLD when sent whole) followed by the per-step part. Claude caches the prefix with `cache_control`, 1-hour TTL by default (`logicAppBuilder.tokens.promptCache`). Gemini 2.5+ caches it implicitly. A JSON retry reuses the cached prefix.
+- **Local response cache, for every engine including GitHub Copilot.** An identical prompt to the same model is answered from a hashed, workspace-local store, so no request is sent. New command **Clear AI Response Cache**; new setting `logicAppBuilder.tokens.responseCache`. The panel shows when an answer came from the cache.
+- **Live token tracker with a forecast.** A header chip, a drawer, a side tab and a command (**Show Token Tracker**). It shows:
+  - every AI call's tokens and cost;
+  - a context-window meter for the latest request, like Copilot Chat's;
+  - where the prompt's tokens go, per section and category, and how much came from the provider or local cache;
+  - session totals;
+  - a forecast for the next step, the remaining outline steps and the session, in tokens and dollars.
+
+  Copilot tokens are counted with the model's tokenizer; Claude, Gemini and watsonx use the provider's usage report. Dollars use Anthropic list prices (2026-11) for Claude. New settings: `logicAppBuilder.tokens.prices` (any model, overrides the built-ins) and `logicAppBuilder.tokens.copilotRequestPrice`. Totals survive a window reload; **Clear** resets them. The panel is translated into all 10 UI languages.
+- **Usage in the output channel.** Each call logs the stable and per-step prompt size and the LLD mode. Claude and Gemini calls also log cache reads and writes.
+- **Mechanical cuts.**
+  - Catalog shapes and the workflow JSON are sent as compact JSON.
+  - `standards-project` is no longer repeated as a topic skill (recommend and chat).
+  - MINOR open questions are counted, not listed.
+  - Finished outline items drop their notes.
+  - The decisions log shows the latest 12 entries.
+- **Measured** on sample LLD INV-001 over a 10-step build, using the extension's own estimate of 3 characters per token:
+  - The LLD with appendices (69,000 characters) needs about 47% fewer prompt tokens on Copilot, Gemini and watsonx.
+  - On Claude it is billed about 67% less once the prefix is cached.
+  - The small sample LLD is about 6% smaller: its prompt is mostly the governance rules, which are kept in full.
+
+## 0.3.1
+
+Revalidation release: end-to-end, UI, security and performance pass.
+
+- **Navigation fix.** After a workflow is built you can go back to Documents or the LLD outline and return to it.
+  - "Build step by step" and "Review & save" in the step bar now work.
+  - A "Back to the workflow" banner appears on Documents and the LLD outline.
+  - "Start building" and "Skip analysis" ask before replacing a workflow on the canvas.
+- **Narrow panels.** The header adapts to narrow windows and no longer overflows at 1024, 800 or 640 px. Every icon button has an accessible name.
+- **Security:**
+  - Rollback records from the hub can no longer write outside the working copy (path validation).
+  - Skill names from the model are validated as names.
+  - Malformed or hostile observation, proposal, release and state files in the hub are dropped and can no longer break a learning run. Observation files over 2 MB are ignored.
+  - Links from hub data are https only.
+  - `openFile` only opens files inside the workspace.
+  - **Workspace Trust:** in Restricted Mode, skills shipped inside the workspace are not used, the PowerShell validator does not run, and workspace values of `skillsPath`, `outputRoot` and `hub.*` are ignored.
+  - The integration-test hook is only exposed in test mode.
+- **Dependencies:** `@vscode/vsce` 4.1.1 with patched `minimatch`. `npm audit` reports 0 vulnerabilities, development dependencies included.
+- **Performance:**
+  - The learning agent's evals and tree copies yield to the event loop: the worst extension-host block went from about 0.5 s to about 0.2 s.
+  - The Learning view no longer re-reads hub files on every state update.
+  - The skills tracker's per-file lists are bounded.
+- **Hub settings changes:** turning the hub off (or switching hubs) reloads the right skills immediately. A copy synced from another hub is never used.
+- **New test suites:**
+  - `npm run test:ui`: headless Chrome drives every screen and tab and checks for console errors, overflow and accessible names.
+  - `npm run test:vscode`: an end-to-end suite inside a real, isolated VS Code.
+
+## 0.3.0
+
+- **Shared skills learning loop.** With a skills hub configured (`logicAppBuilder.hub.*`: a shared folder or a GitHub repository), every user gets the same managed skills, and the skills improve from how everyone uses them.
+  - **Managed skills:** a read-only, hash-verified copy of what the hub publishes. A local edit is detected and the published copy restored (GOV-02, GOV-11). `skillsPath` and workspace copies are ignored while a hub is configured.
+  - **Observations:** accepted, alternative, edited (with the exact fields changed), skipped, refined and removed steps; validator findings; judge results; catalog misses. Sanitised before they leave the machine (LRN-03, LBO-12) and shared with the hub. Can be turned off.
+  - **Judges:** the product judge and LLM judge from `quality-judging` run after each save. Verdicts must carry evidence (JDG-01, JDG-02, JDG-04) and are advisory (JDG-08). Written to `JUDGE-<workflow>.json`.
+  - **Learning agent:** counts signals repeated by several users. Owner-controlled thresholds in `learning/policy.json` mean one user can never force a change. It asks the AI engine for the smallest skill edit as constrained operations and checks them against the policy and governance:
+    - never the protected skills;
+    - never an anchor rule or a rule level;
+    - never a tier upgrade;
+    - no URLs or injected text.
+  - **Eval gate:** each change must pass the gate before it is published as a new skills version (VERSION, CHANGELOG, AUDIT-LOG, proposal record, rollback record, index.json, skills-manifest.json). It runs TypeScript ports of the skills repo's own tools: lint and the SKILL.md render, security scan, `skill_evals` check, selftest and activation, golden cases, scope and replay. Only new findings count against a change.
+  - **Publishing:** a folder hub publishes directly. A GitHub hub opens a pull request gated by the central CI, with auto-merge.
+  - **Regression watch:** a learned change whose outcomes do not improve is rolled back the same way.
+  - **Learning tab in Settings:** hub status, what is shared, the policy, the last run, every proposal with its eval results, and the learned versions.
+- New commands:
+  - Show Skills Learning
+  - Sync Skills from Hub
+  - Run Skills Learning Agent Now
+  - Create Skills Hub in Folder…
+  - Sign in to GitHub for the Skills Hub
+  - Show Observations Shared with the Skills Hub
+  - Judge the Workflow
+
+## 0.2.0
+
+- AI engines like the Liquid Template Debugger: GitHub Copilot, Anthropic Claude (official SDK, streaming, adaptive thinking, server-side refusal fallbacks), IBM watsonx and Google Gemini. Keys are kept in SecretStorage; each provider has its own model choice; **Test connection** and **Forget key** are available.
+- Settings page: 10 themes (Auto follows VS Code), accent colours (presets and custom), 10 UI languages including Arabic right-to-left; the AI writes its human-readable text in the chosen language.
+- Live skills tracker: which skills, files and entries every analysis, recommendation, check, save, chat and agent tool call reads. Available as a drawer, a tab and live chips while the AI works; the generation report gets a "Skills used" table.
+- Commands: Open Settings, Select AI Engine, Show Skills Tracker.
+
+## 0.1.0
+
+- Step-by-step workflow builder: LLD → outline → one Copilot recommendation at a time (accept / alternative / edit / refine / skip) → create-only save with GENERATION-REPORT.
+- Grounded on the governed integration skills (catalog shapes, rules, skeletons, verified registry); PII redaction before Copilot (LBO-12).
+- `@logicapp` chat participant (/build, /next, /catalog, /skill) and Language Model tools for Copilot agent mode.

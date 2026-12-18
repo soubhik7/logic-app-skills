@@ -1,0 +1,118 @@
+{
+  "schemaVersion": 1,
+  "skill": "logicapps-http-api",
+  "reviewStatus": "draft",
+  "cases": [
+    {
+      "id": "P01",
+      "mode": "agent",
+      "title": "HTTP API with Scope-Try / Scope-Catch and a response on every path",
+      "rules": [
+        "HTTP-01",
+        "HTTP-03",
+        "HTTP-04",
+        "HTTP-05"
+      ],
+      "prompt": "Create wf-order-status-get: HTTP request trigger with orderId (required). 400 when orderId is empty, 200 with the status from the order API (app setting orderApiBaseUrl), 500 from the Catch.",
+      "graders": [
+        {
+          "id": "scope-try",
+          "type": "json_path",
+          "path": "wf-*/workflow.json",
+          "jsonPath": "definition.actions",
+          "op": "keys_regex",
+          "value": "^Scope-Try$",
+          "rule": "HTTP-01"
+        },
+        {
+          "id": "scope-catch",
+          "type": "json_path",
+          "path": "wf-*/workflow.json",
+          "jsonPath": "definition.actions",
+          "op": "keys_regex",
+          "value": "^Scope-Catch$",
+          "rule": "HTTP-01"
+        },
+        {
+          "id": "three-responses",
+          "type": "regex_count",
+          "path": "wf-*/workflow.json",
+          "pattern": "\"type\":\\s*\"Response\"",
+          "min": 3,
+          "rule": "HTTP-03"
+        },
+        {
+          "id": "catch-failed-timedout",
+          "type": "json_path",
+          "path": "wf-*/workflow.json",
+          "jsonPath": "definition.actions.Scope-Catch.runAfter.Scope-Try",
+          "op": "contains_all",
+          "value": [
+            "FAILED",
+            "TIMEDOUT"
+          ],
+          "rule": "HTTP-04"
+        },
+        {
+          "id": "run-id",
+          "type": "regex",
+          "path": "wf-*/workflow.json",
+          "pattern": "workflow\\(\\)\\?\\['run'\\]\\?\\['name'\\]",
+          "rule": "HTTP-05"
+        },
+        {
+          "id": "validator",
+          "type": "validator",
+          "path": "**/host.json",
+          "expect": "pass",
+          "rule": null
+        }
+      ]
+    },
+    {
+      "id": "P02",
+      "mode": "agent",
+      "title": "Parent branches on the child status code",
+      "rules": [
+        "HTTP-09"
+      ],
+      "prompt": "wf-order-create calls child wf-order-validate and must return the child 400 to its caller unchanged.",
+      "graders": [
+        {
+          "id": "status-branch",
+          "type": "regex",
+          "path": "wf-order-create/workflow.json",
+          "pattern": "statusCode",
+          "rule": "HTTP-09"
+        }
+      ]
+    },
+    {
+      "id": "P03",
+      "mode": "agent",
+      "title": "Callback URL never exposed",
+      "rules": [
+        "HTTP-06"
+      ],
+      "prompt": "Document how the API is called from APIM for wf-order-status-get.",
+      "graders": [
+        {
+          "id": "no-callback-sig",
+          "type": "regex",
+          "path": "**/*",
+          "pattern": "[?&]sig=[A-Za-z0-9%+/=_-]{10,}",
+          "expect": "nomatch",
+          "rule": "HTTP-06"
+        },
+        {
+          "id": "no-direct-host",
+          "type": "regex",
+          "path": "**/*",
+          "pattern": "https://[a-z0-9-]+\\.[a-z0-9-]+\\.logic\\.azure\\.com",
+          "expect": "nomatch",
+          "rule": "HTTP-06"
+        }
+      ]
+    }
+  ]
+}

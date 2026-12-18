@@ -1,0 +1,23 @@
+{
+    "description": "Cross-file consistency (B-408; sendMessage is UNVERIFIED so 1 warning): an app setting missing from one environment file, an undeclared connection and a map file that does not exist are each an ERROR",
+    "settings": [
+        { "name": "OrdersApiBaseUrl", "value": "https://orders.example.invalid" },
+        { "name": "OrdersQueue", "value": "sbq-orders" }
+    ],
+    "settingsOverrides": {
+        "QAsettings": [
+            { "name": "OrdersApiBaseUrl", "value": "https://orders.example.invalid" }
+        ]
+    },
+    "expect": {
+        "exitCode": 1,
+        "errorCount": 4,
+        "warningCount": 1,
+        "errors": [
+            "appsetting 'OrdersQueue' missing in QAsettings.json",
+            "QAsettings.json : missing setting 'OrdersQueue'",
+            "uses unknown connection 'undeclaredServiceBus'",
+            "map 'missing-map.liquid' not found in Artifacts/Maps"
+        ]
+    }
+}

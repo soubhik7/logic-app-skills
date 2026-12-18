@@ -1,0 +1,7 @@
+{
+    "description": "Clean Profile B HTTP API (Scope-Try/Scope-Catch, appsetting URL, retry policy, Response in both paths) passes with no findings",
+    "settings": [
+        { "name": "OrdersApiBaseUrl", "value": "https://orders.example.invalid" }
+    ],
+    "expect": { "exitCode": 0, "errorCount": 0, "warningCount": 0 }
+}

@@ -1,0 +1,101 @@
+{
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "$id": "orchestration-lld-build/assets/spec/solution-spec.schema.json",
+    "title": "Solution spec (machine form of one LLD, create mode)",
+    "description": "Input of skills/orchestration-lld-build/scripts/Get-CapabilityMap.ps1 and the LLD build orchestrator. One solution spec = one LLD = 1..n artifacts of different types. Logic App artifacts point to a workflow spec (logicapps-workflow-generator/assets/spec/workflow-spec.schema.json) that holds the workflow detail. Every concrete token comes from the LLD (lldRefs) or is a <TODO:...> placeholder; nothing is invented.",
+    "type": "object",
+    "required": ["schemaVersion", "solution", "artifacts"],
+    "properties": {
+        "$schema": { "type": "string" },
+        "schemaVersion": { "type": "integer", "const": 1 },
+        "solution": {
+            "type": "object",
+            "required": ["id", "name", "mode", "profile", "lld"],
+            "properties": {
+                "id": { "type": "string", "description": "Interface / LLD id, e.g. the IFT or interface number; used for docs/integrations/<id>/" },
+                "name": { "type": "string" },
+                "mode": { "const": "create", "description": "Only 'create' is supported. Update of existing artifacts is planned (separate SP); the orchestrator stops if a target already exists." },
+                "profile": { "enum": ["A", "B"], "description": "standards-project profile" },
+                "lld": {
+                    "type": "object",
+                    "required": ["path"],
+                    "properties": {
+                        "path": { "type": "string" },
+                        "version": { "type": "string", "description": "From the LLD change-history table" },
+                        "sha256": { "type": "string", "description": "Hash of the original LLD file (lld/lld.md; detects a changed LLD)" },
+                        "redactedPath": { "type": "string", "description": "PII-stripped copy the spec was extracted from (lld-redacted.md, LBO-12)" },
+                        "redactedSha256": { "type": "string", "description": "Hash of the redacted copy (pii-report.json redacted.sha256)" }
+                    }
+                },
+                "targetRoot": { "type": "string", "description": "Folder where the Logic App workflows will live (used for the 'target already exists' check)" },
+                "reqIds": { "type": "array", "items": { "type": "string" } }
+            }
+        },
+        "artifacts": {
+            "type": "array",
+            "minItems": 1,
+            "items": { "$ref": "#/definitions/artifact" }
+        },
+        "openQuestions": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": ["id", "question", "status"],
+                "properties": {
+                    "id": { "type": "string", "pattern": "^Q[0-9]+$" },
+                    "question": { "type": "string" },
+                    "lldRef": { "type": "string" },
+                    "proposedDefault": { "type": "string" },
+                    "status": { "enum": ["open", "answered", "assumed"] },
+                    "answer": { "type": "string" }
+                }
+            }
+        },
+        "assumedDefaults": {
+            "type": "array",
+            "description": "ASSUMED-DEFAULT items (ORC-03); listed in the build report",
+            "items": { "type": "object", "required": ["id", "item", "value"], "properties": { "id": { "type": "string" }, "item": { "type": "string" }, "value": { "type": "string" }, "reason": { "type": "string" } } }
+        },
+        "provisioning": {
+            "type": "array",
+            "description": "Things a person must create outside the repo; names only, never secret values",
+            "items": {
+                "type": "object",
+                "required": ["kind", "name"],
+                "properties": {
+                    "kind": { "enum": ["keyVaultSecret", "serviceBusQueue", "serviceBusTopic", "rbac", "sftpFolder", "apimSubscription", "namedValue", "firewallRule", "other"] },
+                    "name": { "type": "string" },
+                    "environments": { "type": "array", "items": { "enum": ["Dev", "QA", "Stage", "Prod", "DR"] } },
+                    "lldRef": { "type": "string" },
+                    "notes": { "type": "string" }
+                }
+            }
+        }
+    },
+    "definitions": {
+        "artifact": {
+            "type": "object",
+            "required": ["id", "type", "lldRefs"],
+            "properties": {
+                "id": { "type": "string", "description": "Unique within the spec; plan and report key" },
+                "type": {
+                    "enum": ["logicapp-project", "liquid-map", "xslt-map", "custom-code-function", "servicebus-entity", "apim-api", "sql-script", "unit-tests", "integration-tests", "pipeline", "function-app", "infra-bicep", "shared-workflow"],
+                    "description": "Becomes the required capability artifact:<type>"
+                },
+                "name": { "type": "string", "description": "Asset name verbatim from the LLD (or <TODO:...>)" },
+                "lldRefs": { "type": "array", "minItems": 1, "items": { "type": "string" }, "description": "LLD section / step numbers this artifact implements, or a questions.json id (e.g. 'Q12') when the value/decision came from an answered or assumed clarification question (B-202) rather than the LLD text itself - cite it, never flatten it into a bare literal with no provenance." },
+                "reqIds": { "type": "array", "items": { "type": "string" } },
+                "workflowSpec": { "type": "string", "description": "logicapp-project only: path (relative to this file) of the workflow spec JSON" },
+                "capabilities": { "type": "array", "items": { "type": "string" }, "description": "Extra capability ids (capabilities.json) the LLD needs that cannot be derived, e.g. capability:pgp-encrypt-decrypt, pattern:logging-datadog" },
+                "placementReason": { "type": "string", "description": "Optional: why this artifact lives where it does (CAPABILITY-MAP.md artifact decision table); overrides the default reason for its type (B-301)." },
+                "reuseAsset": { "type": "string", "pattern": "^asset\\.[a-z0-9-]+$", "description": "Id from standards-shared-assets/assets/assets.json: reuse that existing asset instead of building this artifact (state REUSE). Set only after the user confirmed it in the gap intake." },
+                "dependsOn": { "type": "array", "items": { "type": "string" }, "description": "Artifact ids that must be built first" },
+                "details": { "type": "object", "description": "Type-specific detail for builders without a spec schema yet (map source/target, SQL objects, API operations)" },
+                "notes": { "type": "array", "items": { "type": "string" } }
+            },
+            "allOf": [
+                { "if": { "properties": { "type": { "const": "logicapp-project" } } }, "then": { "required": ["workflowSpec"] } }
+            ]
+        }
+    }
+}

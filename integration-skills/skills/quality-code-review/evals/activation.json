@@ -1,0 +1,114 @@
+{
+  "schemaVersion": 1,
+  "skill": "quality-code-review",
+  "reviewStatus": "draft",
+  "note": "Generated from whenToUse / description / decision tables (should) and notFor / nearest skills / off-domain (should_not). A skill owner reviews, edits and sets reviewStatus to reviewed.",
+  "thresholds": {
+    "shouldPickRate": 0.8,
+    "shouldNotPickRate": 0.2
+  },
+  "should": [
+    {
+      "id": "S01",
+      "prompt": "Help me with this: before merge."
+    },
+    {
+      "id": "S02",
+      "prompt": "When asked to review a workflow, diff or PR?"
+    },
+    {
+      "id": "S03",
+      "prompt": "Help me with this: asked to review a workflow, diff or PR."
+    },
+    {
+      "id": "S04",
+      "prompt": "Help me decide: Severity - for my Code Review (Logic Apps) work."
+    },
+    {
+      "id": "S05",
+      "prompt": "Draft the Report format for this integration."
+    },
+    {
+      "id": "S06",
+      "prompt": "Help me with this: run logicapps-validate and paste its result; review the diff, then the touched workflow as a whole; do not rewrite unrelated code."
+    },
+    {
+      "id": "S07",
+      "prompt": "Help me with this: intent: change satisfies the cited Design Brief/REQ ids; nothing extra or missing."
+    },
+    {
+      "id": "S08",
+      "prompt": "What does the project standard say here: Cite exact action names and file lines?"
+    },
+    {
+      "id": "S09",
+      "prompt": "What does the project standard say here: Report style the linter or standards don't require?"
+    },
+    {
+      "id": "S10",
+      "prompt": "I need the Code Review (Logic Apps) rules for this Logic Apps / Azure integration task: Pull-request / self review: workflow.json correctness, runAfter graph, naming, Try/Catch and lock/Response coverage, expression null-safety, retry policies, set"
+    }
+  ],
+  "should_not": [
+    {
+      "id": "N01",
+      "prompt": "Help me with this: after every workflow or settings change.",
+      "source": "near-miss",
+      "belongsTo": "logicapps-validate"
+    },
+    {
+      "id": "N02",
+      "prompt": "Help me with this: before declaring any workflow complete.",
+      "source": "near-miss",
+      "belongsTo": "quality-gates"
+    },
+    {
+      "id": "N03",
+      "prompt": "Help me with this: any new workflow.",
+      "source": "near-miss",
+      "belongsTo": "logicapps-error-handling"
+    },
+    {
+      "id": "N04",
+      "prompt": "I am during HLD - what do I need to do?",
+      "source": "near-miss",
+      "belongsTo": "quality-security-review"
+    },
+    {
+      "id": "N05",
+      "prompt": "Help me with this: after building a workflow and before declaring it done, especially for complex designs.",
+      "source": "near-miss",
+      "belongsTo": "quality-traceability-testing"
+    },
+    {
+      "id": "N06",
+      "prompt": "I am creating or changing a workflow trigger - what do I need to do?",
+      "source": "near-miss",
+      "belongsTo": "logicapps-triggers"
+    },
+    {
+      "id": "N07",
+      "prompt": "Explain how Kubernetes horizontal pod autoscaling decides the replica count.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N08",
+      "prompt": "Fix the state update bug in this React component that renders twice.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N09",
+      "prompt": "Write a SQL window function that ranks salespeople by monthly revenue.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N10",
+      "prompt": "Summarise the meeting notes from yesterday into three bullet points.",
+      "source": "off-domain",
+      "belongsTo": null
+    }
+  ]
+}

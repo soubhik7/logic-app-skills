@@ -1,0 +1,122 @@
+{
+  "schemaVersion": 1,
+  "skill": "logicapps-troubleshooting",
+  "reviewStatus": "draft",
+  "note": "Generated from whenToUse / description / decision tables (should) and notFor / nearest skills / off-domain (should_not). A skill owner reviews, edits and sets reviewStatus to reviewed.",
+  "thresholds": {
+    "shouldPickRate": 0.8,
+    "shouldNotPickRate": 0.2
+  },
+  "should": [
+    {
+      "id": "S01",
+      "prompt": "Help me with this: the user reports an error, a failed run, or unexpected behaviour."
+    },
+    {
+      "id": "S02",
+      "prompt": "Help me decide: Symptom -> check first - for my Troubleshooting work."
+    },
+    {
+      "id": "S03",
+      "prompt": "Help me with this: code or environment? Compare with a working env: settings, connections, queue names, Key Vault secrets, RBAC."
+    },
+    {
+      "id": "S04",
+      "prompt": "Help me with this: where did it fail? The first failed action (not Catch/Terminate); read inputs/outputs/error.code/message; Catch shows the filtered errors."
+    },
+    {
+      "id": "S05",
+      "prompt": "Help me with this: static check: logicapps-validate."
+    },
+    {
+      "id": "S06",
+      "prompt": "Help me with this: reproduce with a minimal synthetic payload from the run."
+    },
+    {
+      "id": "S07",
+      "prompt": "What does the project standard say here: Ask for error text, run id, action name, timestamp and environment in one message when absent?"
+    },
+    {
+      "id": "S08",
+      "prompt": "What does the project standard say here: Smallest change that fixes the root cause?"
+    },
+    {
+      "id": "S09",
+      "prompt": "What does the project standard say here: Settings fixes change all env files + Vars?"
+    },
+    {
+      "id": "S10",
+      "prompt": "What does the project standard say here: After the fix: validate, add/adjust a test scenario, update runbook Known errors, reprocess affected messages deliberately?"
+    },
+    {
+      "id": "S11",
+      "prompt": "What does the project standard say here: Report: symptom, evidence, root cause, fix, verification done, what could not be verified?"
+    },
+    {
+      "id": "S12",
+      "prompt": "I need the Troubleshooting rules for this Logic Apps / Azure integration task: Diagnose and fix failing or misbehaving workflows: triage from symptom to root cause and a fix verified by validator and tests. Work from evidence (error text, "
+    }
+  ],
+  "should_not": [
+    {
+      "id": "N01",
+      "prompt": "Help me with this: any new workflow.",
+      "source": "near-miss",
+      "belongsTo": "logicapps-error-handling"
+    },
+    {
+      "id": "N02",
+      "prompt": "I am creating or changing a workflow trigger - what do I need to do?",
+      "source": "near-miss",
+      "belongsTo": "logicapps-triggers"
+    },
+    {
+      "id": "N03",
+      "prompt": "I am designing observability - what do I need to do?",
+      "source": "near-miss",
+      "belongsTo": "platform-monitoring-operations"
+    },
+    {
+      "id": "N04",
+      "prompt": "I am during HLD - what do I need to do?",
+      "source": "near-miss",
+      "belongsTo": "quality-security-review"
+    },
+    {
+      "id": "N05",
+      "prompt": "Help me with this: at the start of every task (integrity check).",
+      "source": "near-miss",
+      "belongsTo": "governance-skills"
+    },
+    {
+      "id": "N06",
+      "prompt": "Help me with this: the capability map shows GAP or PARTIAL for a connector operation, trigger or action.",
+      "source": "near-miss",
+      "belongsTo": "governance-skill-learning"
+    },
+    {
+      "id": "N07",
+      "prompt": "Explain how Kubernetes horizontal pod autoscaling decides the replica count.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N08",
+      "prompt": "Fix the state update bug in this React component that renders twice.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N09",
+      "prompt": "Write a SQL window function that ranks salespeople by monthly revenue.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N10",
+      "prompt": "Summarise the meeting notes from yesterday into three bullet points.",
+      "source": "off-domain",
+      "belongsTo": null
+    }
+  ]
+}

@@ -1,0 +1,43 @@
+{
+  "definition": {
+    "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+    "contentVersion": "1.0.0.0",
+    "triggers": {
+      "manual": {
+        "type": "Request",
+        "kind": "Http",
+        "inputs": { "method": "POST", "schema": { "type": "object" } }
+      }
+    },
+    "actions": {
+      "Scope-Try": {
+        "type": "Scope",
+        "actions": {
+          "Compose_Order": {
+            "type": "Compose",
+            "inputs": "@triggerBody()"
+          },
+          "Response_Success": {
+            "type": "Response",
+            "kind": "Http",
+            "inputs": { "statusCode": 200, "body": "@outputs('Compose_Order')" },
+            "runAfter": { "Compose_Order": [ "SUCCEEDED" ] }
+          }
+        }
+      },
+      "Scope-Catch": {
+        "type": "Scope",
+        "runAfter": { "Scope-Try": [ "FAILED", "TIMEDOUT" ] },
+        "actions": {
+          "Response_Error": {
+            "type": "Response",
+            "kind": "Http",
+            "inputs": { "statusCode": 500, "body": { "runId": "@{workflow()['run']['name']}" } }
+          }
+        }
+      }
+    },
+    "outputs": {}
+  },
+  "kind": "Stateful"
+}

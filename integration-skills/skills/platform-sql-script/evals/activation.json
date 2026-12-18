@@ -1,0 +1,146 @@
+{
+  "schemaVersion": 1,
+  "skill": "platform-sql-script",
+  "reviewStatus": "draft",
+  "note": "Generated from whenToUse / description / decision tables (should) and notFor / nearest skills / off-domain (should_not). A skill owner reviews, edits and sets reviewStatus to reviewed.",
+  "thresholds": {
+    "shouldPickRate": 0.8,
+    "shouldNotPickRate": 0.2
+  },
+  "should": [
+    {
+      "id": "S01",
+      "prompt": "Help me with this: a solution spec contains an artifact of type sql-script."
+    },
+    {
+      "id": "S02",
+      "prompt": "Help me with this: the LLD has a DB configuration / data model section with new tables, stored procedures or lookup data."
+    },
+    {
+      "id": "S03",
+      "prompt": "Help me with this: a workflow calls a stored procedure that does not exist yet."
+    },
+    {
+      "id": "S04",
+      "prompt": "Help me with this: the solution spec has an artifact of type sql-script."
+    },
+    {
+      "id": "S05",
+      "prompt": "Help me with this: create mode only."
+    },
+    {
+      "id": "S06",
+      "prompt": "Help me with this: never executes SQL."
+    },
+    {
+      "id": "S07",
+      "prompt": "Draft the Table script for this integration."
+    },
+    {
+      "id": "S08",
+      "prompt": "Draft the Stored procedure script for this integration."
+    },
+    {
+      "id": "S09",
+      "prompt": "Draft the Seed / lookup rows for this integration."
+    },
+    {
+      "id": "S10",
+      "prompt": "Draft the sql/README.md for this integration."
+    },
+    {
+      "id": "S11",
+      "prompt": "Help me with this: check the target: if sql/ already holds a script for an object, or the gap intake says the object exists, report EXISTS and stop for it (SQL-01)."
+    },
+    {
+      "id": "S12",
+      "prompt": "Help me with this: order by dependency (tables, then indexes/constraints, then procedures, then seed data) and number the files."
+    }
+  ],
+  "should_not": [
+    {
+      "id": "N01",
+      "prompt": "Help me with this: objects that already exist in the target database (report EXISTS; update mode is not available).",
+      "source": "notFor",
+      "belongsTo": null
+    },
+    {
+      "id": "N02",
+      "prompt": "I am running or deploying SQL (DBA team / pipeline: platform-cicd-deployment) - what do I need to do?",
+      "source": "notFor",
+      "belongsTo": "platform-cicd-deployment"
+    },
+    {
+      "id": "N03",
+      "prompt": "I am calling SQL from a workflow: the SQL connector actions in logicapps-actions-connector - what do I need to do?",
+      "source": "notFor",
+      "belongsTo": "logicapps-actions-connector"
+    },
+    {
+      "id": "N04",
+      "prompt": "Help me with this: cosmos DB or other stores.",
+      "source": "notFor",
+      "belongsTo": null
+    },
+    {
+      "id": "N05",
+      "prompt": "Help me with this: the user hands over an LLD (or LLD-level design) and asks to build, implement or generate the integration.",
+      "source": "near-miss",
+      "belongsTo": "orchestration-lld-build"
+    },
+    {
+      "id": "N06",
+      "prompt": "Help me with this: a solution spec contains an artifact of type infra-bicep.",
+      "source": "near-miss",
+      "belongsTo": "platform-infra-bicep"
+    },
+    {
+      "id": "N07",
+      "prompt": "Help me with this: the artifact decision table (orchestration-lld-build LBO-DT-artifact) selects a Function App for a step.",
+      "source": "near-miss",
+      "belongsTo": "functions-app"
+    },
+    {
+      "id": "N08",
+      "prompt": "Help me with this: design Brief is APPROVED (Gate 3 passed) and the user wants to generate the workflow.json from a spec file.",
+      "source": "near-miss",
+      "belongsTo": "logicapps-workflow-generator"
+    },
+    {
+      "id": "N09",
+      "prompt": "Help me with this: skills/orchestration-lld-build/scripts/Get-CapabilityMap.ps1 reports a GAP (no skill provides a capability).",
+      "source": "near-miss",
+      "belongsTo": "standards-shared-assets"
+    },
+    {
+      "id": "N10",
+      "prompt": "Help me with this: a solution spec contains an artifact of type shared-workflow.",
+      "source": "near-miss",
+      "belongsTo": "logicapps-shared-workflow"
+    },
+    {
+      "id": "N11",
+      "prompt": "Explain how Kubernetes horizontal pod autoscaling decides the replica count.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N12",
+      "prompt": "Fix the state update bug in this React component that renders twice.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N13",
+      "prompt": "Write a SQL window function that ranks salespeople by monthly revenue.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N14",
+      "prompt": "Summarise the meeting notes from yesterday into three bullet points.",
+      "source": "off-domain",
+      "belongsTo": null
+    }
+  ]
+}

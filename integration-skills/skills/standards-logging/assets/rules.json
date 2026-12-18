@@ -1,0 +1,310 @@
+{
+    "$schema": "../../logicapps-catalog/assets/schema/rules.schema.json",
+    "schemaVersion": 1,
+    "name": "standards-logging",
+    "legacyName": "logicapp-logging",
+    "group": "standards",
+    "title": "Logging (Common Azure Logger via APIM)",
+    "description": "The Common Azure Logger (APIM) contract used by every workflow in this project - LoggingData/SourceData variables, the exact flat payload fields for Received, Delivered and Error log calls, business markers, severity, correlation and message-size rules. Use whenever adding or changing a Logger call or the variables feeding it. Also the sink when an LLD says logs/errors go to Datadog: the Common Logger forwards to Datadog (company standard).",
+    "status": "approved",
+    "since": "1.0.0",
+    "phase": "build",
+    "profiles": [
+        "A"
+    ],
+    "summary": "The Common Azure Logger contract: LoggingData/SourceData variables, the flat payload fields for Received, Delivered and Error log calls, business markers, severity, correlation and message-size rules. Full logger body: catalog pattern.logging.commonLogger.",
+    "whenToUse": [
+        "Adding or changing a Logger call or the variables feeding it",
+        "The LLD says logs or errors are written to Datadog - the Common Logger (MARS Global Logger via APIM) forwards them to Datadog",
+        "Profile B: once a logging sink is decided (none today)"
+    ],
+    "notFor": [
+        "A Design Brief that explicitly decides direct calls to the Datadog intake API instead of the Common Logger - use standards-logging-datadog"
+    ],
+    "loadFirst": [
+        "standards-project"
+    ],
+    "contract": {
+        "provides": [
+            "pattern:logging-common-logger"
+        ],
+        "modes": [
+            "create"
+        ]
+    },
+    "related": [
+        "standards-logging-datadog",
+        "logicapps-error-handling",
+        "platform-monitoring-operations",
+        "quality-security-review",
+        "logicapps-catalog"
+    ],
+    "catalogRefs": [
+        "pattern.logging.commonLogger",
+        "pattern.loggerIsolation",
+        "endpoint.commonLogger",
+        "appsetting.loggerFamily",
+        "expr.pattern.correlationIdChain",
+        "expr.pattern.messageSizeKb",
+        "expr.pattern.base64Guard",
+        "expr.pattern.errorFields"
+    ],
+    "findingRefs": [
+        "finding.F-015"
+    ],
+    "examples": [
+        {
+            "id": "LOG-EX-sourceData",
+            "title": "Set_SourceData",
+            "source": "skill:standards-logging",
+            "language": "json",
+            "code": {
+                "Set_SourceData": {
+                    "type": "SetVariable",
+                    "inputs": {
+                        "name": "SourceData",
+                        "value": ""
+                    }
+                }
+            }
+        },
+        {
+            "id": "LOG-EX-loggingData",
+            "title": "Set_LoggingData (chained workflow, Service Bus trigger)",
+            "source": "skill:standards-logging",
+            "language": "json",
+            "code": {
+                "Set_LoggingData": {
+                    "type": "SetVariable",
+                    "inputs": {
+                        "name": "LoggingData",
+                        "value": {
+                            "messageId": "@{triggerBody()?['messageId']}",
+                            "correlationId": "@{coalesce(triggerBody()?['correlationId'], triggerBody()?['userProperties']?['x-correlation-id'], guid())}",
+                            "businessId": "@{triggerBody()?['userProperties']?['businessId']}",
+                            "messageSchema": "@{triggerBody()?['userProperties']?['messageSchema']}",
+                            "currentBusinessAppName": "@{triggerBody()?['userProperties']?['businessAppName']}",
+                            "prevBusinessAppName": "@{triggerBody()?['userProperties']?['prevBusinessAppName']}",
+                            "prevTechAppName": "@{triggerBody()?['userProperties']?['techAppName']}",
+                            "prevTransactionId": "@{triggerBody()?['userProperties']?['transactionId']}",
+                            "region": "@{triggerBody()?['userProperties']?['Region']}",
+                            "country": "@{triggerBody()?['userProperties']?['Country']}",
+                            "Source": "@{triggerBody()?['userProperties']?['Source']}",
+                            "Scope": "@{triggerBody()?['userProperties']?['Scope']}",
+                            "Destination": "<target system from the LLD>",
+                            "runId": "@{workflow()?['run']?['name']}",
+                            "technicalMarker": "@{workflow()?['name']}",
+                            "applicationTimestamp": "@{utcNow()}",
+                            "environment": "@{appsetting('environment')}",
+                            "serverName": "@{concat('AIS-', appsetting('environment'))}",
+                            "currentTechAppName": "@{appsetting('WEBSITE_SITE_NAME')}",
+                            "mediaType": "@{appsetting('mediaType')}",
+                            "segment": "@{appsetting('segment')}",
+                            "severityInfo": "info",
+                            "severityError": "Error"
+                        }
+                    }
+                }
+            }
+        },
+        {
+            "id": "LOG-EX-loggingDataFirst",
+            "title": "Set_LoggingData (first workflow of a chain, e.g. SFTP trigger - wf-FMtoSB-Publish)",
+            "source": "reference build P2F wf-FMtoSB-Publish#Set_LoggingData",
+            "language": "json",
+            "code": {
+                "Set_LoggingData": {
+                    "type": "SetVariable",
+                    "inputs": {
+                        "name": "LoggingData",
+                        "value": {
+                            "messageId": "@{workflow()?['run']?['name']}",
+                            "correlationId": "<rule from the LLD, e.g. FM-PUR-<PO>-BATCH-<timestamp>>",
+                            "businessId": "<business key from the payload, or NA>",
+                            "messageSchema": "<from the LLD>",
+                            "currentBusinessAppName": "@{appsetting('currentBusinessAppName')}",
+                            "prevBusinessAppName": "FM",
+                            "prevTechAppName": "SFTP",
+                            "prevTransactionId": "",
+                            "Source": "FM",
+                            "Scope": "P2F",
+                            "Destination": "ASB",
+                            "runId": "@{workflow()?['run']?['name']}",
+                            "currentTechAppName": "@{appsetting('WEBSITE_SITE_NAME')}",
+                            "environment": "@{appsetting('environment')}",
+                            "mediaType": "@{appsetting('mediaType')}",
+                            "segment": "@{appsetting('segment')}"
+                        }
+                    }
+                }
+            }
+        }
+    ],
+    "decisionTables": [
+        {
+            "id": "LOG-DT-points",
+            "title": "What varies per log point",
+            "rows": [
+                {
+                    "field": "severity / severityDescription",
+                    "Received": "severityInfo",
+                    "Delivered": "severityInfo",
+                    "Error": "severityError"
+                },
+                {
+                    "field": "additionalProperties.TerminalState",
+                    "Received": "InProgress",
+                    "Delivered": "Completed",
+                    "Error": "Error"
+                },
+                {
+                    "field": "additionalProperties.ProcessingState",
+                    "Received": "InProgress",
+                    "Delivered": "Completed",
+                    "Error": "Error"
+                },
+                {
+                    "field": "additionalProperties.DeliveryStatus",
+                    "Received": "Received",
+                    "Delivered": "Delivered",
+                    "Error": "Failed"
+                },
+                {
+                    "field": "message",
+                    "Received": "trigger body, base64 (the one stored copy)",
+                    "Delivered": "null - or the distinct transformed output when it must be kept for audit",
+                    "Error": "null (payload already stored at Received; linked by correlationId/messageId)"
+                },
+                {
+                    "field": "extra",
+                    "Received": "companyCode, business doc no.",
+                    "Delivered": "+ partner, filePath",
+                    "Error": "error.message, error.kind, error.stack"
+                },
+                {
+                    "field": "businessMarker",
+                    "Received": "<what> received from <where>.",
+                    "Delivered": "what was written where",
+                    "Error": "Failed in Action: '<name>' due to <reason>"
+                }
+            ]
+        },
+        {
+            "id": "LOG-DT-errorFields",
+            "title": "Error-only fields",
+            "rows": [
+                {
+                    "field": "error.message",
+                    "value": "root-cause message: outputs.body.fault.faultstring -> body.error.message -> body.message -> code -> default"
+                },
+                {
+                    "field": "error.kind",
+                    "value": "status code: outputs.statusCode -> error.code -> code"
+                },
+                {
+                    "field": "error.stack",
+                    "value": "JSON string with uri, startTime, endTime, trackingId, clientTrackingId, code, status, error.message"
+                },
+                {
+                    "field": "business errors (no receiver)",
+                    "value": "fixed error.message, error.kind '400', descriptive error.stack JSON"
+                }
+            ]
+        }
+    ],
+    "rules": [
+        {
+            "id": "LOG-01",
+            "level": "must",
+            "text": "Three log points per workflow: Message Received (Info, start of Try), Delivered/Success (Info, after the final side effect), Error (Error, in Catch and in business-error branches)."
+        },
+        {
+            "id": "LOG-02",
+            "level": "must",
+            "text": "Required app settings in all env files: loggerApimURL (KV ref), loggerApim_subscriptionKey (KV ref), environment, mediaType, segment; the first workflow of a chain also currentBusinessAppName. No per-entity logger settings: the rest of the context travels with the message (LOG-12)."
+        },
+        {
+            "id": "LOG-03",
+            "level": "must",
+            "text": "Set_SourceData (blank string) then Set_LoggingData first inside Try."
+        },
+        {
+            "id": "LOG-04",
+            "level": "must",
+            "text": "correlationId: chained workflows take it unchanged from the message (correlationId -> userProperties x-correlation-id -> guid() as last resort); the first workflow builds it as the LLD says (e.g. FM-PUR-<PO>-BATCH-<timestamp>). Never rebuild it downstream; upper-case only in file names."
+        },
+        {
+            "id": "LOG-05",
+            "level": "must",
+            "text": "Body keys are flat dotted strings; never rename/omit the standard keys; retryPolicy none; Chunked."
+        },
+        {
+            "id": "LOG-06",
+            "level": "must",
+            "text": "The payload is stored once (company Logger Recommended Approach): message = base64 of the payload with a null guard, if(empty(...), null, base64(...)), at Message Received only. Delivered and Error logs send message null and carry status and metadata; they are tied to the stored payload by correlationId and messageId. Send a second copy only for a distinct version kept for audit (e.g. the transformed output at Delivered, spec logging.deliveredMessageExpression)."
+        },
+        {
+            "id": "LOG-07",
+            "level": "must",
+            "text": "businessMarker is a readable sentence with business keys - never secrets or PII beyond business ids; at most 256 characters (LOG-13)."
+        },
+        {
+            "id": "LOG-08",
+            "level": "must",
+            "text": "additionalProperties.* carry searchable business facts; keep the same names across the three log points; each value at most 256 characters (LOG-13)."
+        },
+        {
+            "id": "LOG-09",
+            "level": "must",
+            "text": "Every logger step is followed by Handle_Logger_Function_Error-* and never blocks the business flow."
+        },
+        {
+            "id": "LOG-10",
+            "level": "must",
+            "text": "The Catch error logger tolerates an empty Format_Errors (?[0]?[...] + defaults)."
+        },
+        {
+            "id": "LOG-11",
+            "level": "must",
+            "text": "Message size in KB with 2 decimals; README 'Logging' section lists extra properties when they change."
+        },
+        {
+            "id": "LOG-12",
+            "level": "must",
+            "text": "Logging context (company standard): a chained workflow (Service Bus trigger) reads businessId, messageSchema, businessAppName, prevBusinessAppName, techAppName (-> prevTechAppName), transactionId (-> prevTransactionId), Region, Country, Source, Scope and the correlation id from the incoming message (userProperties / correlationId). The first workflow in a chain (SFTP, recurrence, HTTP) sets them from the LLD (prevBusinessAppName, prevTechAppName, Source, Scope, correlation id rule) and from app settings (currentBusinessAppName, messageSchema). Every workflow takes environment, mediaType and segment from app settings, currentTechAppName from WEBSITE_SITE_NAME and transactionId from the run id. Destination always comes from the LLD."
+        },
+        {
+            "id": "LOG-13",
+            "level": "must",
+            "text": "The logger stores searchable fields as blob index tags: at most 10 tags per blob, tag key 1-128 characters, tag value 0-256 characters - a longer value fails the log write (TagsTooLarge). Keep additionalProperties to the few facts that are searched, and cut free text to 256 characters, e.g. take(coalesce(<error message>, 'unknown'), 256)."
+        }
+    ],
+    "checklist": [
+        {
+            "id": "LOG-CL-1",
+            "text": "Received / Delivered / Error points present"
+        },
+        {
+            "id": "LOG-CL-2",
+            "text": "Settings in all env files (KV refs for URL/key)"
+        },
+        {
+            "id": "LOG-CL-3",
+            "text": "Flat keys unchanged; payload only at Received (base64 guarded); tag values <= 256 chars; no PII/secrets"
+        },
+        {
+            "id": "LOG-CL-4",
+            "text": "Each logger isolated with Handle_Logger_Function_Error-*"
+        }
+    ],
+    "next": [
+        "logicapps-error-handling",
+        "platform-monitoring-operations"
+    ],
+    "notes": [
+        {
+            "at": "What varies per log point",
+            "text": "For business errors (no receiver) use fixed `error.message`, `error.kind: \"400\"` and a descriptive `error.stack` JSON."
+        }
+    ]
+}

@@ -1,0 +1,265 @@
+{
+    "$schema": "../../logicapps-catalog/assets/schema/rules.schema.json",
+    "schemaVersion": 1,
+    "name": "logicapps-oauth-token-caching",
+    "legacyName": "logicapp-oauth-token-caching",
+    "group": "logicapps",
+    "title": "OAuth2 Token Acquisition & Caching",
+    "description": "Calling OAuth2-protected APIs (SAP BTP / SAP Cloud Identity Service, Okta, Azure AD, custom IdPs) from Logic Apps Standard - client-credentials token request, a reusable token-caching child workflow (wf-token-caching) with expiry handling, where to cache (Azure Table/Blob/Redis/APIM cache), secrets in Key Vault, principal propagation notes, 401 refresh-and-retry, and when to use built-in Azure AD OAuth auth instead. Use whenever a design shows OAuth2.0 / token / identity-service arrows or a token-caching module.",
+    "status": "approved",
+    "since": "1.0.0",
+    "phase": "build",
+    "profiles": [
+        "A",
+        "B"
+    ],
+    "summary": "Calling OAuth2-protected APIs (SAP BTP / IAS, Okta, Entra, custom IdPs): client-credentials token request, reusable token-caching child workflow (wf-token-caching), cache stores, Key Vault secrets, principal propagation, 401 refresh-and-retry, and when to use built-in auth instead.",
+    "whenToUse": [
+        "A design shows OAuth2.0 / token / identity-service arrows or a token-caching module"
+    ],
+    "loadFirst": [
+        "standards-project",
+        "quality-security-review",
+        "design-decomposition"
+    ],
+    "contract": {
+        "provides": [
+            "pattern:oauth-token-cache"
+        ],
+        "modes": [
+            "create"
+        ]
+    },
+    "related": [
+        "logicapps-sync-proxy",
+        "logicapps-actions-builtin",
+        "logicapps-catalog"
+    ],
+    "catalogRefs": [
+        "pattern.oauth.tokenCaching",
+        "action.workflow",
+        "action.http",
+        "setting.secureData",
+        "appsetting.tokenFamily"
+    ],
+    "decisionTables": [
+        {
+            "id": "OAU-DT-mechanism",
+            "title": "Choose the mechanism",
+            "rows": [
+                {
+                    "backendAuth": "Azure AD / Entra protected API",
+                    "use": "Http authentication ActiveDirectoryOAuth or managed identity - no custom token code"
+                },
+                {
+                    "backendAuth": "Okta, SAP IAS/XSUAA/BTP, other OAuth2 client-credentials",
+                    "use": "token child workflow (wf-token-caching)"
+                },
+                {
+                    "backendAuth": "APIM fronts the backend and injects/validates the token",
+                    "use": "let APIM do it (validate-jwt, authentication-managed-identity, named-value credentials); Logic App calls APIM with a subscription key"
+                },
+                {
+                    "backendAuth": "User-delegated (principal propagation)",
+                    "use": "pass the incoming Authorization through APIM; do not cache across users; confirm the design needs it"
+                }
+            ]
+        },
+        {
+            "id": "OAU-DT-cache",
+            "title": "Cache store options (record as ADR)",
+            "rows": [
+                {
+                    "store": "Azure Table / Blob (built-in, managed identity)",
+                    "notes": "simple, durable; race on refresh harmless (two valid tokens)"
+                },
+                {
+                    "store": "Azure Cache for Redis",
+                    "notes": "fastest, extra infra"
+                },
+                {
+                    "store": "APIM cache (cache-lookup-value / cache-store-value)",
+                    "notes": "best if APIM already fronts the call"
+                },
+                {
+                    "store": "Workflow app setting / variable",
+                    "notes": "NOT valid - variables don't persist, settings can't be written at runtime"
+                }
+            ]
+        }
+    ],
+    "procedure": [
+        {
+            "step": "contract",
+            "title": "Child contract: Request trigger; input {audience: <cache key naming an IdP profile>} (+ forceRefresh); output Response 200 {accessToken, expiresOn}; secureData on inputs/outputs"
+        },
+        {
+            "step": 1,
+            "title": "Read the cache entry for the key"
+        },
+        {
+            "step": 2,
+            "title": "If expiresOn > utcNow + safety margin (e.g. 120 s) -> return it"
+        },
+        {
+            "step": 3,
+            "title": "Else Http POST token endpoint (form-urlencoded grant_type=client_credentials&scope=...), client id/secret from Key Vault settings (Basic header or body); retry fixed 3x for 5xx/429, none for 4xx (4xx = misconfig, non-recoverable, alert)"
+        },
+        {
+            "step": 4,
+            "title": "expiresOn = addSeconds(utcNow(), int(body()?['expires_in'])); upsert cache; return the token"
+        },
+        {
+            "step": "catch",
+            "title": "Catch: log Error (no token values), Response 502 with a generic body, Terminate Failed"
+        }
+    ],
+    "examples": [
+        {
+            "id": "OAU-EX-caller",
+            "title": "Caller side",
+            "source": "skill:logicapps-oauth-token-caching",
+            "language": "json",
+            "code": {
+                "Get_Access_Token": {
+                    "type": "Workflow",
+                    "inputs": {
+                        "host": {
+                            "workflow": {
+                                "id": "wf-token-caching"
+                            }
+                        },
+                        "body": {
+                            "audience": "@appsetting('Okta-Audience')"
+                        }
+                    },
+                    "runAfter": {},
+                    "runtimeConfiguration": {
+                        "secureData": {
+                            "properties": [
+                                "inputs",
+                                "outputs"
+                            ]
+                        }
+                    }
+                },
+                "Call_Backend_Api": {
+                    "type": "Http",
+                    "inputs": {
+                        "method": "POST",
+                        "uri": "@{appsetting('Backend-BaseUrl')}/path",
+                        "headers": {
+                            "Authorization": "Bearer @{body('Get_Access_Token')?['accessToken']}"
+                        },
+                        "body": "@body('Transform_Request_Using_Liquid')",
+                        "retryPolicy": {
+                            "type": "fixed",
+                            "count": 3,
+                            "interval": "PT10S"
+                        }
+                    },
+                    "runtimeConfiguration": {
+                        "secureData": {
+                            "properties": [
+                                "inputs"
+                            ]
+                        }
+                    },
+                    "runAfter": {
+                        "Get_Access_Token": [
+                            "SUCCEEDED"
+                        ]
+                    }
+                }
+            }
+        }
+    ],
+    "rules": [
+        {
+            "id": "OAU-01",
+            "level": "mustNot",
+            "text": "Fetch a new token per message at volume (IdPs throttle; latency)."
+        },
+        {
+            "id": "OAU-02",
+            "level": "must",
+            "text": "Fetch the token once per run (once per batch for batch triggers), not per item."
+        },
+        {
+            "id": "OAU-03",
+            "level": "must",
+            "text": "On 401 from the backend: call the token workflow with forceRefresh true and retry once; a second 401 is non-recoverable."
+        },
+        {
+            "id": "OAU-04",
+            "level": "must",
+            "text": "Settings per env: <Idp>-TokenUrl, <Idp>-ClientId, <Idp>-ClientSecret (KV), <Idp>-Scope, TokenCacheStore, TokenSafetyMarginSeconds."
+        },
+        {
+            "id": "OAU-05",
+            "level": "must",
+            "text": "Encrypt the cache at rest, restrict RBAC to the Logic App identity, never log the token."
+        }
+    ],
+    "tests": [
+        {
+            "id": "OAU-T1",
+            "scenario": "cache hit / miss / expired / near-expiry"
+        },
+        {
+            "id": "OAU-T2",
+            "scenario": "IdP 5xx/429",
+            "expected": "retry"
+        },
+        {
+            "id": "OAU-T3",
+            "scenario": "IdP 401/invalid client",
+            "expected": "non-recoverable, alert"
+        },
+        {
+            "id": "OAU-T4",
+            "scenario": "backend 401",
+            "expected": "refresh once"
+        },
+        {
+            "id": "OAU-T5",
+            "scenario": "token in logs/run history",
+            "expected": "never present"
+        }
+    ],
+    "checklist": [
+        {
+            "id": "OAU-CL-1",
+            "text": "Design Brief: IdP and flow, token endpoint, scopes/audience, client registration owner, secret rotation owner, cache store, expiry margin, IdP outage behaviour, who provisions Key Vault secrets and APIM named values"
+        },
+        {
+            "id": "OAU-CL-2",
+            "text": "secureData on token-carrying actions"
+        },
+        {
+            "id": "OAU-CL-3",
+            "text": "Tests OAU-T1..T5 present"
+        }
+    ],
+    "next": [
+        "logicapps-sync-proxy"
+    ],
+    "notes": [
+        {
+            "at": "Token child workflow (`wf-token-caching`)",
+            "text": "- Input: `{ \"audience\": \"<cache key e.g. okta-magento>\" }` (key names a configured IdP profile, never secrets)."
+        },
+        {
+            "at": "Token child workflow (`wf-token-caching`)",
+            "text": "- Output (`Response 200`): `{ \"accessToken\": \"...\", \"expiresOn\": \"<utc iso>\" }` - mark action inputs/outputs `secureData` so tokens don't appear in run history."
+        },
+        {
+            "at": "Token child workflow (`wf-token-caching`)",
+            "text": "3. Else `Http POST` token endpoint, `application/x-www-form-urlencoded`: `grant_type=client_credentials&scope=...`, client id/secret from Key Vault app settings (`@appsetting()` KV refs) via Basic auth header or body; retry policy fixed 3x for 5xx/429, none for 4xx (4xx = misconfig -> non-recoverable, alert)."
+        },
+        {
+            "at": "Token child workflow (`wf-token-caching`)",
+            "text": "4. Compute `expiresOn = addSeconds(utcNow(), int(body('...')?['expires_in']))`, upsert cache, return token."
+        }
+    ]
+}

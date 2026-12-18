@@ -1,0 +1,114 @@
+{
+  "schemaVersion": 1,
+  "skill": "quality-performance-limits",
+  "reviewStatus": "draft",
+  "note": "Generated from whenToUse / description / decision tables (should) and notFor / nearest skills / off-domain (should_not). A skill owner reviews, edits and sets reviewStatus to reviewed.",
+  "thresholds": {
+    "shouldPickRate": 0.8,
+    "shouldNotPickRate": 0.2
+  },
+  "should": [
+    {
+      "id": "S01",
+      "prompt": "Help me with this: a requirement states volume/latency."
+    },
+    {
+      "id": "S02",
+      "prompt": "Help me with this: a design handles large payloads or high throughput."
+    },
+    {
+      "id": "S03",
+      "prompt": "Help me with this: a flow is slow or throttled."
+    },
+    {
+      "id": "S04",
+      "prompt": "Help me with this: a requirement states volume/latency, a design handles large payloads or high throughput, or a flow is slow or throttled."
+    },
+    {
+      "id": "S05",
+      "prompt": "Help me decide: Planning figures (verify) - for my Performance & Limits work."
+    },
+    {
+      "id": "S06",
+      "prompt": "Help me decide: Throughput knobs - for my Performance & Limits work."
+    },
+    {
+      "id": "S07",
+      "prompt": "Draft the Sizing worksheet (Design Brief) for this integration."
+    },
+    {
+      "id": "S08",
+      "prompt": "What does the project standard say here: Verify current limits in 'Limits and configuration reference for Azure Logic Apps' before committing a design to one?"
+    },
+    {
+      "id": "S09",
+      "prompt": "What does the project standard say here: Raise concurrency only with evidence of downstream capacity?"
+    },
+    {
+      "id": "S10",
+      "prompt": "I need the Performance & Limits rules for this Logic Apps / Azure integration task: Capacity, throughput and platform-limit guidance: trigger/workflow concurrency, Foreach parallelism, Service Bus lock/delivery, payload limits, HTTP timeouts, r"
+    }
+  ],
+  "should_not": [
+    {
+      "id": "N01",
+      "prompt": "Help me with this: the design has more than a linear receive-transform-deliver flow.",
+      "source": "near-miss",
+      "belongsTo": "design-integration-patterns"
+    },
+    {
+      "id": "N02",
+      "prompt": "I am creating or changing a workflow trigger - what do I need to do?",
+      "source": "near-miss",
+      "belongsTo": "logicapps-triggers"
+    },
+    {
+      "id": "N03",
+      "prompt": "Help me with this: a design has more than ~40 actions, reusable sub-flows or independent stages.",
+      "source": "near-miss",
+      "belongsTo": "design-decomposition"
+    },
+    {
+      "id": "N04",
+      "prompt": "I am adding any app setting, secret, connection, queue or route - what do I need to do?",
+      "source": "near-miss",
+      "belongsTo": "logicapps-settings-connections"
+    },
+    {
+      "id": "N05",
+      "prompt": "I am iterating over arrays - what do I need to do?",
+      "source": "near-miss",
+      "belongsTo": "logicapps-loops"
+    },
+    {
+      "id": "N06",
+      "prompt": "I am writing the API-level or per-operation policy XML for an APIM API in front of a Logic App - what do I need to do?",
+      "source": "near-miss",
+      "belongsTo": "apim-policies"
+    },
+    {
+      "id": "N07",
+      "prompt": "Explain how Kubernetes horizontal pod autoscaling decides the replica count.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N08",
+      "prompt": "Fix the state update bug in this React component that renders twice.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N09",
+      "prompt": "Write a SQL window function that ranks salespeople by monthly revenue.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N10",
+      "prompt": "Summarise the meeting notes from yesterday into three bullet points.",
+      "source": "off-domain",
+      "belongsTo": null
+    }
+  ]
+}

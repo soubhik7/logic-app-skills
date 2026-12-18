@@ -1,0 +1,348 @@
+{
+    "$schema": "../../logicapps-catalog/assets/schema/rules.schema.json",
+    "schemaVersion": 1,
+    "name": "apim-policies",
+    "legacyName": "logicapp-apim-policies",
+    "group": "apim",
+    "title": "APIM Policy Library (inbound guards, JWT/scope, rate limit, rewrite to Logic App trigger)",
+    "description": "Reusable Azure API Management policy XML for an API that fronts a Logic App Standard HTTP Request trigger: API-level size and rate limits, per-operation query or JSON-body guards, validate-jwt with scope check, set-backend-service plus rewrite-uri to the trigger invoke URL with the SAS sig in a named value, stripping the consumer token, and sanitised error responses. Use when writing or reviewing any APIM policy file for an AIS integration; the API files themselves (Swagger, operations, named values) are built by apim-api-design.",
+    "status": "proposed",
+    "since": "2.1.0",
+    "phase": "build",
+    "profiles": [
+        "A",
+        "B"
+    ],
+    "summary": "Policy anatomy (APIM-DT-order) + XML templates (common, JWT+scope, query guard, body guard, rewrite to trigger, on-error). Every tenant, audience, scope, backend URL and sig is a {{named value}}; no literal secrets.",
+    "whenToUse": [
+        "Writing the API-level or per-operation policy XML for an APIM API in front of a Logic App",
+        "Reviewing an APIM policy for missing validation, token forwarding or hard-coded values",
+        "Called from apim-api-design while building artifact:apim-api"
+    ],
+    "notFor": [
+        "Swagger, APIM_Operations.json, named-value lists and pipeline config: apim-api-design",
+        "The Logic App workflow behind the API: logicapps-http-api / logicapps-sync-proxy",
+        "Outbound OAuth token caching from a workflow to a backend: logicapps-oauth-token-caching"
+    ],
+    "loadFirst": [
+        "standards-project",
+        "governance-grounding"
+    ],
+    "contract": {
+        "provides": [
+            "pattern:apim-policy"
+        ],
+        "modes": [
+            "create"
+        ]
+    },
+    "related": [
+        "apim-api-design",
+        "logicapps-http-api",
+        "logicapps-sync-proxy",
+        "quality-security-review",
+        "logicapps-settings-connections",
+        "platform-cicd-deployment"
+    ],
+    "inputs": [
+        "LLD operations: verb, path, query parameters or body contract, success and error codes",
+        "LLD authentication section: consumer IdP, audience, scopes (names of named values, never values)",
+        "Workflow folder name and the exact trigger name from workflow.json",
+        "LLD NFRs: maximum payload size, rate limit"
+    ],
+    "decisionTables": [
+        {
+            "id": "APIM-DT-order",
+            "title": "Inbound policy order (operation scope)",
+            "rows": [
+                {
+                    "pos": 1,
+                    "policy": "<base />",
+                    "why": "inherit the API-level size and rate limits first"
+                },
+                {
+                    "pos": 2,
+                    "policy": "request guard: query guard (GET/DELETE) or body guard (POST/PUT/PATCH)",
+                    "why": "reject malformed calls before spending JWT or backend work; return 400 with a list of errors"
+                },
+                {
+                    "pos": 3,
+                    "policy": "validate-jwt (Authorization, Bearer, expiration required)",
+                    "why": "401 on a bad token"
+                },
+                {
+                    "pos": 4,
+                    "policy": "scope check on claim scp",
+                    "why": "401 with 'The Scope is invalid'; one named value per action (read / write)"
+                },
+                {
+                    "pos": 5,
+                    "policy": "set-backend-service to the Logic App base URL named value",
+                    "why": "environment specific, never literal"
+                },
+                {
+                    "pos": 6,
+                    "policy": "rewrite-uri to triggers/<TriggerName>/invoke with api-version, sp, sv, sig",
+                    "why": "the trigger name must equal the name in workflow.json; sig from a Key Vault named value"
+                },
+                {
+                    "pos": 7,
+                    "policy": "set-header Authorization exists-action delete",
+                    "why": "the consumer token must not reach the Logic App"
+                }
+            ]
+        },
+        {
+            "id": "APIM-DT-guard",
+            "title": "Which guard for which operation",
+            "rows": [
+                {
+                    "operation": "GET / DELETE with query parameters",
+                    "guard": "query guard: required, optional, unexpected parameter, empty value -> 400 { errors: [...] }"
+                },
+                {
+                    "operation": "GET with path key only",
+                    "guard": "query guard with both lists empty (rejects any query string) - keep the path key out of the lists"
+                },
+                {
+                    "operation": "POST / PUT / PATCH with JSON body",
+                    "guard": "body guard: Content-Type must be application/json, body must be non-empty; schema validation stays in the Logic App request trigger schema (or validate-content if the LLD asks for it in APIM)"
+                },
+                {
+                    "operation": "POST with large file or batch",
+                    "guard": "body guard + API-level size limit from the LLD volumetrics"
+                }
+            ]
+        }
+    ],
+    "templates": [
+        {
+            "id": "APIM-T-common",
+            "title": "API-level policy (commonPolicyFile.xml): size limit and rate limit",
+            "language": "xml",
+            "lines": [
+                "<policies>",
+                "  <inbound>",
+                "    <base />",
+                "    <choose>",
+                "      <when condition=\"@(int.Parse(context.Request.Headers.GetValueOrDefault(&quot;Content-Length&quot;,&quot;0&quot;)) &gt; {{<ShortAssetName>-max-request-size-bytes}})\">",
+                "        <return-response>",
+                "          <set-status code=\"413\" reason=\"Payload Too Large\" />",
+                "          <set-header name=\"Content-Type\" exists-action=\"override\"><value>application/json</value></set-header>",
+                "          <set-body>{\"error\":\"Payload too large. Maximum allowed size is {{<ShortAssetName>-max-request-size-bytes}} bytes.\"}</set-body>",
+                "        </return-response>",
+                "      </when>",
+                "    </choose>",
+                "    <rate-limit calls=\"{{<ShortAssetName>-rate-limit-calls}}\" renewal-period=\"{{<ShortAssetName>-rate-limit-period}}\" />",
+                "  </inbound>",
+                "  <backend><base /></backend>",
+                "  <outbound><base /></outbound>",
+                "  <on-error><base /></on-error>",
+                "</policies>"
+            ]
+        },
+        {
+            "id": "APIM-T-jwt-scope",
+            "title": "validate-jwt and scope check",
+            "language": "xml",
+            "lines": [
+                "<validate-jwt header-name=\"Authorization\" failed-validation-httpcode=\"401\" failed-validation-error-message=\"The token is invalid\" require-expiration-time=\"true\" require-scheme=\"Bearer\" require-signed-tokens=\"true\" output-token-variable-name=\"jwt\">",
+                "  <openid-config url=\"{{<Consumer>-<idp>-issuer}}/.well-known/openid-configuration\" />",
+                "  <audiences><audience>{{<Consumer>-<idp>-audience}}</audience></audiences>",
+                "  <issuers><issuer>{{<Consumer>-<idp>-issuer}}</issuer></issuers>",
+                "</validate-jwt>",
+                "<choose>",
+                "  <when condition=\"@(!((Jwt)context.Variables[&quot;jwt&quot;]).Claims[&quot;scp&quot;].Any(s => &quot;{{<consumer>-<action>-scope}}&quot;.Split(' ').Contains(s)))\">",
+                "    <return-response>",
+                "      <set-status code=\"401\" reason=\"Unauthorized\" />",
+                "      <set-header name=\"Content-Type\" exists-action=\"override\"><value>application/json</value></set-header>",
+                "      <set-body>{\"statusCode\":401,\"message\":\"The Scope is invalid\"}</set-body>",
+                "    </return-response>",
+                "  </when>",
+                "</choose>"
+            ]
+        },
+        {
+            "id": "APIM-T-body-guard",
+            "title": "Body guard for POST/PUT/PATCH with JSON",
+            "language": "xml",
+            "lines": [
+                "<choose>",
+                "  <when condition=\"@(!(context.Request.Headers.GetValueOrDefault(&quot;Content-Type&quot;,&quot;&quot;).StartsWith(&quot;application/json&quot;, System.StringComparison.OrdinalIgnoreCase)))\">",
+                "    <return-response>",
+                "      <set-status code=\"415\" reason=\"Unsupported Media Type\" />",
+                "      <set-header name=\"Content-Type\" exists-action=\"override\"><value>application/json</value></set-header>",
+                "      <set-body>{\"errors\":[\"Content-Type must be application/json\"]}</set-body>",
+                "    </return-response>",
+                "  </when>",
+                "</choose>",
+                "<choose>",
+                "  <when condition=\"@(string.IsNullOrWhiteSpace(context.Request.Body.As&lt;string&gt;(preserveContent: true)))\">",
+                "    <return-response>",
+                "      <set-status code=\"400\" reason=\"Bad Request\" />",
+                "      <set-header name=\"Content-Type\" exists-action=\"override\"><value>application/json</value></set-header>",
+                "      <set-body>{\"errors\":[\"Request body is required\"]}</set-body>",
+                "    </return-response>",
+                "  </when>",
+                "</choose>"
+            ]
+        },
+        {
+            "id": "APIM-T-query-guard",
+            "title": "Query guard (condensed): required / optional / unexpected parameters, case-insensitive",
+            "language": "xml",
+            "lines": [
+                "<set-variable name=\"requiredParams\" value=\"<comma separated names or empty>\" />",
+                "<set-variable name=\"optionalParams\" value=\"<comma separated names or empty>\" />",
+                "<set-variable name=\"errorList\" value=\"@{",
+                "  var errors = &quot;&quot;;",
+                "  var q = new Dictionary&lt;string, string&gt;(System.StringComparer.OrdinalIgnoreCase);",
+                "  foreach (var k in context.Request.Url.Query.Keys) { q[k] = context.Request.Url.Query.GetValueOrDefault(k); }",
+                "  var req = ((string)context.Variables[&quot;requiredParams&quot;]).Split(new[] { ',' }, System.StringSplitOptions.RemoveEmptyEntries);",
+                "  var opt = ((string)context.Variables[&quot;optionalParams&quot;]).Split(new[] { ',' }, System.StringSplitOptions.RemoveEmptyEntries);",
+                "  foreach (var p in req) { var n = p.Trim(); if (!q.ContainsKey(n)) { errors += &quot;Required query parameter '&quot; + n + &quot;' is missing||&quot;; } else if (string.IsNullOrWhiteSpace(q[n])) { errors += &quot;Required query parameter '&quot; + n + &quot;' cannot be empty||&quot;; } }",
+                "  foreach (var p in opt) { var n = p.Trim(); if (q.ContainsKey(n) &amp;&amp; string.IsNullOrWhiteSpace(q[n])) { errors += &quot;Query parameter '&quot; + n + &quot;' cannot be empty||&quot;; } }",
+                "  foreach (var k in q.Keys) { var ok = req.Any(p => string.Equals(k, p.Trim(), System.StringComparison.OrdinalIgnoreCase)) || opt.Any(p => string.Equals(k, p.Trim(), System.StringComparison.OrdinalIgnoreCase)); if (!ok) { errors += &quot;Unexpected query parameter '&quot; + k + &quot;' is not allowed||&quot;; } }",
+                "  return errors.TrimEnd('|');",
+                "}\" />",
+                "<choose>",
+                "  <when condition=\"@(!string.IsNullOrEmpty(context.Variables[&quot;errorList&quot;] as string))\">",
+                "    <return-response>",
+                "      <set-status code=\"400\" reason=\"Bad Request\" />",
+                "      <set-header name=\"Content-Type\" exists-action=\"override\"><value>application/json</value></set-header>",
+                "      <set-body>@{ var e = ((string)context.Variables[\"errorList\"]).Split(new[] { \"||\" }, System.StringSplitOptions.RemoveEmptyEntries); return Newtonsoft.Json.JsonConvert.SerializeObject(new { errors = e }); }</set-body>",
+                "    </return-response>",
+                "  </when>",
+                "</choose>"
+            ]
+        },
+        {
+            "id": "APIM-T-rewrite",
+            "title": "Backend: Logic App trigger invoke URL",
+            "language": "xml",
+            "lines": [
+                "<set-backend-service base-url=\"{{<ShortAssetName>-AIS-BTP-BaseURL}}/<wf-folder>\" />",
+                "<rewrite-uri template=\"triggers/<TriggerName>/invoke?api-version=2022-05-01&amp;sp=%2Ftriggers%2F<TriggerName>%2Frun&amp;sv=1.0&amp;sig={{<wf-folder>-sig}}\" />",
+                "<set-header name=\"Authorization\" exists-action=\"delete\" />"
+            ]
+        },
+        {
+            "id": "APIM-T-on-error",
+            "title": "on-error: sanitised response (no backend detail)",
+            "language": "xml",
+            "lines": [
+                "<on-error>",
+                "  <base />",
+                "  <return-response>",
+                "    <set-status code=\"502\" reason=\"Bad Gateway\" />",
+                "    <set-header name=\"Content-Type\" exists-action=\"override\"><value>application/json</value></set-header>",
+                "    <set-body>@{ return Newtonsoft.Json.JsonConvert.SerializeObject(new { statusCode = 502, message = \"The service is temporarily unavailable\", requestId = context.RequestId }); }</set-body>",
+                "  </return-response>",
+                "</on-error>"
+            ]
+        }
+    ],
+    "rules": [
+        {
+            "id": "APIMP-01",
+            "level": "mustNot",
+            "text": "Put a literal tenant id, audience, issuer, scope, backend URL, trigger sig, subscription key or password in a policy file. Everything environment specific is a {{named value}}; the sig and any secret named value is backed by Key Vault.",
+            "why": "Policies are committed and promoted across environments; a literal leaks a secret or breaks promotion"
+        },
+        {
+            "id": "APIMP-02",
+            "level": "must",
+            "text": "Delete the inbound Authorization header (APIM-T-rewrite) before the request reaches the Logic App.",
+            "why": "The Logic App must never see the consumer's token"
+        },
+        {
+            "id": "APIMP-03",
+            "level": "must",
+            "text": "Order the inbound section as in APIM-DT-order: base, request guard, validate-jwt, scope check, backend, rewrite, delete Authorization."
+        },
+        {
+            "id": "APIMP-04",
+            "level": "must",
+            "text": "The <TriggerName> in rewrite-uri equals the trigger name in the workflow.json the API calls (case sensitive); one operation maps to one workflow."
+        },
+        {
+            "id": "APIMP-05",
+            "level": "must",
+            "text": "Guards and failures return JSON with a status code from the LLD error matrix (400, 401, 413, 415, 429, 502). Never echo the backend body, the token, the sig or a stack trace."
+        },
+        {
+            "id": "APIMP-06",
+            "level": "must",
+            "text": "Every {{name}} used in a policy exists in the APIM_Operations.json NamedValues list of every environment (checked by apim-api-design step 6)."
+        },
+        {
+            "id": "APIMP-07",
+            "level": "should",
+            "text": "Require signed tokens (require-signed-tokens true) and an expiration time; use the same issuer value for openid-config, issuer and audience checks per consumer."
+        },
+        {
+            "id": "APIMP-08",
+            "level": "should",
+            "text": "Take size and rate defaults from the LLD volumetrics (section Volumetric Data); when absent use the template defaults and list them as ASSUMED-DEFAULT."
+        },
+        {
+            "id": "APIMP-09",
+            "level": "should",
+            "text": "Keep the policy XML well formed: &lt; &gt; &amp; &quot; escapes inside C# expressions; comments are not preserved by APIM."
+        },
+        {
+            "id": "APIMP-10",
+            "level": "info",
+            "text": "Schema validation of the body is done by the Logic App request trigger schema by default; add validate-content in APIM only if the LLD requires rejection at the edge."
+        }
+    ],
+    "tests": [
+        {
+            "id": "APIMP-T1",
+            "scenario": "no Authorization header / expired token",
+            "expected": "401 The token is invalid"
+        },
+        {
+            "id": "APIMP-T2",
+            "scenario": "valid token without the required scope",
+            "expected": "401 The Scope is invalid"
+        },
+        {
+            "id": "APIMP-T3",
+            "scenario": "body larger than the size limit",
+            "expected": "413 from the API-level policy"
+        },
+        {
+            "id": "APIMP-T4",
+            "scenario": "unexpected query parameter / wrong Content-Type / empty body",
+            "expected": "400 / 415 / 400 with errors array"
+        },
+        {
+            "id": "APIMP-T5",
+            "scenario": "valid call",
+            "expected": "Logic App receives no Authorization header and the response comes back unchanged"
+        }
+    ],
+    "checklist": [
+        {
+            "id": "APIMP-CL-1",
+            "text": "Inbound order follows APIM-DT-order"
+        },
+        {
+            "id": "APIMP-CL-2",
+            "text": "No literal secret, tenant, scope or URL in any policy"
+        },
+        {
+            "id": "APIMP-CL-3",
+            "text": "Trigger name in rewrite-uri matches workflow.json"
+        },
+        {
+            "id": "APIMP-CL-4",
+            "text": "All named values exist per environment; XML well formed"
+        }
+    ],
+    "next": [
+        "apim-api-design",
+        "quality-security-review"
+    ]
+}

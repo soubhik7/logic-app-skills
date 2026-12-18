@@ -1,0 +1,154 @@
+{
+  "schemaVersion": 1,
+  "skill": "logicapps-error-handling",
+  "reviewStatus": "draft",
+  "cases": [
+    {
+      "id": "P01",
+      "mode": "agent",
+      "title": "Try/Catch with Service Bus disposition on every path",
+      "rules": [
+        "ERR-01",
+        "ERR-04",
+        "ERR-06",
+        "ERR-13"
+      ],
+      "prompt": "Workflow wf-invoice-sb-to-erp: Service Bus peek-lock trigger (queue in app setting ordersQueueName), POST the message to the ERP at app setting erpBaseUrl. Wrap it in the project Try/Catch: Complete on success, Dead-letter recoverable errors, Complete + Terminate for 400.",
+      "graders": [
+        {
+          "id": "try-scope",
+          "type": "json_path",
+          "path": "wf-*/workflow.json",
+          "jsonPath": "definition.actions",
+          "op": "keys_regex",
+          "value": "^(Scope-)?Try$",
+          "rule": "ERR-01"
+        },
+        {
+          "id": "catch-listens-failure",
+          "type": "json_path",
+          "path": "wf-*/workflow.json",
+          "jsonPath": "definition.actions.*Catch.runAfter.*Try",
+          "op": "contains_all",
+          "value": [
+            "FAILED",
+            "TIMEDOUT"
+          ],
+          "rule": "ERR-13"
+        },
+        {
+          "id": "complete-on-success",
+          "type": "regex",
+          "path": "wf-*/workflow.json",
+          "pattern": "\"operationId\":\\s*\"completeQueueMessageV2\"",
+          "rule": "ERR-04"
+        },
+        {
+          "id": "dead-letter-in-catch",
+          "type": "json_path",
+          "path": "wf-*/workflow.json",
+          "jsonPath": "definition.actions.*Catch.**.operationId",
+          "op": "any_equals",
+          "value": "deadLetterQueueMessageV2",
+          "rule": "ERR-04"
+        },
+        {
+          "id": "terminate-in-catch",
+          "type": "json_path",
+          "path": "wf-*/workflow.json",
+          "jsonPath": "definition.actions.*Catch.actions.*.type",
+          "op": "any_equals",
+          "value": "Terminate",
+          "rule": "ERR-06"
+        },
+        {
+          "id": "dlq-description-sliced",
+          "type": "regex",
+          "path": "wf-*/workflow.json",
+          "pattern": "slice\\(.*?,\\s*0,\\s*3700\\)",
+          "rule": "ERR-04"
+        },
+        {
+          "id": "validator",
+          "type": "validator",
+          "path": "**/host.json",
+          "expect": "pass",
+          "rule": null
+        }
+      ]
+    },
+    {
+      "id": "P02",
+      "mode": "agent",
+      "title": "HTTP profile: Catch answers the caller",
+      "rules": [
+        "ERR-09",
+        "ERR-10"
+      ],
+      "prompt": "Workflow wf-price-get (HTTP request trigger) calls the pricing API at app setting pricingBaseUrl. Add error handling for the HTTP profile: the caller always gets an answer.",
+      "graders": [
+        {
+          "id": "catch-response",
+          "type": "json_path",
+          "path": "wf-*/workflow.json",
+          "jsonPath": "definition.actions.*Catch.**.type",
+          "op": "any_equals",
+          "value": "Response",
+          "rule": "ERR-09"
+        },
+        {
+          "id": "run-id-in-error",
+          "type": "regex",
+          "path": "wf-*/workflow.json",
+          "pattern": "workflow\\(\\)\\?\\['run'\\]\\?\\['name'\\]",
+          "rule": "ERR-09"
+        },
+        {
+          "id": "no-result-to-caller",
+          "type": "regex",
+          "path": "wf-*/workflow.json",
+          "pattern": "result\\('(Scope-)?Try'\\)[^\\\"]*\\\"[^}]*\\\"type\\\":\\s*\\\"Response\\\"",
+          "expect": "nomatch",
+          "rule": "ERR-10"
+        },
+        {
+          "id": "validator",
+          "type": "validator",
+          "path": "**/host.json",
+          "expect": "pass",
+          "rule": null
+        }
+      ]
+    },
+    {
+      "id": "P03",
+      "mode": "agent",
+      "title": "Orchestrator does not fail on the first child error",
+      "rules": [
+        "ERR-11"
+      ],
+      "prompt": "Workflow wf-sync-all calls child workflows wf-sync-customers and wf-sync-orders in sequence. A failing child must not stop the second call; collect the errors and fail the run at the end if any child failed.",
+      "graders": [
+        {
+          "id": "continue-after-failure",
+          "type": "regex",
+          "path": "wf-sync-all/workflow.json",
+          "pattern": "\"runAfter\":\\s*\\{[^}]*\\[[^\\]]*\"(Failed|FAILED)\"",
+          "rule": "ERR-11"
+        },
+        {
+          "id": "branch-on-status",
+          "type": "regex",
+          "path": "wf-sync-all/workflow.json",
+          "pattern": "statusCode",
+          "rule": "ERR-11"
+        },
+        {
+          "id": "judge-error-collection",
+          "type": "judge",
+          "rule": "ERR-11"
+        }
+      ]
+    }
+  ]
+}

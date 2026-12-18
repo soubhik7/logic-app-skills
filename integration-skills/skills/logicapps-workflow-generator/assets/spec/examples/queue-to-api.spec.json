@@ -1,0 +1,51 @@
+{
+    "schemaVersion": 1,
+    "project": {
+        "name": "billing-queue-to-api",
+        "profile": "A",
+        "lldRef": "docs/design/wf-SolaceToPartnerApi-Invoice.md",
+        "logicAppName": "la-billing-demo",
+        "settingDefaults": {
+            "environment": "DEV",
+            "LogicAppName": "la-billing-demo",
+            "severityInfo": "Information",
+            "severityError": "Error",
+            "Invoice-SourceQueue": "sbq-invoice-demo",
+            "Invoice-ApiBaseUrl": "https://partner.example.invalid",
+            "Invoice-MediaType": "application/json",
+            "Invoice-NextBusinessAppName": "<TODO:next business application name from LLD>",
+            "Invoice-PrevBusinessAppName": "<TODO:previous business application name from LLD>",
+            "Invoice-PrevTechAppName": "<TODO:previous technical application name from LLD>",
+            "Invoice-currentBusinessAppName": "<TODO:current business application name from LLD>",
+            "Invoice-Region": "<TODO:region from LLD>",
+            "Invoice-ServerName": "<TODO:server name from LLD>"
+        },
+        "secretSettings": ["serviceBus_connectionString", "loggerApimURL", "loggerApim_subscriptionKey", "Invoice-ApiSubscriptionKey"]
+    },
+    "connections": [
+        { "connectionKey": "serviceBus", "catalogId": "connection.serviceBus", "displayName": "Service Bus (demo)" }
+    ],
+    "workflows": [
+        {
+            "name": "wf-SolaceToPartnerApi-Invoice",
+            "title": "Invoice queue to partner API",
+            "reqIds": ["REQ-001", "REQ-002"],
+            "trigger": { "type": "serviceBusQueue", "connectionKey": "serviceBus", "queueSetting": "Invoice-SourceQueue", "concurrency": 10 },
+            "variables": [ { "name": "PartnerResponseCode", "type": "integer", "value": 0 } ],
+            "logging": { "sink": "commonLogger", "entity": "Invoice", "businessIdExpression": "@{coalesce(triggerBody()?['contentData']?['invoiceNumber'], '')}", "messageSchema": "invoice-json" },
+            "steps": [
+                {
+                    "id": "S1", "name": "Post_Invoice_To_Partner_Api", "kind": "http", "reqIds": ["REQ-001"],
+                    "method": "POST",
+                    "setting": { "uriSetting": "Invoice-ApiBaseUrl", "subscriptionKeySetting": "Invoice-ApiSubscriptionKey" },
+                    "inputs": { "path": "/invoices", "body": "@triggerBody()?['contentData']" }
+                },
+                {
+                    "id": "S2", "name": "Set_Partner_Response_Code", "kind": "setVariable", "reqIds": ["REQ-002"],
+                    "inputs": { "name": "PartnerResponseCode", "value": "@outputs('Post_Invoice_To_Partner_Api')?['statusCode']" }
+                }
+            ],
+            "serviceBus": { "completeAfterStep": "S2" }
+        }
+    ]
+}

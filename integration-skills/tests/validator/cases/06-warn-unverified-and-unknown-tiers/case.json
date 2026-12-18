@@ -1,0 +1,17 @@
+{
+    "description": "Evidence tiers: documentedUnverified action type and operation, and an operation missing from the registry, are surfaced as WARN (run passes; agent must report them UNVERIFIED). Pins current behaviour - see governance/proposals/SP-20261013-validator-unknown-operation-error.md",
+    "settings": [
+        { "name": "serviceBus_connectionString", "value": "@Microsoft.KeyVault(SecretUri=https://kv-fixture.vault.azure.net/secrets/sb-conn/)" },
+        { "name": "OrdersQueueName", "value": "orders-synthetic" }
+    ],
+    "expect": {
+        "exitCode": 0,
+        "errorCount": 0,
+        "warningCount": 3,
+        "warnings": [
+            "UNVERIFIED action type 'JavaScriptCode' ('Run_JavaScript_Tax')",
+            "UNVERIFIED operation 'sendMessage' (/serviceProviders/serviceBus) in 'Send_Order_Event'",
+            "UNKNOWN operation 'publishEventV9' (/serviceProviders/serviceBus) in 'Publish_Order_Event'"
+        ]
+    }
+}

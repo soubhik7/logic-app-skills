@@ -1,0 +1,30 @@
+{
+  "date": "2026-12-01",
+  "skillsVersion": "4.1.0",
+  "cases": {
+    "I002659A": {
+      "reviewStatus": "baseline-unreviewed",
+      "readinessRecallPct": 100.0,
+      "falseQuestionRatePct": 0.0,
+      "generatorTodos": 12,
+      "validatorErrors": 2,
+      "inventedTokens": 18,
+      "structuralMatchPct": 96.0
+    },
+    "I003797": {
+      "reviewStatus": "baseline-unreviewed",
+      "readinessRecallPct": 100.0,
+      "falseQuestionRatePct": 0.0,
+      "generatorTodos": 6,
+      "validatorErrors": 1,
+      "inventedTokens": 6,
+      "structuralMatchPct": 90.9
+    }
+  },
+  "global": {
+    "validatorFixturesPassed": 11,
+    "validatorFixturesTotal": 11,
+    "testsPassed": "not measured",
+    "extraction": "not measured"
+  }
+}

@@ -1,0 +1,13 @@
+{
+    "description": "Expression parse (B-407): an unknown function name and an unbalanced @{...} interpolation are ERRORs; valid nested calls, escaped '' quotes, @@ escapes and plain text with stray parens are not",
+    "settings": [],
+    "expect": {
+        "exitCode": 1,
+        "errorCount": 2,
+        "warningCount": 0,
+        "errors": [
+            "unknown function 'toUpperCase'",
+            "unterminated '@{' interpolation"
+        ]
+    }
+}

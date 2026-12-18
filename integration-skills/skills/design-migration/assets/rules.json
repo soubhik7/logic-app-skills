@@ -1,0 +1,187 @@
+{
+    "$schema": "../../logicapps-catalog/assets/schema/rules.schema.json",
+    "schemaVersion": 1,
+    "name": "design-migration",
+    "legacyName": "logicapp-migration",
+    "group": "design",
+    "title": "Migration to Logic Apps Standard",
+    "description": "Plan and execute migration of an existing integration (BizTalk orchestrations/maps/ports, SSIS, MuleSoft, Boomi, Azure Functions glue, Consumption Logic Apps, scripts) to Azure Logic Apps Standard - inventory, concept mapping, gap analysis, strangler/parallel-run cut-over, and conversion of artifacts into requirements and a Design Brief. Use when the source of truth is an existing implementation rather than a BRD.",
+    "status": "approved",
+    "since": "1.0.0",
+    "phase": "special",
+    "profiles": [
+        "A",
+        "B"
+    ],
+    "summary": "Plan and execute migration from BizTalk, SSIS, MuleSoft, Boomi, Function glue, Consumption Logic Apps or scripts: inventory, concept mapping, gap analysis, requirements from observed behaviour, equivalence proof, strangler/parallel-run cut-over.",
+    "whenToUse": [
+        "The source of truth is an existing implementation rather than a BRD"
+    ],
+    "loadFirst": [
+        "standards-project"
+    ],
+    "related": [
+        "orchestration-sdlc",
+        "design-requirements-analysis",
+        "logicapps-transforms",
+        "design-decomposition",
+        "design-integration-patterns"
+    ],
+    "procedure": [
+        {
+            "step": 1,
+            "title": "Inventory per legacy interface: name, receive location, protocol, schedule/volume, transformations, routing, error handling, dependencies, owners, last change, who actually uses it (retire dead ones); real samples and failure history"
+        },
+        {
+            "step": 2,
+            "title": "Concept mapping (MIG-DT-concepts)"
+        },
+        {
+            "step": 3,
+            "title": "Gap analysis: transactions/ordered delivery, large batch, custom adapters, WCF, MSMQ, AS2/EDI, long-running correlation -> pattern/alternative + ADR; flag B2B needs early"
+        },
+        {
+            "step": 4,
+            "title": "Convert to requirements from OBSERVED behaviour (incl. quirks consumers depend on), each quirk KEEP / FIX / DROP with sign-off; then HLD -> LLD -> mapping using migrated maps as baseline"
+        },
+        {
+            "step": 5,
+            "title": "Prove equivalence: replay recorded inputs and diff outputs field-level (ignore agreed differences); compare volumes, failure rates, latency over a representative week; shadow/parallel run until diffs are explained"
+        },
+        {
+            "step": 6,
+            "title": "Cut-over: strangler routing by partner/entity/percentage; legacy fallback; go/no-go criteria, freeze window, rollback (re-point source, drain queues); decommission after an agreed stable period"
+        }
+    ],
+    "decisionTables": [
+        {
+            "id": "MIG-DT-concepts",
+            "title": "Concept mapping",
+            "rows": [
+                {
+                    "legacy": "BizTalk receive port/location",
+                    "standard": "trigger (Service Bus, SFTP, Request, Recurrence)",
+                    "skill": "logicapps-triggers"
+                },
+                {
+                    "legacy": "Send port / adapter",
+                    "standard": "connector action or Http",
+                    "skill": "logicapps-actions-connector"
+                },
+                {
+                    "legacy": "Orchestration",
+                    "standard": "workflow (+ child workflows)",
+                    "skill": "design-decomposition"
+                },
+                {
+                    "legacy": "Scope/exception handler",
+                    "standard": "Scope Try/Catch + runAfter",
+                    "skill": "logicapps-error-handling"
+                },
+                {
+                    "legacy": "Map (.btm/XSLT)",
+                    "standard": "XSLT in Artifacts/Maps (re-test; functoids -> XSLT/expressions)",
+                    "skill": "logicapps-transforms"
+                },
+                {
+                    "legacy": "Pipeline components, disassemble/split",
+                    "standard": "splitOn, Foreach, ParseJson/XML actions",
+                    "skill": "logicapps-loops"
+                },
+                {
+                    "legacy": "Correlation set / convoy",
+                    "standard": "session queues, correlation id, saga/aggregation",
+                    "skill": "design-integration-patterns"
+                },
+                {
+                    "legacy": "Business rules engine",
+                    "standard": "Switch/If, lookup tables, or Function",
+                    "skill": "logicapps-conditions"
+                },
+                {
+                    "legacy": "Suspended message / MessageBox",
+                    "standard": "DLQ + resubmit",
+                    "skill": "platform-monitoring-operations"
+                },
+                {
+                    "legacy": "BAM / tracking",
+                    "standard": "Common Logger + App Insights",
+                    "skill": "standards-logging"
+                },
+                {
+                    "legacy": "Host/instance, throttling",
+                    "standard": "Standard plan, concurrency settings",
+                    "skill": "quality-performance-limits"
+                },
+                {
+                    "legacy": "SSIS/ADF copy job",
+                    "standard": "keep in Data Factory if bulk; else Recurrence + Blob/SQL (cf. watermark sync P15)",
+                    "skill": "logicapps-watermark-paging"
+                },
+                {
+                    "legacy": "Consumption Logic App",
+                    "standard": "re-create in workflow.json; built-in ServiceProvider where available; secrets to Key Vault; Try/Catch/Logger",
+                    "skill": "logicapps-actions-connector"
+                },
+                {
+                    "legacy": "Mule/Boomi flow",
+                    "standard": "decompose into trigger -> transform -> deliver; map connectors case by case",
+                    "skill": "design-decomposition"
+                }
+            ]
+        }
+    ],
+    "rules": [
+        {
+            "id": "MIG-01",
+            "level": "mustNot",
+            "text": "Transliterate line by line; treat the legacy system as a source of requirements and follow the orchestrator from Phase 1."
+        },
+        {
+            "id": "MIG-02",
+            "level": "must",
+            "text": "Every quirk consumers depend on is captured and decided (KEEP/FIX/DROP) with sign-off."
+        },
+        {
+            "id": "MIG-03",
+            "level": "must",
+            "text": "Store recorded input/output pairs as test fixtures (synthetic or approved data only)."
+        }
+    ],
+    "outputs": [
+        {
+            "artifact": "Inventory sheet, mapping/gap table, requirements, ADRs, equivalence test results, cut-over & rollback plan, decommission checklist"
+        }
+    ],
+    "checklist": [
+        {
+            "id": "MIG-CL-1",
+            "text": "Inventory complete incl. actual users"
+        },
+        {
+            "id": "MIG-CL-2",
+            "text": "Gaps with ADRs"
+        },
+        {
+            "id": "MIG-CL-3",
+            "text": "Equivalence proven (diffs explained)"
+        },
+        {
+            "id": "MIG-CL-4",
+            "text": "Cut-over and rollback plan approved"
+        }
+    ],
+    "next": [
+        "orchestration-sdlc (Phase 1)"
+    ],
+    "notes": [
+        {
+            "at": "Step 4 - Convert to requirements",
+            "text": "Write `docs/requirements/<feature>.md` capturing *observed behaviour* (including quirks that consumers depend on). Mark each quirk KEEP / FIX / DROP with sign-off. Then HLD -> LLD -> mapping spec using the migrated maps as the baseline."
+        },
+        {
+            "at": "Step 5 - Prove equivalence",
+            "text": "- Run parallel (shadow) with output to a non-production sink or to production with consumer-side dedupe, until diffs are explained."
+        }
+    ]
+}

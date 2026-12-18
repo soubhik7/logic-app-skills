@@ -1,0 +1,181 @@
+{
+    "$schema": "../../logicapps-catalog/assets/schema/rules.schema.json",
+    "schemaVersion": 1,
+    "name": "logicapps-troubleshooting",
+    "legacyName": "logicapp-troubleshooting",
+    "group": "logicapps",
+    "title": "Troubleshooting",
+    "description": "Diagnose and fix failing or misbehaving Logic Apps Standard workflows - systematic triage from symptom (trigger not firing, run failed, wrong output, duplicates, stuck/locked messages, expression errors, HTTP 4xx/5xx, SFTP/Service Bus/Key Vault errors, designer vs JSON problems) to root cause: collect the error text, run id, action name, timestamp and environment; decide code vs environment by comparing settings, connections, queue names, Key Vault secrets and RBAC with a working environment; reproduce with a minimal synthetic payload; apply the fix in every environment file and verify it with the validator and tests. Use whenever the user reports a Logic App error, a failed run, or unexpected behaviour.",
+    "status": "approved",
+    "since": "1.0.0",
+    "phase": "operate",
+    "profiles": [
+        "A",
+        "B"
+    ],
+    "summary": "Diagnose and fix failing or misbehaving workflows: triage from symptom to root cause and a fix verified by validator and tests. Work from evidence (error text, run id, action, timestamp, environment).",
+    "whenToUse": [
+        "The user reports an error, a failed run, or unexpected behaviour"
+    ],
+    "loadFirst": [
+        "standards-project"
+    ],
+    "related": [
+        "logicapps-validate",
+        "logicapps-expressions",
+        "platform-monitoring-operations",
+        "quality-code-review",
+        "logicapps-catalog"
+    ],
+    "catalogRefs": [
+        "expr.pitfall.*",
+        "finding.*"
+    ],
+    "procedure": [
+        {
+            "step": 1,
+            "title": "Code or environment? Compare with a working env: settings, connections, queue names, Key Vault secrets, RBAC"
+        },
+        {
+            "step": 2,
+            "title": "Where did it fail? The first failed action (not Catch/Terminate); read inputs/outputs/error.code/message; Catch shows the filtered errors"
+        },
+        {
+            "step": 3,
+            "title": "Static check: logicapps-validate"
+        },
+        {
+            "step": 4,
+            "title": "Reproduce with a minimal synthetic payload from the run"
+        },
+        {
+            "step": 5,
+            "title": "Fix at root, add a regression scenario, validate, document in release notes"
+        }
+    ],
+    "decisionTables": [
+        {
+            "id": "TRB-DT-symptoms",
+            "title": "Symptom -> check first",
+            "rows": [
+                {
+                    "symptom": "Trigger never fires",
+                    "check": "FlowState, queue name per env, queue exists, Receiver role, host.json concurrency, kind, app running, Recurrence block (frequency vs name)"
+                },
+                {
+                    "symptom": "Fires repeatedly / duplicates",
+                    "check": "lock expired before Complete, message not completed on a path, MaxDeliveryCount, missing idempotency, resubmit"
+                },
+                {
+                    "symptom": "InvalidTemplate",
+                    "check": "wrong function, null access without ?[]/coalesce, quoting/interpolation - read the quoted expression"
+                },
+                {
+                    "symptom": "ActionFailed on Http",
+                    "check": "401/403 auth or APIM key; 404 URL/setting; 429 throttle; 5xx downstream; NameResolutionFailure/timeout -> network/firewall/DNS/private endpoint"
+                },
+                {
+                    "symptom": "MessageLockLost",
+                    "check": "processing exceeded the lock: raise LockDuration, shorten work, or split"
+                },
+                {
+                    "symptom": "Xslt failure",
+                    "check": "bad input conversion, namespace mismatch, map not found, XSLT version feature; test the map locally"
+                },
+                {
+                    "symptom": "Liquid output not valid JSON",
+                    "check": "unescaped quotes/backslashes/newlines in data, missing commas, empty unquoted numbers"
+                },
+                {
+                    "symptom": "ParseJson fails",
+                    "check": "required too strict, type mismatch, nulls -> [\"string\",\"null\"]"
+                },
+                {
+                    "symptom": "SFTP errors",
+                    "check": "host key/port, key format, path, permissions, file locked, firewall IP"
+                },
+                {
+                    "symptom": "KeyVaultReferenceNotFound / empty setting",
+                    "check": "secret name/version, MI access, token not replaced"
+                },
+                {
+                    "symptom": "Connector action fails: connection not found",
+                    "check": "connections.json missing the connectionName/referenceName (StarterKit: sql, AzureCosmosDB, visualstudioteamservices)"
+                },
+                {
+                    "symptom": "Variables wrong in loops",
+                    "check": "parallel Foreach with SetVariable race -> sequential or Select"
+                },
+                {
+                    "symptom": "Catch runs but flow Succeeded / caller never answered",
+                    "check": "Catch without Terminate Failed or Response; Catch runAfter not listening on FAILED"
+                },
+                {
+                    "symptom": "Works in designer, fails on deploy",
+                    "check": "designer reformatted settings; missing connections.json entry; managed vs built-in mismatch"
+                },
+                {
+                    "symptom": "Slow / timeouts",
+                    "check": "chunking, payload size, sequential loops, downstream latency, throttling, Until page limits"
+                },
+                {
+                    "symptom": "Logger noise/failures",
+                    "check": "APIM URL/key setting; retry none by design; Handle_Logger isolates"
+                }
+            ]
+        }
+    ],
+    "rules": [
+        {
+            "id": "TRB-01",
+            "level": "must",
+            "text": "Ask for error text, run id, action name, timestamp and environment in one message when absent."
+        },
+        {
+            "id": "TRB-02",
+            "level": "must",
+            "text": "Smallest change that fixes the root cause; don't refactor while firefighting."
+        },
+        {
+            "id": "TRB-03",
+            "level": "must",
+            "text": "Settings fixes change all env files + Vars."
+        },
+        {
+            "id": "TRB-04",
+            "level": "must",
+            "text": "After the fix: validate, add/adjust a test scenario, update runbook Known errors, reprocess affected messages deliberately."
+        },
+        {
+            "id": "TRB-05",
+            "level": "must",
+            "text": "Report: symptom, evidence, root cause, fix, verification done, what could not be verified."
+        },
+        {
+            "id": "TRB-06",
+            "level": "must",
+            "text": "No Azure/run-history access: say so, ask for the failed action's redacted inputs/outputs/error, reason only from that."
+        }
+    ],
+    "checklist": [
+        {
+            "id": "TRB-CL-1",
+            "text": "Evidence collected (run id, action, error)"
+        },
+        {
+            "id": "TRB-CL-2",
+            "text": "Root cause identified, not a symptom"
+        },
+        {
+            "id": "TRB-CL-3",
+            "text": "Fix validated with a regression scenario"
+        },
+        {
+            "id": "TRB-CL-4",
+            "text": "Report includes not-verified items"
+        }
+    ],
+    "next": [
+        "platform-monitoring-operations"
+    ]
+}

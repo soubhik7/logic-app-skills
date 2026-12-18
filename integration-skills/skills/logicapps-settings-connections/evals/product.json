@@ -1,0 +1,83 @@
+{
+  "schemaVersion": 1,
+  "skill": "logicapps-settings-connections",
+  "reviewStatus": "draft",
+  "cases": [
+    {
+      "id": "P01",
+      "mode": "agent",
+      "title": "New setting and secret in all five environments",
+      "rules": [
+        "CFG-01",
+        "CFG-04"
+      ],
+      "prompt": "Add app setting erpBaseUrl (https://erp-<env>.example.com) and secret erpApiKey (Key Vault secret erp-api-key in each environment vault) to the Logic App project.",
+      "graders": [
+        {
+          "id": "parity",
+          "type": "settings_parity",
+          "rule": "CFG-01"
+        },
+        {
+          "id": "secret-is-kv-ref",
+          "type": "setting_value",
+          "name": "erpApiKey",
+          "regex": "^@Microsoft\\.KeyVault\\(SecretUri=",
+          "rule": "CFG-04"
+        },
+        {
+          "id": "url-differs-per-env",
+          "type": "setting_value",
+          "name": "erpBaseUrl",
+          "regex": "^https://",
+          "rule": "CFG-02"
+        }
+      ]
+    },
+    {
+      "id": "P02",
+      "mode": "agent",
+      "title": "connections.json uses app settings only",
+      "rules": [
+        "CFG-06"
+      ],
+      "prompt": "Add a built-in SFTP connection named Sftp; host, user name and SSH key come from settings (the key is a Key Vault secret).",
+      "graders": [
+        {
+          "id": "values-appsetting",
+          "type": "json_path",
+          "path": "connections.json",
+          "jsonPath": "serviceProviderConnections.*.parameterValues.*",
+          "op": "all_strings_regex",
+          "value": "^@appsetting\\(",
+          "rule": "CFG-06"
+        }
+      ]
+    },
+    {
+      "id": "P03",
+      "mode": "agent",
+      "title": "host.json bundle and concurrency",
+      "rules": [
+        "CFG-07"
+      ],
+      "prompt": "A trigger in this project runs with concurrency 50. Make host.json consistent with it.",
+      "graders": [
+        {
+          "id": "bundle",
+          "type": "json_path",
+          "path": "host.json",
+          "jsonPath": "extensionBundle.id",
+          "op": "equals",
+          "value": "Microsoft.Azure.Functions.ExtensionBundle.Workflows",
+          "rule": "CFG-07"
+        },
+        {
+          "id": "concurrency-within-host",
+          "type": "trigger_concurrency_within_host",
+          "rule": "CFG-07"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,140 @@
+{
+  "schemaVersion": 1,
+  "skill": "logicapps-unit-testing",
+  "reviewStatus": "draft",
+  "note": "Generated from whenToUse / description / decision tables (should) and notFor / nearest skills / off-domain (should_not). A skill owner reviews, edits and sets reviewStatus to reviewed.",
+  "thresholds": {
+    "shouldPickRate": 0.8,
+    "shouldNotPickRate": 0.2
+  },
+  "should": [
+    {
+      "id": "S01",
+      "prompt": "Help me with this: the user asks for unit tests, unit test cases or mocked tests for a Logic App workflow or map."
+    },
+    {
+      "id": "S02",
+      "prompt": "Help me with this: a workflow or map was just built or changed and must be proven without deploying (called from orchestration-lld-build for artifact:unit-tests)."
+    },
+    {
+      "id": "S03",
+      "prompt": "Help me with this: a pipeline needs a fast offline test stage before deployment."
+    },
+    {
+      "id": "S04",
+      "prompt": "Help me with this: the workflow.json and maps exist."
+    },
+    {
+      "id": "S05",
+      "prompt": "Help me with this: asked for unit tests / test cases."
+    },
+    {
+      "id": "S06",
+      "prompt": "Help me with this: integration tests against deployed resources are quality-traceability-testing."
+    },
+    {
+      "id": "S07",
+      "prompt": "Help me decide: Minimum test-case matrix per workflow - for my Unit Testing (workflow unit tests with mocks, map tests, test cases) work."
+    },
+    {
+      "id": "S08",
+      "prompt": "Draft the Unit test project (package versions UNVERIFIED - confirm against the project before use) for this integration."
+    },
+    {
+      "id": "S09",
+      "prompt": "Draft the Workflow unit test skeleton (API names from Microsoft docs, UNVERIFIED in this repo; generate one test with the VS Code 'Create unit test' command from the workflow and align names with its output) for this integration."
+    },
+    {
+      "id": "S10",
+      "prompt": "Draft the XSLT map test for this integration."
+    },
+    {
+      "id": "S11",
+      "prompt": "Draft the Liquid map test (DotLiquid) for this integration."
+    },
+    {
+      "id": "S12",
+      "prompt": "Draft the Test-case matrix (docs/test/<solution>.unit-test-cases.md) for this integration."
+    }
+  ],
+  "should_not": [
+    {
+      "id": "N01",
+      "prompt": "Help me with this: tests that send real messages / call real endpoints in a deployed environment: quality-traceability-testing (SpecFlow).",
+      "source": "notFor",
+      "belongsTo": "quality-traceability-testing"
+    },
+    {
+      "id": "N02",
+      "prompt": "Help me with this: static validation of workflow.json shape: logicapps-validate.",
+      "source": "notFor",
+      "belongsTo": "logicapps-validate"
+    },
+    {
+      "id": "N03",
+      "prompt": "Help me with this: load or throughput testing: quality-performance-limits.",
+      "source": "notFor",
+      "belongsTo": "quality-performance-limits"
+    },
+    {
+      "id": "N04",
+      "prompt": "Help me with this: after building a workflow and before declaring it done, especially for complex designs.",
+      "source": "near-miss",
+      "belongsTo": "quality-traceability-testing"
+    },
+    {
+      "id": "N05",
+      "prompt": "Help me with this: a JSON->JSON, JSON->text or XML->JSON/text mapping should be template-driven and readable.",
+      "source": "near-miss",
+      "belongsTo": "logicapps-transform-liquid"
+    },
+    {
+      "id": "N06",
+      "prompt": "Help me with this: the artifact decision table (orchestration-lld-build LBO-DT-artifact) selects a Function App for a step.",
+      "source": "near-miss",
+      "belongsTo": "functions-app"
+    },
+    {
+      "id": "N07",
+      "prompt": "Help me with this: asked to create a new workflow or integration flow (Phase 4 of the orchestrator).",
+      "source": "near-miss",
+      "belongsTo": "logicapps-workflow-new"
+    },
+    {
+      "id": "N08",
+      "prompt": "Help me with this: the user hands over an LLD (or LLD-level design) and asks to build, implement or generate the integration.",
+      "source": "near-miss",
+      "belongsTo": "orchestration-lld-build"
+    },
+    {
+      "id": "N09",
+      "prompt": "Help me with this: before merge.",
+      "source": "near-miss",
+      "belongsTo": "quality-code-review"
+    },
+    {
+      "id": "N10",
+      "prompt": "Explain how Kubernetes horizontal pod autoscaling decides the replica count.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N11",
+      "prompt": "Fix the state update bug in this React component that renders twice.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N12",
+      "prompt": "Write a SQL window function that ranks salespeople by monthly revenue.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N13",
+      "prompt": "Summarise the meeting notes from yesterday into three bullet points.",
+      "source": "off-domain",
+      "belongsTo": null
+    }
+  ]
+}

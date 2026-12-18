@@ -1,0 +1,253 @@
+{
+    "schemaVersion":  1,
+    "description":  "Registry of existing reusable assets (functions, shared workflows, APIM APIs, maps, SQL objects) and the capabilities they provide. Read by skills/orchestration-lld-build/scripts/Get-CapabilityMap.ps1. Do not edit by hand: add entries with skills/standards-shared-assets/scripts/Add-AssetKnowledge.ps1 (proposal, then -Apply in the central repo). Names only, never secret values.",
+    "assets":  [
+                   {
+                       "id":  "asset.mars-global-logger-incidents",
+                       "title":  "MARS Global Logger (Common Azure Logger via APIM) with Datadog monitors raising ServiceNow incidents",
+                       "kind":  "apim-api",
+                       "owner":  "<TODO:platform / logging team>",
+                       "summary":  "Workflows only send Error logs through the common logger; Datadog monitors create the ServiceNow incidents for critical and retry-exhausted failures.",
+                       "provides":  [
+                                        "capability:servicenow-incident"
+                                    ],
+                       "environments":  {
+
+                                        },
+                       "invocation":  {
+                                          "type":  "http",
+                                          "method":  "POST",
+                                          "uriSetting":  "loggerApimURL",
+                                          "authentication":  {
+                                                                 "type":  "subscriptionKey",
+                                                                 "secretSettings":  [
+                                                                                        "loggerApim_subscriptionKey"
+                                                                                    ]
+                                                             },
+                                          "request":  {
+                                                          "body":  "Profile A logger Error payload (standards-logging)",
+                                                          "incidentTrigger":  "<TODO:severity / fields the Datadog monitor matches on>"
+                                                      }
+                                      },
+                       "settings":  [
+
+                                    ],
+                       "secretSettings":  [
+                                              "loggerApim_subscriptionKey"
+                                          ],
+                       "evidence":  {
+                                        "source":  "user-provided",
+                                        "reference":  "Gap intake I002659A; LLD s.19 Azure IS Logger wiki (Azure-IS.wiki/30009/Azure-IS-Logger)",
+                                        "providedIn":  "I002659A",
+                                        "date":  "2026-10-28"
+                                    },
+                       "notes":  [
+                                     "No workflow action needed beyond the Catch logger call; confirm the monitor rule so retry-exhausted dead-letters raise incidents"
+                                 ],
+                       "status":  "proposed"
+                   },
+                   {
+                       "id":  "asset.pgp-crypto-api",
+                       "title":  "PGP encryption/decryption Function App exposed as an API in Azure APIM",
+                       "kind":  "azure-function",
+                       "owner":  "<TODO:owning team>",
+                       "summary":  "Shared Function App for PGP encrypt/decrypt, published through APIM; workflows call it with an HTTP action and pass the Key Vault secret NAMES of the keys to use.",
+                       "provides":  [
+                                        "capability:pgp-encrypt-decrypt"
+                                    ],
+                       "environments":  {
+
+                                        },
+                       "invocation":  {
+                                          "type":  "http",
+                                          "method":  "POST",
+                                          "uriSetting":  "PGP-ApimBaseUrl",
+                                          "path":  "<TODO:APIM route for decrypt / encrypt>",
+                                          "authentication":  {
+                                                                 "type":  "managedIdentity",
+                                                                 "audience":  "<TODO:APIM audience>",
+                                                                 "secretSettings":  [
+
+                                                                                    ]
+                                                             },
+                                          "request":  {
+                                                          "keys":  "caller passes Key Vault secret NAMES (private key, passphrase / public key)",
+                                                          "contentFormat":  "<TODO:base64 JSON or binary - not known at intake>"
+                                                      },
+                                          "response":  {
+                                                           "body":  "<TODO:decrypted content format>",
+                                                           "errors":  "<TODO:status for bad key / corrupt file (non-retryable)>"
+                                                       }
+                                      },
+                       "settings":  [
+                                        "PGP-ApimBaseUrl"
+                                    ],
+                       "secretSettings":  [
+
+                                          ],
+                       "keyVaultSecrets":  [
+
+                                           ],
+                       "workflowStep":  {
+                                            "kind":  "raw",
+                                            "catalogId":  "action.http",
+                                            "action":  {
+                                                           "type":  "Http",
+                                                           "inputs":  {
+                                                                          "method":  "POST",
+                                                                          "uri":  "@{appsetting('PGP-ApimBaseUrl')}<TODO:decrypt route>",
+                                                                          "authentication":  {
+                                                                                                 "type":  "ManagedServiceIdentity",
+                                                                                                 "audience":  "<TODO:APIM audience / app id URI>"
+                                                                                             },
+                                                                          "body":  {
+                                                                                       "operation":  "decrypt",
+                                                                                       "privateKeySecretName":  "<Key Vault secret NAME>",
+                                                                                       "passphraseSecretName":  "<Key Vault secret NAME>",
+                                                                                       "content":  "<TODO:content format - owner to confirm>"
+                                                                                   },
+                                                                          "retryPolicy":  {
+                                                                                              "type":  "fixed",
+                                                                                              "count":  3,
+                                                                                              "interval":  "PT10S"
+                                                                                          }
+                                                                      }
+                                                       }
+                                        },
+                       "evidence":  {
+                                        "source":  "user-provided",
+                                        "reference":  "Gap intake I002659A (Lucernex LLD 4.5 step 5): user confirmed existing Function App behind APIM, managed identity, caller passes key names",
+                                        "providedIn":  "I002659A",
+                                        "date":  "2026-10-28"
+                                    },
+                       "notes":  [
+                                     "Payload format unknown at intake - confirm with the asset owner before approval",
+                                     "Verify the ManagedServiceIdentity HTTP authentication shape in the designer (not yet in the catalog as verifiedInRepo)"
+                                 ],
+                       "status":  "proposed"
+                   },
+                   {
+                       "id":  "asset.bai-enterprise-lookup",
+                       "title":  "BAI Enterprise Lookup Service - API hosted in Azure APIM",
+                       "kind":  "apim-api",
+                       "owner":  "<TODO:BAI / Integration Hub owner>",
+                       "summary":  "Enterprise lookup (cross-reference) API published in Azure APIM; workflows call it with an HTTP action to resolve routing (company code / SAP S/4 instance -> region, country, segment) and value mappings (e.g. GL account).",
+                       "provides":  [
+                                        "capability:enterprise-lookup"
+                                    ],
+                       "environments":  {
+
+                                        },
+                       "invocation":  {
+                                          "type":  "http",
+                                          "method":  "GET",
+                                          "uriSetting":  "BAI-LookupBaseUrl",
+                                          "path":  "<TODO:APIM operation routes for routing and account mapping>",
+                                          "authentication":  {
+                                                                 "type":  "subscriptionKey",
+                                                                 "secretSettings":  [
+                                                                                        "BAI-SubscriptionKey"
+                                                                                    ]
+                                                             },
+                                          "response":  {
+                                                           "body":  "<TODO:response shape per operation and 'not found' behaviour>"
+                                                       }
+                                      },
+                       "settings":  [
+                                        "BAI-LookupBaseUrl"
+                                    ],
+                       "secretSettings":  [
+                                              "BAI-SubscriptionKey"
+                                          ],
+                       "keyVaultSecrets":  [
+
+                                           ],
+                       "evidence":  {
+                                        "source":  "user-provided",
+                                        "reference":  "Gap intake I002659A Q5 (2026-10-28): user confirmed BAI routes are API calls to an API hosted on Azure APIM; LLD 4.2 row 7 (Enterprise Lookup Service, Integration Hub Confluence 5267260084)",
+                                        "providedIn":  "I002659A",
+                                        "date":  "2026-10-28"
+                                    },
+                       "notes":  [
+                                     "Authentication ASSUMED: APIM subscription key (APIM default) - confirm, or change to managed identity",
+                                     "Routes and response shape not yet provided - workflow steps keep <TODO> paths until confirmed"
+                                 ],
+                       "status":  "proposed"
+                   },
+                   {
+                       "id":  "asset.solace-rest-api",
+                       "title":  "Solace REST messaging API (publish to topic) consumed by Logic Apps",
+                       "kind":  "other",
+                       "owner":  "<TODO:Solace / messaging platform team>",
+                       "summary":  "Solace exposes a REST API that Logic Apps call with a built-in HTTP action and Basic authentication to publish a message to a topic; the topic path is appended to the base URL at runtime.",
+                       "provides":  [
+                                        "connector:solace"
+                                    ],
+                       "environments":  {
+
+                                        },
+                       "invocation":  {
+                                          "type":  "http",
+                                          "method":  "POST",
+                                          "uriSetting":  "Solace-BaseUrl",
+                                          "path":  "<topic path, built at runtime>",
+                                          "authentication":  {
+                                                                 "type":  "basic",
+                                                                 "usernameSetting":  "Solace-Username",
+                                                                 "secretSettings":  [
+                                                                                        "Solace-Password"
+                                                                                    ]
+                                                             },
+                                          "request":  {
+                                                          "headers":  "Solace-Delivery-Mode: Persistent (ASSUMED default, Gate A Q6); pass-through routing metadata as headers"
+                                                      }
+                                      },
+                       "settings":  [
+                                        "Solace-BaseUrl",
+                                        "Solace-Username"
+                                    ],
+                       "secretSettings":  [
+                                              "Solace-Password"
+                                          ],
+                       "keyVaultSecrets":  [
+
+                                           ],
+                       "workflowStep":  {
+                                            "kind":  "raw",
+                                            "catalogId":  "action.http",
+                                            "action":  {
+                                                           "type":  "Http",
+                                                           "inputs":  {
+                                                                          "method":  "POST",
+                                                                          "uri":  "@{appsetting('Solace-BaseUrl')}<topic expression>",
+                                                                          "headers":  {
+                                                                                          "Solace-Delivery-Mode":  "Persistent"
+                                                                                      },
+                                                                          "authentication":  {
+                                                                                                 "type":  "Basic",
+                                                                                                 "username":  "@{appsetting('Solace-Username')}",
+                                                                                                 "password":  "@{appsetting('Solace-Password')}"
+                                                                                             },
+                                                                          "body":  "<message body>",
+                                                                          "retryPolicy":  {
+                                                                                              "type":  "exponential",
+                                                                                              "count":  4,
+                                                                                              "interval":  "PT10S"
+                                                                                          }
+                                                                      }
+                                                       }
+                                        },
+                       "evidence":  {
+                                        "source":  "user-provided",
+                                        "reference":  "Gap intake I002659A (2026-10-28): user confirmed Logic Apps connect to Solace with an HTTP action and Basic authentication; Solace exposes an API for Logic Apps to consume. LLD 4.5 step 18, s.16 (AIS to Solace: Basic Authentication)",
+                                        "providedIn":  "I002659A",
+                                        "date":  "2026-10-28"
+                                    },
+                       "notes":  [
+                                     "Basic authentication shape is core WDL (catalog action.http authentication: coreWdl) - verify in the designer",
+                                     "Delivery-mode header and retry policy are ASSUMED defaults (Gate A Q6) - confirm with the Solace team"
+                                 ],
+                       "status":  "proposed"
+                   }
+               ]
+}

@@ -1,0 +1,20 @@
+# Central integration-skills repo. Replace @your-org/skill-owners with the real owner group (open question 14.2).
+# Every path requires review by the Skill Owners (ruleset: "Require review from Code Owners" on main).
+*                          @your-org/skill-owners
+/skills/                   @your-org/skill-owners
+/skills/governance-*/      @your-org/skill-owners @your-org/governance-owners
+/skills/quality-gates/     @your-org/skill-owners @your-org/governance-owners
+/skills/logicapps-validate/ @your-org/skill-owners @your-org/governance-owners
+/agents/                   @your-org/skill-owners
+/hooks/                    @your-org/skill-owners @your-org/governance-owners
+/instructions/             @your-org/skill-owners
+/prompts/                  @your-org/skill-owners
+/tools/                    @your-org/skill-owners
+/evals/                    @your-org/skill-owners
+/templates/                @your-org/skill-owners
+/docs/governance/          @your-org/skill-owners @your-org/governance-owners
+/skills-manifest.json      @your-org/skill-owners
+/skills-ownership.json     @your-org/skill-owners
+/VERSION                   @your-org/skill-owners
+/CHANGELOG.md              @your-org/skill-owners
+/.github/                  @your-org/skill-owners @your-org/governance-owners

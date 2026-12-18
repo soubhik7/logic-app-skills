@@ -1,0 +1,13 @@
+{
+    "description": "A Catch that runs after Try [SUCCEEDED] never handles failures (real defect cited in logicapp-error-handling) and a non-HTTP Catch without Terminate are ERRORs",
+    "settings": [],
+    "expect": {
+        "exitCode": 1,
+        "errorCount": 2,
+        "warningCount": 0,
+        "errors": [
+            "Catch must runAfter Try with FAILED",
+            "Catch has no Terminate action"
+        ]
+    }
+}

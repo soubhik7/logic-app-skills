@@ -1,0 +1,182 @@
+{
+    "$schema": "../../logicapps-catalog/assets/schema/rules.schema.json",
+    "schemaVersion": 1,
+    "name": "governance-skill-learning",
+    "legacyName": "logicapp-skill-learning",
+    "group": "governance",
+    "title": "Skill Learning (designer export / new connector → catalog)",
+    "description": "How the skills library learns a new connector, action, trigger or pattern. Takes a Logic Apps designer Code-view export or an existing workflow.json, extracts the unknown shapes, and proposes catalog additions at the verifiedInRepo tier through the Skill Change Proposal flow. Use when the generator or a build hits a GAP (no catalog entry) and the user can supply a designer export.",
+    "status": "proposed",
+    "since": "2.0.0",
+    "phase": "learn",
+    "profiles": [
+        "A",
+        "B"
+    ],
+    "summary": "Turns a designer export (workflow.json or Code-view snippet) into catalog entry proposals. skills/governance-skill-learning/scripts/Add-SkillKnowledge.ps1 extracts unknown triggers/actions/connections, writes proposal files to learning/proposals/; the skills owner reviews and merges. Never edits the catalog in a project repo.",
+    "whenToUse": [
+        "The capability map shows GAP or PARTIAL for a connector operation, trigger or action",
+        "The user pastes a designer Code-view snippet or provides a workflow.json that contains shapes missing from the catalog",
+        "A catalog entry is documentedUnverified and the user has a designer export that proves it"
+    ],
+    "notFor": [
+        "Changing rules or standards (use governance-skills Skill Change Proposal directly)",
+        "Inventing shapes without a designer export or official documentation"
+    ],
+    "loadFirst": [
+        "governance-skills",
+        "governance-grounding"
+    ],
+    "related": [
+        "logicapps-catalog",
+        "logicapps-workflow-generator",
+        "orchestration-sdlc",
+        "logicapps-actions-connector",
+        "logicapps-triggers",
+        "logicapps-actions-builtin"
+    ],
+    "catalogRefs": [
+        "connection.*",
+        "op.*",
+        "trigger.*",
+        "action.*"
+    ],
+    "inputs": [
+        "A designer export: workflow.json or a Code-view fragment containing the new shape(s)",
+        "Optional: connections.json fragment for the connector",
+        "Optional: screenshot or note of the designer labels (About tab) so labelsVerified can be true"
+    ],
+    "outputs": [
+        {
+            "path": "learning/proposals/SP-<date>-<slug>.json",
+            "description": "Machine-readable proposal: catalog file, entries to add/update, evidence"
+        },
+        {
+            "path": "learning/proposals/SP-<date>-<slug>.md",
+            "description": "Human summary for the owner PR (generated from the JSON proposal)"
+        }
+    ],
+    "procedure": [
+        {
+            "step": 1,
+            "title": "Collect the export. Ask only for what is missing: the workflow.json (or Code-view snippet), the connections.json entry for the connector, and the designer labels if available."
+        },
+        {
+            "step": 2,
+            "title": "Run skills/governance-skill-learning/scripts/Add-SkillKnowledge.ps1 -ExportPath <file> (user executes). It lists every trigger/action/connection in the export and flags which ids are KNOWN, UPDATE (known but changed shape) or NEW against the catalog."
+        },
+        {
+            "step": 3,
+            "title": "Review the proposal JSON with the user: confirm entry id (op.<connector>.<operationId>), title, profiles, and which parameters are required."
+        },
+        {
+            "step": 4,
+            "title": "Mark verification: tier=verifiedInRepo; evidence=['designer:<what was exported>', '<workflow name>#<action name>']; labelsVerified=true only when labels were captured."
+        },
+        {
+            "step": 5,
+            "title": "Raise the Skill Change Proposal (governance-skills s.4) with the generated files from learning/proposals/. The owner merges into logicapps-catalog/assets/catalog/*.json and regenerates index + manifest."
+        },
+        {
+            "step": 6,
+            "title": "Until merged, the generator may use step.kind=raw with the export verbatim; GENERATION-REPORT.md flags it UNVERIFIED and references the proposal id."
+        }
+    ],
+    "decisionTables": [
+        {
+            "id": "LRN-DT-target",
+            "title": "Export shape -> catalog file + id scheme",
+            "rows": [
+                {
+                    "exportShape": "type=ServiceProvider with serviceProviderConfiguration (trigger)",
+                    "catalogFile": "triggers.json",
+                    "idScheme": "trigger.<connector>.<operationId>"
+                },
+                {
+                    "exportShape": "type=ServiceProvider with serviceProviderConfiguration (action)",
+                    "catalogFile": "connectors.json",
+                    "idScheme": "op.<connector>.<operationId>"
+                },
+                {
+                    "exportShape": "serviceProviderConnections entry in connections.json",
+                    "catalogFile": "connectors.json",
+                    "idScheme": "connection.<connectionKey>"
+                },
+                {
+                    "exportShape": "type=ApiConnection (managed)",
+                    "catalogFile": "connectors.json",
+                    "idScheme": "op.managed.<connector>.<operationId>"
+                },
+                {
+                    "exportShape": "built-in type (Compose, Http, Foreach, ...) not in actions.json",
+                    "catalogFile": "actions.json",
+                    "idScheme": "action.<camelCaseType>"
+                },
+                {
+                    "exportShape": "reusable multi-action block (pattern)",
+                    "catalogFile": "patterns.json",
+                    "idScheme": "pattern.<name>"
+                }
+            ]
+        }
+    ],
+    "rules": [
+        {
+            "id": "LRN-01",
+            "level": "mustNot",
+            "text": "Edit logicapps-catalog or any assets/rules.json inside a project repo, or promote a learned entry without a Skill Change Proposal reviewed by the skills owner."
+        },
+        {
+            "id": "LRN-02",
+            "level": "mustNot",
+            "text": "Mark an entry verifiedInRepo without a real designer export or workflow.json as evidence; documentation or memory only is documentedUnverified."
+        },
+        {
+            "id": "LRN-03",
+            "level": "must",
+            "text": "Strip environment values, secrets, tenant/subscription ids and real URLs from the export before it enters a proposal; keep @appsetting() references and <placeholders>."
+        },
+        {
+            "id": "LRN-04",
+            "level": "must",
+            "text": "Copy operationId, serviceProviderId and parameter names exactly as exported; never normalise or rename them."
+        },
+        {
+            "id": "LRN-05",
+            "level": "should",
+            "text": "Add one example per learned entry (profile, source evidence) so the generator and reviewers have a verified reference."
+        }
+    ],
+    "checklist": [
+        {
+            "id": "LRN-CL-1",
+            "text": "Export sanitised (no secrets, real URLs, tenant ids)"
+        },
+        {
+            "id": "LRN-CL-2",
+            "text": "Each proposed entry has id, kind, title, summary, tags, profiles, verification, skills, about, parameters, codeView"
+        },
+        {
+            "id": "LRN-CL-3",
+            "text": "Evidence names the export and workflow#action"
+        },
+        {
+            "id": "LRN-CL-4",
+            "text": "Skill Change Proposal raised; skills left unmodified in the project"
+        }
+    ],
+    "next": [
+        "governance-skills",
+        "logicapps-workflow-generator"
+    ],
+    "notes": [
+        {
+            "at": "Where learning happens",
+            "text": "Learning runs in the skills repo (owner side) or produces proposal files in learning/proposals/. Project repos only consume merged, versioned skills."
+        },
+        {
+            "at": "Regeneration after merge",
+            "text": "After the owner merges catalog additions, run New-SkillsCatalogIndex.ps1 then New-SkillsManifest.ps1 and bump the version in VERSION and CHANGELOG.md."
+        }
+    ]
+}

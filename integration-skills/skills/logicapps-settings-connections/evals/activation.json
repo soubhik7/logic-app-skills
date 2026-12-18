@@ -1,0 +1,122 @@
+{
+  "schemaVersion": 1,
+  "skill": "logicapps-settings-connections",
+  "reviewStatus": "draft",
+  "note": "Generated from whenToUse / description / decision tables (should) and notFor / nearest skills / off-domain (should_not). A skill owner reviews, edits and sets reviewStatus to reviewed.",
+  "thresholds": {
+    "shouldPickRate": 0.8,
+    "shouldNotPickRate": 0.2
+  },
+  "should": [
+    {
+      "id": "S01",
+      "prompt": "I am adding any app setting, secret, connection, queue or route - what do I need to do?"
+    },
+    {
+      "id": "S02",
+      "prompt": "Help me decide: Files (Profile A) - for my Settings, Secrets & Connections work."
+    },
+    {
+      "id": "S03",
+      "prompt": "Help me with this: choose the name per standards (<Entity>-<Purpose>, <connector>_<instance>_<param>; Profile B camelCase domain prefix)."
+    },
+    {
+      "id": "S04",
+      "prompt": "Help me with this: add to all environment files (correct value / Key Vault reference each); Profile B also local.settings.json.sample."
+    },
+    {
+      "id": "S05",
+      "prompt": "Help me with this: reference only through @appsetting('Name') in workflows or connections.json."
+    },
+    {
+      "id": "S06",
+      "prompt": "Help me with this: if the pipeline tokenises values, add the token to pipelines/Variables/<Env>Vars."
+    },
+    {
+      "id": "S07",
+      "prompt": "Build the settings keyvault pattern for this integration."
+    },
+    {
+      "id": "S08",
+      "prompt": "Build the servicebus entity artifact for this integration."
+    },
+    {
+      "id": "S09",
+      "prompt": "What does the project standard say here: Settings files: 2-space indent, array of {name, value, slotSetting:false}; identical key sets across Dev/QA/Stage/Prod/DR; env keys DEV/QA/S?"
+    },
+    {
+      "id": "S10",
+      "prompt": "What does the project standard say here: Workflow enable/disable: Workflows.<workflow-folder-name>.FlowState = Enabled|Disabled?"
+    },
+    {
+      "id": "S11",
+      "prompt": "What does the project standard say here: Reuse a non-prod vault URI in Prod/Stage/DR, or invent a new secret name without asking (it must be provisioned)?"
+    },
+    {
+      "id": "S12",
+      "prompt": "What does the project standard say here: host.json: MaximumRunConcurrency >= any trigger concurrency.runs?"
+    }
+  ],
+  "should_not": [
+    {
+      "id": "N01",
+      "prompt": "I am preparing a release - what do I need to do?",
+      "source": "near-miss",
+      "belongsTo": "platform-cicd-deployment"
+    },
+    {
+      "id": "N02",
+      "prompt": "Help me with this: a solution spec contains an artifact of type infra-bicep.",
+      "source": "near-miss",
+      "belongsTo": "platform-infra-bicep"
+    },
+    {
+      "id": "N03",
+      "prompt": "I am reading from or writing to Service Bus, SFTP, Blob, SQL, Cosmos DB, MQ or Azure DevOps - what do I need to do?",
+      "source": "near-miss",
+      "belongsTo": "logicapps-actions-connector"
+    },
+    {
+      "id": "N04",
+      "prompt": "Help me with this: design Brief is APPROVED (Gate 3 passed) and the user wants to generate the workflow.json from a spec file.",
+      "source": "near-miss",
+      "belongsTo": "logicapps-workflow-generator"
+    },
+    {
+      "id": "N05",
+      "prompt": "I am creating or changing a workflow trigger - what do I need to do?",
+      "source": "near-miss",
+      "belongsTo": "logicapps-triggers"
+    },
+    {
+      "id": "N06",
+      "prompt": "Help me with this: asked to create a new workflow or integration flow (Phase 4 of the orchestrator).",
+      "source": "near-miss",
+      "belongsTo": "logicapps-workflow-new"
+    },
+    {
+      "id": "N07",
+      "prompt": "Explain how Kubernetes horizontal pod autoscaling decides the replica count.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N08",
+      "prompt": "Fix the state update bug in this React component that renders twice.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N09",
+      "prompt": "Write a SQL window function that ranks salespeople by monthly revenue.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N10",
+      "prompt": "Summarise the meeting notes from yesterday into three bullet points.",
+      "source": "off-domain",
+      "belongsTo": null
+    }
+  ]
+}

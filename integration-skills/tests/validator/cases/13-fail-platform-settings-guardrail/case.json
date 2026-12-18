@@ -1,0 +1,29 @@
+{
+  "description": "Company Guardrails standard (CFG-13): platform runtime settings and logging/sampling overrides in a per-environment settings file are ERRORs in every file; another WEBSITE_* setting is a WARN (CFG-12).",
+  "settings": [
+    {
+      "name": "FUNCTIONS_WORKER_RUNTIME",
+      "value": "dotnet"
+    },
+    {
+      "name": "AzureFunctionsJobHost__logging__logLevel__default",
+      "value": "Information"
+    },
+    {
+      "name": "WEBSITE_TIME_ZONE",
+      "value": "UTC"
+    }
+  ],
+  "expect": {
+    "exitCode": 1,
+    "errorCount": 10,
+    "warningCount": 5,
+    "errors": [
+      "Devsettings.json : platform runtime setting 'FUNCTIONS_WORKER_RUNTIME' must not be deployed (CFG-13",
+      "Prodsettings.json : platform runtime setting 'AzureFunctionsJobHost__logging__logLevel__default' must not be deployed"
+    ],
+    "warnings": [
+      "DRsettings.json : 'WEBSITE_TIME_ZONE' is an Azure-managed WEBSITE_* setting"
+    ]
+  }
+}

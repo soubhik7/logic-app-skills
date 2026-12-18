@@ -1,0 +1,114 @@
+{
+  "schemaVersion": 1,
+  "skill": "quality-judging",
+  "reviewStatus": "draft",
+  "note": "Generated from whenToUse / description / decision tables (should) and notFor / nearest skills / off-domain (should_not). A skill owner reviews, edits and sets reviewStatus to reviewed.",
+  "thresholds": {
+    "shouldPickRate": 0.8,
+    "shouldNotPickRate": 0.2
+  },
+  "should": [
+    {
+      "id": "S01",
+      "prompt": "I am judging or verifying a finished build (Gate B) - what do I need to do?"
+    },
+    {
+      "id": "S02",
+      "prompt": "I am writing acceptance criteria (acceptance.md / acceptance.json) - what do I need to do?"
+    },
+    {
+      "id": "S03",
+      "prompt": "I am checking reliability, security, performance, observability or cost NFRs - what do I need to do?"
+    },
+    {
+      "id": "S04",
+      "prompt": "I am judging or verifying a build, writing acceptance criteria, or checking NFRs - what do I need to do?"
+    },
+    {
+      "id": "S05",
+      "prompt": "What does the project standard say here: Answer with JSON only that matches assets/verdict.schema.json: judge, integration, verdict (pass | fail | needs-human), criteria[] with id?"
+    },
+    {
+      "id": "S06",
+      "prompt": "What does the project standard say here: Every criterion needs evidence: artifact file:line or JSON pointer plus the LLD section, acceptance id or NFR id?"
+    },
+    {
+      "id": "S07",
+      "prompt": "What does the project standard say here: A judge never builds, fixes or edits files, and never judges its own work (the builder is a different agent)?"
+    },
+    {
+      "id": "S08",
+      "prompt": "What does the project standard say here: Verdict pass only when every criterion passes?"
+    },
+    {
+      "id": "S09",
+      "prompt": "What does the project standard say here: An approved deviation decision makes a differing implementation pass?"
+    },
+    {
+      "id": "S10",
+      "prompt": "I need the Judges, verdict format and NFR catalogue rules for this Logic Apps / Azure integration task: Two judges grade every build: product-judge (does it meet the LLD, requirement by requirement) and llm-judge (engineering quality). Both answer JSON only (asset"
+    }
+  ],
+  "should_not": [
+    {
+      "id": "N01",
+      "prompt": "Help me with this: a request arrives as business language rather than a technical design.",
+      "source": "near-miss",
+      "belongsTo": "design-requirements-analysis"
+    },
+    {
+      "id": "N02",
+      "prompt": "Help me with this: before declaring any workflow complete.",
+      "source": "near-miss",
+      "belongsTo": "quality-gates"
+    },
+    {
+      "id": "N03",
+      "prompt": "Help me with this: a requirement transforms or enriches messages between formats or systems.",
+      "source": "near-miss",
+      "belongsTo": "design-mapping-spec"
+    },
+    {
+      "id": "N04",
+      "prompt": "Help me with this: the user asks for unit tests, unit test cases or mocked tests for a Logic App workflow or map.",
+      "source": "near-miss",
+      "belongsTo": "logicapps-unit-testing"
+    },
+    {
+      "id": "N05",
+      "prompt": "Help me with this: a requirement states volume/latency.",
+      "source": "near-miss",
+      "belongsTo": "quality-performance-limits"
+    },
+    {
+      "id": "N06",
+      "prompt": "Help me with this: after requirements are confirmed (Phase 2).",
+      "source": "near-miss",
+      "belongsTo": "design-hld-architecture"
+    },
+    {
+      "id": "N07",
+      "prompt": "Explain how Kubernetes horizontal pod autoscaling decides the replica count.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N08",
+      "prompt": "Fix the state update bug in this React component that renders twice.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N09",
+      "prompt": "Write a SQL window function that ranks salespeople by monthly revenue.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N10",
+      "prompt": "Summarise the meeting notes from yesterday into three bullet points.",
+      "source": "off-domain",
+      "belongsTo": null
+    }
+  ]
+}

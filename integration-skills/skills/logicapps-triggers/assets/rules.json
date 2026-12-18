@@ -1,0 +1,230 @@
+{
+    "$schema": "../../logicapps-catalog/assets/schema/rules.schema.json",
+    "schemaVersion": 1,
+    "name": "logicapps-triggers",
+    "legacyName": "logicapp-triggers",
+    "group": "logicapps",
+    "title": "Triggers",
+    "description": "How to define every kind of Logic App Standard trigger in this project - Service Bus peek-lock queue (project default) and batch (Foreach per message with per-item Scope), Service Bus session queue, Service Bus topic subscription, HTTP Request (secured through APIM, callback URL never exposed), Recurrence, SFTP file trigger - with splitOn, concurrency (1-30 central pipeline gate, at most host.json MaximumRunConcurrency), trigger conditions and settings rules. Use when creating or changing a workflow trigger.",
+    "status": "approved",
+    "since": "1.0.0",
+    "phase": "build",
+    "profiles": [
+        "A",
+        "B"
+    ],
+    "summary": "How to define every trigger: Service Bus peek-lock queue (Profile A default), batch, topic subscription, HTTP Request (Profile B), Recurrence, SFTP file trigger, with splitOn, concurrency, trigger conditions and settings rules. Exact shapes: catalog triggers.json.",
+    "whenToUse": [
+        "Creating or changing a workflow trigger"
+    ],
+    "loadFirst": [
+        "standards-project"
+    ],
+    "contract": {
+        "provides": [
+            "trigger:request",
+            "trigger:recurrence",
+            "trigger:serviceBusQueue",
+            "trigger:serviceBusTopic",
+            "trigger:sftpFileAdded"
+        ],
+        "modes": [
+            "create"
+        ]
+    },
+    "related": [
+        "logicapps-error-handling",
+        "logicapps-actions-connector",
+        "logicapps-http-api",
+        "design-integration-patterns",
+        "quality-performance-limits",
+        "logicapps-catalog"
+    ],
+    "catalogRefs": [
+        "trigger.*",
+        "setting.splitOn",
+        "setting.concurrency.trigger",
+        "setting.triggerConditions"
+    ],
+    "findingRefs": [
+        "finding.F-001",
+        "finding.F-018"
+    ],
+    "rules": [
+        {
+            "id": "TRG-01",
+            "level": "must",
+            "text": "Exactly one trigger under definition.triggers."
+        },
+        {
+            "id": "TRG-02",
+            "level": "must",
+            "text": "Peek-lock queue/topic trigger: splitOn @triggerOutputs()?['body'] (one run per message) unless it is a batch trigger (maxMessageCount, UNVERIFIED parameter).",
+            "profiles": [
+                "A"
+            ]
+        },
+        {
+            "id": "TRG-03",
+            "level": "must",
+            "text": "concurrency.runs <= host.json Runtime.Trigger.MaximumRunConcurrency; default 5 for Service Bus triggers (company default), 1 when ordering matters; always within 1-30 (TRG-16).",
+            "profiles": [
+                "A"
+            ]
+        },
+        {
+            "id": "TRG-04",
+            "level": "must",
+            "text": "Queue LockDuration > worst-case run time; pair with Complete/Dead-letter on all paths.",
+            "profiles": [
+                "A"
+            ]
+        },
+        {
+            "id": "TRG-05",
+            "level": "must",
+            "text": "Batch trigger: Foreach with repetitions = downstream limit, per-item Scope with its own try/catch, settle every message individually with its own lockToken; one bad message must not fail the batch; LockDuration > whole batch; batch size and concurrency in app settings.",
+            "profiles": [
+                "A"
+            ]
+        },
+        {
+            "id": "TRG-06",
+            "level": "must",
+            "text": "Topic subscription: complete via completeTopicMessageV2, dead-letter via deadLetterTopicMessageV2 (topicName, subscriptionName, lockToken).",
+            "profiles": [
+                "A"
+            ]
+        },
+        {
+            "id": "TRG-07",
+            "level": "must",
+            "text": "HTTP Request: a Response on every path (success and Catch); without it the caller times out."
+        },
+        {
+            "id": "TRG-08",
+            "level": "must",
+            "text": "HTTP Request: supply a schema whenever triggerBody() is read (nullable optionals [\"type\",\"null\"], 'any type' {} for scalar-or-array inputs, enum/minimum for fixed vocabularies, required only for fields the workflow cannot default). The query-string-only read API may omit it."
+        },
+        {
+            "id": "TRG-09",
+            "level": "must",
+            "text": "Secure HTTP triggers through APIM; never expose or commit the callback URL/SAS sig."
+        },
+        {
+            "id": "TRG-10",
+            "level": "must",
+            "text": "Recurrence: always timeZone (UTC) and concurrency runs 1 (recommended by the company standard; another value needs a recorded reason and idempotent processing)."
+        },
+        {
+            "id": "TRG-11",
+            "level": "must",
+            "text": "Recurrence trigger name and recurrence block must agree (Recurrence_30_min with frequency Hour = every 30 HOURS - finding F-001); the validator warns."
+        },
+        {
+            "id": "TRG-12",
+            "level": "should",
+            "text": "Prefer poll-and-process: Recurrence -> list -> Foreach; Profile B parent is only a clock that fans out to children with Wait stagger (P14)."
+        },
+        {
+            "id": "TRG-13",
+            "level": "must",
+            "text": "SFTP trigger: confirm operationId (whenFilesAreAdded vs whenFilesAreAddedOrModified) for the installed bundle, then getFileContent."
+        },
+        {
+            "id": "TRG-14",
+            "level": "should",
+            "text": "Prefer trigger conditions over an early Terminate when skipped items must not create failed runs - but a peek-lock message filtered out stays locked until expiry."
+        },
+        {
+            "id": "TRG-15",
+            "level": "must",
+            "text": "Session-enabled queue: trigger onSingleNewMessageFromQueueSession (ServiceProvider, kind Polling, recurrence e.g. 5 s, no splitOn - one message per run); settle with completeMessageInSession / deadLetterMessageInSession, never the non-session V2 operations. Catalog trigger.serviceBus.queueSession."
+        },
+        {
+            "id": "TRG-16",
+            "level": "must",
+            "text": "Every Service Bus trigger (queue, session, topic) and every Recurrence trigger sets runtimeConfiguration.concurrency.runs to a whole number from 1 to 30; when maximumWaitingRuns is set it is at least 1. The central release pipeline rejects the deployment otherwise (an approved per-asset exception list is the only way out), and logicapps-validate reports it as an error. Size the value from the Service Bus trigger reference matrix (API/external I/O low, DB/SAP medium, high-volume events high) - the matrix is a starting point, not fixed values; batch size x processing time stays below the lock duration and processing is idempotent."
+        }
+    ],
+    "decisionTables": [
+        {
+            "id": "TRG-DT-choose",
+            "title": "Which trigger",
+            "rows": [
+                {
+                    "need": "Async message per run (Profile A default)",
+                    "entry": "trigger.serviceBus.queue.peekLock"
+                },
+                {
+                    "need": "N messages per run, downstream concurrency limit",
+                    "entry": "trigger.serviceBus.queue.peekLock.batch"
+                },
+                {
+                    "need": "Fan-out to many consumers",
+                    "entry": "trigger.serviceBus.topic.peekLock"
+                },
+                {
+                    "need": "Caller waits for an answer / child workflow / API",
+                    "entry": "trigger.request"
+                },
+                {
+                    "need": "Schedule / clock parent",
+                    "entry": "trigger.recurrence"
+                },
+                {
+                    "need": "File dropped on SFTP",
+                    "entry": "trigger.sftp.fileAdded"
+                }
+            ]
+        }
+    ],
+    "checklist": [
+        {
+            "id": "TRG-CL-1",
+            "text": "Trigger name descriptive, unchanged from connector default where it exists"
+        },
+        {
+            "id": "TRG-CL-2",
+            "text": "Queue/topic names come from appsetting"
+        },
+        {
+            "id": "TRG-CL-3",
+            "text": "splitOn set for batch-returning triggers"
+        },
+        {
+            "id": "TRG-CL-4",
+            "text": "Concurrency <= host.json value and justified"
+        },
+        {
+            "id": "TRG-CL-5",
+            "text": "Settings in all env files; queue in all env queue.json"
+        },
+        {
+            "id": "TRG-CL-6",
+            "text": "Recurrence name matches cadence; timeZone set"
+        },
+        {
+            "id": "TRG-CL-7",
+            "text": "Service Bus / Recurrence trigger concurrency.runs set, 1-30 (TRG-16)"
+        }
+    ],
+    "next": [
+        "logicapps-error-handling",
+        "logicapps-actions-connector"
+    ],
+    "notes": [
+        {
+            "at": "3. HTTP Request (synchronous API / webhook)",
+            "text": "- Verified shapes in the StarterKit app (`logicapps-http-api`): trigger name `When_an_HTTP_request_is_received`, `\"type\": \"Request\", \"kind\": \"Http\"`, no `method` (any verb) and either (a) no `inputs` at all - sync workers called without a body and the read API that uses `triggerOutputs()?['queries']`, or (b) a `schema` for child/orchestrator inputs. Schema tips seen: nullable optionals `\"type\": [\"string\",\"null\"]`, `\"workItemIds\": {\"type\":[\"array\",\"null\"],\"items\":{\"type\":\"integer\"}}`, \"any type\" as `{}` (e.g. `epicId` may be a scalar or an array - normalise it, see `logicapps-http-api` section 5), `enum` and `minimum` for fixed vocabularies, and `required` only for fields the workflow cannot default."
+        },
+        {
+            "at": "4. Recurrence (scheduled)",
+            "text": "- Always `timeZone: \"UTC\"` and concurrency `1` unless idempotent."
+        },
+        {
+            "at": "4. Recurrence (scheduled)",
+            "text": "- Name and settings must agree. The existing trigger is named `Recurrence_30_min` but is `{ \"interval\": 30, \"frequency\": \"Hour\" }` = every 30 hours. Use `\"frequency\": \"Minute\"` for 30 minutes, and review any trigger whose name states a cadence against its `recurrence` block. Also add `timeZone` and `runtimeConfiguration.concurrency.runs: 1` (absent today) so a slow run is not overlapped by the next one."
+        }
+    ]
+}

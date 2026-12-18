@@ -1,0 +1,308 @@
+/**
+ * LLD context for the per-step recommend call (token saver, approach 2).
+ *
+ * The whole LLD is needed once — for the analysis. A single build step needs the LLD sections it
+ * implements: its own section (by the outline's lldRef), plus whatever shares its vocabulary
+ * (queue names, field names, error codes). This module splits the documents at their headings
+ * (Markdown, and Word headings which the reader turns into "## "), keeps a map of every section,
+ * and picks the most relevant sections for one step within a character budget (BM25 + lldRef).
+ *
+ * The model always sees the full section map, so it knows what exists and writes
+ * "<TODO:see LLD Section …>" instead of guessing a value from a section it was not shown.
+ * Pure — no vscode import.
+ */
+import { plainText } from '../shared/plainText';
+import { SOFT_WEIGHT, Vocabulary, extraCovered, identifierParts, queryExtras, tokenize } from '../shared/retrieval';
+
+export interface ContextDoc {
+    name: string;
+    role: 'lld' | 'supporting';
+    text: string;
+    /** Project guideline pages only: how strongly the agent applies them (absent = normal). */
+    priority?: 'must' | 'high' | 'normal' | 'low';
+}
+
+/** Selection weight of a guideline priority (LLD sections have none: 1). */
+export const PRIORITY_WEIGHT: Record<'must' | 'high' | 'normal' | 'low', number> = { must: 3, high: 1.6, normal: 1, low: 0.5 };
+/** Order of priorities in a prompt and on a conflict. */
+export const PRIORITY_RANK: Record<'must' | 'high' | 'normal' | 'low', number> = { must: 0, high: 1, normal: 2, low: 3 };
+
+export interface DocSection {
+    doc: string;
+    role: 'lld' | 'supporting';
+    /** Breadcrumb of headings, e.g. "4. Data flow › 4.2 Mapping". */
+    path: string;
+    /** Section text including its heading line. */
+    text: string;
+    /** Position in the document set (for document-order output). */
+    order: number;
+    /** "part 2/3" when a long section was chunked. */
+    part?: string;
+    /** The guideline page's priority (absent = normal / LLD). */
+    priority?: ContextDoc['priority'];
+}
+
+export type LldContextSetting = 'auto' | 'full' | 'relevant';
+
+/** Documents at or below this size are always sent whole (cheap, and nothing can be missed). */
+export const SMALL_DOCS_CHARS = 24_000;
+const MAX_CHUNK = 6_000;
+const HEADING = /^(#{1,6})\s+(.+?)\s*#*\s*$/;
+
+/** LLD characters quoted per recommend step in 'relevant' mode (buildRecommendPrompt). */
+export const STEP_SECTIONS_CHARS = 18_000;
+/** Provider price of a prompt-cache read, as a fraction of the uncached input price (Anthropic). */
+const CACHE_READ_FACTOR = 0.1;
+
+/** What a cached whole LLD costs against per-step sections (chooseLldMode with a caching provider). */
+export interface LldCostHint {
+    /** Recommend calls expected for this workflow (outline steps + trigger + error handling + done). */
+    expectedSteps: number;
+    /** Price of a cache write as a multiple of the input price: 2 for the 1-hour cache, 1.25 for 5 minutes. */
+    cacheWriteFactor: number;
+}
+
+/**
+ * Whether the recommend prompt gets the whole documents or the step-relevant sections.
+ * Whole: no outline to retrieve against, small documents, or a provider that caches the prompt
+ * prefix (Claude) while the documents fit one request whole (`maxWholeChars`). Documents too large
+ * to send whole are better served by sections (nothing past a truncation point is lost).
+ *
+ * With `cost`, a caching provider gets the whole LLD only when that is the cheaper choice for the
+ * workflow: the prefix is written once per workflow (its name is in the prefix) at
+ * `cacheWriteFactor` × the documents and read at 0.1 × on every later step, against fresh sections
+ * (at most STEP_SECTIONS_CHARS) on every step. A large LLD in a short workflow costs more whole —
+ * for a 100,000-character LLD, a 1-hour cache only pays off after about 25 steps.
+ */
+export function chooseLldMode(setting: LldContextSetting, docsChars: number, providerCachesPrefix: boolean, hasOutline: boolean, maxWholeChars = Number.POSITIVE_INFINITY, cost?: LldCostHint): 'full' | 'relevant' {
+    if (!hasOutline || setting === 'full') { return 'full'; }
+    if (setting === 'relevant') { return 'relevant'; }
+    if (docsChars <= SMALL_DOCS_CHARS) { return 'full'; }
+    if (!providerCachesPrefix || docsChars > maxWholeChars) { return 'relevant'; }
+    if (!cost) { return 'full'; }
+    const steps = Math.max(1, cost.expectedSteps);
+    const whole = docsChars * (cost.cacheWriteFactor + CACHE_READ_FACTOR * (steps - 1));
+    const sections = steps * Math.min(docsChars, STEP_SECTIONS_CHARS);
+    return whole <= sections ? 'full' : 'relevant';
+}
+
+function chunk(text: string, max: number): string[] {
+    if (text.length <= max) { return [text]; }
+    const out: string[] = [];
+    let cur = '';
+    const push = () => { if (cur.trim()) { out.push(cur); } cur = ''; };
+    // Paragraphs first, then lines, then a hard cut for a single huge line.
+    for (const para of text.split(/\n{2,}/)) {
+        const pieces = para.length <= max ? [para] : para.split('\n').flatMap(l => (l.length <= max ? [l] : l.match(new RegExp(`[\\s\\S]{1,${max}}`, 'g')) ?? []));
+        for (const p of pieces) {
+            if (cur && cur.length + p.length + 2 > max) { push(); }
+            cur = cur ? `${cur}\n\n${p}` : p;
+        }
+    }
+    push();
+    return out;
+}
+
+/** Splits documents into heading sections (long sections are chunked). */
+export function splitSections(docs: ContextDoc[], maxChunk = MAX_CHUNK): DocSection[] {
+    const out: DocSection[] = [];
+    let order = 0;
+    for (const d of docs) {
+        const stack: Array<{ level: number; title: string }> = [];
+        let lines: string[] = [];
+        let currentPath = '(start of document)';
+        const flush = () => {
+            const text = lines.join('\n').trim();
+            lines = [];
+            if (!text) { return; }
+            const parts = chunk(text, maxChunk);
+            const firstLine = text.split('\n')[0];
+            parts.forEach((p, i) => {
+                const body = i > 0 && HEADING.test(firstLine) ? `${firstLine} (continued)\n${p}` : p;
+                out.push({ doc: d.name, role: d.role, path: currentPath, text: body, order: order++, part: parts.length > 1 ? `part ${i + 1}/${parts.length}` : undefined, ...(d.priority && d.priority !== 'normal' ? { priority: d.priority } : {}) });
+            });
+        };
+        for (const line of d.text.split('\n')) {
+            const m = HEADING.exec(line);
+            if (m) {
+                flush();
+                const level = m[1].length;
+                while (stack.length && stack[stack.length - 1].level >= level) { stack.pop(); }
+                stack.push({ level, title: m[2].trim().slice(0, 120) });
+                // The document title (a lone top-level heading) is not repeated in every path.
+                currentPath = stack.filter((s, i) => !(i === 0 && s.level === 1 && stack.length > 1)).map(s => s.title).join(' › ');
+            }
+            lines.push(line);
+        }
+        flush();
+    }
+    return out;
+}
+
+/** One line per section ("doc › path (n chars)") — every section the model could ask about. */
+export function sectionMap(sections: DocSection[], maxChars = 3_500): string {
+    const seen = new Map<string, number>();
+    const keys: string[] = [];
+    for (const s of sections) {
+        const k = `${s.doc} › ${s.path}`;
+        if (!seen.has(k)) { keys.push(k); seen.set(k, 0); }
+        seen.set(k, seen.get(k)! + s.text.length);
+    }
+    const lines: string[] = [];
+    let used = 0;
+    for (const k of keys) {
+        const line = `- ${k} (${seen.get(k)} chars)`;
+        if (used + line.length > maxChars) { lines.push(`- … ${keys.length - lines.length} more sections`); break; }
+        lines.push(line);
+        used += line.length + 1;
+    }
+    return lines.join('\n');
+}
+
+/** Section numbers in an LLD reference: "Section 4 step 2" / "4 step 2" → ["4"], "sec. 4.2.1" → ["4.2.1"]. */
+export function sectionNumbers(ref: string | undefined): string[] {
+    if (!ref) { return []; }
+    const nums = new Set<string>();
+    for (const m of plainText(ref).matchAll(/\b(?:section|sec\.?|chapter|ch\.?)\s*(\d+(?:\.\d+)*)/gi)) { nums.add(m[1]); }
+    // A bare leading number ("4.2 Mapping", "4.2") is a section number too.
+    const lead = /^\s*(\d+(?:\.\d+)*)\b/.exec(ref);
+    if (lead) { nums.add(lead[1]); }
+    return [...nums];
+}
+
+function headingNumber(path: string): string[] {
+    return path.split(' › ').map(p => /^\s*(?:section\s+)?(\d+(?:\.\d+)*)\.?(?:\s|$)/i.exec(p)?.[1]).filter((x): x is string => !!x);
+}
+
+export interface StepQuery {
+    /** The outline item's LLD reference (e.g. "Section 4 step 2"). */
+    lldRef?: string;
+    /** Step title, notes, candidate titles, container, feedback — the vocabulary to match. */
+    text: string;
+}
+
+/** Token statistics of one section list (built once per list: a prompt build selects from it several times). */
+interface SectionIndex {
+    size: number;
+    first: DocSection;
+    last: DocSection;
+    /** Exact tokens per section (heading words count three times). */
+    tf: Array<Map<string, number>>;
+    /** Parts of mixed-case identifiers per section ("SalesOrderQueue" → sales, order, queue), headings ×3. */
+    parts: Array<Map<string, number>>;
+    lengths: number[];
+    avgLen: number;
+    /** Sections with the exact token. */
+    df: Map<string, number>;
+    /** Sections with the word as a token or an identifier part. */
+    dfAny: Map<string, number>;
+    vocab: Vocabulary;
+}
+
+const SECTION_INDEX = new WeakMap<DocSection[], SectionIndex>();
+
+function sectionIndex(sections: DocSection[]): SectionIndex {
+    const hit = SECTION_INDEX.get(sections);
+    if (hit && hit.size === sections.length && hit.first === sections[0] && hit.last === sections[sections.length - 1]) { return hit; }
+    const count = (texts: Array<[string, number]>, split: (t: string) => string[]) => {
+        const m = new Map<string, number>();
+        for (const [text, w] of texts) { for (const t of split(text)) { m.set(t, (m.get(t) ?? 0) + w); } }
+        return m;
+    };
+    const tf = sections.map(s => count([[s.text, 1], [s.path, 3]], tokenize));
+    const parts = sections.map(s => count([[s.text, 1], [s.path, 3]], identifierParts));
+    const lengths = tf.map(m => [...m.values()].reduce((a, b) => a + b, 0));
+    const avgLen = lengths.reduce((a, b) => a + b, 0) / Math.max(1, lengths.length);
+    const df = new Map<string, number>();
+    const dfAny = new Map<string, number>();
+    for (let i = 0; i < sections.length; i++) {
+        for (const t of tf[i].keys()) { df.set(t, (df.get(t) ?? 0) + 1); dfAny.set(t, (dfAny.get(t) ?? 0) + 1); }
+        for (const t of parts[i].keys()) { if (!tf[i].has(t)) { dfAny.set(t, (dfAny.get(t) ?? 0) + 1); } }
+    }
+    const index: SectionIndex = { size: sections.length, first: sections[0], last: sections[sections.length - 1], tf, parts, lengths, avgLen, df, dfAny, vocab: new Vocabulary(dfAny.keys()) };
+    SECTION_INDEX.set(sections, index);
+    return index;
+}
+
+/**
+ * The most relevant sections for one step, within `budget` characters, in document order.
+ * Score = BM25 over section text (heading words count three times) + a strong boost for the
+ * section the lldRef names; supporting documents weigh a little less than the LLD.
+ * A query word a section does not contain as written can still count, at a reduced weight,
+ * through a word with the same stem, an identifier part, a joined pair of words, a synonym or
+ * close spelling (shared/retrieval); an exact match is never reduced.
+ */
+export function selectSections(sections: DocSection[], q: StepQuery, budget: number): DocSection[] {
+    if (!sections.length || budget <= 0) { return []; }
+    const raw = `${q.text} ${q.lldRef ?? ''}`;
+    const qTokens = [...new Set(tokenize(raw))];
+    const ix = sectionIndex(sections);
+    const { tf: docTokens, parts, lengths, avgLen, df, dfAny } = ix;
+    const n = sections.length;
+    const refs = sectionNumbers(q.lldRef);
+    const expansions = new Map(qTokens.map(t => [t, ix.vocab.expand(t)]));
+    const extras = queryExtras(raw, new Set(qTokens)).filter(x => ix.vocab.has(x.term));
+
+    const scored = sections.map((s, i) => {
+        let score = 0;
+        const tf = docTokens[i];
+        const bm25 = (f: number, d: number) => {
+            const idf = Math.log(1 + (n - d + 0.5) / (d + 0.5));
+            return idf * (f * 2.2) / (f + 1.2 * (0.25 + 0.75 * lengths[i] / Math.max(1, avgLen)));
+        };
+        for (const t of qTokens) {
+            const f = tf.get(t);
+            if (!f) { continue; }
+            score += bm25(f, df.get(t) ?? 0);
+        }
+        // Soft layer: only for query words the section does not contain as written. A synonym or a
+        // close spelling only strengthens a section that matches otherwise (exactly, by stem or by
+        // identifier part): it never brings in an unrelated section on its own.
+        let qualified = score > 0;
+        const freq = (w: string) => (tf.get(w) ?? 0) + (parts[i].get(w) ?? 0);
+        for (const t of qTokens) {
+            if (tf.get(t)) { continue; }
+            const pf = parts[i].get(t);
+            let best = pf ? SOFT_WEIGHT.part * bm25(pf, dfAny.get(t) ?? 1) : 0;
+            if (pf) { qualified = true; }
+            for (const x of expansions.get(t) ?? []) {
+                const f = freq(x.word);
+                if (!f) { continue; }
+                best = Math.max(best, x.weight * bm25(f, dfAny.get(x.word) ?? 1));
+                if (x.relation === 'stem') { qualified = true; }
+            }
+            score += best;
+        }
+        for (const x of extras) {
+            if (extraCovered(x, w => !!tf.get(w))) { continue; }
+            const f = freq(x.term);
+            if (f) { score += SOFT_WEIGHT[x.relation] * bm25(f, dfAny.get(x.term) ?? 1); qualified = true; }
+        }
+        if (!qualified) { score = 0; }
+        const nums = headingNumber(s.path);
+        // "Section 4" matches section 4 and its subsections (their path starts with "4 …"); "4.2" only 4.2 and below.
+        if (refs.some(r => nums.includes(r))) { score += 100; }
+        if (s.role !== 'lld') { score *= 0.85; }
+        // A guideline page's priority (high / must count more, low less).
+        if (s.priority) { score *= PRIORITY_WEIGHT[s.priority]; }
+        return { s, score };
+    }).filter(x => x.score > 0);
+
+    scored.sort((a, b) => b.score - a.score || a.s.order - b.s.order);
+    const picked: DocSection[] = [];
+    let left = budget;
+    for (const { s } of scored) {
+        if (left < 600) { break; }
+        if (s.text.length <= left) { picked.push(s); left -= s.text.length; continue; }
+        if (left >= 1_500) {
+            picked.push({ ...s, text: `${s.text.slice(0, left - 80)}\n[... section truncated: ${s.text.length - left + 80} more characters ...]` });
+            left = 0;
+        }
+    }
+    return picked.sort((a, b) => a.order - b.order);
+}
+
+/** Selected sections as prompt text. */
+export function renderSections(sections: DocSection[]): string {
+    return sections.map(s => `<<<SECTION ${s.doc} › ${s.path}${s.part ? ` (${s.part})` : ''} [${s.role === 'lld' ? 'LLD — the only source of business tokens' : 'supporting document'}]\n${s.text}\n>>>`).join('\n\n');
+}

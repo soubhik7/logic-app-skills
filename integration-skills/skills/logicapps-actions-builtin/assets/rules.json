@@ -1,0 +1,182 @@
+{
+    "$schema": "../../logicapps-catalog/assets/schema/rules.schema.json",
+    "schemaVersion": 1,
+    "name": "logicapps-actions-builtin",
+    "legacyName": "logicapp-builtin-actions",
+    "group": "logicapps",
+    "title": "Built-in Actions (copy-paste catalogue)",
+    "description": "Reference with copy-ready JSON for every built-in (non-connector) Logic App action used in this project - InitializeVariable, SetVariable, Increment/Decrement/AppendToString/AppendToArray variable, Compose, Http (retry policy, chunking, URL and subscription key from app settings, managed identity authentication for Entra-protected APIs), ParseJson (schema failures are bad-request class), Response, Terminate, Scope, Wait, Select/Query/Join/Table, Xslt, Function/Workflow calls - plus the project's action key order (type, inputs, runAfter, runtimeConfiguration) and naming. Use when adding or editing any built-in action, an HTTP call, a variable or a JSON parse step.",
+    "status": "approved",
+    "since": "1.0.0",
+    "phase": "build",
+    "profiles": [
+        "A",
+        "B"
+    ],
+    "summary": "Copy-ready JSON for every built-in (non-connector) action: variables, Compose, Http (retry/chunking), ParseJson, Response, Terminate, Scope, Wait, data operations, Xslt/Liquid pointers, Workflow / Function / InvokeFunction calls. Full designer-tab entries: catalog actions.json and actions-advanced.json.",
+    "whenToUse": [
+        "Adding or editing any built-in action"
+    ],
+    "loadFirst": [
+        "standards-project"
+    ],
+    "contract": {
+        "provides": [
+            "connector:http"
+        ],
+        "modes": [
+            "create"
+        ]
+    },
+    "related": [
+        "logicapps-loops",
+        "logicapps-transforms",
+        "logicapps-error-handling",
+        "design-decomposition",
+        "logicapps-transform-custom-code",
+        "logicapps-catalog"
+    ],
+    "catalogRefs": [
+        "action.*",
+        "setting.*"
+    ],
+    "rules": [
+        {
+            "id": "BIA-01",
+            "level": "must",
+            "text": "Key order: type, inputs, runAfter, runtimeConfiguration."
+        },
+        {
+            "id": "BIA-02",
+            "level": "must",
+            "text": "InitializeVariable top level only; one action may declare many variables; types string | integer | float | boolean | object | array."
+        },
+        {
+            "id": "BIA-03",
+            "level": "info",
+            "text": "Object variable values are JSON objects with \"@{...}\" leaves; read with variables('X').field or variables('X')?['field']."
+        },
+        {
+            "id": "BIA-04",
+            "level": "info",
+            "text": "Compose holds intermediate values; inputs 'Terminator' is the swallow-logger-failure marker (Handle_Logger_Function_Error-*); read with outputs('Compose_X').",
+            "profiles": [
+                "A"
+            ]
+        },
+        {
+            "id": "BIA-05",
+            "level": "must",
+            "text": "Http: URL & key from appsetting (subscription key = Key Vault ref), never literal; explicit retryPolicy (business fixed/3/PT10S, logger none; Profile B decision per action); Chunked for large bodies and logger calls."
+        },
+        {
+            "id": "BIA-06",
+            "level": "info",
+            "text": "Any non-2xx fails the Http action -> Catch; add manual status checks only for accepted business outcomes (runAfter SUCCEEDED+FAILED + condition on statusCode)."
+        },
+        {
+            "id": "BIA-07",
+            "level": "should",
+            "text": "Entra-protected targets: authentication {type: ManagedServiceIdentity, audience} instead of custom token code."
+        },
+        {
+            "id": "BIA-08",
+            "level": "must",
+            "text": "ParseJson: schema failure = BadRequest-class; keep schemas loose when upstream is unreliable and validate with a Condition; OData keys escaped @@; nullable [\"string\",\"null\"]; required only for never-null fields."
+        },
+        {
+            "id": "BIA-09",
+            "level": "must",
+            "text": "Response (HTTP trigger workflows only): one in Try (success) and one in Catch (4xx/5xx); Response with only statusCode is acceptable for fire-and-forget workers."
+        },
+        {
+            "id": "BIA-10",
+            "level": "must",
+            "text": "Terminate: runStatus Failed in Catch; last action in its path; runError.code status-like, message may be a JSON string (errorDetails)."
+        },
+        {
+            "id": "BIA-11",
+            "level": "info",
+            "text": "result('Try') returns the status array of direct children only."
+        },
+        {
+            "id": "BIA-12",
+            "level": "must",
+            "text": "Workflow (child) action: host.workflow.id = child FOLDER name; body optional; child uses a Request trigger + Response; read outputs('Call')?['statusCode'] and body('Call')."
+        },
+        {
+            "id": "BIA-13",
+            "level": "should",
+            "text": "Prefer APIM Http calls for shared platform services (logger, smart router)."
+        },
+        {
+            "id": "BIA-14",
+            "level": "info",
+            "text": "Wait is used as a start-delay on parallel branches (P14) or inside Until polling."
+        }
+    ],
+    "checklist": [
+        {
+            "id": "BIA-CL-1",
+            "text": "Variable declared once at top, typed correctly"
+        },
+        {
+            "id": "BIA-CL-2",
+            "text": "Http: appsetting URL/key, retryPolicy, Chunked"
+        },
+        {
+            "id": "BIA-CL-3",
+            "text": "No action name reused"
+        },
+        {
+            "id": "BIA-CL-4",
+            "text": "Every referenced action name in body('X')/outputs('X') exists (validator checks)"
+        }
+    ],
+    "next": [
+        "logicapps-actions-connector",
+        "logicapps-error-handling"
+    ],
+    "notes": [
+        {
+            "at": "Variables",
+            "text": "Object variable values are written as a JSON object whose leaf strings use `\"@{...}\"` interpolation (see `Set_SourceData`, `Set_LoggingData` in the reference workflow). Read with `variables('SourceData').field` or `variables('SourceData')?['field']`."
+        },
+        {
+            "at": "Compose",
+            "text": "Use to hold intermediate values/debug. `Compose` with `inputs: \"Terminator\"` is the project's \"swallow logger failure\" marker (`Handle_Logger_Function_Error-*`). Read via `outputs('Compose_X')`."
+        },
+        {
+            "at": "Http (REST call) — project standard",
+            "text": "- Response: `body('Name')`, `outputs('Name')?['statusCode']`, `outputs('Name')?['headers']`."
+        },
+        {
+            "at": "Http (REST call) — project standard",
+            "text": "- Any non-2xx fails the action -> falls to `Catch`. Do not add manual status checks unless a specific status (e.g. 404) is an accepted business outcome; then use `runAfter: [\"SUCCEEDED\",\"FAILED\"]` + condition on `outputs(...)?['statusCode']`."
+        },
+        {
+            "at": "Http (REST call) — project standard",
+            "text": "- Auth by APIM subscription key header; for Entra use `\"authentication\": {\"type\":\"ManagedServiceIdentity\",\"audience\":\"...\"}`."
+        },
+        {
+            "at": "ParseJson",
+            "text": "Gives typed tokens (`body('Parse_Payload')?['billingDocumentNumber']`). Schema failure => action fails (BadRequest-class). Keep schema loose (no `required`) when upstream is unreliable; validate with a Condition instead so you can log a business error."
+        },
+        {
+            "at": "Terminate",
+            "text": "- `runStatus`: `Failed | Cancelled | Succeeded`. In Catch always `Failed` so monitoring sees the failure (a Catch that succeeds hides errors)."
+        },
+        {
+            "at": "Verified in the StarterKit app",
+            "text": "- `Workflow`: `host.workflow.id` is the child's folder name (`wf-ado-ir-fetch`); `body` is optional (`wf-leanix-syncall-recurring` calls children with none). Read `outputs('Call')?['statusCode']` and `body('Call')`; give the following `If`/action `runAfter [Succeeded, Failed, TimedOut]` when the parent must continue after a child error (`logicapps-http-api`)."
+        },
+        {
+            "at": "Verified in the StarterKit app",
+            "text": "- `Response` with only `statusCode: 200` (no body) is accepted for fire-and-forget workers; give callers a body when they need to know what happened."
+        },
+        {
+            "at": "Verified in the StarterKit app",
+            "text": "- `Http` GET with `runtimeConfiguration.contentTransfer.transferMode = Chunked` and `Authorization: \"Basic @{appsetting('…')}\"` (LeanIX); the secret must be a Key Vault reference."
+        }
+    ]
+}

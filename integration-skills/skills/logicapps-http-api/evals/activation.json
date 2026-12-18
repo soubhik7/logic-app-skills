@@ -1,0 +1,114 @@
+{
+  "schemaVersion": 1,
+  "skill": "logicapps-http-api",
+  "reviewStatus": "draft",
+  "note": "Generated from whenToUse / description / decision tables (should) and notFor / nearest skills / off-domain (should_not). A skill owner reviews, edits and sets reviewStatus to reviewed.",
+  "thresholds": {
+    "shouldPickRate": 0.8,
+    "shouldNotPickRate": 0.2
+  },
+  "should": [
+    {
+      "id": "S01",
+      "prompt": "Help me with this: a workflow is triggered by an HTTP request (API, child workflow, orchestrator) rather than a queue."
+    },
+    {
+      "id": "S02",
+      "prompt": "Help me decide: Status-code convention - for my HTTP-triggered API / orchestrator workflows work."
+    },
+    {
+      "id": "S03",
+      "prompt": "Help me with this: query-parameter operation whitelist (delimiter-wrapped contains) -> else Response 400 naming allowed values."
+    },
+    {
+      "id": "S04",
+      "prompt": "Build the http api pattern for this integration."
+    },
+    {
+      "id": "S05",
+      "prompt": "What does the project standard say here: Top-level scopes literally Scope-Try / Scope-Catch (validator accepts Try/Catch too)?"
+    },
+    {
+      "id": "S06",
+      "prompt": "What does the project standard say here: Every path (success, validation 4xx, Catch 5xx) returns a Response?"
+    },
+    {
+      "id": "S07",
+      "prompt": "What does the project standard say here: Catch body always has runId = @workflow()?['run']?['name']; external callers get only a generic message + runId?"
+    },
+    {
+      "id": "S08",
+      "prompt": "What does the project standard say here: Parallel appends to shared arrays are tolerated only when entries are keyed (index) and looked up later with Query?"
+    },
+    {
+      "id": "S09",
+      "prompt": "What does the project standard say here: Children reply with the same status codes so the parent can branch on statusCode?"
+    },
+    {
+      "id": "S10",
+      "prompt": "I need the HTTP-triggered API / orchestrator workflows rules for this Logic Apps / Azure integration task: Patterns for HTTP-triggered workflows in the StarterKit automation layer: Scope-Try/Scope-Catch with a Response on every path, query-parameter operations, store"
+    }
+  ],
+  "should_not": [
+    {
+      "id": "N01",
+      "prompt": "I am writing the API-level or per-operation policy XML for an APIM API in front of a Logic App - what do I need to do?",
+      "source": "near-miss",
+      "belongsTo": "apim-policies"
+    },
+    {
+      "id": "N02",
+      "prompt": "Help me with this: request/response integrations such as sales-order recalculation or material-availability lookups.",
+      "source": "near-miss",
+      "belongsTo": "logicapps-sync-proxy"
+    },
+    {
+      "id": "N03",
+      "prompt": "Help me with this: asked to create a new workflow or integration flow (Phase 4 of the orchestrator).",
+      "source": "near-miss",
+      "belongsTo": "logicapps-workflow-new"
+    },
+    {
+      "id": "N04",
+      "prompt": "Help me with this: a design has more than ~40 actions, reusable sub-flows or independent stages.",
+      "source": "near-miss",
+      "belongsTo": "design-decomposition"
+    },
+    {
+      "id": "N05",
+      "prompt": "Help me with this: the LLD exposes an API to a consumer through APIM (an APIM row in the integration component table, an API URL in the connectivity section).",
+      "source": "near-miss",
+      "belongsTo": "apim-api-design"
+    },
+    {
+      "id": "N06",
+      "prompt": "Help me with this: the artifact decision table (orchestration-lld-build LBO-DT-artifact) selects a Function App for a step.",
+      "source": "near-miss",
+      "belongsTo": "functions-app"
+    },
+    {
+      "id": "N07",
+      "prompt": "Explain how Kubernetes horizontal pod autoscaling decides the replica count.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N08",
+      "prompt": "Fix the state update bug in this React component that renders twice.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N09",
+      "prompt": "Write a SQL window function that ranks salespeople by monthly revenue.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N10",
+      "prompt": "Summarise the meeting notes from yesterday into three bullet points.",
+      "source": "off-domain",
+      "belongsTo": null
+    }
+  ]
+}

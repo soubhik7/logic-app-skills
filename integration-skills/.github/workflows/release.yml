@@ -1,0 +1,38 @@
+# Release gate for signed tags vX.Y.Z. The tag must match VERSION, be signed by a skill owner, and the manifest must be
+# current. The job summary publishes the tree hash that projects pass to Sync-Skills.ps1 -ExpectedTreeHash.
+name: release
+on:
+  push:
+    tags: [ 'v*' ]
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+      - name: Tag checks (signed, matches VERSION, manifest current)
+        shell: pwsh
+        env:
+          # The tag name is data: passed through the environment, never spliced into the script text
+          # (git allows ' ; $ ( ) in tag names, so splicing github.ref_name into the script text was code injection).
+          TAG: ${{ github.ref_name }}
+        run: |
+          $tag = $env:TAG
+          if ($tag -cnotmatch '^v\d+\.\d+\.\d+$') { Write-Error "Tag '$tag' is not a release tag vX.Y.Z"; exit 1 }
+          if ("v$((Get-Content VERSION -Raw).Trim())" -ne $tag) { Write-Error "Tag $tag != VERSION"; exit 1 }
+          git verify-tag $tag
+          if ($LASTEXITCODE -ne 0) { Write-Error "Tag $tag is not signed by a trusted key (import the owners' public keys first)"; exit 1 }
+          & ./tools/build/New-SkillsManifest.ps1 -Check; if ($LASTEXITCODE -ne 0) { exit 1 }
+          $m = Get-Content skills-manifest.json -Raw | ConvertFrom-Json
+          "## integration-skills $tag`n`nTree hash: ``$($m.treeHash)`` ($($m.fileCount) files)`n`nProjects: ``Sync-Skills.ps1 -Ref $tag -ExpectedTreeHash $($m.treeHash) -RequireSignedTag``" >> $env:GITHUB_STEP_SUMMARY
+      - name: GitHub release with the tree hash
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          $m = Get-Content skills-manifest.json -Raw | ConvertFrom-Json
+          gh release create $env:TAG --verify-tag --title $env:TAG --notes "treeHash: $($m.treeHash)`nSee CHANGELOG.md."

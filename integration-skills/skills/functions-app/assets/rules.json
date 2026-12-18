@@ -1,0 +1,272 @@
+{
+    "$schema": "../../logicapps-catalog/assets/schema/rules.schema.json",
+    "schemaVersion": 1,
+    "name": "functions-app",
+    "legacyName": "logicapp-function-app",
+    "group": "functions",
+    "title": "Azure Function App (isolated .NET) called from a Logic App",
+    "description": "Build a separate Azure Function App project for logic that is shared by several integrations, needs its own identity/scaling, or is too heavy for a local custom function: isolated-worker .NET project, one HTTP-triggered function per operation with a documented request/response contract, managed-identity authentication, settings per environment (names only, secrets as Key Vault references), a Logic App call step (HTTP action with managed identity or the built-in Azure Functions action), and a unit-test scaffold. Use when the LLD or the artifact decision table selects a Function App (artifact:function-app). Create mode only.",
+    "status": "proposed",
+    "since": "2.1.0",
+    "phase": "build",
+    "profiles": [
+        "A",
+        "B"
+    ],
+    "summary": "Decision (Function App vs local custom function) -> isolated .NET project with HTTP contract -> managed-identity auth + settings per environment -> Logic App call step -> unit-test scaffold -> validate. Names only, never secret values. Shapes not seen in this repo are UNVERIFIED until a designer export or project sample is added via governance-skills.",
+    "whenToUse": [
+        "The artifact decision table (orchestration-lld-build LBO-DT-artifact) selects a Function App for a step",
+        "A solution spec contains an artifact of type function-app",
+        "The same code is needed by more than one Logic App or integration, or needs separate scaling, identity or release cadence"
+    ],
+    "notFor": [
+        "Code only this Logic App needs and that fits in the project: logicapps-transform-custom-code (local function, InvokeFunction)",
+        "Changing a Function App that already exists (update mode is not available; report EXISTS and raise a skill proposal)",
+        "Calling an existing Function App from a workflow: standards-shared-assets (reuseAsset)",
+        "Deploying the Function App (az, pipeline execution): platform-cicd-deployment"
+    ],
+    "loadFirst": [
+        "standards-project",
+        "governance-grounding",
+        "logicapps-transform-custom-code"
+    ],
+    "contract": {
+        "provides": [
+            "artifact:function-app"
+        ],
+        "modes": [
+            "create"
+        ],
+        "produces": [
+            "src/Function/<FunctionAppName>/",
+            "src/Function/<FunctionAppName>.Tests/"
+        ]
+    },
+    "related": [
+        "logicapps-transform-custom-code",
+        "orchestration-lld-build",
+        "standards-shared-assets",
+        "logicapps-settings-connections",
+        "quality-security-review",
+        "platform-cicd-deployment",
+        "logicapps-unit-testing",
+        "logicapps-oauth-token-caching"
+    ],
+    "inputs": [
+        "LLD: function purpose, operations, request/response fields, volumetrics, hosting plan, identity, callers",
+        "Gap-intake answers for artifact:function-app (name, runtime, plan, operations, authentication)",
+        "Existing src/Function folder, if any (inspected first)"
+    ],
+    "outputs": [
+        {
+            "path": "src/Function/<FunctionAppName>/",
+            "description": "Isolated-worker .NET project: Program.cs, host.json, one class per operation, local.settings.json.example (names only)"
+        },
+        {
+            "path": "src/Function/<FunctionAppName>.Tests/",
+            "description": "Unit-test project scaffold, one test class per operation (happy path, validation failure)"
+        },
+        {
+            "path": "Logic App step",
+            "description": "HTTP action with managed-identity authentication (or Azure Functions built-in action) in the calling workflow spec"
+        }
+    ],
+    "procedure": [
+        {
+            "step": 1,
+            "title": "Decide: apply LBO-DT-artifact. Use a Function App only when FA-DT-choice says so; otherwise stop and use logicapps-transform-custom-code."
+        },
+        {
+            "step": 2,
+            "title": "Collect facts from the LLD or the gap intake: function app name, .NET version, hosting plan, operations (name, method, request and response fields), authentication, callers, settings. Missing facts become <TODO:...> and open questions - never invented."
+        },
+        {
+            "step": 3,
+            "title": "Check the target: if src/Function/<name> exists stop (FA-01)."
+        },
+        {
+            "step": 4,
+            "title": "Create the project from the templates (FA-T-program, FA-T-function). One HTTP-triggered function per operation, route = operation name, request/response as typed records, validation returns 400 with a problem body, unexpected errors 500 without internal detail."
+        },
+        {
+            "step": 5,
+            "title": "Settings: list every app setting by NAME (FA-T-settings) in the five environment settings of the Function App; secrets as Key Vault references; local.settings.json.example holds names only."
+        },
+        {
+            "step": 6,
+            "title": "Authentication: Logic App calls with its managed identity; the Function App validates the Entra token (App Service authentication) with the audience from a setting. No function keys in workflows."
+        },
+        {
+            "step": 7,
+            "title": "Wire the call into the Logic App workflow spec as an http step with auth ManagedServiceIdentity (audienceSetting) and uriSetting for the base URL; add the settings to the project settings."
+        },
+        {
+            "step": 8,
+            "title": "Tests: scaffold one test class per operation (logicapps-unit-testing for the workflow side). Build and run honestly; state if not run."
+        },
+        {
+            "step": 9,
+            "title": "Report: files written, settings by name, provisioning list (Function App, plan, identity, role assignments), UNVERIFIED items."
+        }
+    ],
+    "decisionTables": [
+        {
+            "id": "FA-DT-choice",
+            "title": "Function App or local custom function",
+            "rows": [
+                {
+                    "situation": "Only this Logic App uses the code and it is small",
+                    "choice": "Local custom function (logicapps-transform-custom-code)"
+                },
+                {
+                    "situation": "Two or more integrations/Logic Apps call it",
+                    "choice": "Function App"
+                },
+                {
+                    "situation": "Needs its own scaling, network isolation, identity or release cadence",
+                    "choice": "Function App"
+                },
+                {
+                    "situation": "CPU/memory heavy or long running (beyond workflow action limits)",
+                    "choice": "Function App"
+                },
+                {
+                    "situation": "An existing approved Function App already provides it",
+                    "choice": "Reuse (standards-shared-assets reuseAsset); do not build"
+                }
+            ]
+        }
+    ],
+    "rules": [
+        {
+            "id": "FA-01",
+            "level": "mustNot",
+            "text": "Overwrite or modify an existing Function App folder; report EXISTS and stop (create mode only)."
+        },
+        {
+            "id": "FA-02",
+            "level": "mustNot",
+            "text": "Write secret values, keys, connection strings or function keys into code, settings examples or workflow specs; names and Key Vault references only."
+        },
+        {
+            "id": "FA-03",
+            "level": "must",
+            "text": "Authenticate Logic App to Function App with managed identity (Entra token); the audience comes from an app setting. Function keys are not used."
+        },
+        {
+            "id": "FA-04",
+            "level": "must",
+            "text": "Define request and response contracts as typed records from the LLD fields; reject invalid input with 400 and a problem body; never echo internal exception text."
+        },
+        {
+            "id": "FA-05",
+            "level": "must",
+            "text": "Every setting the code reads is listed by name in the settings output and in the provisioning list; no setting is read that the report does not list."
+        },
+        {
+            "id": "FA-06",
+            "level": "should",
+            "text": "Isolated worker model, one function per operation, no shared mutable state, async all the way, cancellation tokens honoured."
+        },
+        {
+            "id": "FA-07",
+            "level": "must",
+            "text": "Package versions, runtime version and the exact hosting configuration are not in this repo as verified shapes: take them from the gap intake or a project sample and mark the rest UNVERIFIED (governance-grounding)."
+        },
+        {
+            "id": "FA-08",
+            "level": "must",
+            "text": "Add a unit-test scaffold for every operation and run it when a build environment exists; otherwise say it was not run."
+        }
+    ],
+    "templates": [
+        {
+            "id": "FA-T-program",
+            "title": "Program.cs (isolated worker)",
+            "language": "csharp",
+            "lines": [
+                "using Microsoft.Extensions.Hosting;",
+                "var host = new HostBuilder().ConfigureFunctionsWebApplication().Build();",
+                "host.Run();"
+            ]
+        },
+        {
+            "id": "FA-T-function",
+            "title": "One HTTP function per operation",
+            "language": "csharp",
+            "lines": [
+                "public sealed class <Operation>Function",
+                "{",
+                "    [Function(\"<Operation>\")]",
+                "    public async Task<HttpResponseData> Run([HttpTrigger(AuthorizationLevel.Anonymous, \"post\", Route = \"<operation>\")] HttpRequestData req, CancellationToken ct)",
+                "    {",
+                "        // authentication is enforced by App Service authentication (Entra), not by function keys (FA-03)",
+                "        // 1 deserialize <Operation>Request  2 validate (400 + problem body)  3 do the work  4 return <Operation>Response",
+                "        throw new NotImplementedException(\"<TODO:logic from LLD>\");",
+                "    }",
+                "}"
+            ]
+        },
+        {
+            "id": "FA-T-settings",
+            "title": "Settings table (names only)",
+            "language": "text",
+            "lines": [
+                "| Setting | Purpose | Secret? | Source |",
+                "| <Name> | <what it holds> | no / Key Vault reference | LLD section / question id |"
+            ]
+        },
+        {
+            "id": "FA-T-callstep",
+            "title": "Workflow-spec step that calls the Function App",
+            "language": "json",
+            "lines": [
+                "{ \"id\": \"<S>\", \"name\": \"Call_<Operation>_Function\", \"kind\": \"http\", \"method\": \"POST\",",
+                "  \"setting\": { \"uriSetting\": \"<FunctionAppBaseUrlSetting>\" },",
+                "  \"auth\": { \"type\": \"ManagedServiceIdentity\", \"audienceSetting\": \"<FunctionAppAudienceSetting>\" },",
+                "  \"inputs\": { \"path\": \"/api/<operation>\", \"body\": \"@<request expression>\" } }"
+            ]
+        }
+    ],
+    "checklist": [
+        {
+            "id": "FA-CL-1",
+            "text": "FA-DT-choice applied and the reason stated"
+        },
+        {
+            "id": "FA-CL-2",
+            "text": "Target did not exist; nothing overwritten"
+        },
+        {
+            "id": "FA-CL-3",
+            "text": "No secret value anywhere; settings by name; Key Vault references for secrets"
+        },
+        {
+            "id": "FA-CL-4",
+            "text": "Managed identity authentication; audience from a setting"
+        },
+        {
+            "id": "FA-CL-5",
+            "text": "Contracts typed from the LLD; invalid input returns 400"
+        },
+        {
+            "id": "FA-CL-6",
+            "text": "Test scaffold present; run result stated"
+        },
+        {
+            "id": "FA-CL-7",
+            "text": "Provisioning list and UNVERIFIED items reported"
+        }
+    ],
+    "next": [
+        "logicapps-validate",
+        "quality-security-review",
+        "platform-cicd-deployment"
+    ],
+    "notes": [
+        {
+            "at": "Evidence status",
+            "text": "This skill is proposed (2.1.0). Local custom functions are verified in this library (logicapps-transform-custom-code); a standalone Function App project has no sample in the evidence repos yet, so the project layout and package versions are UNVERIFIED until a sample or designer/project export is supplied through governance-skills."
+        }
+    ]
+}

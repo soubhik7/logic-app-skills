@@ -1,0 +1,122 @@
+{
+  "schemaVersion": 1,
+  "skill": "design-intake",
+  "reviewStatus": "draft",
+  "note": "Generated from whenToUse / description / decision tables (should) and notFor / nearest skills / off-domain (should_not). A skill owner reviews, edits and sets reviewStatus to reviewed.",
+  "thresholds": {
+    "shouldPickRate": 0.8,
+    "shouldNotPickRate": 0.2
+  },
+  "should": [
+    {
+      "id": "S01",
+      "prompt": "Help me with this: any non-trivial or complex workflow request."
+    },
+    {
+      "id": "S02",
+      "prompt": "Help me with this: requirements that come from a diagram or document."
+    },
+    {
+      "id": "S03",
+      "prompt": "Help me with this: gate G3 of the orchestrator."
+    },
+    {
+      "id": "S04",
+      "prompt": "Draft the Design Brief for this integration."
+    },
+    {
+      "id": "S05",
+      "prompt": "Help me with this: collect every source."
+    },
+    {
+      "id": "S06",
+      "prompt": "I am reading a system-landscape diagram (inventory first) - what do I need to do?"
+    },
+    {
+      "id": "S07",
+      "prompt": "Help me with this: extract (write UNKNOWN instead of guessing)."
+    },
+    {
+      "id": "S08",
+      "prompt": "Help me with this: ask about gaps in ONE message, grouped, each with a proposed default."
+    },
+    {
+      "id": "S09",
+      "prompt": "What does the project standard say here: Write workflow JSON until the Design Brief is approved by the user?"
+    },
+    {
+      "id": "S10",
+      "prompt": "What does the project standard say here: Every LLD box/arrow appears in section 4 or is marked out of scope with a reason?"
+    },
+    {
+      "id": "S11",
+      "prompt": "What does the project standard say here: Every action name in the table is the exact name used in workflow.json?"
+    },
+    {
+      "id": "S12",
+      "prompt": "What does the project standard say here: Keep the brief in the repo?"
+    }
+  ],
+  "should_not": [
+    {
+      "id": "N01",
+      "prompt": "Help me with this: the user hands over a BRD, HLD, LLD, meeting notes or diagram.",
+      "source": "near-miss",
+      "belongsTo": "orchestration-sdlc"
+    },
+    {
+      "id": "N02",
+      "prompt": "Help me with this: design Brief is APPROVED (Gate 3 passed) and the user wants to generate the workflow.json from a spec file.",
+      "source": "near-miss",
+      "belongsTo": "logicapps-workflow-generator"
+    },
+    {
+      "id": "N03",
+      "prompt": "I am recording a design choice, default, assumption, deviation from the LLD, open question / GAP, or Gate A / Gate B - what do I need to do?",
+      "source": "near-miss",
+      "belongsTo": "governance-decision-log"
+    },
+    {
+      "id": "N04",
+      "prompt": "Help me with this: the user has an HLD/requirements but no LLD.",
+      "source": "near-miss",
+      "belongsTo": "design-lld-authoring"
+    },
+    {
+      "id": "N05",
+      "prompt": "Help me with this: a request arrives as business language rather than a technical design.",
+      "source": "near-miss",
+      "belongsTo": "design-requirements-analysis"
+    },
+    {
+      "id": "N06",
+      "prompt": "Help me with this: before the LLD build orchestrator extracts a solution/workflow spec (step 0 of orchestration-lld-build).",
+      "source": "near-miss",
+      "belongsTo": "design-lld-readiness"
+    },
+    {
+      "id": "N07",
+      "prompt": "Explain how Kubernetes horizontal pod autoscaling decides the replica count.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N08",
+      "prompt": "Fix the state update bug in this React component that renders twice.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N09",
+      "prompt": "Write a SQL window function that ranks salespeople by monthly revenue.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N10",
+      "prompt": "Summarise the meeting notes from yesterday into three bullet points.",
+      "source": "off-domain",
+      "belongsTo": null
+    }
+  ]
+}

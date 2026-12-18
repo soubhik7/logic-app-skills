@@ -1,0 +1,185 @@
+{
+    "$schema": "../../logicapps-catalog/assets/schema/rules.schema.json",
+    "schemaVersion": 1,
+    "name": "logicapps-transform-edi-idoc",
+    "legacyName": "logicapp-transform-edi-idoc",
+    "group": "logicapps-transforms",
+    "title": "IDoc, EDI & Industry Formats",
+    "description": "Industry-format transformations in Logic Apps Standard - SAP IDoc (XML) send/receive and mapping to/from JSON or partner XML, EDI X12 and EDIFACT decode/encode with Integration Account partners and agreements, AS2, HL7/FHIR, cXML/UBL/PEPPOL style XML, acknowledgements (997/CONTRL), envelope handling, validation against XSD and splitting interchanges. Use when the source or target is IDoc, EDI, HL7 or another B2B/industry standard.",
+    "status": "approved",
+    "since": "1.0.0",
+    "phase": "build",
+    "profiles": [
+        "A",
+        "B"
+    ],
+    "summary": "SAP IDoc send/receive and mapping, EDI X12/EDIFACT decode/encode with Integration Account partners and agreements, AS2, HL7/FHIR, cXML/UBL/PEPPOL XML, acknowledgements, envelopes, validation and interchange splitting.",
+    "whenToUse": [
+        "The source or target is IDoc, EDI, HL7 or another B2B/industry standard"
+    ],
+    "loadFirst": [
+        "standards-project",
+        "logicapps-transforms",
+        "logicapps-transform-xslt",
+        "quality-security-review"
+    ],
+    "contract": {
+        "provides": [
+            "transform:edi-idoc"
+        ],
+        "modes": [
+            "create"
+        ]
+    },
+    "related": [
+        "logicapps-transform-custom-code",
+        "design-integration-patterns",
+        "logicapps-conditions",
+        "logicapps-catalog"
+    ],
+    "catalogRefs": [
+        "action.xslt",
+        "action.xmlValidation",
+        "pattern.P4"
+    ],
+    "decisionTables": [
+        {
+            "id": "EDI-DT-formats",
+            "title": "Format handling",
+            "rows": [
+                {
+                    "format": "SAP IDoc",
+                    "transport": "SAP built-in (ServiceProvider) connector: send/receive IDoc, RFC/BAPI; NCo libraries deployed with the Logic App; network path to SAP",
+                    "mapping": "Xslt over the IDoc XML (segments repeat, positional names, empty tags, string dates/numbers); EDI_DC40 carries DOCNUM, MESTYP, IDOCTYP, SNDPRN"
+                },
+                {
+                    "format": "EDI X12 / EDIFACT",
+                    "transport": "B2B decode/encode + AS2 with an Integration Account-style store (partners, agreements, schemas, maps)",
+                    "mapping": "decode -> goodMessages/badMessages -> XSLT -> deliver; encode with envelope from the agreement"
+                },
+                {
+                    "format": "HL7 v2 / FHIR",
+                    "transport": "HL7 connector/schema or custom code",
+                    "mapping": "XSLT / ParseJson + Liquid/Select; profile validation in a Function if required"
+                },
+                {
+                    "format": "cXML, UBL, PEPPOL, ISO 20022",
+                    "transport": "per partner",
+                    "mapping": "official XSD in Artifacts/Schemas; XmlValidation in and out; namespace-exact XSLT; one map per version chosen by Switch"
+                },
+                {
+                    "format": "PDF/Excel/zip/image",
+                    "transport": "-",
+                    "mapping": "base64, process in a Function, store in Blob, pass references not bytes"
+                }
+            ]
+        }
+    ],
+    "rules": [
+        {
+            "id": "EDI-01",
+            "level": "must",
+            "text": "Confirm connector/Integration Account availability in current docs and record an ADR; generate action JSON once from the designer and copy it."
+        },
+        {
+            "id": "EDI-02",
+            "level": "must",
+            "text": "SAP connection params (sap_<instance>_*) in connections.json as @appsetting(); secrets in Key Vault."
+        },
+        {
+            "id": "EDI-03",
+            "level": "must",
+            "text": "Keep the original IDoc XML as the audit payload (claim-check large ones); use DOCNUM as the business key for logging/idempotency; dedupe on IDoc number + message type."
+        },
+        {
+            "id": "EDI-04",
+            "level": "must",
+            "text": "JSON/XML -> IDoc: XSLT producing the exact IDOC type XML validated against the XSD exported from SAP (WE60); EDI_DC40 partner profile values (WE20) from settings/routing, never hard-coded."
+        },
+        {
+            "id": "EDI-05",
+            "level": "must",
+            "text": "Capture SAP's returned IDoc number/status; 51/56 statuses classified recoverable vs data error per the Design Brief; log both."
+        },
+        {
+            "id": "EDI-06",
+            "level": "must",
+            "text": "EDI inbound: decode -> Foreach good message -> XSLT -> deliver; return 997/CONTRL/999 via encode + send; bad messages to error handling with a rejecting ack."
+        },
+        {
+            "id": "EDI-07",
+            "level": "must",
+            "text": "EDI outbound: canonical -> XSLT to schema-valid X12/EDIFACT XML -> Encode (ISA/GS or UNB/UNH, agreement control numbers) -> send; alert when an expected ack is missing."
+        },
+        {
+            "id": "EDI-08",
+            "level": "mustNot",
+            "text": "Generate control numbers by hand; they come from the agreement and must be unique across instances."
+        },
+        {
+            "id": "EDI-09",
+            "level": "must",
+            "text": "Separate EDI validation (agreement) from business validation after decode; process each transaction set with its own correlation id; settle the source once all sets are handled; never assume * and ~ delimiters."
+        },
+        {
+            "id": "EDI-10",
+            "level": "must",
+            "text": "AS2 certificates/keys in Key Vault; MDN receipts logged; partner onboarding checklist (ids, certs, endpoints, T/P indicator); PHI with secureData and no payload logging."
+        }
+    ],
+    "templates": [
+        {
+            "id": "EDI-T-brief",
+            "title": "Design Brief additions",
+            "language": "text",
+            "lines": [
+                "Partner/agreement list, message/transaction types and versions, schema sources, control-number ownership, ack requirements and timeouts, test vs production indicators, certificate owners, synthetic sample interchanges for each message type and negative case."
+            ]
+        }
+    ],
+    "tests": [
+        {
+            "id": "EDI-T1",
+            "scenario": "valid message, schema-invalid, unknown partner, duplicate control number, multi-set interchange with one bad set, ack generation / ack timeout, oversized interchange, charset/encoding variant, version mismatch"
+        }
+    ],
+    "checklist": [
+        {
+            "id": "EDI-CL-1",
+            "text": "ADR on connector/Integration Account availability"
+        },
+        {
+            "id": "EDI-CL-2",
+            "text": "Schemas from official sources; validation in and out"
+        },
+        {
+            "id": "EDI-CL-3",
+            "text": "Acks and control numbers owned by the agreement"
+        },
+        {
+            "id": "EDI-CL-4",
+            "text": "Test matrix EDI-T1 covered"
+        }
+    ],
+    "next": [
+        "quality-security-review"
+    ],
+    "notes": [
+        {
+            "at": "SAP IDoc",
+            "text": "- Format: IDoc arrives as XML (`<ORDERS05><IDOC BEGIN=\"1\"><EDI_DC40 SEGMENT=\"1\">...<E1EDK01 SEGMENT=\"1\">`). Keep the original XML as the audit payload (claim-check large ones)."
+        },
+        {
+            "at": "SAP IDoc",
+            "text": "- IDoc -> JSON/other XML: `Xslt` over the IDoc XML. Notes: segments repeat (handle 1..n), fields are positional names (`E1EDP01/MENGE`), empty tags are common (`normalize-space`), numbers/dates are strings (`YYYYMMDD`, leading zeros), `EDI_DC40` control record carries `DOCNUM`, `MESTYP`, `IDOCTYP`, `SNDPRN` - use `DOCNUM` as the business key for logging/idempotency."
+        },
+        {
+            "at": "EDI X12 / EDIFACT",
+            "text": "- Inbound flow: AS2/SFTP receive -> `Decode X12/EDIFACT` -> output has `goodMessages`, `badMessages`, ack -> Foreach good message -> XSLT to canonical/target -> deliver; return 997/CONTRL/999 ack via encode + AS2/SFTP send; route bad messages to error handling with ack rejecting them."
+        },
+        {
+            "at": "Binary / documents",
+            "text": "PDF/Excel/zip/image: carry as base64 (`base64(...)`, `base64ToBinary`), process in a Function, store in Blob, pass references not bytes (`logicapps-transform-custom-code`, claim-check)."
+        }
+    ]
+}

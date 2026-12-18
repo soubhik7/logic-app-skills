@@ -1,0 +1,223 @@
+{
+    "$schema": "../../logicapps-catalog/assets/schema/rules.schema.json",
+    "schemaVersion": 1,
+    "name": "logicapps-validate",
+    "legacyName": "logicapp-validate",
+    "group": "logicapps",
+    "title": "Validate",
+    "description": "Validate (lint) Logic App workflows, settings and connections before committing - runs the bundled PowerShell linter (runAfter graph, duplicate names, undefined variables/app settings/connections, Http retry and hard-coded URLs, Try/Catch presence, trigger concurrency gate, XSLT map existence, settings parity across 5 environments, forbidden platform settings, evidence-registry UNVERIFIED/UNKNOWN warnings) plus a manual review checklist. Exit 0 = clean, 1 = errors: fix every error and report it with file, action and corrected snippet; never silence a check or override the execution policy. Use after every workflow or settings change, before any commit or PR, or when asked to lint, check or verify a Logic App project or explain a validator ERROR/WARN.",
+    "status": "approved",
+    "since": "1.0.0",
+    "phase": "build",
+    "profiles": [
+        "A",
+        "B"
+    ],
+    "summary": "Validate workflows, settings and connections before committing with the bundled PowerShell linter (runAfter graph, names, variables, settings, connections, Http rules, Try/Catch incl. HTTP-profile variants, evidence registry) plus a manual review checklist.",
+    "whenToUse": [
+        "After every workflow or settings change",
+        "Before any commit or PR"
+    ],
+    "loadFirst": [
+        "standards-project"
+    ],
+    "contract": {
+        "provides": [
+            "check:workflow-lint"
+        ],
+        "modes": [
+            "create"
+        ],
+        "entrypoint": "logicapps-validate/scripts/validate-logicapp.ps1"
+    },
+    "related": [
+        "governance-grounding",
+        "quality-code-review",
+        "quality-gates",
+        "governance-skills"
+    ],
+    "procedure": [
+        {
+            "step": 1,
+            "title": "Run: powershell -NoProfile -File .github/skills/logicapps-validate/scripts/validate-logicapp.ps1 [-Root src/LogicApp | -Root StarterKitLogicAppAutomationLayer/logicapp]; without -Root the script falls back to a logicapp folder containing host.json"
+        },
+        {
+            "step": 2,
+            "title": "Exit 0 = no errors; 1 = errors. Fix all errors; judge warnings; list every UNVERIFIED/UNKNOWN warning in the final report"
+        },
+        {
+            "step": 3,
+            "title": "If the execution policy blocks the script: report it, mark dependent quality gates Blocked - never override the policy"
+        },
+        {
+            "step": 4,
+            "title": "Walk the manual checklist (the linter can't see these)"
+        }
+    ],
+    "decisionTables": [
+        {
+            "id": "VAL-DT-errors",
+            "title": "Errors",
+            "rows": [
+                {
+                    "check": "invalid JSON"
+                },
+                {
+                    "check": "missing top-level Try/Catch (or Scope-Try/Scope-Catch); HTTP workflow may answer from a top-level Response (warning)"
+                },
+                {
+                    "check": "Catch not runAfter Try with FAILED (TIMEDOUT missing = error for non-HTTP, warning for HTTP)"
+                },
+                {
+                    "check": "Catch without Terminate (HTTP workflows may end with a Response)"
+                },
+                {
+                    "check": "HTTP-triggered workflow without any Response"
+                },
+                {
+                    "check": "Workflow action whose child folder/workflow.json does not exist"
+                },
+                {
+                    "check": "not exactly one trigger; peek-lock trigger without splitOn (or maxMessageCount)"
+                },
+                {
+                    "check": "duplicate action names; name > 80 chars; runAfter to a non-sibling or bad status"
+                },
+                {
+                    "check": "InitializeVariable not top-level; undeclared variables used/set"
+                },
+                {
+                    "check": "body()/outputs()/result()/actions() referencing unknown actions"
+                },
+                {
+                    "check": "Http without retryPolicy, hard-coded URI, literal key/authorization/secret header"
+                },
+                {
+                    "check": "unknown ServiceProvider connection names; Until without limits"
+                },
+                {
+                    "check": "Xslt/Liquid map missing in Artifacts/Maps"
+                },
+                {
+                    "check": "appsetting() missing in ANY env file; setting-key drift; secret-like settings not Key Vault refs; connections.json using undefined settings"
+                },
+                {
+                    "check": "unknown action/trigger type or invalid Liquid kind (registry)"
+                },
+                {
+                    "check": "runAfter cycle among sibling actions (B-406)"
+                },
+                {
+                    "check": "expression parse (B-407): unbalanced quotes/parens/brackets, unterminated @{...}, function name not in verified-registry.json expressionFunctions"
+                },
+                {
+                    "check": "traceability (B-409, only with -Spec <workflow-spec.json>): a spec step id with no action in any workflow.json and not marked outOfScope"
+                },
+                {
+                    "check": "Service Bus or Recurrence trigger without runtimeConfiguration.concurrency.runs, or runs not a whole number 1-30; maximumWaitingRuns < 1 (central pipeline gate, TRG-16)"
+                },
+                {
+                    "check": "platform runtime setting (AzureWebJobsStorage, FUNCTIONS_*, WEBSITE_CONTENT*, APP_KIND, logging/sampling overrides ... CFG-13) in any per-environment settings file"
+                }
+            ]
+        },
+        {
+            "id": "VAL-DT-warnings",
+            "title": "Warnings",
+            "rows": [
+                {
+                    "check": "UNVERIFIED/UNKNOWN ServiceProvider operations, action types, Liquid kinds, trigger parameters (maxMessageCount)"
+                },
+                {
+                    "check": "Recurrence name/cadence mismatch or no timeZone"
+                },
+                {
+                    "check": "ApiConnection referenceName not under managedApiConnections"
+                },
+                {
+                    "check": "literal containerName/databaseId/containerId/tableName/queueName parameters"
+                },
+                {
+                    "check": "Foreach not coalesced; If without else; Switch without default"
+                },
+                {
+                    "check": "Xslt/Liquid action not named *Transform*; literal URLs; folder name pattern"
+                },
+                {
+                    "check": "Recurrence concurrency runs other than 1; other WEBSITE_* settings in a settings file (CFG-12); more than 15 workflows in one Logic App (LBO-14 exception record)"
+                }
+            ]
+        }
+    ],
+    "rules": [
+        {
+            "id": "VAL-01",
+            "level": "mustNot",
+            "text": "Silence the linter by deleting checks, editing the registry, or adding a registry entry without evidence (raise a proposal instead)."
+        },
+        {
+            "id": "VAL-02",
+            "level": "must",
+            "text": "Report each error with file, action name and the corrected snippet; rerun until clean."
+        },
+        {
+            "id": "VAL-03",
+            "level": "must",
+            "text": "If a rule is wrong for a legitimate case, say so to the user and explain."
+        }
+    ],
+    "checklist": [
+        {
+            "id": "VAL-CL-1",
+            "text": "Every Service Bus path ends in Complete or Dead-letter (A)"
+        },
+        {
+            "id": "VAL-CL-2",
+            "text": "Complete happens only after the side effect succeeded (A)"
+        },
+        {
+            "id": "VAL-CL-3",
+            "text": "Business actions chain from business predecessors, never from a logger"
+        },
+        {
+            "id": "VAL-CL-4",
+            "text": "Logger payload keys unchanged"
+        },
+        {
+            "id": "VAL-CL-5",
+            "text": "Non-prod Key Vault URIs not copied into Prod/Stage/DR (and vice versa)"
+        },
+        {
+            "id": "VAL-CL-6",
+            "text": "Env-specific values really differ per env"
+        },
+        {
+            "id": "VAL-CL-7",
+            "text": "README section and SpecFlow feature updated"
+        },
+        {
+            "id": "VAL-CL-8",
+            "text": "No secrets, tokens, SAS URLs, connection strings, real partner data in the diff"
+        },
+        {
+            "id": "VAL-CL-9",
+            "text": "Trigger concurrency 1-30 on Service Bus/Recurrence (validator), <= host.json max; queue lock duration > worst-case run time"
+        },
+        {
+            "id": "VAL-CL-10",
+            "text": "Catch of every HTTP workflow reaches the caller and its runAfter includes FAILED"
+        },
+        {
+            "id": "VAL-CL-11",
+            "text": "Profile B: every connector used (sql, AzureCosmosDB, AzureBlob-2, visualstudioteamservices) has a connections.json entry"
+        },
+        {
+            "id": "VAL-CL-12",
+            "text": "Opened once in the VS Code designer; local run uses a git-ignored local.settings.json"
+        }
+    ],
+    "next": [
+        "quality-code-review",
+        "quality-gates"
+    ]
+}

@@ -1,0 +1,24 @@
+{
+  "description": "Central pipeline gate (TRG-16): a Recurrence trigger without concurrency.runs and a Service Bus trigger with runs 50 and maximumWaitingRuns 0 are ERRORs; a Recurrence trigger with runs 3 is a WARN (TRG-10). Other assertions are left out on purpose: only the gate messages are pinned.",
+  "settings": [
+    {
+      "name": "serviceBus_connectionString",
+      "value": "@Microsoft.KeyVault(SecretUri=https://kv-fixture.vault.azure.net/secrets/sb-conn/)"
+    },
+    {
+      "name": "OrdersQueueName",
+      "value": "orders-synthetic"
+    }
+  ],
+  "expect": {
+    "exitCode": 1,
+    "errors": [
+      "[wf-orders-poll-status] trigger 'Recurrence_Every_15_Min' has no runtimeConfiguration.concurrency.runs",
+      "[wf-orders-queue-sync] trigger 'When_messages_are_available_in_a_queue_(peek-lock)' concurrency.runs '50' must be a whole number from 1 to 30",
+      "[wf-orders-queue-sync] trigger 'When_messages_are_available_in_a_queue_(peek-lock)' maximumWaitingRuns must be at least 1"
+    ],
+    "warnings": [
+      "[wf-orders-poll-backlog] Recurrence trigger 'Recurrence_Every_1_Hour' concurrency.runs is 3 - the standard is 1 (TRG-10)"
+    ]
+  }
+}

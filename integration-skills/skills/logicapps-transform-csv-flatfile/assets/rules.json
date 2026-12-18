@@ -1,0 +1,267 @@
+{
+    "$schema": "../../logicapps-catalog/assets/schema/rules.schema.json",
+    "schemaVersion": 1,
+    "name": "logicapps-transform-csv-flatfile",
+    "legacyName": "logicapp-transform-csv-flatfile",
+    "group": "logicapps-transforms",
+    "title": "CSV & Flat Files",
+    "description": "CSV, delimited and fixed-width flat-file handling in Logic Apps Standard - CSV to JSON (header mapping, quoted fields, delimiters, large files), JSON to CSV with the Create CSV table action, Flat File Decoding/Encoding with XSD schemas, fixed-width and positional files, encoding/BOM/line endings, headers/footers/trailers, batching big files and per-row error handling. Use for any file-based tabular or positional format conversion. Includes typed, null-safe column conversion and when quoted fields need a code parser instead of split().",
+    "status": "approved",
+    "since": "1.0.0",
+    "phase": "build",
+    "profiles": [
+        "A",
+        "B"
+    ],
+    "summary": "CSV to JSON, JSON to CSV (Create CSV table), Flat File Decoding/Encoding with XSD schemas, fixed-width/positional files, encoding/BOM/line endings, headers/trailers, large files and per-row error handling.",
+    "whenToUse": [
+        "Any file-based tabular or positional format conversion"
+    ],
+    "loadFirst": [
+        "standards-project",
+        "logicapps-transforms",
+        "design-mapping-spec"
+    ],
+    "contract": {
+        "provides": [
+            "transform:csv-flatfile"
+        ],
+        "modes": [
+            "create"
+        ]
+    },
+    "related": [
+        "logicapps-loops",
+        "logicapps-actions-connector",
+        "logicapps-transform-custom-code",
+        "quality-performance-limits",
+        "logicapps-catalog"
+    ],
+    "catalogRefs": [
+        "action.table",
+        "action.flatFileDecoding",
+        "action.flatFileEncoding",
+        "expr.pattern.csvSplit",
+        "action.select"
+    ],
+    "decisionTables": [
+        {
+            "id": "CSV-DT-decide",
+            "title": "Decide",
+            "rows": [
+                {
+                    "case": "Small CSV (< few thousand rows), no quotes/embedded delimiters",
+                    "approach": "expression split + Select"
+                },
+                {
+                    "case": "CSV with quotes, embedded commas/newlines, varied delimiters",
+                    "approach": "inline JS / C# / local function parser - never hand-roll with split"
+                },
+                {
+                    "case": "Fixed-width / positional / multi-record (header/detail/trailer)",
+                    "approach": "Flat File Decoding with annotated XSD, or custom code if irregular"
+                },
+                {
+                    "case": "JSON array -> CSV",
+                    "approach": "Create CSV table (Table, format CSV)"
+                },
+                {
+                    "case": "JSON/XML -> flat file",
+                    "approach": "Flat File Encoding with schema, or Select + join for simple delimited"
+                },
+                {
+                    "case": "Very large files (> ~50 MB / > 100k rows)",
+                    "approach": "stream/split via Function or Data Factory; never load the whole file into a variable"
+                }
+            ]
+        }
+    ],
+    "examples": [
+        {
+            "id": "CSV-EX-split",
+            "title": "CSV -> JSON (simple)",
+            "source": "skill:logicapps-transform-csv-flatfile",
+            "language": "json",
+            "code": {
+                "Compose_Lines": {
+                    "type": "Compose",
+                    "inputs": "@skip(split(replace(body('Get_File_Content'), decodeUriComponent('%0D'), ''), decodeUriComponent('%0A')), 1)",
+                    "runAfter": {
+                        "Get_File_Content": [
+                            "SUCCEEDED"
+                        ]
+                    }
+                },
+                "Select_Rows": {
+                    "type": "Select",
+                    "inputs": {
+                        "from": "@outputs('Compose_Lines')",
+                        "select": {
+                            "sku": "@trim(split(item(), ',')[0])",
+                            "qty": "@int(split(item(), ',')[1])"
+                        }
+                    },
+                    "runAfter": {
+                        "Compose_Lines": [
+                            "SUCCEEDED"
+                        ]
+                    }
+                }
+            }
+        },
+        {
+            "id": "CSV-EX-table",
+            "title": "JSON -> CSV",
+            "source": "skill:logicapps-transform-csv-flatfile",
+            "language": "json",
+            "code": {
+                "Create_CSV_table": {
+                    "type": "Table",
+                    "inputs": {
+                        "from": "@body('Select_Rows')",
+                        "format": "CSV",
+                        "columns": [
+                            {
+                                "header": "SKU",
+                                "value": "@item()?['sku']"
+                            },
+                            {
+                                "header": "QTY",
+                                "value": "@item()?['qty']"
+                            }
+                        ]
+                    },
+                    "runAfter": {
+                        "Select_Rows": [
+                            "SUCCEEDED"
+                        ]
+                    }
+                }
+            }
+        },
+        {
+            "id": "CSV-EX-decode",
+            "title": "Flat File Decoding (UNVERIFIED shape)",
+            "source": "skill:logicapps-transform-csv-flatfile",
+            "language": "json",
+            "code": {
+                "Flat_File_Decoding_Inventory": {
+                    "type": "FlatFileDecoding",
+                    "inputs": {
+                        "content": "@body('Get_File_Content')",
+                        "schema": {
+                            "source": "LogicApp",
+                            "name": "Inventory.xsd"
+                        }
+                    },
+                    "runAfter": {
+                        "Get_File_Content": [
+                            "SUCCEEDED"
+                        ]
+                    }
+                }
+            }
+        }
+    ],
+    "rules": [
+        {
+            "id": "CSV-01",
+            "level": "must",
+            "text": "Strip BOM and \\r first; skip a blank trailing line (Query with not(empty(trim(item()))))."
+        },
+        {
+            "id": "CSV-02",
+            "level": "must",
+            "text": "Header-driven mapping: read the header row once, validate column order/names (different = non-recoverable), then index by position."
+        },
+        {
+            "id": "CSV-03",
+            "level": "must",
+            "text": "Typed conversion with null-safety: if(empty(x), null, int(x)); ?[...] / coalesce."
+        },
+        {
+            "id": "CSV-04",
+            "level": "mustNot",
+            "text": "Use split for quoted fields - switch to a code parser."
+        },
+        {
+            "id": "CSV-05",
+            "level": "info",
+            "text": "Create CSV table output: header row, comma delimiter, CRLF; values with commas/quotes/newlines quoted by the action (verify with fixtures); other delimiters/quote rules via Select + join or replace."
+        },
+        {
+            "id": "CSV-06",
+            "level": "must",
+            "text": "Flat-file schemas in Artifacts/Schemas/<Layout>.xsd with b: annotations (record_delimiter, field_delimiter, pos_length, child_order, tag_name, justification, pad_char); generate the exact action JSON from the designer once (property names are version-specific)."
+        },
+        {
+            "id": "CSV-07",
+            "level": "must",
+            "text": "Multi-record files: header/detail/trailer records with tag_identifier/tag_name; validate trailer counts/control totals; mismatch = non-recoverable."
+        },
+        {
+            "id": "CSV-08",
+            "level": "must",
+            "text": "Encoding per the mapping spec (UTF-8, windows-1252, UTF-16): non-UTF-8 content via base64 + code decode; line endings, decimal separator, date format, trailing delimiters, padding as the partner requires."
+        },
+        {
+            "id": "CSV-09",
+            "level": "must",
+            "text": "Row-level errors per Design Brief policy: reject whole file (default: complete, error log, move file to error/) vs skip-and-report (reject file, counts); never silently drop rows; always log read/accepted/rejected counts."
+        },
+        {
+            "id": "CSV-10",
+            "level": "must",
+            "text": "Large files: split with a Function or page-wise; bounded concurrency; claim-check big files in Blob."
+        }
+    ],
+    "tests": [
+        {
+            "id": "CSV-T1",
+            "scenario": "header-only, 1 row, many rows, quoted comma/quote/newline, empty fields, wrong column count, BOM, CRLF vs LF, trailing blank line, invalid number/date, control-total mismatch"
+        }
+    ],
+    "checklist": [
+        {
+            "id": "CSV-CL-1",
+            "text": "Approach chosen per the decision table"
+        },
+        {
+            "id": "CSV-CL-2",
+            "text": "Encoding/BOM/line endings handled"
+        },
+        {
+            "id": "CSV-CL-3",
+            "text": "Row-level error policy implemented with counts"
+        },
+        {
+            "id": "CSV-CL-4",
+            "text": "Fixtures CSV-T1 covered"
+        }
+    ],
+    "next": [
+        "logicapps-validate"
+    ],
+    "notes": [
+        {
+            "at": "CSV -> JSON (simple, expression-based)",
+            "text": "- Strip BOM and `\\r` first; skip blank trailing line (`@filter` via `Query` with `@not(empty(trim(item())))`)."
+        },
+        {
+            "at": "CSV -> JSON (simple, expression-based)",
+            "text": "- Typed conversion with null-safe: `@if(empty(x), null, int(x))`; use `?[...]`/`coalesce` (`logicapps-expressions`)."
+        },
+        {
+            "at": "JSON -> CSV",
+            "text": "Output `body('Create_CSV_table')` (string with header row, comma delimiter, `\\r\\n`). Other delimiters/quote rules (semicolon, tab, always-quote): build with `Select` + `join(...)`, or post-process with `replace`. Values containing commas/quotes/newlines are quoted by the action; verify with fixtures."
+        },
+        {
+            "at": "Flat File Decoding / Encoding (schema-driven)",
+            "text": "Schema files: `src/LogicApp/Artifacts/Schemas/<Layout>.xsd` using flat-file annotations (`b:` namespace `http://schemas.microsoft.com/BizTalk/2003`: `record_delimiter`, `field_delimiter`, `pos_length`, `child_order`, `tag_name`, `justification`, `pad_char`). Author/validate it in the BizTalk-style flat file schema wizard or VS Code, store in repo."
+        },
+        {
+            "at": "Flat File Decoding / Encoding (schema-driven)",
+            "text": "Output = XML -> `json(xml(...))`/XSLT onward. Encoding is the reverse (`FlatFileEncoding`, XML in -> text out). Generate the exact action JSON from the designer once and copy it, as property names (schema reference, options) are version-specific; verify in the portal."
+        }
+    ]
+}

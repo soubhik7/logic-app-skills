@@ -1,0 +1,22 @@
+{
+    "id": "I003797",
+    "title": "Teta payroll (API to Service Bus to Solace)",
+    "patterns": [
+        "api-to-queue,pub-sub"
+    ],
+    "lld": "input/lld.md",
+    "spec": "input/spec.json",
+    "solution": "input/solution.json",
+    "readinessInput": "input/readiness-input.json",
+    "answers": null,
+    "expected": "expected",
+    "workflows": [
+        "wf-ASBToSolace-Publish",
+        "wf-TetaToASB-Publish"
+    ],
+    "reviewStatus": "baseline-unreviewed",
+    "reviewedBy": null,
+    "reviewedOn": null,
+    "createdOn": "2026-10-29",
+    "acceptance": "acceptance.json"
+}

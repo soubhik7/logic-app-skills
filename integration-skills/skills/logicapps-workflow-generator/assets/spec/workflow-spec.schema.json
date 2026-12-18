@@ -1,0 +1,145 @@
+{
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "$id": "logicapps-workflow-generator/assets/spec/workflow-spec.schema.json",
+    "title": "Workflow spec (machine form of an approved LLD / Design Brief)",
+    "description": "Input of skills/logicapps-workflow-generator/scripts/New-LogicAppFromSpec.ps1. One spec = one project with 1..n workflows. Every concrete token (queue name, operationId, endpoint, setting) must come from the LLD or the catalog; unknowns are written as \"<TODO:...>\" placeholders and listed in the generation report - never invented.",
+    "type": "object",
+    "required": ["schemaVersion", "project", "workflows"],
+    "properties": {
+        "schemaVersion": { "type": "integer", "const": 1 },
+        "project": {
+            "type": "object",
+            "required": ["name", "profile"],
+            "properties": {
+                "name": { "type": "string", "description": "Output folder name under the output root" },
+                "profile": { "enum": ["A", "B"], "description": "A = Mars EDI (Try/Catch, Service Bus, logger). B = StarterKit (Scope-Try/Scope-Catch, HTTP/Recurrence)." },
+                "lldRef": { "type": "string", "description": "Path or id of the approved LLD / Design Brief (traceability)" },
+                "logicAppName": { "type": "string", "description": "One spec = one Logic App resource (company standard 2026-12-01): an LLD that names several Logic Apps gets one spec and one project folder per Logic App" },
+                "interfaceId": { "type": "string", "description": "Interface id from the LLD (e.g. I004405). Prefix of settings the generator names itself, e.g. <interfaceId>-Sftp-HostAddress" },
+                "environments": { "type": "array", "items": { "enum": ["Dev", "QA", "Stage", "Prod", "DR"] }, "description": "Default: all five" },
+                "settingDefaults": { "type": "object", "description": "name -> value used for every environment when the LLD gives one value; use settingOverrides per env for differences", "additionalProperties": { "type": "string" } },
+                "settingOverrides": { "type": "object", "description": "env -> { name -> value }", "additionalProperties": { "type": "object", "additionalProperties": { "type": "string" } } },
+                "secretSettings": { "type": "array", "items": { "type": "string" }, "description": "Setting names that are secrets; generated as @Microsoft.KeyVault(SecretUri=<TODO:...>) placeholders, never as values" }
+            }
+        },
+        "connections": {
+            "type": "array",
+            "description": "Built-in (serviceProvider) connections used by the workflows. connectionKey is what actions reference as connectionName.",
+            "items": {
+                "type": "object",
+                "required": ["connectionKey", "catalogId"],
+                "properties": {
+                    "connectionKey": { "type": "string" },
+                    "catalogId": { "type": "string", "description": "catalog connection id, e.g. connection.serviceBus (its codeView is copied)" },
+                    "displayName": { "type": "string" },
+                    "settingPrefix": { "type": "string", "description": "connection.sftp: prefix of the generated settings <prefix>-Sftp-HostAddress|-Port|-Username (Key Vault)|-PrivateKey (Key Vault)|-RootFolder|-DisableConnectionCache. Default: project.interfaceId, else connectionKey" }
+                }
+            }
+        },
+        "workflows": {
+            "type": "array",
+            "minItems": 1,
+            "items": { "$ref": "#/definitions/workflow" }
+        }
+    },
+    "definitions": {
+        "workflow": {
+            "type": "object",
+            "required": ["name", "trigger", "steps"],
+            "properties": {
+                "name": { "type": "string", "pattern": "^wf-[A-Za-z0-9-]+$", "description": "Folder name; used verbatim from the LLD" },
+                "title": { "type": "string" },
+                "kind": { "enum": ["stateful", "stateless"], "default": "stateful" },
+                "reqIds": { "type": "array", "items": { "type": "string" } },
+                "trigger": {
+                    "type": "object",
+                    "required": ["type"],
+                    "properties": {
+                        "type": { "enum": ["request", "recurrence", "serviceBusQueue", "serviceBusQueueSession", "serviceBusTopic", "sftpFileAdded"] },
+                        "name": { "type": "string" },
+                        "method": { "enum": ["GET", "POST", "PUT", "PATCH", "DELETE"] },
+                        "relativePath": { "type": "string" },
+                        "schema": { "type": "object", "description": "request: JSON schema of the body" },
+                        "frequency": { "enum": ["Second", "Minute", "Hour", "Day", "Week", "Month"] },
+                        "interval": { "type": "integer", "minimum": 1 },
+                        "connectionKey": { "type": "string" },
+                        "queueSetting": { "type": "string", "description": "App setting that holds the queue name" },
+                        "topicSetting": { "type": "string" },
+                        "subscriptionSetting": { "type": "string" },
+                        "folderSetting": { "type": "string" },
+                        "concurrency": { "type": "integer", "minimum": 1 }
+                    }
+                },
+                "variables": { "type": "array", "items": { "type": "object", "required": ["name", "type"], "properties": { "name": { "type": "string" }, "type": { "enum": ["string", "integer", "float", "boolean", "object", "array"] }, "value": {} } } },
+                "logging": {
+                    "type": "object",
+                    "description": "Profile A logging. sink=none disables (Profile B default: open question in the LLD).",
+                    "properties": {
+                        "sink": { "enum": ["commonLogger", "none"], "default": "commonLogger" },
+                        "entity": { "type": "string", "description": "DEPRECATED 4.1.0 - no longer used: environment, mediaType and segment are fixed app settings; the rest of the context comes from userProperties (chained) or the fields below (first workflow)" },
+                        "correlationIdExpression": { "type": "string", "description": "First workflow in a chain: how the LLD builds the correlation id (e.g. FM-PUR-<PO>-BATCH-<timestamp>). Chained workflows take it unchanged from the message" },
+                        "prevBusinessAppName": { "type": "string", "description": "First workflow: source business application from the LLD (e.g. FM)" },
+                        "prevTechAppName": { "type": "string", "description": "First workflow: source technical application from the LLD (e.g. SFTP)" },
+                        "scope": { "type": "string", "description": "First workflow: Scope from the LLD (e.g. P2F)" },
+                        "region": { "type": "string" },
+                        "country": { "type": "string" },
+                        "businessIdExpression": { "type": "string" },
+                        "messageSchema": { "type": "string" },
+                        "messageExpression": { "type": "string", "description": "Value of the logger 'message' field at Message Received - the one stored copy of the payload (LOG-06). Default @{base64(string(triggerBody()))} (full payload); set it when the LLD forbids logging the payload" },
+                        "deliveredMessageExpression": { "type": "string", "description": "Optional logger 'message' at Delivered, only when a distinct version (e.g. the transformed output) must be kept for audit (LOG-06). Default: null - Delivered and Error logs carry metadata only" },
+                        "source": { "type": "string", "description": "First workflow: LoggingData.Source from the LLD (chained workflows read userProperties.Source)" },
+                        "destination": { "type": "string", "description": "LoggingData.Destination - target system from the LLD (every workflow)" },
+                        "businessMarkers": { "type": "object", "description": "Logger businessMarker text per stage", "properties": { "received": { "type": "string" }, "delivered": { "type": "string" }, "error": { "type": "string" } } }
+                    }
+                },
+                "steps": { "type": "array", "minItems": 1, "items": { "$ref": "#/definitions/step" }, "description": "Business steps inside Try / Scope-Try, in order. Each step runs after the previous one." },
+                "response": {
+                    "type": "object",
+                    "description": "HTTP workflows: success Response (default 200 {status}) and the Catch Response (500 {error, runId}).",
+                    "properties": { "successStatus": { "type": "integer" }, "successBody": {}, "errorMessage": { "type": "string" } }
+                },
+                "serviceBus": {
+                    "type": "object",
+                    "description": "Profile A + serviceBusQueue trigger: settlement behaviour.",
+                    "properties": {
+                        "completeAfterStep": { "type": "string", "description": "Step id after which the message is completed (default: last step)" },
+                        "deadLetterDescription": { "type": "string", "description": "Catch dead-letter description expression (<= 3700 chars), e.g. error plus routing metadata the LLD requires. Default: the root-cause error message" }
+                    }
+                },
+                "notes": { "type": "array", "items": { "type": "string" } }
+            }
+        },
+        "step": {
+            "type": "object",
+            "required": ["id", "kind"],
+            "properties": {
+                "id": { "type": "string", "description": "LLD step id (traceability); also used to derive the action name when 'name' is omitted" },
+                "name": { "type": "string", "description": "Action name verbatim from the LLD (Verb_Noun_With_Underscores, <= 80 chars)" },
+                "reqIds": { "type": "array", "items": { "type": "string" } },
+                "kind": {
+                    "enum": ["compose", "setVariable", "parseJson", "http", "xslt", "liquid", "select", "query", "workflow", "wait", "serviceProvider", "if", "foreach", "solacePublish", "raw"],
+                    "description": "raw = verbatim action JSON in 'action' (use only for shapes taken from a designer export; flagged UNVERIFIED unless catalogId is given)"
+                },
+                "catalogId": { "type": "string", "description": "serviceProvider/raw: catalog op id (e.g. op.sftp.uploadFileContent). The operationId/serviceProviderId/parameter names are copied from that entry; only parameter VALUES come from the spec." },
+                "connectionKey": { "type": "string" },
+                "parameters": { "type": "object", "description": "serviceProvider: parameter values (expressions / @appsetting(...) strings)" },
+                "inputs": { "type": "object", "description": "kind-specific inputs (see logicapps-workflow-generator skill, decisionTable GEN-DT-steps)" },
+                "setting": { "type": "object", "description": "kind http: { uriSetting, subscriptionKeySetting? } - app setting NAMES, never values" },
+                "method": { "type": "string" },
+                "outOfScope": { "type": "boolean", "description": "LLD step deliberately not implemented in the workflow; exempts it from the validator traceability check (-Spec)" },
+                "headers": { "type": "object", "description": "kind http: extra headers (values may be expressions / @appsetting(...)); merged over Content-Type" },
+                "retryPolicy": { "type": "object", "description": "kind http: replaces the default fixed retry policy" },
+                "secureData": { "type": "boolean", "description": "kind http: emit runtimeConfiguration.secureData for inputs and outputs" },
+                "auth": { "type": "object", "required": ["type"], "properties": { "type": { "enum": ["Basic", "ManagedServiceIdentity", "oauthToken"] }, "usernameSetting": { "type": "string" }, "passwordSetting": { "type": "string" }, "audience": { "type": "string" }, "audienceSetting": { "type": "string" }, "tokenAction": { "type": "string" }, "tokenExpression": { "type": "string" } }, "description": "kind http authentication; setting NAMES only, never values" },
+                "condition": { "type": "object", "description": "if: WDL expression object, e.g. {\"equals\":[\"@...\", 200]}" },
+                "then": { "type": "array", "items": { "$ref": "#/definitions/step" } },
+                "else": { "type": "array", "items": { "$ref": "#/definitions/step" } },
+                "foreach": { "type": "string", "description": "foreach: source expression; wrapped in coalesce(..., json('[]')) by the generator" },
+                "sequential": { "type": "boolean" },
+                "repetitions": { "type": "integer" },
+                "body": { "type": "array", "items": { "$ref": "#/definitions/step" }, "description": "foreach body steps" },
+                "action": { "type": "object", "description": "raw: verbatim action object" }
+            }
+        }
+    }
+}

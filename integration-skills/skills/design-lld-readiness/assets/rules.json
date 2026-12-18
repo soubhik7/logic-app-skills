@@ -1,0 +1,318 @@
+{
+    "$schema": "../../logicapps-catalog/assets/schema/rules.schema.json",
+    "schemaVersion": 1,
+    "name": "design-lld-readiness",
+    "legacyName": "logicapp-lld-readiness",
+    "group": "design",
+    "title": "LLD Readiness Gate (classify pattern, check required facts, ask only what is missing)",
+    "description": "Step 0 of any LLD build: classify every workflow in the LLD into an integration pattern (file-to-queue, api-to-queue, sync-proxy, scheduled-pull, pub-sub), then check each pattern's mandatory capabilities against capabilities.json 'requiredFacts'. Produces readiness.json, READINESS.md and questions.json so Gate A is never presented with a silent guess: BLOCKER facts stop the build, MAJOR facts become open questions, MINOR facts may be accepted as ASSUMED-DEFAULT. Use before design-intake / orchestration-lld-build extracts a solution spec, and again after every answer round.",
+    "status": "proposed",
+    "since": "2.2.0",
+    "phase": "lld",
+    "profiles": [
+        "A",
+        "B"
+    ],
+    "summary": "LLD + workflow list -> pattern classification (LLDR-DT-pattern) -> mandatory capabilities per pattern -> requiredFacts check per capability (capabilities.json) -> readiness.json / READINESS.md / questions.json -> exit 3 while any BLOCKER fact is MISSING or AMBIGUOUS. Re-run after every answer round until 0 open BLOCKERs.",
+    "whenToUse": [
+        "Before the LLD build orchestrator extracts a solution/workflow spec (step 0 of orchestration-lld-build)",
+        "After the user answers open questions, to confirm no BLOCKER remains before Gate A",
+        "A reviewer wants a one-page view of what the LLD does and does not state, per workflow"
+    ],
+    "notFor": [
+        "Deciding the Azure artifact for a step (orchestration-lld-build LBO-DT-build) - readiness only gates facts, it does not route artifacts",
+        "Answers capture and sign-off bookkeeping beyond questions.json/approvals.json (that is standards-shared-assets / Gate A of the orchestrator)"
+    ],
+    "loadFirst": [
+        "standards-project",
+        "governance-grounding"
+    ],
+    "contract": {
+        "provides": [
+            "check:lld-readiness"
+        ],
+        "modes": [
+            "create"
+        ],
+        "entrypoint": "skills/design-lld-readiness/scripts/Test-LldReadiness.ps1",
+        "produces": [
+            "docs/integrations/<id>/readiness.json",
+            "docs/integrations/<id>/READINESS.md",
+            "docs/integrations/<id>/questions.json",
+            "docs/integrations/<id>/approvals.json (only when a MINOR fact is accepted as ASSUMED-DEFAULT, via skills/orchestration-lld-build/scripts/Approve-AssumedDefaults.ps1, B-203)"
+        ]
+    },
+    "related": [
+        "orchestration-lld-build",
+        "design-intake",
+        "standards-shared-assets",
+        "governance-grounding",
+        "orchestration-sdlc",
+        "quality-traceability-testing"
+    ],
+    "catalogRefs": [],
+    "inputs": [
+        "LLD document (Markdown/Word export) - the only source of facts",
+        "orchestration-lld-build/assets/capabilities.json - capability vocabulary and requiredFacts",
+        "docs/integrations/<id>/questions.json from a previous run, if resuming the clarification loop",
+        "docs/integrations/<id>/approvals.json from a previous run, if any MINOR fact was already signed off (B-203)"
+    ],
+    "outputs": [
+        {
+            "path": "docs/integrations/<solution.id>/readiness.json",
+            "description": "Machine form: per workflow, pattern, capability, fact -> status (FOUND/MISSING/AMBIGUOUS), lldRef when FOUND, severity, score"
+        },
+        {
+            "path": "docs/integrations/<solution.id>/READINESS.md",
+            "description": "Human-readable table: fact, status, LLD ref, severity, score; one section per workflow"
+        },
+        {
+            "path": "docs/integrations/<solution.id>/questions.json",
+            "description": "One row per MISSING/AMBIGUOUS fact (questions.schema.json); open/answered/assumed/out-of-scope. Answered/assumed rows are grounded evidence (governance-grounding GRD-11) - cite the question id ([ANSWER Qn]) wherever its value lands in a spec."
+        },
+        {
+            "path": "docs/integrations/<solution.id>/approvals.json",
+            "description": "Sign-off register (approvals.schema.json) for MINOR facts accepted as ASSUMED-DEFAULT (LLDR-05, B-203); written/appended by skills/orchestration-lld-build/scripts/Approve-AssumedDefaults.ps1, never by hand."
+        }
+    ],
+    "procedure": [
+        {
+            "step": 0,
+            "title": "Preflight: integrity check; load governance-grounding. If docs/integrations/<id>/questions.json already exists, read answered/assumed rows first so re-runs do not re-ask them (status carries over by factId + workflow)."
+        },
+        {
+            "step": 1,
+            "title": "For every workflow/flow the LLD describes, classify its pattern with LLDR-DT-pattern. A solution is usually a chain of 2+ patterns (e.g. file-to-queue feeding a pub-sub publisher) - classify each workflow separately, never force one pattern onto the whole LLD."
+        },
+        {
+            "step": 2,
+            "title": "Resolve each workflow's mandatory capability list (its trigger + connectors + transforms + any artifact/pattern capability named in the LLD, e.g. capability:pgp-encrypt-decrypt, capability:enterprise-lookup)."
+        },
+        {
+            "step": 3,
+            "title": "For every resolved capability, read capabilities.json 'requiredFacts'. For each fact, search the LLD section named in lldSectionHint (and the rest of the document) for the answer: FOUND (cite the exact LLD section/row), MISSING (not stated anywhere), AMBIGUOUS (stated but contradictory, 'TBD', or in a format the question can't be auto-resolved from)."
+        },
+        {
+            "step": 4,
+            "title": "Score: score = FOUND facts / total facts per workflow (and overall). Status per LLDR-DT-status."
+        },
+        {
+            "step": 5,
+            "title": "Write readiness.json and READINESS.md (LLDR-T-readiness)."
+        },
+        {
+            "step": 6,
+            "title": "Write questions.json: one row per MISSING/AMBIGUOUS fact (LLDR-T-question), severity and proposedDefault copied from the fact when assumedDefaultAllowed is true. Merge with any previous questions.json: keep existing answers, add new rows, never delete an answered row."
+        },
+        {
+            "step": 7,
+            "title": "Clarification loop: hand the open questions to the user (BLOCKER first). As answers come back, record them directly in questions.json (status answered, answer/answeredBy/answeredOn) - this is now grounded evidence (governance-grounding GRD-11, tag [ANSWER Qn]). For a MINOR question the user accepts without an explicit answer, run skills/orchestration-lld-build/scripts/Approve-AssumedDefaults.ps1 with the approver's name - it flips the row to status assumed and appends a signed-off entry to approvals.json (approvals.schema.json, LLDR-05/B-203); never hand-edit status to assumed without going through the tool."
+        },
+        {
+            "step": 8,
+            "title": "Re-run skills/design-lld-readiness/scripts/Test-LldReadiness.ps1 after every answer round (same OutDir); it preserves every answered/assumed/out-of-scope row including approvalId (LLDR-04) and only asks about what is still open."
+        },
+        {
+            "step": 9,
+            "title": "Exit code per LLDR-DT-exit. Report the summary (counts by severity and status) before Gate A, including every ASSUMED-DEFAULT item with its approvalId."
+        }
+    ],
+    "decisionTables": [
+        {
+            "id": "LLDR-DT-pattern",
+            "title": "LLD signal -> integration pattern -> mandatory capabilities (classify per workflow, not per LLD)",
+            "rows": [
+                {
+                    "signal": "Trigger: file arrival (SFTP/Blob); the workflow validates/transforms and hands the message to a queue/topic, no synchronous response",
+                    "pattern": "file-to-queue",
+                    "mandatoryCapabilities": "trigger:sftpFileAdded (or connector:azureBlob), artifact:servicebus-entity, pattern:try-catch, pattern:logging-common-logger (or logging-datadog)"
+                },
+                {
+                    "signal": "Trigger: HTTP Request behind APIM; the workflow validates/transforms and hands the message to a queue/topic, responds 202 (async hand-off)",
+                    "pattern": "api-to-queue",
+                    "mandatoryCapabilities": "trigger:request, artifact:apim-api, artifact:servicebus-entity, pattern:try-catch, pattern:http-api"
+                },
+                {
+                    "signal": "Trigger: HTTP Request behind APIM; the workflow calls a backend synchronously and maps/returns the backend's response in the same run",
+                    "pattern": "sync-proxy",
+                    "mandatoryCapabilities": "trigger:request, artifact:apim-api, connector:http, pattern:sync-api-facade"
+                },
+                {
+                    "signal": "Trigger: Recurrence; the workflow pulls a backend API/DB, tracks a watermark and pages through results",
+                    "pattern": "scheduled-pull",
+                    "mandatoryCapabilities": "trigger:recurrence, pattern:watermark-paging, connector:http or connector:sql or connector:azureCosmosDB"
+                },
+                {
+                    "signal": "Trigger: Service Bus queue/topic (peek-lock); the workflow transforms and publishes/forwards to another downstream system with no caller to respond to",
+                    "pattern": "pub-sub",
+                    "mandatoryCapabilities": "trigger:serviceBusQueue or trigger:serviceBusTopic, connector:solace or connector:http or connector:mq, pattern:try-catch, pattern:logging-common-logger (or logging-datadog)"
+                },
+                {
+                    "signal": "A solution chains two or more of the above (e.g. SFTP file -> queue, then queue -> Solace publish, as in I002659A Lucernex and I003797 Teta)",
+                    "pattern": "composite - classify each workflow separately",
+                    "mandatoryCapabilities": "union of the mandatory capabilities of every pattern matched; readiness.json lists one pattern per workflow id, never one pattern for the whole solution"
+                }
+            ]
+        },
+        {
+            "id": "LLDR-DT-status",
+            "title": "Fact search result -> status -> action",
+            "rows": [
+                {
+                    "result": "LLD states the fact explicitly, with a section/row reference",
+                    "status": "FOUND",
+                    "action": "Record the lldRef; no question raised"
+                },
+                {
+                    "result": "LLD is silent on the fact everywhere a reasonable reader would expect it",
+                    "status": "MISSING",
+                    "action": "BLOCKER: add to questions.json, status open, blocks Gate A (exit 3). MAJOR: add to questions.json, status open, does not block Gate A but must be resolved or explicitly deferred before build starts on that artifact. MINOR: add to questions.json with proposedDefault from the fact's assumedDefault; may be accepted as 'assumed' (ASSUMED-DEFAULT, needs approvals.json sign-off, B-203)"
+                },
+                {
+                    "result": "LLD states the fact but contradicts itself, says 'TBD'/'NA' without being a genuine not-applicable, or gives a value in an unexpected unit/format",
+                    "status": "AMBIGUOUS",
+                    "action": "Same per-severity action as MISSING, but questionTemplate should quote the conflicting LLD text so the user can resolve it quickly"
+                },
+                {
+                    "result": "Capability is named in the LLD as explicitly out of scope / not applicable for this solution",
+                    "status": "FOUND (out-of-scope)",
+                    "action": "questions.json row status out-of-scope; no fact search needed for that capability's remaining facts"
+                }
+            ]
+        },
+        {
+            "id": "LLDR-DT-exit",
+            "title": "Readiness result -> tool exit code",
+            "rows": [
+                {
+                    "result": "Any BLOCKER fact is MISSING or AMBIGUOUS and not status answered/assumed/out-of-scope in questions.json",
+                    "exit": 3,
+                    "meaning": "Stop. Gate A must not be presented. Hand questions.json (BLOCKER rows) to the user."
+                },
+                {
+                    "result": "No open BLOCKER, but open MAJOR facts exist",
+                    "exit": 1,
+                    "meaning": "Gate A may be presented, but it must list the open MAJOR questions as explicit open items (ORC-02), not silently build around them"
+                },
+                {
+                    "result": "No open BLOCKER or MAJOR; only MINOR facts open or assumed",
+                    "exit": 0,
+                    "meaning": "Ready. MINOR facts accepted as ASSUMED-DEFAULT are listed in the Gate A summary and recorded in approvals.json once approved"
+                },
+                {
+                    "result": "capabilities.json or the LLD cannot be read/parsed",
+                    "exit": 2,
+                    "meaning": "Tool/input error, not a readiness result; fix the input and re-run"
+                }
+            ]
+        }
+    ],
+    "rules": [
+        {
+            "id": "LLDR-01",
+            "level": "must",
+            "text": "Classify every workflow in the LLD with LLDR-DT-pattern before checking facts; never check facts against a capability the workflow does not actually need."
+        },
+        {
+            "id": "LLDR-02",
+            "level": "must",
+            "text": "Every requiredFact with severity BLOCKER that is MISSING or AMBIGUOUS and not yet answered/assumed stops Gate A (exit 3); never let an agent proceed to build past an open BLOCKER."
+        },
+        {
+            "id": "LLDR-03",
+            "level": "mustNot",
+            "text": "Invent an lldRef. A fact is FOUND only when the agent can quote or cite the exact LLD section/row; otherwise it is MISSING or AMBIGUOUS (governance-grounding)."
+        },
+        {
+            "id": "LLDR-04",
+            "level": "must",
+            "text": "Re-running readiness after answers are added must preserve every previously answered/assumed/out-of-scope row in questions.json; only add new rows or flip open -> answered/assumed, never silently drop a row."
+        },
+        {
+            "id": "LLDR-05",
+            "level": "must",
+            "text": "A MINOR fact accepted without an explicit answer is recorded as ASSUMED-DEFAULT (status assumed) with the exact default text from capabilities.json, and needs an approvals.json entry (skills/orchestration-lld-build/scripts/Approve-AssumedDefaults.ps1, approver name + date) before Gate A closes (B-203). Never set status to assumed by hand - only the tool keeps questions.json and approvals.json in agreement (sets approvalId)."
+        },
+        {
+            "id": "LLDR-06",
+            "level": "must",
+            "text": "readiness.json and questions.json key every row by workflow id + capability id + factId, so the same fact asked for two different workflows (e.g. two SFTP triggers) is two rows, not one."
+        },
+        {
+            "id": "LLDR-07",
+            "level": "should",
+            "text": "Prefer updating capabilities.json requiredFacts (via a governance proposal) over hard-coding a one-off fact inside this skill; the fact list must stay in one place."
+        },
+        {
+            "id": "LLDR-08",
+            "level": "must",
+            "text": "Only MINOR facts may be approved as ASSUMED-DEFAULT (skills/orchestration-lld-build/scripts/Approve-AssumedDefaults.ps1 rejects BLOCKER/MAJOR); those always need an explicit answered row (B-203)."
+        },
+        {
+            "id": "LLDR-09",
+            "level": "must",
+            "text": "When a solution/workflow spec copies a value from an answered or assumed questions.json row, cite the question id (e.g. artifact lldRefs entry 'Q12') instead of writing a bare literal, so the grounding evidence register and the validator can trace it back (B-202, governance-grounding GRD-11)."
+        }
+    ],
+    "templates": [
+        {
+            "id": "LLDR-T-readiness",
+            "title": "READINESS.md section per workflow",
+            "language": "text",
+            "lines": [
+                "## <workflow id/name> - pattern: <pattern> - score: <found>/<total> (<percent>%)",
+                "| Fact | Capability | Severity | Status | LLD ref | Notes |",
+                "|---|---|---|---|---|---|",
+                "| <factId short name> | <capability id> | BLOCKER/MAJOR/MINOR | FOUND/MISSING/AMBIGUOUS | <section/row or '-'> | <quote or reason> |"
+            ]
+        },
+        {
+            "id": "LLDR-T-question",
+            "title": "questions.json row (rendered into READINESS.md 'Open questions')",
+            "language": "json",
+            "lines": [
+                "{ \"id\": \"Q<n>\", \"lldRef\": \"<section hint or found-but-ambiguous quote>\", \"capability\": \"<capability id>\", \"factId\": \"<requiredFacts[].id>\", \"severity\": \"BLOCKER|MAJOR|MINOR\", \"question\": \"<rendered questionTemplate>\", \"proposedDefault\": \"<assumedDefault, only if assumedDefaultAllowed>\", \"status\": \"open\" }"
+            ]
+        }
+    ],
+    "checklist": [
+        {
+            "id": "LLDR-CL-1",
+            "text": "Every workflow classified with a pattern from LLDR-DT-pattern"
+        },
+        {
+            "id": "LLDR-CL-2",
+            "text": "Every mandatory capability's requiredFacts checked; none skipped"
+        },
+        {
+            "id": "LLDR-CL-3",
+            "text": "readiness.json, READINESS.md, questions.json all written and consistent (same fact counts)"
+        },
+        {
+            "id": "LLDR-CL-4",
+            "text": "Exit code matches LLDR-DT-exit; 0 open BLOCKER before Gate A is presented"
+        },
+        {
+            "id": "LLDR-CL-5",
+            "text": "Previously answered/assumed questions.json rows preserved across re-runs, including approvalId"
+        },
+        {
+            "id": "LLDR-CL-6",
+            "text": "Every assumed row has a matching approvals.json entry (approver + date); none assumed by hand"
+        }
+    ],
+    "next": [
+        "design-intake",
+        "orchestration-lld-build"
+    ],
+    "notes": [
+        {
+            "at": "Pattern classification",
+            "text": "Verified against I002659A (Lucernex): wf-MarsSFTP2ASB-JournalEntry classifies as file-to-queue, wf-ASB2Solace-JournalEntry classifies as pub-sub. I003797 (Teta): wf-TetaToASB-Publish classifies as api-to-queue (Request trigger behind APIM), wf-ASBToSolace-Publish classifies as pub-sub. Both solutions are a file-to-queue/api-to-queue + pub-sub composite, confirming LLDR-DT-pattern's composite row."
+        },
+        {
+            "at": "Clarification loop sign-off (B-202/B-203)",
+            "text": "Ran skills/design-lld-readiness/scripts/Test-LldReadiness.ps1 against the Lucernex example (exit 3, 6 open MINOR), then skills/orchestration-lld-build/scripts/Approve-AssumedDefaults.ps1 -All with a named approver: 6 approvals.json rows written, matching questions.json rows flipped to assumed with answeredBy = the approver. Re-ran Test-LldReadiness.ps1: open MINOR dropped to 0, approvalId preserved on every assumed row (LLDR-04 now covers approvalId too)."
+        }
+    ]
+}

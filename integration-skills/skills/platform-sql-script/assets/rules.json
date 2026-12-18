@@ -1,0 +1,212 @@
+{
+    "$schema": "../../logicapps-catalog/assets/schema/rules.schema.json",
+    "schemaVersion": 1,
+    "name": "platform-sql-script",
+    "legacyName": "logicapp-sql-script",
+    "group": "platform",
+    "title": "SQL scripts (create mode): tables, stored procedures, seed data from the LLD DB section",
+    "description": "Generate the T-SQL scripts an integration needs from the LLD database section (the 'DB Configurations' / data-model part): idempotent create scripts for tables, indexes, stored procedures and seed/lookup rows, one file per object in deploy order, a rollback note, and the app-setting NAMES and connection method the Logic App uses. Names, columns and types come only from the LLD or answered questions; anything unstated is a <TODO:...> and an open question. Use when the solution spec has an artifact of type sql-script. Create mode only; never executes SQL.",
+    "status": "proposed",
+    "since": "2.1.0",
+    "phase": "build",
+    "profiles": [
+        "A",
+        "B"
+    ],
+    "summary": "LLD DB section -> object list -> idempotent CREATE scripts (one file per object, numbered deploy order) + seed data + rollback note -> hand over to the DBA/pipeline owner. No SQL is run; no credentials or connection strings are written.",
+    "whenToUse": [
+        "A solution spec contains an artifact of type sql-script",
+        "The LLD has a DB configuration / data model section with new tables, stored procedures or lookup data",
+        "A workflow calls a stored procedure that does not exist yet"
+    ],
+    "notFor": [
+        "Objects that already exist in the target database (report EXISTS; update mode is not available)",
+        "Running or deploying SQL (DBA team / pipeline: platform-cicd-deployment)",
+        "Calling SQL from a workflow: the SQL connector actions in logicapps-actions-connector",
+        "Cosmos DB or other stores"
+    ],
+    "loadFirst": [
+        "standards-project",
+        "governance-grounding"
+    ],
+    "contract": {
+        "provides": [
+            "artifact:sql-script"
+        ],
+        "modes": [
+            "create"
+        ],
+        "produces": [
+            "sql/<NN>_<object>.sql",
+            "sql/README.md"
+        ]
+    },
+    "related": [
+        "orchestration-lld-build",
+        "logicapps-actions-connector",
+        "logicapps-settings-connections",
+        "quality-security-review",
+        "platform-cicd-deployment",
+        "standards-shared-assets"
+    ],
+    "inputs": [
+        "LLD DB section: tables (columns, types, nullability, keys), stored procedures (parameters, result), lookup/seed data, indexes",
+        "Gap-intake or question answers for artifact:sql-script (server/database per environment, existing objects, auth, deployment owner)",
+        "Existing sql/ folder in the repo, if any (inspected first)"
+    ],
+    "outputs": [
+        {
+            "path": "sql/<NN>_<object>.sql",
+            "description": "One idempotent script per object, numbered in deploy order"
+        },
+        {
+            "path": "sql/README.md",
+            "description": "Object list, deploy order, rollback note, who deploys, settings the Logic App uses (names only), UNVERIFIED items"
+        }
+    ],
+    "procedure": [
+        {
+            "step": 1,
+            "title": "List the objects the LLD DB section names (tables, procedures, seed data). Every object, column, type and parameter must trace to an LLD reference or a question id; otherwise <TODO:...> and an open question (SQL-02)."
+        },
+        {
+            "step": 2,
+            "title": "Check the target: if sql/ already holds a script for an object, or the gap intake says the object exists, report EXISTS and stop for it (SQL-01)."
+        },
+        {
+            "step": 3,
+            "title": "Order by dependency (tables, then indexes/constraints, then procedures, then seed data) and number the files."
+        },
+        {
+            "step": 4,
+            "title": "Write each script from SQL-T-table / SQL-T-proc / SQL-T-seed: existence-guarded so a re-run does nothing harmful."
+        },
+        {
+            "step": 5,
+            "title": "Write sql/README.md (SQL-T-readme): deploy order, rollback note, deployment owner, the Logic App connection method and the app-setting NAMES (no values)."
+        },
+        {
+            "step": 6,
+            "title": "Do not execute anything. Hand over to the deployment owner; list UNVERIFIED items (types or constraints the LLD left open)."
+        }
+    ],
+    "rules": [
+        {
+            "id": "SQL-01",
+            "level": "mustNot",
+            "text": "Alter or drop an existing object, or overwrite an existing script; create mode only (guarded CREATE)."
+        },
+        {
+            "id": "SQL-02",
+            "level": "mustNot",
+            "text": "Invent names, columns, types, lengths, keys or procedure parameters; take them from the LLD or an answer, otherwise <TODO:...> and a question."
+        },
+        {
+            "id": "SQL-03",
+            "level": "mustNot",
+            "text": "Write credentials, connection strings, server passwords or real production data into scripts, seed data or the README; names of settings only."
+        },
+        {
+            "id": "SQL-04",
+            "level": "must",
+            "text": "Scripts are idempotent (IF NOT EXISTS / CREATE OR ALTER where the platform supports it) and contain no DROP of data-bearing objects."
+        },
+        {
+            "id": "SQL-05",
+            "level": "must",
+            "text": "Never run the scripts or connect to a database from this skill; the DBA team or pipeline deploys."
+        },
+        {
+            "id": "SQL-06",
+            "level": "should",
+            "text": "Prefer managed-identity authentication for the Logic App connection; state the method from the LLD or question, else open question."
+        },
+        {
+            "id": "SQL-07",
+            "level": "should",
+            "text": "Parameterised stored procedures only; no dynamic SQL built from caller input."
+        }
+    ],
+    "templates": [
+        {
+            "id": "SQL-T-table",
+            "title": "Table script",
+            "language": "sql",
+            "lines": [
+                "-- <NN>_<table>.sql   LLD ref: <section>",
+                "IF OBJECT_ID(N'<schema>.<table>', N'U') IS NULL",
+                "BEGIN",
+                "    CREATE TABLE <schema>.<table> (",
+                "        <column> <type from LLD> <NULL|NOT NULL>,   -- LLD ref",
+                "        CONSTRAINT <PK_name> PRIMARY KEY (<key columns from LLD>)",
+                "    );",
+                "END"
+            ]
+        },
+        {
+            "id": "SQL-T-proc",
+            "title": "Stored procedure script",
+            "language": "sql",
+            "lines": [
+                "-- <NN>_<proc>.sql   LLD ref: <section>",
+                "CREATE OR ALTER PROCEDURE <schema>.<proc>",
+                "    @<param> <type from LLD>",
+                "AS",
+                "BEGIN",
+                "    SET NOCOUNT ON;",
+                "    -- <TODO:body from LLD>",
+                "END"
+            ]
+        },
+        {
+            "id": "SQL-T-seed",
+            "title": "Seed / lookup rows",
+            "language": "sql",
+            "lines": [
+                "-- <NN>_seed_<table>.sql   rows exactly as listed in the LLD",
+                "IF NOT EXISTS (SELECT 1 FROM <schema>.<table> WHERE <key> = <value>)",
+                "    INSERT INTO <schema>.<table> (<columns>) VALUES (<values from LLD>);"
+            ]
+        },
+        {
+            "id": "SQL-T-readme",
+            "title": "sql/README.md",
+            "language": "text",
+            "lines": [
+                "Objects and deploy order: <NN file - object - LLD ref>",
+                "Rollback: <what to do; nothing is dropped automatically>",
+                "Deployed by: <team/pipeline>   Logic App connection: <method> via settings <names only>",
+                "UNVERIFIED / open questions: <list>"
+            ]
+        }
+    ],
+    "checklist": [
+        {
+            "id": "SQL-CL-1",
+            "text": "Every object, column and parameter has an LLD ref or question id"
+        },
+        {
+            "id": "SQL-CL-2",
+            "text": "Nothing existing overwritten or dropped; scripts idempotent"
+        },
+        {
+            "id": "SQL-CL-3",
+            "text": "No credentials or connection strings anywhere"
+        },
+        {
+            "id": "SQL-CL-4",
+            "text": "Deploy order and rollback note present; nothing executed"
+        }
+    ],
+    "next": [
+        "logicapps-validate",
+        "quality-security-review",
+        "platform-cicd-deployment"
+    ],
+    "notes": [
+        {
+            "at": "Evidence status",
+            "text": "Proposed (2.1.0), manual builder. The capability map reports artifact:sql-script PARTIAL until an owner approves this skill (COVERED requires an approved provider)."
+        }
+    ]
+}

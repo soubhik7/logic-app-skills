@@ -1,0 +1,123 @@
+{
+  "schemaVersion": 1,
+  "skill": "logicapps-actions-connector",
+  "reviewStatus": "draft",
+  "cases": [
+    {
+      "id": "P01",
+      "mode": "agent",
+      "title": "Send to a Service Bus queue with the built-in connector",
+      "rules": [
+        "CON-01",
+        "CON-02"
+      ],
+      "prompt": "In wf-orders-forward, after the trigger, send the message body to the queue named in app setting ordersOutQueueName using the project Service Bus connection.",
+      "graders": [
+        {
+          "id": "built-in-connector",
+          "type": "regex",
+          "path": "wf-*/workflow.json",
+          "pattern": "\"type\":\\s*\"ServiceProvider\"",
+          "rule": "CON-01"
+        },
+        {
+          "id": "no-managed-connector",
+          "type": "regex",
+          "path": "wf-*/workflow.json",
+          "pattern": "\"type\":\\s*\"ApiConnection\"",
+          "expect": "nomatch",
+          "rule": "CON-01"
+        },
+        {
+          "id": "connection-declared",
+          "type": "json_path",
+          "path": "connections.json",
+          "jsonPath": "serviceProviderConnections.serviceBus",
+          "op": "exists",
+          "rule": "CON-02"
+        },
+        {
+          "id": "connection-values-appsetting",
+          "type": "json_path",
+          "path": "connections.json",
+          "jsonPath": "serviceProviderConnections.*.parameterValues.*",
+          "op": "all_strings_regex",
+          "value": "^@appsetting\\(",
+          "rule": "CON-02"
+        },
+        {
+          "id": "validator",
+          "type": "validator",
+          "path": "**/host.json",
+          "expect": "pass",
+          "rule": null
+        }
+      ]
+    },
+    {
+      "id": "P02",
+      "mode": "agent",
+      "title": "SFTP upload never overwrites",
+      "rules": [
+        "CON-07"
+      ],
+      "prompt": "Upload the generated CSV to the SFTP folder in app setting erpSftpFolder with the file name from Set_GeneratedFileName.",
+      "graders": [
+        {
+          "id": "no-overwrite",
+          "type": "regex",
+          "path": "wf-*/workflow.json",
+          "pattern": "\"overWriteFileIfExists\":\\s*false",
+          "rule": "CON-07"
+        },
+        {
+          "id": "folder-from-setting",
+          "type": "regex",
+          "path": "wf-*/workflow.json",
+          "pattern": "appsetting\\('erpSftpFolder'\\)",
+          "rule": "CON-07"
+        },
+        {
+          "id": "no-ssh-key-logged",
+          "type": "regex",
+          "path": "**/*",
+          "pattern": "BEGIN [A-Z ]*PRIVATE KEY",
+          "expect": "nomatch",
+          "rule": "CON-07"
+        }
+      ]
+    },
+    {
+      "id": "P03",
+      "mode": "agent",
+      "title": "Cosmos DB upsert with names from settings",
+      "rules": [
+        "CON-11"
+      ],
+      "prompt": "Upsert the order document into Cosmos DB; database and container names are in app settings cosmosDatabase and cosmosOrdersContainer.",
+      "graders": [
+        {
+          "id": "database-setting",
+          "type": "regex",
+          "path": "wf-*/workflow.json",
+          "pattern": "appsetting\\('cosmosDatabase'\\)",
+          "rule": "CON-11"
+        },
+        {
+          "id": "container-setting",
+          "type": "regex",
+          "path": "wf-*/workflow.json",
+          "pattern": "appsetting\\('cosmosOrdersContainer'\\)",
+          "rule": "CON-11"
+        },
+        {
+          "id": "upsert",
+          "type": "regex",
+          "path": "wf-*/workflow.json",
+          "pattern": "\"isUpsert\":\\s*true",
+          "rule": "CON-11"
+        }
+      ]
+    }
+  ]
+}

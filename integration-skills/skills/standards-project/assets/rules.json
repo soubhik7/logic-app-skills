@@ -1,0 +1,459 @@
+{
+    "$schema": "../../logicapps-catalog/assets/schema/rules.schema.json",
+    "schemaVersion": 1,
+    "name": "standards-project",
+    "legacyName": "logicapp-project-standards",
+    "group": "standards",
+    "title": "Logic App Project Standards (Mars EDI / AIS + StarterKit)",
+    "description": "Mandatory project standards for any Azure Logic Apps Standard work in this repo (folder layout, naming, workflow.json skeleton, app-setting rules, what never to hard-code). Read FIRST before creating or editing any workflow, then load the topic skill you need (triggers, loops, conditions, builtin actions, connectors, expressions, error handling, logging, transforms, settings).",
+    "status": "approved",
+    "since": "1.0.0",
+    "phase": "start",
+    "profiles": [
+        "A",
+        "B"
+    ],
+    "summary": "Mandatory standards for any Logic Apps Standard work: application profiles, folder layout, naming, workflow.json skeleton, app-setting rules, what never to hard-code, standards overrides, and the skill map. Read FIRST, then load the topic skill.",
+    "whenToUse": [
+        "Before creating or editing any workflow, settings, connection, map, test or doc",
+        "To find which topic skill covers a need (skill map)",
+        "To decide whether Profile A (Mars EDI) or Profile B (StarterKit) rules apply"
+    ],
+    "loadFirst": [],
+    "related": [
+        "governance-grounding",
+        "governance-skills",
+        "logicapps-catalog",
+        "orchestration-sdlc"
+    ],
+    "catalogRefs": [
+        "standard.*",
+        "rule.*",
+        "config.connectionsJson",
+        "config.hostJson"
+    ],
+    "decisionTables": [
+        {
+            "id": "STD-DT-skillmap",
+            "title": "Skill map (need -> skill)",
+            "description": "Mandatory project standards for any Azure Logic Apps Standard work in this repo (folder layout, naming, workflow.json skeleton, app-setting rules, what never to hard-code). Read FIRST before creating or editing any workflow, then load the topic skill you need (triggers, loops, conditions, builtin actions, connectors, expressions, error handling, logging, transforms, settings).",
+            "rows": [
+                {
+                    "need": "Create a whole new workflow end-to-end",
+                    "skill": "logicapps-workflow-new (manual) or logicapps-workflow-generator (from spec JSON after Gate 3)"
+                },
+                {
+                    "need": "Trigger (Service Bus, HTTP, Recurrence, SFTP)",
+                    "skill": "logicapps-triggers"
+                },
+                {
+                    "need": "HTTP-triggered API / orchestrator / child workflow, APIM-fronted read API",
+                    "skill": "logicapps-http-api"
+                },
+                {
+                    "need": "Incremental REST-to-SQL sync with Cosmos watermark and paging",
+                    "skill": "logicapps-watermark-paging"
+                },
+                {
+                    "need": "Azure DevOps work items (visualstudioteamservices), ADO status deck",
+                    "skill": "logicapps-ado-connector"
+                },
+                {
+                    "need": "Foreach / Until / Select / Filter / concurrency",
+                    "skill": "logicapps-loops"
+                },
+                {
+                    "need": "If / Switch / expression conditions",
+                    "skill": "logicapps-conditions"
+                },
+                {
+                    "need": "Compose, variables, Http, Parse JSON, Response, Terminate, Scope, Workflow, Wait",
+                    "skill": "logicapps-actions-builtin"
+                },
+                {
+                    "need": "Service Bus / SFTP / Blob / SQL / Cosmos ServiceProvider actions, managed ApiConnection",
+                    "skill": "logicapps-actions-connector"
+                },
+                {
+                    "need": "Workflow expression language & null-safety",
+                    "skill": "logicapps-expressions"
+                },
+                {
+                    "need": "Try/Catch, runAfter, retry, DLQ vs Complete",
+                    "skill": "logicapps-error-handling"
+                },
+                {
+                    "need": "Common Azure Logger (APIM) payloads",
+                    "skill": "standards-logging"
+                },
+                {
+                    "need": "LLD says logs go to Datadog (Common Logger forwards to Datadog)",
+                    "skill": "standards-logging"
+                },
+                {
+                    "need": "Direct Datadog intake call decided in the Design Brief / other sink",
+                    "skill": "standards-logging-datadog"
+                },
+                {
+                    "need": "OAuth2 token (Okta, SAP IAS/BTP), token-caching workflow",
+                    "skill": "logicapps-oauth-token-caching"
+                },
+                {
+                    "need": "Sync request/response API proxy via APIM",
+                    "skill": "logicapps-sync-proxy"
+                },
+                {
+                    "need": "Service Bus batch trigger (max batch N, concurrency)",
+                    "skill": "logicapps-triggers section 1b"
+                },
+                {
+                    "need": "Which transform technique? (all format pairs)",
+                    "skill": "logicapps-transforms"
+                },
+                {
+                    "need": "XSLT 1/2/3 recipes",
+                    "skill": "logicapps-transform-xslt"
+                },
+                {
+                    "need": "Liquid templates",
+                    "skill": "logicapps-transform-liquid"
+                },
+                {
+                    "need": "Inline JS, C# script, local .NET function, Azure Function",
+                    "skill": "logicapps-transform-custom-code"
+                },
+                {
+                    "need": "CSV, delimited, fixed-width flat files",
+                    "skill": "logicapps-transform-csv-flatfile"
+                },
+                {
+                    "need": "SAP IDoc, EDI X12/EDIFACT, HL7, B2B, binary",
+                    "skill": "logicapps-transform-edi-idoc"
+                },
+                {
+                    "need": "appsettings per env, Key Vault, connections.json",
+                    "skill": "logicapps-settings-connections"
+                },
+                {
+                    "need": "Lint/validate before commit",
+                    "skill": "logicapps-validate"
+                },
+                {
+                    "need": "LLD diagram / notes / docs -> approved design",
+                    "skill": "design-intake"
+                },
+                {
+                    "need": "Check an LLD states every fact a build needs before Gate A (pattern classification, BLOCKER/MAJOR/MINOR facts, open questions)",
+                    "skill": "design-lld-readiness"
+                },
+                {
+                    "need": "Parallel, batching, idempotency, saga, routing, claim-check...",
+                    "skill": "design-integration-patterns"
+                },
+                {
+                    "need": "Split into parent/child or queue-connected workflows",
+                    "skill": "design-decomposition"
+                },
+                {
+                    "need": "Prove design coverage, scenario matrix, SpecFlow tests",
+                    "skill": "quality-traceability-testing"
+                },
+                {
+                    "need": "No-hallucination protocol, evidence tiers, registry",
+                    "skill": "governance-grounding"
+                },
+                {
+                    "need": "Skills are read-only; integrity check; propose skill changes",
+                    "skill": "governance-skills"
+                },
+                {
+                    "need": "Final quality-gate report",
+                    "skill": "quality-gates"
+                },
+                {
+                    "need": "Business doc / HLD / LLD -> production, full lifecycle",
+                    "skill": "orchestration-sdlc"
+                },
+                {
+                    "need": "BRD / story / notes -> REQ/NFR catalogue",
+                    "skill": "design-requirements-analysis"
+                },
+                {
+                    "need": "Architecture, integration style, ADRs",
+                    "skill": "design-hld-architecture"
+                },
+                {
+                    "need": "Workflow-level LLD, mermaid flow, action plan",
+                    "skill": "design-lld-authoring"
+                },
+                {
+                    "need": "Field-level mapping spec, samples",
+                    "skill": "design-mapping-spec"
+                },
+                {
+                    "need": "Secrets, identity, RBAC, network, PII",
+                    "skill": "quality-security-review"
+                },
+                {
+                    "need": "Capacity, concurrency, limits, sizing",
+                    "skill": "quality-performance-limits"
+                },
+                {
+                    "need": "PR/self review checklist",
+                    "skill": "quality-code-review"
+                },
+                {
+                    "need": "README, runbook, release notes, handover",
+                    "skill": "quality-documentation"
+                },
+                {
+                    "need": "Release, tokens, queues, promotion, rollback",
+                    "skill": "platform-cicd-deployment"
+                },
+                {
+                    "need": "Alerts, KQL, DLQ reprocessing, runbook",
+                    "skill": "platform-monitoring-operations"
+                },
+                {
+                    "need": "Failed run / bug diagnosis",
+                    "skill": "logicapps-troubleshooting"
+                },
+                {
+                    "need": "Legacy (BizTalk/SSIS/Mule/Consumption) -> Standard",
+                    "skill": "design-migration"
+                },
+                {
+                    "need": "Exact JSON shape, designer settings/about, expression function, catalog lookup",
+                    "skill": "logicapps-catalog"
+                },
+                {
+                    "need": "Generate workflow.json from an approved LLD spec file",
+                    "skill": "logicapps-workflow-generator"
+                },
+                {
+                    "need": "Learn a new connector/action from a designer export (catalog gap)",
+                    "skill": "governance-skill-learning"
+                }
+            ]
+        },
+        {
+            "id": "STD-DT-profiles",
+            "title": "Profiles A vs B (details: catalog standard.profiles)",
+            "rows": [
+                {
+                    "aspect": "scopes",
+                    "A": "Try / Catch",
+                    "B": "Scope-Try / Scope-Catch"
+                },
+                {
+                    "aspect": "triggers",
+                    "A": "Service Bus peek-lock, SFTP",
+                    "B": "HTTP Request, Recurrence"
+                },
+                {
+                    "aspect": "catch ends with",
+                    "A": "logger + settle + Terminate Failed",
+                    "B": "Response"
+                },
+                {
+                    "aspect": "naming",
+                    "A": "wf-<Source>to<Target>-<Entity>",
+                    "B": "wf-<domain>-<verb>-<entity>[-paging]"
+                }
+            ]
+        }
+    ],
+    "rules": [
+        {
+            "id": "STD-01",
+            "level": "must",
+            "text": "Run the skills integrity check before work; stop and report on failure.",
+            "appliesTo": [
+                "every task"
+            ]
+        },
+        {
+            "id": "STD-02",
+            "level": "must",
+            "text": "Load governance-grounding: no invented operationIds, parameters, names, endpoints, secrets or limits; every non-trivial token needs evidence."
+        },
+        {
+            "id": "STD-03",
+            "level": "mustNot",
+            "text": "Modify the skills folder, verified-registry.json, the validator, lock/manifest, sync script, integrity pipeline or Copilot instructions (R11)."
+        },
+        {
+            "id": "STD-04",
+            "level": "must",
+            "text": "Identify the application profile (A Mars EDI, B StarterKit) before copying patterns; ask when unsure."
+        },
+        {
+            "id": "STD-05",
+            "level": "must",
+            "text": "No hard-coded environment values: use @appsetting('Name') and add the setting to all five env files (R1)."
+        },
+        {
+            "id": "STD-06",
+            "level": "must",
+            "text": "No secrets in the repo: Key Vault references only (R2)."
+        },
+        {
+            "id": "STD-07",
+            "level": "must",
+            "text": "Every workflow = Try + Catch scopes (B: Scope-Try/Scope-Catch) + start/success/error logging to the sink named in the Design Brief (R3). Profile B logs nowhere today: treat as an open question."
+        },
+        {
+            "id": "STD-08",
+            "level": "must",
+            "text": "Every Service Bus peek-lock message is completed or dead-lettered on every path (R4).",
+            "profiles": [
+                "A"
+            ]
+        },
+        {
+            "id": "STD-09",
+            "level": "must",
+            "text": "Use ?[...] null-safe access and coalesce(...) for trigger, HTTP and array data (R5)."
+        },
+        {
+            "id": "STD-10",
+            "level": "must",
+            "text": "Every Http action sets an explicit retryPolicy (logger none; business fixed 5 x PT10S). Profile B: decide per action, keep retries on idempotent reads, record the decision (R6)."
+        },
+        {
+            "id": "STD-11",
+            "level": "must",
+            "text": "Logger failures never break the business flow: Handle_Logger_Function_Error-* Compose 'Terminator', excluded from Catch's filter (R7).",
+            "profiles": [
+                "A"
+            ]
+        },
+        {
+            "id": "STD-12",
+            "level": "must",
+            "text": "Explicit runAfter on every action ({} only for the first) (R8)."
+        },
+        {
+            "id": "STD-13",
+            "level": "should",
+            "text": "4-space workflow.json, 2-space *settings.json; keys type, inputs, runAfter, runtimeConfiguration (R9)."
+        },
+        {
+            "id": "STD-14",
+            "level": "must",
+            "text": "Run logicapps-validate after any change; update README when flow behaviour changed (R10)."
+        },
+        {
+            "id": "STD-15",
+            "level": "must",
+            "text": "kind is stateful unless the user explicitly asks for stateless: run history is needed to trace dead-lettered messages (the reference builds' stateless *-sys workflows are an exception, not the rule)."
+        },
+        {
+            "id": "STD-16",
+            "level": "must",
+            "text": "InitializeVariable only at the top level; declare all variables up front."
+        },
+        {
+            "id": "STD-17",
+            "level": "must",
+            "text": "Action names Verb_Noun_With_Underscores, unique across the workflow, <= 80 chars, no . ' \"."
+        },
+        {
+            "id": "STD-18",
+            "level": "must",
+            "text": "Standards override order: security/reliability never bend > explicit approved Design Brief/LLD > project default (ASSUMED-DEFAULT) > contradiction of a mandatory rule becomes a question + decision D-n."
+        },
+        {
+            "id": "STD-19",
+            "level": "must",
+            "text": "Names supplied by the LLD are used verbatim; placeholders (<env>, <region>, <instance>) are resolved from manifest.yml or asked."
+        },
+        {
+            "id": "STD-20",
+            "level": "must",
+            "text": "When adding a setting/queue/route touch: all settings files, Vars tokens (if tokenised), queue.json x5 (queue), routing-data.json (routing), README."
+        },
+        {
+            "id": "STD-21",
+            "level": "should",
+            "text": "Workflow names follow wf-<Source>To<Target>-<Entity>-<Action> (e.g. wf-FMToSB-PurchaseOrder-Publish) unless the LLD names the workflow (STD-19)."
+        },
+        {
+            "id": "STD-22",
+            "level": "should",
+            "text": "Resource and secret names when the LLD gives none (company naming conventions; STD-19 first): Azure resources <type>-<app>-<env>-<region>-<instance> (types logic, func, st, sb, evhns, apim, appi, log, rg, kv, ia; env np | test | prod; region eu2 primary, cus DR; app segment <= 14 chars; Logic App name <= 32); Key Vault secrets <asset>-<caller-asset>-<purpose> (caller part optional, asset <= 20, purpose lowercase <= 30); storage containers <asset>-<purpose> (lowercase, <= 63); topics sbt-<asset>-<purpose>. Queue names and their environment suffix: CFG-02. The architect signs off the asset name."
+        }
+    ],
+    "templates": [
+        {
+            "id": "STD-T-skeletonA",
+            "title": "workflow.json skeleton (Profile A) - catalog standard.skeleton.profileA",
+            "language": "json",
+            "lines": [
+                "{",
+                "  \"definition\": {",
+                "    \"$schema\": \"https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#\",",
+                "    \"contentVersion\": \"1.0.0.0\",",
+                "    \"actions\": {",
+                "      \"Initialize_variables\": { \"type\": \"InitializeVariable\", \"inputs\": { \"variables\": [] }, \"runAfter\": {} },",
+                "      \"Try\":   { \"type\": \"Scope\", \"actions\": {}, \"runAfter\": { \"Initialize_variables\": [\"SUCCEEDED\"] } },",
+                "      \"Catch\": { \"type\": \"Scope\", \"actions\": {}, \"runAfter\": { \"Try\": [\"FAILED\", \"TIMEDOUT\"] } }",
+                "    },",
+                "    \"outputs\": {},",
+                "    \"triggers\": {}",
+                "  },",
+                "  \"kind\": \"stateful\"",
+                "}"
+            ]
+        }
+    ],
+    "checklist": [
+        {
+            "id": "STD-CL-1",
+            "text": "Integrity check ran; skills version noted"
+        },
+        {
+            "id": "STD-CL-2",
+            "text": "Profile identified (A/B)"
+        },
+        {
+            "id": "STD-CL-3",
+            "text": "No literals for env values; no secrets"
+        },
+        {
+            "id": "STD-CL-4",
+            "text": "Try/Catch + logging + runAfter + retry policies in place"
+        },
+        {
+            "id": "STD-CL-5",
+            "text": "Validator run; README updated if behaviour changed"
+        }
+    ],
+    "next": [
+        "governance-grounding",
+        "the topic skill from the skill map",
+        "logicapps-catalog for exact shapes"
+    ],
+    "notes": [
+        {
+            "at": "Logic App Project Standards (Mars EDI / AIS + StarterKit)",
+            "text": "| Settings | `*settings.json` per env + KV | `local.settings.json.sample` documents keys; camelCase prefixed names (`leanix…`, `sk…`) |"
+        },
+        {
+            "at": "Standards overrides (when the LLD says something different)",
+            "text": "The naming examples (`wf-SolacetoMarsSFTP-*`, `sbq-petcenrichscxwhmprc-*`, `logic-PetcEnrichScxwhmPrc-*`) and the Common Azure Logger belong to the reference project. Resolve conflicts in this order:"
+        },
+        {
+            "at": "Standards overrides (when the LLD says something different)",
+            "text": "2. Explicit statement in the approved Design Brief / LLD / user message wins over a project *default* (logging sink e.g. a direct Datadog intake call decided in the Brief -> `standards-logging-datadog` - an LLD that only says 'Datadog' means the Common Logger; batch trigger -> `logicapps-triggers` 1b; resource and workflow names taken from the LLD such as `wf-solace-mgnto-matl-pr`, `sbq-mgntopetcslsys-matl`, `logic-MgntoPetcSlsSys-<env>-<region>-<instance>`; Liquid instead of XSLT)."
+        },
+        {
+            "at": "Non-negotiable rules",
+            "text": "1. No hard-coded environment values (URLs, queue names, keys, hosts, region, server names). Use `@appsetting('Name')` and add the setting to all five env files (`Dev/QA/Stage/Prod/DR settings.json`)."
+        },
+        {
+            "at": "Non-negotiable rules",
+            "text": "3. Every workflow = `Try` scope + `Catch` scope (Profile B: `Scope-Try` / `Scope-Catch`) + logging calls (start, success, error) to the sink the Design Brief names (default Common Azure Logger, which forwards to Datadog; a direct Datadog call only by explicit decision, per `standards-logging-datadog`). See `logicapps-error-handling`, `standards-logging`. Profile B workflows currently log nowhere except run history; treat that as an open question in the Design Brief, not as the standard."
+        }
+    ]
+}

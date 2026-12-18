@@ -1,0 +1,254 @@
+{
+    "$schema": "../../logicapps-catalog/assets/schema/rules.schema.json",
+    "schemaVersion": 1,
+    "name": "logicapps-settings-connections",
+    "legacyName": "logicapp-settings-connections",
+    "group": "logicapps",
+    "title": "Settings, Secrets & Connections",
+    "description": "How configuration is managed in this Logic Apps Standard repo - the five per-environment settings files (Dev/QA/Stage/Prod/DR) and setting names, Key Vault references for secrets, Workflows.<name>.FlowState enable/disable, connections.json serviceProviderConnections, host.json (extension bundle, MaximumRunConcurrency), Service Bus queue/topic entity definitions, routing data, child-workflow URL settings with ##replace-signature##, the platform runtime settings that are never deployed (Guardrails), Profile B local.settings.json sample, and pipeline token values in pipelines/Variables/<Env>Vars (ReplaceToken). Use when adding any app setting, secret, connection, queue, Service Bus entity or route.",
+    "status": "approved",
+    "since": "1.0.0",
+    "phase": "build",
+    "profiles": [
+        "A",
+        "B"
+    ],
+    "summary": "How configuration is managed: per-environment settings files, Key Vault references, connections.json, host.json, queue definitions, routing data, ReplaceToken - and what the StarterKit repo actually contains and misses.",
+    "whenToUse": [
+        "Adding any app setting, secret, connection, queue or route"
+    ],
+    "loadFirst": [
+        "standards-project"
+    ],
+    "contract": {
+        "provides": [
+            "pattern:settings-keyvault",
+            "artifact:servicebus-entity"
+        ],
+        "modes": [
+            "create"
+        ],
+        "produces": [
+            "*settings.json",
+            "connections.json",
+            "queue.json"
+        ]
+    },
+    "related": [
+        "logicapps-actions-connector",
+        "platform-cicd-deployment",
+        "quality-security-review",
+        "logicapps-validate",
+        "logicapps-catalog"
+    ],
+    "catalogRefs": [
+        "config.*",
+        "appsetting.*",
+        "connection.*",
+        "rule.R1",
+        "rule.R2",
+        "standard.naming.appSettings",
+        "standard.newSettingTouchList"
+    ],
+    "findingRefs": [
+        "finding.F-007",
+        "finding.F-008",
+        "finding.F-009",
+        "finding.F-019"
+    ],
+    "decisionTables": [
+        {
+            "id": "CFG-DT-files",
+            "title": "Files (Profile A)",
+            "rows": [
+                {
+                    "file": "src/LogicApp/{Dev,QA,Stage,Prod,DR}settings.json",
+                    "purpose": "app settings array per environment (keep key sets identical)"
+                },
+                {
+                    "file": "src/LogicApp/connections.json",
+                    "purpose": "serviceProviderConnections (values are @appsetting())"
+                },
+                {
+                    "file": "src/LogicApp/host.json",
+                    "purpose": "extension bundle, Runtime.Trigger.MaximumRunConcurrency"
+                },
+                {
+                    "file": "pipelines/Variables/*Vars",
+                    "purpose": "token values for ReplaceToken.ps1 (#{Token}# -> value)"
+                },
+                {
+                    "file": "pipelines/Utilities/ServiceBus/<ENV>/queue.json",
+                    "purpose": "queues created by the pipeline"
+                },
+                {
+                    "file": "src/AzureSQL/Routing/<ENV>/routing-data.json",
+                    "purpose": "Smart Router receivers (sellerGln + billToGln)"
+                },
+                {
+                    "file": "manifest.yml",
+                    "purpose": "Azure resource names per env"
+                }
+            ]
+        }
+    ],
+    "procedure": [
+        {
+            "step": 1,
+            "title": "Choose the name per standards (<Entity>-<Purpose>, <connector>_<instance>_<param>; Profile B camelCase domain prefix)"
+        },
+        {
+            "step": 2,
+            "title": "Add to all environment files (correct value / Key Vault reference each); Profile B also local.settings.json.sample"
+        },
+        {
+            "step": 3,
+            "title": "Reference only through @appsetting('Name') in workflows or connections.json"
+        },
+        {
+            "step": 4,
+            "title": "If the pipeline tokenises values, add the token to pipelines/Variables/<Env>Vars"
+        },
+        {
+            "step": 5,
+            "title": "Run logicapps-validate (fails on settings missing in any env file or used-but-undefined)"
+        }
+    ],
+    "rules": [
+        {
+            "id": "CFG-01",
+            "level": "must",
+            "text": "Settings files: 2-space indent, array of {name, value, slotSetting:false}; identical key sets across Dev/QA/Stage/Prod/DR; env keys DEV/QA/STAGE/PROD/DR."
+        },
+        {
+            "id": "CFG-02",
+            "level": "must",
+            "text": "Env-specific values really differ per env: queue suffix, ServerName, environment, Logic App name, SB/Key Vault names per manifest.yml."
+        },
+        {
+            "id": "CFG-03",
+            "level": "must",
+            "text": "Workflow enable/disable: Workflows.<workflow-folder-name>.FlowState = Enabled|Disabled."
+        },
+        {
+            "id": "CFG-04",
+            "level": "must",
+            "text": "Secrets (keys, connection strings, subscription keys, passwords, Basic-auth tokens, internal URLs stored as secrets) are Key Vault references; never print/commit secret values; never in workflow.json, README, tests or logs."
+        },
+        {
+            "id": "CFG-05",
+            "level": "mustNot",
+            "text": "Reuse a non-prod vault URI in Prod/Stage/DR, or invent a new secret name without asking (it must be provisioned)."
+        },
+        {
+            "id": "CFG-06",
+            "level": "must",
+            "text": "connections.json: every parameter value is @appsetting(); the key is what actions reference as connectionName/referenceName."
+        },
+        {
+            "id": "CFG-07",
+            "level": "must",
+            "text": "host.json: MaximumRunConcurrency >= any trigger concurrency.runs; extension bundle Microsoft.Azure.Functions.ExtensionBundle.Workflows [1.*, 2.0.0)."
+        },
+        {
+            "id": "CFG-08",
+            "level": "must",
+            "text": "Queue definition: copy queue.json from DEV, change only the name suffix; keep MaxDeliveryCount, LockDuration 0:5:00, duplicate detection 10 min, dead-lettering on expiration.",
+            "profiles": [
+                "A"
+            ]
+        },
+        {
+            "id": "CFG-09",
+            "level": "must",
+            "text": "Routing data: receivers have two filters (sellerGln, billToGln) that must both match; renaming a key needs workflow + data deployed together.",
+            "profiles": [
+                "A"
+            ]
+        },
+        {
+            "id": "CFG-10",
+            "level": "must",
+            "text": "StarterKit: export the missing sql, AzureCosmosDB and visualstudioteamservices connections; restore per-env settings files or record the decision; Cosmos connection and LeanIX token as Key Vault references; SQL and Blob via managed identity.",
+            "profiles": [
+                "B"
+            ]
+        },
+        {
+            "id": "CFG-11",
+            "level": "must",
+            "text": "SFTP connection settings are named <interfaceId>-Sftp-HostAddress, -Port, -Username, -PrivateKey, -RootFolder, -DisableConnectionCache; Username and PrivateKey are Key Vault references (company standard 2026-12-01)."
+        },
+        {
+            "id": "CFG-12",
+            "level": "should",
+            "text": "Interface-specific app settings start with the interface id (e.g. I004405-QueueName); names supplied by the LLD are kept verbatim (STD-19). Other Azure-managed WEBSITE_* settings are not written to settings files either (the validator warns); the platform keys of CFG-13 are an error."
+        },
+        {
+            "id": "CFG-13",
+            "level": "mustNot",
+            "text": "Write platform runtime settings to any deployed settings file (Dev/QA/Stage/Prod/DR settings.json, Vars tokens, IaC app settings) - company Guardrails standard: AzureWebJobsStorage, WEBSITE_CONTENTAZUREFILECONNECTIONSTRING, WEBSITE_CONTENTSHARE, WEBSITE_RUN_FROM_PACKAGE, FUNCTIONS_EXTENSION_VERSION, FUNCTIONS_WORKER_RUNTIME, APPINSIGHTS_INSTRUMENTATIONKEY, APPLICATIONINSIGHTS_CONNECTION_STRING, APP_KIND, WEBSITE_VNET_ROUTE_ALL, WEBSITE_ENABLE_SYNC_UPDATE_SITE, WEBSITE_NODE_DEFAULT_VERSION, and any AzureFunctionsJobHost__logging__* override (log level, Application Insights sampling). The platform sets them when the Logic App is created; deploying them has overwritten storage and deleted workflows. Log level and sampling are owned by the Platform Team: declare the workload category and request an exception instead of setting them. local.settings.json (local run only, git-ignored) is exempt."
+        },
+        {
+            "id": "CFG-14",
+            "level": "must",
+            "text": "A child workflow called over HTTP (DEC-11) gets one app setting per environment holding the child's full trigger callback URL with the sig value replaced by the literal placeholder ##replace-signature## (e.g. <interfaceId>-<ChildName>-Url); the central release pipeline finds the placeholder, reads the current trigger signature and writes the real URL at deploy. Never commit a real signature; the setting is not a Key Vault reference because the pipeline rewrites it."
+        }
+    ],
+    "checklist": [
+        {
+            "id": "CFG-CL-1",
+            "text": "Same keys in all settings files"
+        },
+        {
+            "id": "CFG-CL-2",
+            "text": "Secrets only as Key Vault refs"
+        },
+        {
+            "id": "CFG-CL-3",
+            "text": "No literals in connections.json; every used connection defined"
+        },
+        {
+            "id": "CFG-CL-4",
+            "text": "queue.json / routing / manifest updated if relevant"
+        },
+        {
+            "id": "CFG-CL-5",
+            "text": "No platform runtime settings (CFG-13) in deployed settings files; child URL settings use ##replace-signature## (CFG-14)"
+        }
+    ],
+    "next": [
+        "logicapps-validate",
+        "platform-cicd-deployment"
+    ],
+    "notes": [
+        {
+            "at": "Secrets: Key Vault references only",
+            "text": "- Non-prod vault `<non-prod vault name>`; prod vault differs - copy the prod value from `Prodsettings.json`, never reuse a non-prod URI in prod."
+        },
+        {
+            "at": "connections.json",
+            "text": "- Every parameter value is an `@appsetting(...)`; no literals."
+        },
+        {
+            "at": "connections.json",
+            "text": "- `<Key>` is what actions reference as `connectionName` (existing: `serviceBus`, `Sftp`)."
+        },
+        {
+            "at": "StarterKit app (Profile B) - what is actually in the repo",
+            "text": "| `connections.json` | `serviceProviderConnections.AzureBlob-2` only (MSI, `blobStorageEndpoint: @appsetting('AzureBlob_2_blobStorageEndpoint')`). Missing: `sql`, `AzureCosmosDB` (service providers) and `managedApiConnections.visualstudioteamservices` - all referenced by workflows. Export them from the designer/deployed app (no secrets in the file) before relying on a clean checkout. |"
+        },
+        {
+            "at": "StarterKit app (Profile B) - what is actually in the repo",
+            "text": "| `local.settings.json.sample` | documents the runtime keys (`AzureWebJobsStorage`, `WEBSITE_CONTENTAZUREFILECONNECTIONSTRING`, `WEBSITE_CONTENTSHARE`, `FUNCTIONS_WORKER_RUNTIME=dotnet`, `FUNCTIONS_EXTENSION_VERSION=~4`, `FUNCTIONS_INPROC_NET8_ENABLED=1`, `APP_KIND=workflowApp`, `AzureWebJobsFeatureFlags=EnableMultiLanguageWorker`, `APPLICATIONINSIGHTS_CONNECTION_STRING`) and the app keys `skApprovedStatusName`, `skAdoPptStorageContainerName`, `AzureBlob_2_blobStorageEndpoint` |"
+        },
+        {
+            "at": "StarterKit app (Profile B) - what is actually in the repo",
+            "text": "| `*settings.json` per env | README promises `Dev/QA/Stage/Prod/DRsettings.json`; none are in the folder. The validator requires them; create/restore before release or record a decision to deviate. |"
+        },
+        {
+            "at": "StarterKit app (Profile B) - what is actually in the repo",
+            "text": "App settings used by workflows (family -> purpose): `leanix<Entity>WatermarkName`, `…NextPageUrl`, `…SqlTableName`; shared `leanixCosmosDatabaseId`, `leanixCosmosContainerId`, `leanixApiAuthToken` (secret -> Key Vault ref); `skApprovedStatusName` (optional, defaults to `ACCEPTED`); `skAdoPptStorageContainerName`; `AzureBlob_2_blobStorageEndpoint`. Naming: camelCase with a domain prefix (`leanix…`, `sk…`), connection parameters `<ConnectionName>_<param>`."
+        }
+    ]
+}

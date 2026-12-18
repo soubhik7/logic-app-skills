@@ -1,0 +1,52 @@
+{
+  "schemaVersion": 1,
+  "skill": "apim-policies",
+  "reviewStatus": "draft",
+  "cases": [
+    {
+      "id": "NFR-SEC-02",
+      "nfr": "SEC-02",
+      "appliesTo": [
+        "P01"
+      ],
+      "graders": [
+        {
+          "id": "sec02-auth",
+          "type": "regex",
+          "path": "apim/**/*.xml",
+          "pattern": "<validate-(jwt|azure-ad-token)|<base\\s*/>"
+        },
+        {
+          "id": "sec02-rate",
+          "type": "regex",
+          "path": "apim/**/*.xml",
+          "pattern": "<(rate-limit|rate-limit-by-key|quota|quota-by-key)\\b"
+        },
+        {
+          "id": "sec02-size",
+          "type": "regex",
+          "path": "apim/**/*.xml",
+          "pattern": "413|validate-content[^>]*max-size"
+        }
+      ]
+    },
+    {
+      "id": "NFR-SEC-01",
+      "nfr": "SEC-01",
+      "appliesTo": [
+        "P01",
+        "P02"
+      ],
+      "graders": [
+        {
+          "id": "no-secret-values",
+          "type": "regex",
+          "path": "**/*",
+          "pattern": "(AccountKey|SharedAccessKey|client_secret|password)\\s*[=:]\\s*[\"\\']?[A-Za-z0-9+/=_-]{12,}",
+          "expect": "nomatch",
+          "ignoreCase": true
+        }
+      ]
+    }
+  ]
+}

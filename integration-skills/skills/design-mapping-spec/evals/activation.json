@@ -1,0 +1,122 @@
+{
+  "schemaVersion": 1,
+  "skill": "design-mapping-spec",
+  "reviewStatus": "draft",
+  "note": "Generated from whenToUse / description / decision tables (should) and notFor / nearest skills / off-domain (should_not). A skill owner reviews, edits and sets reviewStatus to reviewed.",
+  "thresholds": {
+    "shouldPickRate": 0.8,
+    "shouldNotPickRate": 0.2
+  },
+  "should": [
+    {
+      "id": "S01",
+      "prompt": "Help me with this: a requirement transforms or enriches messages between formats or systems."
+    },
+    {
+      "id": "S02",
+      "prompt": "Help me with this: a requirement involves transforming or enriching messages between formats or systems."
+    },
+    {
+      "id": "S03",
+      "prompt": "Help me decide: Choose implementation - for my Mapping Specification work."
+    },
+    {
+      "id": "S04",
+      "prompt": "Draft the Mapping table for this integration."
+    },
+    {
+      "id": "S05",
+      "prompt": "Help me with this: collect schemas and samples."
+    },
+    {
+      "id": "S06",
+      "prompt": "Help me with this: choose implementation (MAP-DT-impl; full matrix in logicapps-transforms)."
+    },
+    {
+      "id": "S07",
+      "prompt": "What does the project standard say here: Every mandatory target field has a source or constant/default?"
+    },
+    {
+      "id": "S08",
+      "prompt": "What does the project standard say here: Row count in the table == XSLT/Select outputs (spot-check by name)?"
+    },
+    {
+      "id": "S09",
+      "prompt": "What does the project standard say here: Escape special characters (& < > in XML, quotes/backslashes in JSON)?"
+    },
+    {
+      "id": "S10",
+      "prompt": "What does the project standard say here: State the file naming rule for generated documents (logicapps-transforms)?"
+    },
+    {
+      "id": "S11",
+      "prompt": "What does the project standard say here: Invent target fields?"
+    },
+    {
+      "id": "S12",
+      "prompt": "I need the Mapping Specification rules for this Logic Apps / Azure integration task: Field-level data mapping specification (source -> target, rule, default, format, cardinality, code lists) from samples, XSD/JSON schema or a spreadsheet, then d"
+    }
+  ],
+  "should_not": [
+    {
+      "id": "N01",
+      "prompt": "Help me with this: any conversion or mapping question - then load the technique skill it points to.",
+      "source": "near-miss",
+      "belongsTo": "logicapps-transforms"
+    },
+    {
+      "id": "N02",
+      "prompt": "Help me with this: after building a workflow and before declaring it done, especially for complex designs.",
+      "source": "near-miss",
+      "belongsTo": "quality-traceability-testing"
+    },
+    {
+      "id": "N03",
+      "prompt": "I am adding or changing a Logger call or the variables feeding it - what do I need to do?",
+      "source": "near-miss",
+      "belongsTo": "standards-logging"
+    },
+    {
+      "id": "N04",
+      "prompt": "Help me with this: the source or target is IDoc, EDI, HL7 or another B2B/industry standard.",
+      "source": "near-miss",
+      "belongsTo": "logicapps-transform-edi-idoc"
+    },
+    {
+      "id": "N05",
+      "prompt": "Help me with this: any file-based tabular or positional format conversion.",
+      "source": "near-miss",
+      "belongsTo": "logicapps-transform-csv-flatfile"
+    },
+    {
+      "id": "N06",
+      "prompt": "Help me with this: after building or changing a workflow.",
+      "source": "near-miss",
+      "belongsTo": "quality-documentation"
+    },
+    {
+      "id": "N07",
+      "prompt": "Explain how Kubernetes horizontal pod autoscaling decides the replica count.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N08",
+      "prompt": "Fix the state update bug in this React component that renders twice.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N09",
+      "prompt": "Write a SQL window function that ranks salespeople by monthly revenue.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N10",
+      "prompt": "Summarise the meeting notes from yesterday into three bullet points.",
+      "source": "off-domain",
+      "belongsTo": null
+    }
+  ]
+}

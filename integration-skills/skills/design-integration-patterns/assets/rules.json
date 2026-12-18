@@ -1,0 +1,244 @@
+{
+    "$schema": "../../logicapps-catalog/assets/schema/rules.schema.json",
+    "schemaVersion": 1,
+    "name": "design-integration-patterns",
+    "legacyName": "logicapp-complex-patterns",
+    "group": "design",
+    "title": "Complex Patterns",
+    "description": "Tested design patterns for complex Logic Apps Standard flows - parallel branches and fan-out/fan-in, scatter-gather, batching and aggregation, idempotency and duplicate detection, saga/compensation, multi-step validation chains, content-based routing to multiple partners, claim-check for large payloads, polling with state, retries with backoff, ordering, throttling, long-running callbacks. Use when the design has more than a linear receive-transform-deliver flow.",
+    "status": "approved",
+    "since": "1.0.0",
+    "phase": "lld",
+    "profiles": [
+        "A",
+        "B"
+    ],
+    "summary": "Tested design patterns P1-P18 for flows beyond linear receive-transform-deliver: parallel fan-out/fan-in, scatter-gather, batching, idempotency, saga, routing, validation chain, claim-check, polling with state, backoff, ordering/throttling, callbacks, sync request/response, staggered fan-out, watermark sync, per-item isolation, parallel build/sequential publish, preview mode. Each pattern: catalog patterns.json.",
+    "whenToUse": [
+        "The design has more than a linear receive-transform-deliver flow"
+    ],
+    "loadFirst": [
+        "standards-project",
+        "design-intake"
+    ],
+    "contract": {
+        "provides": [
+            "pattern:content-routing",
+            "pattern:idempotency"
+        ],
+        "modes": [
+            "create"
+        ]
+    },
+    "related": [
+        "design-decomposition",
+        "logicapps-loops",
+        "logicapps-conditions",
+        "logicapps-error-handling",
+        "logicapps-watermark-paging",
+        "logicapps-http-api",
+        "logicapps-catalog"
+    ],
+    "catalogRefs": [
+        "pattern.P*"
+    ],
+    "decisionTables": [
+        {
+            "id": "CPX-DT-index",
+            "title": "Pattern index",
+            "rows": [
+                {
+                    "id": "P1",
+                    "pattern": "Parallel branches (fan-out / fan-in)"
+                },
+                {
+                    "id": "P2",
+                    "pattern": "Scatter-gather over a collection"
+                },
+                {
+                    "id": "P3",
+                    "pattern": "Batching / aggregation"
+                },
+                {
+                    "id": "P4",
+                    "pattern": "Idempotency / duplicate handling"
+                },
+                {
+                    "id": "P5",
+                    "pattern": "Saga / compensation"
+                },
+                {
+                    "id": "P6",
+                    "pattern": "Content-based routing"
+                },
+                {
+                    "id": "P7",
+                    "pattern": "Validation chain"
+                },
+                {
+                    "id": "P8",
+                    "pattern": "Claim-check (large payloads)"
+                },
+                {
+                    "id": "P9",
+                    "pattern": "Polling with state"
+                },
+                {
+                    "id": "P10",
+                    "pattern": "Retry with backoff beyond built-in"
+                },
+                {
+                    "id": "P11",
+                    "pattern": "Ordering & throttling"
+                },
+                {
+                    "id": "P12",
+                    "pattern": "Long-running / callback"
+                },
+                {
+                    "id": "P13",
+                    "pattern": "Request/response (synchronous)"
+                },
+                {
+                    "id": "P14",
+                    "pattern": "Staggered fan-out to independent child workflows (clock parent)",
+                    "profile": "B"
+                },
+                {
+                    "id": "P15",
+                    "pattern": "Incremental sync with watermark",
+                    "profile": "B"
+                },
+                {
+                    "id": "P16",
+                    "pattern": "Per-item isolation with aggregated result",
+                    "profile": "B"
+                },
+                {
+                    "id": "P17",
+                    "pattern": "Parallel build, sequential publish",
+                    "profile": "B"
+                },
+                {
+                    "id": "P18",
+                    "pattern": "Preview / dry-run switch",
+                    "profile": "B"
+                }
+            ]
+        }
+    ],
+    "rules": [
+        {
+            "id": "CPX-01",
+            "level": "must",
+            "text": "Every pattern still obeys Try/Catch, logging, appsetting and lock-resolution rules."
+        },
+        {
+            "id": "CPX-02",
+            "level": "must",
+            "text": "Name the pattern id next to each step in the Design Brief ('P4 idempotency'); a need outside P1-P18 = state the approach and ask before building."
+        },
+        {
+            "id": "CPX-03",
+            "level": "mustNot",
+            "text": "SetVariable the same variable from two parallel branches."
+        },
+        {
+            "id": "CPX-04",
+            "level": "must",
+            "text": "When branches run in parallel, the Catch error stack covers every failed branch."
+        },
+        {
+            "id": "CPX-05",
+            "level": "must",
+            "text": "Multi-receiver delivery is a requirement change (default: first receiver only); complete the message only after all required receivers succeeded.",
+            "profiles": [
+                "A"
+            ]
+        },
+        {
+            "id": "CPX-06",
+            "level": "must",
+            "text": "Sessions need RequiresSession queues in every env queue.json - confirm with the user.",
+            "profiles": [
+                "A"
+            ]
+        },
+        {
+            "id": "CPX-07",
+            "level": "must",
+            "text": "P14: only for independent children; children must respond on failure and the parent Catch must listen on [FAILED, TIMEDOUT]; keep tunable delays in settings.",
+            "profiles": [
+                "B"
+            ]
+        },
+        {
+            "id": "CPX-08",
+            "level": "must",
+            "text": "P17: whenever concurrent writers target the same artifact, publish sequentially.",
+            "profiles": [
+                "B"
+            ]
+        },
+        {
+            "id": "CPX-09",
+            "level": "must",
+            "text": "P18: put the preview flag check immediately before the first side-effecting action.",
+            "profiles": [
+                "B"
+            ]
+        }
+    ],
+    "checklist": [
+        {
+            "id": "CPX-CL-1",
+            "text": "Parallel branches don't write shared variables"
+        },
+        {
+            "id": "CPX-CL-2",
+            "text": "Every side effect has idempotency or compensation defined"
+        },
+        {
+            "id": "CPX-CL-3",
+            "text": "Lock resolved on every path incl. partial failures (A)"
+        },
+        {
+            "id": "CPX-CL-4",
+            "text": "Error stack covers multiple failures when parallel"
+        },
+        {
+            "id": "CPX-CL-5",
+            "text": "New queues/settings/containers added to all envs"
+        }
+    ],
+    "next": [
+        "design-decomposition",
+        "logicapps-workflow-new"
+    ],
+    "notes": [
+        {
+            "at": "P3. Batching / aggregation",
+            "text": "- Session-based: Service Bus with `RequiresSession` queue; trigger variant for sessions; one run per session. Needs new queue definition (`RequiresSession: true`) in all env `queue.json` - confirm with user."
+        },
+        {
+            "at": "P4. Idempotency / duplicate handling",
+            "text": "- SFTP uploads keep `overWriteFileIfExists: false`; file name embeds correlationId."
+        },
+        {
+            "at": "P7. Validation chain",
+            "text": "Ordered `If`s, each non-recoverable failure exits via the standard business-error branch (Complete -> Logger(Error) -> Terminate 400). Do not nest deeper than 3; flatten with a `Select` that produces an array of failed rules, then one `If` on `length(...) > 0` and log all rule failures in `error.stack`."
+        },
+        {
+            "at": "P11. Ordering & throttling",
+            "text": "Ordered processing: trigger `concurrency.runs: 1` (and sessions if per-key order). Throttle downstream: lower trigger concurrency, or `Foreach` repetitions; honour 429 via retryPolicy codes."
+        },
+        {
+            "at": "P16. Per-item isolation with aggregated result",
+            "text": "`Foreach` -> `Scope_<unit>` -> child/connector calls with `runAfter [Succeeded, Failed, TimedOut]` -> status check -> `AppendToArrayVariable errors { id, stage, details }`; sibling handler on `Scope_<unit>` Failed/TimedOut; after the loop `If length(errors)=0` -> `200` else `502` with `results` + `errors`. Details in `logicapps-http-api` section 5."
+        },
+        {
+            "at": "P17. Parallel build, sequential publish",
+            "text": "Phase A (parallel, `repetitions: 5`) fetches/transforms each unit into a keyed `specs` array; Phase B (`repetitions: 1`) publishes one at a time because each publish is a read-modify-write of the same blob (one deck per program). Use whenever concurrent writers target the same artifact."
+        }
+    ]
+}

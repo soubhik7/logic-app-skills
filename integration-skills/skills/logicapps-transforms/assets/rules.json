@@ -1,0 +1,282 @@
+{
+    "$schema": "../../logicapps-catalog/assets/schema/rules.schema.json",
+    "schemaVersion": 1,
+    "name": "logicapps-transforms",
+    "legacyName": "logicapp-transforms",
+    "group": "logicapps-transforms",
+    "title": "Transforms (decision hub)",
+    "description": "Decision hub for ALL data transformation in Logic Apps Standard - which technique (XSLT, Liquid, Select/Compose expressions, Parse JSON/XML, inline JavaScript, C# script, local .NET function, Azure Function, flat-file/CSV, EDI/IDoc) to use for every format pair (JSON<->XML, JSON->JSON, XML->XML, XML<->JSON, CSV<->JSON/XML, flat file, IDoc, EDI X12/EDIFACT, HL7, Excel, base64/binary), plus the project's XSLT JSON->XML standard, XML->JSON basics and generated-file naming. Use first for any conversion or mapping question, then load the technique skill it points to. Every transform gets sample in/out fixtures and a non-recoverable bad-data path; maps the business maintains live in Artifacts/Maps; the choice and reason are recorded in the Design Brief.",
+    "status": "approved",
+    "since": "1.0.0",
+    "phase": "build",
+    "profiles": [
+        "A",
+        "B"
+    ],
+    "summary": "Which transformation technique for every format pair (XSLT, Liquid, Select/Compose, Parse JSON/XML, inline code, local function, Azure Function, flat file/CSV, EDI/IDoc), the XSLT JSON->XML standard, XML->JSON basics, validation actions and generated-file naming.",
+    "whenToUse": [
+        "Any conversion or mapping question - then load the technique skill it points to"
+    ],
+    "loadFirst": [
+        "standards-project"
+    ],
+    "related": [
+        "design-mapping-spec",
+        "logicapps-transform-xslt",
+        "logicapps-transform-liquid",
+        "logicapps-transform-custom-code",
+        "logicapps-transform-csv-flatfile",
+        "logicapps-transform-edi-idoc",
+        "logicapps-loops",
+        "logicapps-catalog"
+    ],
+    "catalogRefs": [
+        "action.xslt",
+        "action.liquid",
+        "action.select",
+        "action.parseJson",
+        "action.table",
+        "action.flatFileDecoding",
+        "action.flatFileEncoding",
+        "action.xmlValidation",
+        "action.invokeFunction",
+        "expr.pattern.xmlWrapRoot",
+        "expr.pattern.fileNameStamp",
+        "standard.naming.maps"
+    ],
+    "decisionTables": [
+        {
+            "id": "TRF-DT-matrix",
+            "title": "Pick the technique",
+            "rows": [
+                {
+                    "from": "JSON",
+                    "to": "XML (structured, repeats, namespaces)",
+                    "first": "XSLT via Xslt on xml(json(...))",
+                    "alternatives": "Liquid JsonToText for simple templated XML; C# for exotic logic",
+                    "skill": "logicapps-transform-xslt"
+                },
+                {
+                    "from": "XML",
+                    "to": "XML",
+                    "first": "XSLT",
+                    "alternatives": "Liquid XmlToText (simple); Parse XML with schema + Compose",
+                    "skill": "logicapps-transform-xslt"
+                },
+                {
+                    "from": "XML",
+                    "to": "JSON",
+                    "first": "json(xml) + Select flatten",
+                    "alternatives": "XSLT 3.0 xml-to-json; Liquid XmlToJson",
+                    "skill": "logicapps-transform-xslt, logicapps-transform-liquid"
+                },
+                {
+                    "from": "JSON",
+                    "to": "JSON (rename/reshape/filter)",
+                    "first": "Select / Compose / Query",
+                    "alternatives": "Liquid JsonToJson (reviewable template - used by wf-ado-spec-transform); XSLT 3.0; JS for heavy logic",
+                    "skill": "logicapps-loops, logicapps-transform-liquid"
+                },
+                {
+                    "from": "JSON",
+                    "to": "text (email, report, custom format)",
+                    "first": "Liquid JsonToText",
+                    "alternatives": "concat/join/formatDateTime; Compose",
+                    "skill": "logicapps-transform-liquid"
+                },
+                {
+                    "from": "CSV",
+                    "to": "JSON/XML",
+                    "first": "split/Select, or inline JS/C# parser",
+                    "alternatives": "XSLT 3.0 unparsed-text + tokenize; flat-file decode for fixed layouts",
+                    "skill": "logicapps-transform-csv-flatfile"
+                },
+                {
+                    "from": "JSON",
+                    "to": "CSV",
+                    "first": "Create CSV table (Table)",
+                    "alternatives": "Select + join for custom delimiters/quoting",
+                    "skill": "logicapps-transform-csv-flatfile"
+                },
+                {
+                    "from": "fixed-width / delimited flat file",
+                    "to": "XML (and back)",
+                    "first": "Flat File Decoding / Encoding with XSD",
+                    "alternatives": "custom code for irregular layouts",
+                    "skill": "logicapps-transform-csv-flatfile"
+                },
+                {
+                    "from": "SAP IDoc (XML)",
+                    "to": "JSON / target XML",
+                    "first": "SAP built-in connector + XSLT",
+                    "alternatives": "Parse XML with schema",
+                    "skill": "logicapps-transform-edi-idoc"
+                },
+                {
+                    "from": "EDI X12 / EDIFACT",
+                    "to": "XML/JSON",
+                    "first": "Integration Account/B2B decode/encode, then XSLT",
+                    "alternatives": "custom parser only if unsupported",
+                    "skill": "logicapps-transform-edi-idoc"
+                },
+                {
+                    "from": "HL7 / FHIR",
+                    "to": "XML/JSON",
+                    "first": "HL7 connector or custom code, then XSLT/JSON",
+                    "alternatives": "-",
+                    "skill": "logicapps-transform-edi-idoc"
+                },
+                {
+                    "from": "Excel / PDF / binary / zip",
+                    "to": "any",
+                    "first": "Function or custom code; base64 helpers",
+                    "alternatives": "-",
+                    "skill": "logicapps-transform-custom-code"
+                },
+                {
+                    "from": "complex logic, lookups, crypto, regex-heavy, big loops",
+                    "to": "any",
+                    "first": "local .NET function or Azure Function",
+                    "alternatives": "inline JS for small snippets",
+                    "skill": "logicapps-transform-custom-code"
+                },
+                {
+                    "from": "validation only",
+                    "to": "-",
+                    "first": "Parse JSON (schema), XML Validation (XSD)",
+                    "alternatives": "-",
+                    "skill": "this skill"
+                }
+            ]
+        },
+        {
+            "id": "TRF-DT-artifacts",
+            "title": "Where artifacts live (Standard)",
+            "rows": [
+                {
+                    "path": "<app>/Artifacts/Maps/*.xslt|*.liquid",
+                    "purpose": "Xslt and Liquid maps (map.source = LogicApp)"
+                },
+                {
+                    "path": "<app>/Artifacts/Schemas/*.xsd",
+                    "purpose": "XML validation / flat-file / parse-XML schemas"
+                },
+                {
+                    "path": "<app>/<workflow>/<Action>.js|.csx",
+                    "purpose": "inline code files"
+                },
+                {
+                    "path": "functions/ (StarterKit) or src/Functions/",
+                    "purpose": "local .NET custom code project (ADR required)"
+                }
+            ]
+        }
+    ],
+    "rules": [
+        {
+            "id": "TRF-01",
+            "level": "must",
+            "text": "Fewest moving parts wins: expression/Select < Liquid < XSLT < inline code < local function < external Function; escalate only when the lower option can't express the mapping or becomes unreadable."
+        },
+        {
+            "id": "TRF-02",
+            "level": "must",
+            "text": "XML output with namespaces, grouping or repeats -> XSLT, not string concatenation."
+        },
+        {
+            "id": "TRF-03",
+            "level": "must",
+            "text": "Anything the business must review/maintain as a map -> XSLT or Liquid file in Artifacts/Maps (versioned, validated, testable offline)."
+        },
+        {
+            "id": "TRF-04",
+            "level": "must",
+            "text": "Record the choice and reason as an ADR line in the Design Brief."
+        },
+        {
+            "id": "TRF-05",
+            "level": "must",
+            "text": "Every transform gets sample in/out fixtures, a non-recoverable failure path (bad data -> Complete, not DLQ) and a README note."
+        },
+        {
+            "id": "TRF-06",
+            "level": "must",
+            "text": "Validate untrusted input before transforming (ParseJson schema with required/types/nullables; XmlValidation); name validation actions with Validate/Parse/Transform."
+        },
+        {
+            "id": "TRF-07",
+            "level": "must",
+            "text": "JSON->XML via XSLT: wrap in one named root before xml(json(...)); map.source 'LogicApp'; output body() is a string; action name contains Transform; handle 1..n repeats; keys must be valid XML names; optional output with xsl:if normalize-space."
+        },
+        {
+            "id": "TRF-08",
+            "level": "must",
+            "text": "XSLT conventions: declare the version you use (1.0 unless needed); no document()/network; dynamic values via input or Xslt parameters; date/number formatting in XSLT for pure mapping; map changes update README + samples."
+        },
+        {
+            "id": "TRF-09",
+            "level": "must",
+            "text": "Generated file name <DOCTYPE>_<yyyy.MM.dd>_<HH.mm.ss>_<UPPER(correlationId)>.xml in its own Set_GeneratedFileName action (README still says workflowRunId - keep in sync)."
+        },
+        {
+            "id": "TRF-10",
+            "level": "info",
+            "text": "Limits & pitfalls: Xslt content ~50 MB stateful (practical lower); UTF-8 only; BOM can break partners; wrong/absent map name = runtime BadRequest."
+        }
+    ],
+    "checklist": [
+        {
+            "id": "TRF-CL-1",
+            "text": "Technique chosen by the matrix and recorded as ADR"
+        },
+        {
+            "id": "TRF-CL-2",
+            "text": "Map file in Artifacts/Maps; validator finds it"
+        },
+        {
+            "id": "TRF-CL-3",
+            "text": "Fixtures normal/edge/invalid; non-recoverable path"
+        },
+        {
+            "id": "TRF-CL-4",
+            "text": "Action name contains Transform/Validate/Parse"
+        }
+    ],
+    "next": [
+        "the technique skill"
+    ],
+    "notes": [
+        {
+            "at": "JSON -> XML via XSLT (project standard)",
+            "text": "Map file: `src/LogicApp/Artifacts/Maps/<Source>-<Target>-<Entity>.xslt` (e.g. `S4-Zoocent-BillingDocument.xslt`)."
+        },
+        {
+            "at": "JSON -> XML via XSLT (project standard)",
+            "text": "1. Wrap the JSON in a single named root (`{\"BillingDocument\": ...}`) before `xml(json(...))`; `xml()` needs exactly one root. The XSLT matches on that root."
+        },
+        {
+            "at": "JSON -> XML via XSLT (project standard)",
+            "text": "6. Arrays of one element: `xml(json())` turns single-item arrays into a single element - XSLT must handle 1..n (use `for-each` on the element name, not position)."
+        },
+        {
+            "at": "JSON -> XML via XSLT (project standard)",
+            "text": "7. JSON keys must be valid XML names (no spaces, no leading digits, no `@`); sanitise upstream or in a `Select` first."
+        },
+        {
+            "at": "JSON -> XML via XSLT (project standard)",
+            "text": "8. Empty/null nodes become empty elements; use `xsl:if test=\"normalize-space(.)\"` for optional output."
+        },
+        {
+            "at": "XSLT authoring conventions",
+            "text": "and in XSLT `<xsl:param name=\"CorrelationId\"/>`."
+        },
+        {
+            "at": "XSLT authoring conventions",
+            "text": "- Date/number formatting in XSLT (`format-number`, `substring`) rather than in Logic App when it's purely mapping."
+        },
+        {
+            "at": "Generated file naming",
+            "text": "(The README still says `<workflowRunId>`; the workflow uses `correlationId` - keep README in sync when changing.)"
+        }
+    ]
+}

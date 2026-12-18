@@ -1,0 +1,21 @@
+{
+    "id": "<ID>",
+    "title": "<short title>",
+    "patterns": [
+        "<file-to-queue | api-to-queue | sync-proxy | scheduled-pull | pub-sub>"
+    ],
+    "lld": "input/lld.md",
+    "spec": "input/spec.json",
+    "solution": "input/solution.json",
+    "readinessInput": "input/readiness-input.json",
+    "answers": "input/answers.json",
+    "expected": "expected",
+    "acceptance": "acceptance.json",
+    "workflows": [
+        "wf-<name>"
+    ],
+    "reviewStatus": "baseline-unreviewed",
+    "reviewedBy": null,
+    "reviewedOn": null,
+    "createdOn": "<yyyy-mm-dd>"
+}

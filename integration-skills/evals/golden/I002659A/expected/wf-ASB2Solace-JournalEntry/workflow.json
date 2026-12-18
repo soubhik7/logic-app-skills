@@ -1,0 +1,665 @@
+{
+    "definition":  {
+                       "$schema":  "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+                       "contentVersion":  "1.0.0.0",
+                       "actions":  {
+                                       "Initialize_variables":  {
+                                                                    "type":  "InitializeVariable",
+                                                                    "inputs":  {
+                                                                                   "variables":  [
+                                                                                                     {
+                                                                                                         "name":  "LoggingData",
+                                                                                                         "type":  "object"
+                                                                                                     },
+                                                                                                     {
+                                                                                                         "name":  "SourceData",
+                                                                                                         "type":  "object"
+                                                                                                     }
+                                                                                                 ]
+                                                                               },
+                                                                    "runAfter":  {
+
+                                                                                 }
+                                                                },
+                                       "Try":  {
+                                                   "type":  "Scope",
+                                                   "actions":  {
+                                                                   "Set_SourceData":  {
+                                                                                          "type":  "SetVariable",
+                                                                                          "inputs":  {
+                                                                                                         "name":  "SourceData",
+                                                                                                         "value":  {
+                                                                                                                       "businessId":  "@{triggerBody()?[\u0027userProperties\u0027]?[\u0027companyCode\u0027]}",
+                                                                                                                       "messageId":  "@{triggerBody()?[\u0027messageId\u0027]}"
+                                                                                                                   }
+                                                                                                     },
+                                                                                          "runAfter":  {
+
+                                                                                                       }
+                                                                                      },
+                                                                   "Set_LoggingData":  {
+                                                                                           "type":  "SetVariable",
+                                                                                           "inputs":  {
+                                                                                                          "name":  "LoggingData",
+                                                                                                          "value":  {
+                                                                                                                        "correlationId":  "@{coalesce(triggerBody()?[\u0027correlationId\u0027], triggerBody()?[\u0027userProperties\u0027]?[\u0027x-correlation-id\u0027], guid())}",
+                                                                                                                        "businessId":  "@{variables(\u0027SourceData\u0027).businessId}",
+                                                                                                                        "messageId":  "@{variables(\u0027SourceData\u0027).messageId}",
+                                                                                                                        "runId":  "@{workflow()?[\u0027run\u0027]?[\u0027name\u0027]}",
+                                                                                                                        "prevTransactionId":  "@{triggerBody()?[\u0027userProperties\u0027]?[\u0027x-correlation-id\u0027]}",
+                                                                                                                        "logicAppName":  "@{appsetting(\u0027LogicAppName\u0027)}",
+                                                                                                                        "workflowName":  "@{workflow()[\u0027name\u0027]}",
+                                                                                                                        "messageSchema":  "lucernex-je-json",
+                                                                                                                        "mediaType":  "@{appsetting(\u0027Lucernex-MediaType\u0027)}",
+                                                                                                                        "severityInfo":  "@{appsetting(\u0027severityInfo\u0027)}",
+                                                                                                                        "severityError":  "@{appsetting(\u0027severityError\u0027)}",
+                                                                                                                        "environment":  "@{appsetting(\u0027environment\u0027)}",
+                                                                                                                        "currentBusinessAppName":  "@{appsetting(\u0027Lucernex-currentBusinessAppName\u0027)}",
+                                                                                                                        "prevBusinessAppName":  "@{appsetting(\u0027Lucernex-PrevBusinessAppName\u0027)}",
+                                                                                                                        "prevTechAppName":  "@{appsetting(\u0027Lucernex-PrevTechAppName\u0027)}",
+                                                                                                                        "region":  "@{appsetting(\u0027Lucernex-Region\u0027)}",
+                                                                                                                        "serverName":  "@{appsetting(\u0027Lucernex-ServerName\u0027)}",
+                                                                                                                        "source":  "Azure Service Bus",
+                                                                                                                        "destination":  "Solace",
+                                                                                                                        "applicationTimestamp":  "@{utcNow()}"
+                                                                                                                    }
+                                                                                                      },
+                                                                                           "runAfter":  {
+                                                                                                            "Set_SourceData":  [
+                                                                                                                                   "SUCCEEDED"
+                                                                                                                               ]
+                                                                                                        }
+                                                                                       },
+                                                                   "Calling_Logger_Function_-_Message_Received":  {
+                                                                                                                      "type":  "Http",
+                                                                                                                      "inputs":  {
+                                                                                                                                     "method":  "POST",
+                                                                                                                                     "uri":  "@appsetting(\u0027loggerApimURL\u0027)",
+                                                                                                                                     "headers":  {
+                                                                                                                                                     "Ocp-Apim-Subscription-Key":  "@{appsetting(\u0027loggerApim_subscriptionKey\u0027)}",
+                                                                                                                                                     "Content-Type":  "application/json"
+                                                                                                                                                 },
+                                                                                                                                     "body":  {
+                                                                                                                                                  "correlations.correlationId":  "@{variables(\u0027LoggingData\u0027).correlationId}",
+                                                                                                                                                  "correlations.businessId":  "@{variables(\u0027LoggingData\u0027).businessId}",
+                                                                                                                                                  "correlations.messageId":  "@{variables(\u0027LoggingData\u0027).messageId}",
+                                                                                                                                                  "transactionId.current":  "@{variables(\u0027LoggingData\u0027).runId}",
+                                                                                                                                                  "technicalApplicationName.current":  "@{variables(\u0027LoggingData\u0027).logicAppName}",
+                                                                                                                                                  "applicationTimestamp":  "@{variables(\u0027LoggingData\u0027).applicationTimestamp}",
+                                                                                                                                                  "businessMarker":  "Lucernex JE message received from Service Bus",
+                                                                                                                                                  "environment":  "@{variables(\u0027LoggingData\u0027).environment}",
+                                                                                                                                                  "message":  "@{base64(string(setProperty(coalesce(triggerBody()?[\u0027userProperties\u0027], json(\u0027{}\u0027)), \u0027solaceTopic\u0027, concat(appsetting(\u0027Solace-TopicPrefix\u0027), \u0027/\u0027, coalesce(triggerBody()?[\u0027userProperties\u0027]?[\u0027region\u0027], \u0027\u0027), \u0027/\u0027, coalesce(triggerBody()?[\u0027userProperties\u0027]?[\u0027country\u0027], \u0027\u0027), \u0027/na/\u0027, coalesce(triggerBody()?[\u0027userProperties\u0027]?[\u0027segment\u0027], \u0027\u0027)))))}",
+                                                                                                                                                  "messageSchemaName":  "@{variables(\u0027LoggingData\u0027).messageSchema}",
+                                                                                                                                                  "messageSize":  "@{concat(formatNumber(div(length(string(triggerBody())), 1024.0), \u00270.00\u0027), \u0027 KB\u0027)}",
+                                                                                                                                                  "mediaType":  "@{variables(\u0027LoggingData\u0027).mediaType}",
+                                                                                                                                                  "serverName":  "@{variables(\u0027LoggingData\u0027).serverName}",
+                                                                                                                                                  "severity":  "@{variables(\u0027LoggingData\u0027).severityInfo}",
+                                                                                                                                                  "severityDescription":  "@{variables(\u0027LoggingData\u0027).severityInfo}",
+                                                                                                                                                  "technicalMarker":  "@{variables(\u0027LoggingData\u0027).workflowName}",
+                                                                                                                                                  "businessApplicationName.current":  "@{variables(\u0027LoggingData\u0027).currentBusinessAppName}",
+                                                                                                                                                  "additionalProperties.TerminalState":  "InProgress",
+                                                                                                                                                  "additionalProperties.ProcessingState":  "InProgress",
+                                                                                                                                                  "additionalProperties.DeliveryStatus":  "Received"
+                                                                                                                                              },
+                                                                                                                                     "retryPolicy":  {
+                                                                                                                                                         "type":  "none"
+                                                                                                                                                     }
+                                                                                                                                 },
+                                                                                                                      "runtimeConfiguration":  {
+                                                                                                                                                   "contentTransfer":  {
+                                                                                                                                                                           "transferMode":  "Chunked"
+                                                                                                                                                                       }
+                                                                                                                                               },
+                                                                                                                      "runAfter":  {
+                                                                                                                                       "Set_LoggingData":  [
+                                                                                                                                                               "SUCCEEDED"
+                                                                                                                                                           ]
+                                                                                                                                   }
+                                                                                                                  },
+                                                                   "Handle_Logger_Function_Error-Start":  {
+                                                                                                              "type":  "Compose",
+                                                                                                              "inputs":  "Terminator",
+                                                                                                              "runAfter":  {
+                                                                                                                               "Calling_Logger_Function_-_Message_Received":  [
+                                                                                                                                                                                  "FAILED",
+                                                                                                                                                                                  "TIMEDOUT"
+                                                                                                                                                                              ]
+                                                                                                                           }
+                                                                                                          },
+                                                                   "Compose_Solace_Topic":  {
+                                                                                                "type":  "Compose",
+                                                                                                "inputs":  "@{concat(appsetting(\u0027Solace-TopicPrefix\u0027), \u0027/\u0027, triggerBody()?[\u0027userProperties\u0027]?[\u0027region\u0027], \u0027/\u0027, triggerBody()?[\u0027userProperties\u0027]?[\u0027country\u0027], \u0027/na/\u0027, triggerBody()?[\u0027userProperties\u0027]?[\u0027segment\u0027])}",
+                                                                                                "runAfter":  {
+                                                                                                                 "Set_LoggingData":  [
+                                                                                                                                         "SUCCEEDED"
+                                                                                                                                     ]
+                                                                                                             }
+                                                                                            },
+                                                                   "Check_Routing_Properties_Missing":  {
+                                                                                                            "type":  "If",
+                                                                                                            "runAfter":  {
+                                                                                                                             "Compose_Solace_Topic":  [
+                                                                                                                                                          "SUCCEEDED"
+                                                                                                                                                      ]
+                                                                                                                         },
+                                                                                                            "expression":  {
+                                                                                                                               "or":  [
+                                                                                                                                          {
+                                                                                                                                              "equals":  [
+                                                                                                                                                             "@coalesce(triggerBody()?[\u0027userProperties\u0027]?[\u0027region\u0027], \u0027\u0027)",
+                                                                                                                                                             ""
+                                                                                                                                                         ]
+                                                                                                                                          },
+                                                                                                                                          {
+                                                                                                                                              "equals":  [
+                                                                                                                                                             "@coalesce(triggerBody()?[\u0027userProperties\u0027]?[\u0027country\u0027], \u0027\u0027)",
+                                                                                                                                                             ""
+                                                                                                                                                         ]
+                                                                                                                                          },
+                                                                                                                                          {
+                                                                                                                                              "equals":  [
+                                                                                                                                                             "@coalesce(triggerBody()?[\u0027userProperties\u0027]?[\u0027segment\u0027], \u0027\u0027)",
+                                                                                                                                                             ""
+                                                                                                                                                         ]
+                                                                                                                                          }
+                                                                                                                                      ]
+                                                                                                                           },
+                                                                                                            "actions":  {
+                                                                                                                            "Complete_Message_Routing_Missing":  {
+                                                                                                                                                                     "type":  "ServiceProvider",
+                                                                                                                                                                     "inputs":  {
+                                                                                                                                                                                    "parameters":  {
+                                                                                                                                                                                                       "queueName":  "@appsetting(\u0027Lucernex-SourceQueue\u0027)",
+                                                                                                                                                                                                       "lockToken":  "@triggerBody()?[\u0027lockToken\u0027]"
+                                                                                                                                                                                                   },
+                                                                                                                                                                                    "serviceProviderConfiguration":  {
+                                                                                                                                                                                                                         "connectionName":  "serviceBus",
+                                                                                                                                                                                                                         "operationId":  "completeQueueMessageV2",
+                                                                                                                                                                                                                         "serviceProviderId":  "/serviceProviders/serviceBus"
+                                                                                                                                                                                                                     }
+                                                                                                                                                                                },
+                                                                                                                                                                     "runAfter":  {
+
+                                                                                                                                                                                  }
+                                                                                                                                                                 },
+                                                                                                                            "Calling_Logger_Function_-_Routing_Missing":  {
+                                                                                                                                                                              "type":  "Http",
+                                                                                                                                                                              "inputs":  {
+                                                                                                                                                                                             "method":  "POST",
+                                                                                                                                                                                             "uri":  "@appsetting(\u0027loggerApimURL\u0027)",
+                                                                                                                                                                                             "headers":  {
+                                                                                                                                                                                                             "Ocp-Apim-Subscription-Key":  "@{appsetting(\u0027loggerApim_subscriptionKey\u0027)}",
+                                                                                                                                                                                                             "Content-Type":  "application/json"
+                                                                                                                                                                                                         },
+                                                                                                                                                                                             "body":  {
+                                                                                                                                                                                                          "correlations.correlationId":  "@{variables(\u0027LoggingData\u0027).correlationId}",
+                                                                                                                                                                                                          "correlations.businessId":  "@{variables(\u0027LoggingData\u0027).businessId}",
+                                                                                                                                                                                                          "correlations.messageId":  "@{variables(\u0027LoggingData\u0027).messageId}",
+                                                                                                                                                                                                          "transactionId.current":  "@{variables(\u0027LoggingData\u0027).runId}",
+                                                                                                                                                                                                          "technicalApplicationName.current":  "@{variables(\u0027LoggingData\u0027).logicAppName}",
+                                                                                                                                                                                                          "businessMarker":  "Lucernex JE not published - region, country or segment missing on the message",
+                                                                                                                                                                                                          "environment":  "@{variables(\u0027LoggingData\u0027).environment}",
+                                                                                                                                                                                                          "message":  "@{base64(string(coalesce(triggerBody()?[\u0027userProperties\u0027], json(\u0027{}\u0027))))}",
+                                                                                                                                                                                                          "messageSchemaName":  "@{variables(\u0027LoggingData\u0027).messageSchema}",
+                                                                                                                                                                                                          "mediaType":  "@{variables(\u0027LoggingData\u0027).mediaType}",
+                                                                                                                                                                                                          "serverName":  "@{variables(\u0027LoggingData\u0027).serverName}",
+                                                                                                                                                                                                          "severity":  "@{variables(\u0027LoggingData\u0027).severityError}",
+                                                                                                                                                                                                          "severityDescription":  "@{variables(\u0027LoggingData\u0027).severityError}",
+                                                                                                                                                                                                          "technicalMarker":  "@{variables(\u0027LoggingData\u0027).workflowName}",
+                                                                                                                                                                                                          "additionalProperties.TerminalState":  "Error",
+                                                                                                                                                                                                          "additionalProperties.ProcessingState":  "Error",
+                                                                                                                                                                                                          "additionalProperties.DeliveryStatus":  "Failed",
+                                                                                                                                                                                                          "additionalProperties.error.action":  "Check_Routing_Properties_Missing",
+                                                                                                                                                                                                          "additionalProperties.error.message":  "Region, country or segment missing on the Service Bus message"
+                                                                                                                                                                                                      },
+                                                                                                                                                                                             "retryPolicy":  {
+                                                                                                                                                                                                                 "type":  "none"
+                                                                                                                                                                                                             }
+                                                                                                                                                                                         },
+                                                                                                                                                                              "runtimeConfiguration":  {
+                                                                                                                                                                                                           "contentTransfer":  {
+                                                                                                                                                                                                                                   "transferMode":  "Chunked"
+                                                                                                                                                                                                                               }
+                                                                                                                                                                                                       },
+                                                                                                                                                                              "runAfter":  {
+                                                                                                                                                                                               "Complete_Message_Routing_Missing":  [
+                                                                                                                                                                                                                                        "SUCCEEDED",
+                                                                                                                                                                                                                                        "FAILED",
+                                                                                                                                                                                                                                        "TIMEDOUT"
+                                                                                                                                                                                                                                    ]
+                                                                                                                                                                                           }
+                                                                                                                                                                          },
+                                                                                                                            "Handle_Logger_Function_Error-Routing_Missing":  {
+                                                                                                                                                                                 "type":  "Compose",
+                                                                                                                                                                                 "inputs":  "Terminator",
+                                                                                                                                                                                 "runAfter":  {
+                                                                                                                                                                                                  "Calling_Logger_Function_-_Routing_Missing":  [
+                                                                                                                                                                                                                                                    "FAILED",
+                                                                                                                                                                                                                                                    "TIMEDOUT"
+                                                                                                                                                                                                                                                ]
+                                                                                                                                                                                              }
+                                                                                                                                                                             },
+                                                                                                                            "Terminate_Routing_Missing":  {
+                                                                                                                                                              "type":  "Terminate",
+                                                                                                                                                              "inputs":  {
+                                                                                                                                                                             "runStatus":  "Failed",
+                                                                                                                                                                             "runError":  {
+                                                                                                                                                                                              "code":  "400",
+                                                                                                                                                                                              "message":  "Region, country or segment missing on the Service Bus message"
+                                                                                                                                                                                          }
+                                                                                                                                                                         },
+                                                                                                                                                              "runAfter":  {
+                                                                                                                                                                               "Calling_Logger_Function_-_Routing_Missing":  [
+                                                                                                                                                                                                                                 "SUCCEEDED",
+                                                                                                                                                                                                                                 "FAILED",
+                                                                                                                                                                                                                                 "TIMEDOUT"
+                                                                                                                                                                                                                             ]
+                                                                                                                                                                           }
+                                                                                                                                                          }
+                                                                                                                        },
+                                                                                                            "else":  {
+                                                                                                                         "actions":  {
+
+                                                                                                                                     }
+                                                                                                                     }
+                                                                                                        },
+                                                                   "Lookup_Account_Mapping_Via_BAI":  {
+                                                                                                          "type":  "Http",
+                                                                                                          "inputs":  {
+                                                                                                                         "method":  "GET",
+                                                                                                                         "uri":  "@concat(appsetting(\u0027BAI-LookupBaseUrl\u0027), \u0027\u003cTODO:BAI route for GL account mapping (mapping table owned by middleware team, sheet row 18)\u003e\u0027)",
+                                                                                                                         "headers":  {
+                                                                                                                                         "Content-Type":  "application/json",
+                                                                                                                                         "Ocp-Apim-Subscription-Key":  "@{appsetting(\u0027BAI-SubscriptionKey\u0027)}"
+                                                                                                                                     },
+                                                                                                                         "retryPolicy":  {
+                                                                                                                                             "type":  "fixed",
+                                                                                                                                             "count":  3,
+                                                                                                                                             "interval":  "PT10S",
+                                                                                                                                             "httpStatusCodes":  [
+                                                                                                                                                                     429,
+                                                                                                                                                                     500,
+                                                                                                                                                                     502,
+                                                                                                                                                                     503,
+                                                                                                                                                                     504,
+                                                                                                                                                                     408
+                                                                                                                                                                 ]
+                                                                                                                                         }
+                                                                                                                     },
+                                                                                                          "runAfter":  {
+                                                                                                                           "Check_Routing_Properties_Missing":  [
+                                                                                                                                                                    "SUCCEEDED"
+                                                                                                                                                                ]
+                                                                                                                       },
+                                                                                                          "runtimeConfiguration":  {
+                                                                                                                                       "contentTransfer":  {
+                                                                                                                                                               "transferMode":  "Chunked"
+                                                                                                                                                           }
+                                                                                                                                   }
+                                                                                                      },
+                                                                   "Compose_Journal_Entry_Rows":  {
+                                                                                                      "type":  "Compose",
+                                                                                                      "inputs":  "@if(startsWith(trim(string(coalesce(triggerBody()?[\u0027contentData\u0027]?[\u0027Row\u0027], json(\u0027[]\u0027)))), \u0027[\u0027), coalesce(triggerBody()?[\u0027contentData\u0027]?[\u0027Row\u0027], json(\u0027[]\u0027)), createArray(triggerBody()?[\u0027contentData\u0027]?[\u0027Row\u0027]))",
+                                                                                                      "runAfter":  {
+                                                                                                                       "Lookup_Account_Mapping_Via_BAI":  [
+                                                                                                                                                              "SUCCEEDED"
+                                                                                                                                                          ]
+                                                                                                                   }
+                                                                                                  },
+                                                                   "Transform_JE_To_Intermediate_Liquid":  {
+                                                                                                               "type":  "Liquid",
+                                                                                                               "kind":  "JsonToJson",
+                                                                                                               "inputs":  {
+                                                                                                                              "content":  "@json(concat(\u0027{\"header\":\u0027, string(triggerBody()?[\u0027contentData\u0027]), \u0027,\"rows\":\u0027, string(outputs(\u0027Compose_Journal_Entry_Rows\u0027)), \u0027,\"accountMapping\":\u0027, string(coalesce(body(\u0027Lookup_Account_Mapping_Via_BAI\u0027), json(\u0027[]\u0027))), \u0027}\u0027))",
+                                                                                                                              "map":  {
+                                                                                                                                          "source":  "LogicApp",
+                                                                                                                                          "name":  "lucernex-je-to-intermediate.liquid"
+                                                                                                                                      }
+                                                                                                                          },
+                                                                                                               "runAfter":  {
+                                                                                                                                "Compose_Journal_Entry_Rows":  [
+                                                                                                                                                                   "SUCCEEDED"
+                                                                                                                                                               ]
+                                                                                                                            }
+                                                                                                           },
+                                                                   "Transform_JE_To_S4_Xslt":  {
+                                                                                                   "type":  "Xslt",
+                                                                                                   "inputs":  {
+                                                                                                                  "content":  "@xml(json(concat(\u0027{\"JournalEntry\":\u0027, string(body(\u0027Transform_JE_To_Intermediate_Liquid\u0027)), \u0027}\u0027)))",
+                                                                                                                  "map":  {
+                                                                                                                              "source":  "LogicApp",
+                                                                                                                              "name":  "Lucernex-S4-JournalEntry.xslt"
+                                                                                                                          }
+                                                                                                              },
+                                                                                                   "runAfter":  {
+                                                                                                                    "Transform_JE_To_Intermediate_Liquid":  [
+                                                                                                                                                                "SUCCEEDED"
+                                                                                                                                                            ]
+                                                                                                                }
+                                                                                               },
+                                                                   "Publish_To_Solace":  {
+                                                                                             "type":  "Http",
+                                                                                             "inputs":  {
+                                                                                                            "method":  "POST",
+                                                                                                            "uri":  "@{concat(appsetting(\u0027Solace-BaseUrl\u0027), outputs(\u0027Compose_Solace_Topic\u0027))}",
+                                                                                                            "headers":  {
+                                                                                                                            "Content-Type":  "application/xml",
+                                                                                                                            "Solace-Delivery-Mode":  "Persistent",
+                                                                                                                            "System_Instance":  "@{coalesce(triggerBody()?[\u0027userProperties\u0027]?[\u0027System_Instance\u0027], \u0027\u0027)}",
+                                                                                                                            "x-correlation-id":  "@{coalesce(triggerBody()?[\u0027correlationId\u0027], \u0027\u0027)}"
+                                                                                                                        },
+                                                                                                            "authentication":  {
+                                                                                                                                   "type":  "Basic",
+                                                                                                                                   "username":  "@{appsetting(\u0027Solace-Username\u0027)}",
+                                                                                                                                   "password":  "@{appsetting(\u0027Solace-Password\u0027)}"
+                                                                                                                               },
+                                                                                                            "body":  "@body(\u0027Transform_JE_To_S4_Xslt\u0027)",
+                                                                                                            "retryPolicy":  {
+                                                                                                                                "type":  "exponential",
+                                                                                                                                "count":  4,
+                                                                                                                                "interval":  "PT10S"
+                                                                                                                            }
+                                                                                                        },
+                                                                                             "runtimeConfiguration":  {
+                                                                                                                          "secureData":  {
+                                                                                                                                             "properties":  [
+                                                                                                                                                                "inputs"
+                                                                                                                                                            ]
+                                                                                                                                         }
+                                                                                                                      },
+                                                                                             "runAfter":  {
+                                                                                                              "Transform_JE_To_S4_Xslt":  [
+                                                                                                                                              "SUCCEEDED"
+                                                                                                                                          ]
+                                                                                                          }
+                                                                                         },
+                                                                   "Complete_the_message_in_a_queue":  {
+                                                                                                           "type":  "ServiceProvider",
+                                                                                                           "inputs":  {
+                                                                                                                          "parameters":  {
+                                                                                                                                             "queueName":  "@appsetting(\u0027Lucernex-SourceQueue\u0027)",
+                                                                                                                                             "lockToken":  "@triggerBody()?[\u0027lockToken\u0027]"
+                                                                                                                                         },
+                                                                                                                          "serviceProviderConfiguration":  {
+                                                                                                                                                               "connectionName":  "serviceBus",
+                                                                                                                                                               "operationId":  "completeQueueMessageV2",
+                                                                                                                                                               "serviceProviderId":  "/serviceProviders/serviceBus"
+                                                                                                                                                           }
+                                                                                                                      },
+                                                                                                           "runAfter":  {
+                                                                                                                            "Publish_To_Solace":  [
+                                                                                                                                                      "SUCCEEDED"
+                                                                                                                                                  ]
+                                                                                                                        }
+                                                                                                       },
+                                                                   "Calling_Logger_Function_-_Message_Delivered_Success":  {
+                                                                                                                               "type":  "Http",
+                                                                                                                               "inputs":  {
+                                                                                                                                              "method":  "POST",
+                                                                                                                                              "uri":  "@appsetting(\u0027loggerApimURL\u0027)",
+                                                                                                                                              "headers":  {
+                                                                                                                                                              "Ocp-Apim-Subscription-Key":  "@{appsetting(\u0027loggerApim_subscriptionKey\u0027)}",
+                                                                                                                                                              "Content-Type":  "application/json"
+                                                                                                                                                          },
+                                                                                                                                              "body":  {
+                                                                                                                                                           "correlations.correlationId":  "@{variables(\u0027LoggingData\u0027).correlationId}",
+                                                                                                                                                           "correlations.businessId":  "@{variables(\u0027LoggingData\u0027).businessId}",
+                                                                                                                                                           "correlations.messageId":  "@{variables(\u0027LoggingData\u0027).messageId}",
+                                                                                                                                                           "transactionId.current":  "@{variables(\u0027LoggingData\u0027).runId}",
+                                                                                                                                                           "technicalApplicationName.current":  "@{variables(\u0027LoggingData\u0027).logicAppName}",
+                                                                                                                                                           "businessMarker":  "Lucernex JE published to Solace regional topic",
+                                                                                                                                                           "environment":  "@{variables(\u0027LoggingData\u0027).environment}",
+                                                                                                                                                           "message":  "@{base64(string(setProperty(coalesce(triggerBody()?[\u0027userProperties\u0027], json(\u0027{}\u0027)), \u0027solaceTopic\u0027, concat(appsetting(\u0027Solace-TopicPrefix\u0027), \u0027/\u0027, coalesce(triggerBody()?[\u0027userProperties\u0027]?[\u0027region\u0027], \u0027\u0027), \u0027/\u0027, coalesce(triggerBody()?[\u0027userProperties\u0027]?[\u0027country\u0027], \u0027\u0027), \u0027/na/\u0027, coalesce(triggerBody()?[\u0027userProperties\u0027]?[\u0027segment\u0027], \u0027\u0027)))))}",
+                                                                                                                                                           "messageSchemaName":  "@{variables(\u0027LoggingData\u0027).messageSchema}",
+                                                                                                                                                           "messageSize":  "@{concat(formatNumber(div(length(string(triggerBody())), 1024.0), \u00270.00\u0027), \u0027 KB\u0027)}",
+                                                                                                                                                           "mediaType":  "@{variables(\u0027LoggingData\u0027).mediaType}",
+                                                                                                                                                           "serverName":  "@{variables(\u0027LoggingData\u0027).serverName}",
+                                                                                                                                                           "severity":  "@{variables(\u0027LoggingData\u0027).severityInfo}",
+                                                                                                                                                           "severityDescription":  "@{variables(\u0027LoggingData\u0027).severityInfo}",
+                                                                                                                                                           "technicalMarker":  "@{variables(\u0027LoggingData\u0027).workflowName}",
+                                                                                                                                                           "additionalProperties.TerminalState":  "Completed",
+                                                                                                                                                           "additionalProperties.ProcessingState":  "Completed",
+                                                                                                                                                           "additionalProperties.DeliveryStatus":  "Delivered"
+                                                                                                                                                       },
+                                                                                                                                              "retryPolicy":  {
+                                                                                                                                                                  "type":  "none"
+                                                                                                                                                              }
+                                                                                                                                          },
+                                                                                                                               "runtimeConfiguration":  {
+                                                                                                                                                            "contentTransfer":  {
+                                                                                                                                                                                    "transferMode":  "Chunked"
+                                                                                                                                                                                }
+                                                                                                                                                        },
+                                                                                                                               "runAfter":  {
+                                                                                                                                                "Complete_the_message_in_a_queue":  [
+                                                                                                                                                                                        "SUCCEEDED"
+                                                                                                                                                                                    ]
+                                                                                                                                            }
+                                                                                                                           },
+                                                                   "Handle_Logger_Function_Error-Success":  {
+                                                                                                                "type":  "Compose",
+                                                                                                                "inputs":  "Terminator",
+                                                                                                                "runAfter":  {
+                                                                                                                                 "Calling_Logger_Function_-_Message_Delivered_Success":  [
+                                                                                                                                                                                             "FAILED",
+                                                                                                                                                                                             "TIMEDOUT"
+                                                                                                                                                                                         ]
+                                                                                                                             }
+                                                                                                            }
+                                                               },
+                                                   "runAfter":  {
+                                                                    "Initialize_variables":  [
+                                                                                                 "SUCCEEDED"
+                                                                                             ]
+                                                                }
+                                               },
+                                       "Catch":  {
+                                                     "type":  "Scope",
+                                                     "actions":  {
+                                                                     "Filter_Try_Scope_Errors":  {
+                                                                                                     "type":  "Query",
+                                                                                                     "inputs":  {
+                                                                                                                    "from":  "@result(\u0027Try\u0027)",
+                                                                                                                    "where":  "@and(equals(item()?[\u0027status\u0027], \u0027Failed\u0027), not(contains(item()?[\u0027name\u0027], \u0027Calling_Logger_Function\u0027)), not(contains(coalesce(item()?[\u0027error\u0027]?[\u0027message\u0027],\u0027\u0027),\u0027No dependent actions succeeded\u0027)))"
+                                                                                                                },
+                                                                                                     "runAfter":  {
+
+                                                                                                                  }
+                                                                                                 },
+                                                                     "Format_Error_Message":  {
+                                                                                                  "type":  "Select",
+                                                                                                  "inputs":  {
+                                                                                                                 "from":  "@body(\u0027Filter_Try_Scope_Errors\u0027)",
+                                                                                                                 "select":  {
+                                                                                                                                "action":  "@item()?[\u0027name\u0027]",
+                                                                                                                                "errorResult":  "@item()"
+                                                                                                                            }
+                                                                                                             },
+                                                                                                  "runAfter":  {
+                                                                                                                   "Filter_Try_Scope_Errors":  [
+                                                                                                                                                   "SUCCEEDED"
+                                                                                                                                               ]
+                                                                                                               }
+                                                                                              },
+                                                                     "Calling_Logger_Function_-_Error2":  {
+                                                                                                              "type":  "Http",
+                                                                                                              "inputs":  {
+                                                                                                                             "method":  "POST",
+                                                                                                                             "uri":  "@appsetting(\u0027loggerApimURL\u0027)",
+                                                                                                                             "headers":  {
+                                                                                                                                             "Ocp-Apim-Subscription-Key":  "@{appsetting(\u0027loggerApim_subscriptionKey\u0027)}",
+                                                                                                                                             "Content-Type":  "application/json"
+                                                                                                                                         },
+                                                                                                                             "body":  {
+                                                                                                                                          "correlations.correlationId":  "@{variables(\u0027LoggingData\u0027).correlationId}",
+                                                                                                                                          "correlations.businessId":  "@{variables(\u0027LoggingData\u0027).businessId}",
+                                                                                                                                          "correlations.messageId":  "@{variables(\u0027LoggingData\u0027).messageId}",
+                                                                                                                                          "transactionId.current":  "@{variables(\u0027LoggingData\u0027).runId}",
+                                                                                                                                          "technicalApplicationName.current":  "@{variables(\u0027LoggingData\u0027).logicAppName}",
+                                                                                                                                          "businessMarker":  "Lucernex JE publish to Solace failed",
+                                                                                                                                          "environment":  "@{variables(\u0027LoggingData\u0027).environment}",
+                                                                                                                                          "message":  "@{base64(string(setProperty(coalesce(triggerBody()?[\u0027userProperties\u0027], json(\u0027{}\u0027)), \u0027solaceTopic\u0027, concat(appsetting(\u0027Solace-TopicPrefix\u0027), \u0027/\u0027, coalesce(triggerBody()?[\u0027userProperties\u0027]?[\u0027region\u0027], \u0027\u0027), \u0027/\u0027, coalesce(triggerBody()?[\u0027userProperties\u0027]?[\u0027country\u0027], \u0027\u0027), \u0027/na/\u0027, coalesce(triggerBody()?[\u0027userProperties\u0027]?[\u0027segment\u0027], \u0027\u0027)))))}",
+                                                                                                                                          "messageSchemaName":  "@{variables(\u0027LoggingData\u0027).messageSchema}",
+                                                                                                                                          "mediaType":  "@{variables(\u0027LoggingData\u0027).mediaType}",
+                                                                                                                                          "serverName":  "@{variables(\u0027LoggingData\u0027).serverName}",
+                                                                                                                                          "severity":  "@{variables(\u0027LoggingData\u0027).severityError}",
+                                                                                                                                          "severityDescription":  "@{variables(\u0027LoggingData\u0027).severityError}",
+                                                                                                                                          "technicalMarker":  "@{variables(\u0027LoggingData\u0027).workflowName}",
+                                                                                                                                          "additionalProperties.TerminalState":  "Error",
+                                                                                                                                          "additionalProperties.ProcessingState":  "Error",
+                                                                                                                                          "additionalProperties.DeliveryStatus":  "Failed",
+                                                                                                                                          "additionalProperties.error.action":  "@{coalesce(body(\u0027Format_Error_Message\u0027)?[0]?[\u0027action\u0027], \u0027unknown\u0027)}",
+                                                                                                                                          "additionalProperties.error.message":  "@{coalesce(body(\u0027Format_Error_Message\u0027)?[0]?[\u0027errorResult\u0027]?[\u0027error\u0027]?[\u0027message\u0027], \u0027unknown\u0027)}"
+                                                                                                                                      },
+                                                                                                                             "retryPolicy":  {
+                                                                                                                                                 "type":  "none"
+                                                                                                                                             }
+                                                                                                                         },
+                                                                                                              "runtimeConfiguration":  {
+                                                                                                                                           "contentTransfer":  {
+                                                                                                                                                                   "transferMode":  "Chunked"
+                                                                                                                                                               }
+                                                                                                                                       },
+                                                                                                              "runAfter":  {
+                                                                                                                               "Format_Error_Message":  [
+                                                                                                                                                            "SUCCEEDED"
+                                                                                                                                                        ]
+                                                                                                                           }
+                                                                                                          },
+                                                                     "Handle_Logger_Function_Error-Error":  {
+                                                                                                                "type":  "Compose",
+                                                                                                                "inputs":  "Terminator",
+                                                                                                                "runAfter":  {
+                                                                                                                                 "Calling_Logger_Function_-_Error2":  [
+                                                                                                                                                                          "FAILED",
+                                                                                                                                                                          "TIMEDOUT"
+                                                                                                                                                                      ]
+                                                                                                                             }
+                                                                                                            },
+                                                                     "Condition-Check_Recoverable_Error":  {
+                                                                                                               "type":  "If",
+                                                                                                               "expression":  {
+                                                                                                                                  "or":  [
+                                                                                                                                             {
+                                                                                                                                                 "equals":  [
+                                                                                                                                                                "@coalesce(body(\u0027Format_Error_Message\u0027)?[0]?[\u0027errorResult\u0027]?[\u0027outputs\u0027]?[\u0027statusCode\u0027], 500)",
+                                                                                                                                                                400
+                                                                                                                                                            ]
+                                                                                                                                             },
+                                                                                                                                             {
+                                                                                                                                                 "contains":  [
+                                                                                                                                                                  "@coalesce(body(\u0027Format_Error_Message\u0027)?[0]?[\u0027errorResult\u0027]?[\u0027error\u0027]?[\u0027message\u0027], \u0027\u0027)",
+                                                                                                                                                                  "BadRequest"
+                                                                                                                                                              ]
+                                                                                                                                             }
+                                                                                                                                         ]
+                                                                                                                              },
+                                                                                                               "actions":  {
+                                                                                                                               "Complete_the_message_in_a_queue_-_Non_Recoverable":  {
+                                                                                                                                                                                         "type":  "ServiceProvider",
+                                                                                                                                                                                         "inputs":  {
+                                                                                                                                                                                                        "parameters":  {
+                                                                                                                                                                                                                           "queueName":  "@appsetting(\u0027Lucernex-SourceQueue\u0027)",
+                                                                                                                                                                                                                           "lockToken":  "@triggerBody()?[\u0027lockToken\u0027]"
+                                                                                                                                                                                                                       },
+                                                                                                                                                                                                        "serviceProviderConfiguration":  {
+                                                                                                                                                                                                                                             "connectionName":  "serviceBus",
+                                                                                                                                                                                                                                             "operationId":  "completeQueueMessageV2",
+                                                                                                                                                                                                                                             "serviceProviderId":  "/serviceProviders/serviceBus"
+                                                                                                                                                                                                                                         }
+                                                                                                                                                                                                    },
+                                                                                                                                                                                         "runAfter":  {
+
+                                                                                                                                                                                                      }
+                                                                                                                                                                                     }
+                                                                                                                           },
+                                                                                                               "else":  {
+                                                                                                                            "actions":  {
+                                                                                                                                            "Dead-letter_the_message_in_a_queue":  {
+                                                                                                                                                                                       "type":  "ServiceProvider",
+                                                                                                                                                                                       "inputs":  {
+                                                                                                                                                                                                      "parameters":  {
+                                                                                                                                                                                                                         "queueName":  "@appsetting(\u0027Lucernex-SourceQueue\u0027)",
+                                                                                                                                                                                                                         "lockToken":  "@triggerBody()?[\u0027lockToken\u0027]",
+                                                                                                                                                                                                                         "deadLetterReason":  "@coalesce(body(\u0027Format_Error_Message\u0027)?[0]?[\u0027action\u0027], \u0027UnknownError\u0027)",
+                                                                                                                                                                                                                         "deadLetterErrorDescription":  "@{slice(string(setProperty(setProperty(setProperty(setProperty(setProperty(coalesce(triggerBody()?[\u0027userProperties\u0027], json(\u0027{}\u0027)), \u0027error\u0027, coalesce(body(\u0027Format_Error_Message\u0027)?[0]?[\u0027errorResult\u0027]?[\u0027error\u0027]?[\u0027message\u0027], \u0027No details\u0027)), \u0027deliveryCount\u0027, coalesce(triggerBody()?[\u0027deliveryCount\u0027], 0)), \u0027messageId\u0027, coalesce(triggerBody()?[\u0027messageId\u0027], \u0027\u0027)), \u0027correlationId\u0027, coalesce(triggerBody()?[\u0027correlationId\u0027], \u0027\u0027)), \u0027solaceTopic\u0027, concat(appsetting(\u0027Solace-TopicPrefix\u0027), \u0027/\u0027, coalesce(triggerBody()?[\u0027userProperties\u0027]?[\u0027region\u0027], \u0027\u0027), \u0027/\u0027, coalesce(triggerBody()?[\u0027userProperties\u0027]?[\u0027country\u0027], \u0027\u0027), \u0027/na/\u0027, coalesce(triggerBody()?[\u0027userProperties\u0027]?[\u0027segment\u0027], \u0027\u0027)))), 0, 3700)}"
+                                                                                                                                                                                                                     },
+                                                                                                                                                                                                      "serviceProviderConfiguration":  {
+                                                                                                                                                                                                                                           "connectionName":  "serviceBus",
+                                                                                                                                                                                                                                           "operationId":  "deadLetterQueueMessageV2",
+                                                                                                                                                                                                                                           "serviceProviderId":  "/serviceProviders/serviceBus"
+                                                                                                                                                                                                                                       }
+                                                                                                                                                                                                  },
+                                                                                                                                                                                       "runAfter":  {
+
+                                                                                                                                                                                                    }
+                                                                                                                                                                                   }
+                                                                                                                                        }
+                                                                                                                        },
+                                                                                                               "runAfter":  {
+                                                                                                                                "Handle_Logger_Function_Error-Error":  [
+                                                                                                                                                                           "SUCCEEDED",
+                                                                                                                                                                           "FAILED",
+                                                                                                                                                                           "TIMEDOUT"
+                                                                                                                                                                       ]
+                                                                                                                            }
+                                                                                                           },
+                                                                     "Terminate":  {
+                                                                                       "type":  "Terminate",
+                                                                                       "inputs":  {
+                                                                                                      "runStatus":  "Failed",
+                                                                                                      "runError":  {
+                                                                                                                       "code":  "@coalesce(body(\u0027Format_Error_Message\u0027)?[0]?[\u0027errorResult\u0027]?[\u0027outputs\u0027]?[\u0027statusCode\u0027], 500)",
+                                                                                                                       "message":  "@{concat(\u0027{errType:\u0027, coalesce(body(\u0027Format_Error_Message\u0027)?[0]?[\u0027action\u0027],\u0027unknown\u0027), \u0027 desc:\u0027, coalesce(body(\u0027Format_Error_Message\u0027)?[0]?[\u0027errorResult\u0027]?[\u0027error\u0027]?[\u0027message\u0027],\u0027unknown\u0027), \u0027}\u0027)}"
+                                                                                                                   }
+                                                                                                  },
+                                                                                       "runAfter":  {
+                                                                                                        "Calling_Logger_Function_-_Error2":  [
+                                                                                                                                                 "SUCCEEDED",
+                                                                                                                                                 "FAILED",
+                                                                                                                                                 "TIMEDOUT"
+                                                                                                                                             ],
+                                                                                                        "Condition-Check_Recoverable_Error":  [
+                                                                                                                                                  "SUCCEEDED",
+                                                                                                                                                  "FAILED",
+                                                                                                                                                  "TIMEDOUT",
+                                                                                                                                                  "SKIPPED"
+                                                                                                                                              ]
+                                                                                                    }
+                                                                                   }
+                                                                 },
+                                                     "runAfter":  {
+                                                                      "Try":  [
+                                                                                  "FAILED",
+                                                                                  "TIMEDOUT"
+                                                                              ]
+                                                                  }
+                                                 }
+                                   },
+                       "outputs":  {
+
+                                   },
+                       "triggers":  {
+                                        "When_messages_are_available_in_a_queue_(peek-lock)":  {
+                                                                                                   "type":  "ServiceProvider",
+                                                                                                   "inputs":  {
+                                                                                                                  "parameters":  {
+                                                                                                                                     "queueName":  "@appsetting(\u0027Lucernex-SourceQueue\u0027)"
+                                                                                                                                 },
+                                                                                                                  "serviceProviderConfiguration":  {
+                                                                                                                                                       "connectionName":  "serviceBus",
+                                                                                                                                                       "operationId":  "peekLockQueueMessagesV2",
+                                                                                                                                                       "serviceProviderId":  "/serviceProviders/serviceBus"
+                                                                                                                                                   }
+                                                                                                              },
+                                                                                                   "runtimeConfiguration":  {
+                                                                                                                                "concurrency":  {
+                                                                                                                                                    "runs":  1
+                                                                                                                                                }
+                                                                                                                            },
+                                                                                                   "splitOn":  "@triggerOutputs()?[\u0027body\u0027]"
+                                                                                               }
+                                    }
+                   },
+    "kind":  "stateful"
+}

@@ -1,0 +1,122 @@
+{
+  "schemaVersion": 1,
+  "skill": "logicapps-sync-proxy",
+  "reviewStatus": "draft",
+  "note": "Generated from whenToUse / description / decision tables (should) and notFor / nearest skills / off-domain (should_not). A skill owner reviews, edits and sets reviewStatus to reviewed.",
+  "thresholds": {
+    "shouldPickRate": 0.8,
+    "shouldNotPickRate": 0.2
+  },
+  "should": [
+    {
+      "id": "S01",
+      "prompt": "Help me with this: request/response integrations such as sales-order recalculation or material-availability lookups."
+    },
+    {
+      "id": "S02",
+      "prompt": "Help me decide: Error -> HTTP status mapping (Design Brief error matrix) - for my Sync API Proxy Workflow (APIM -> Logic App -> backend -> response) work."
+    },
+    {
+      "id": "S03",
+      "prompt": "Help me with this: request trigger with JSON schema (invalid -> 400 automatically); APIM validates subscription/JWT; Logic App access restricted to APIM."
+    },
+    {
+      "id": "S04",
+      "prompt": "Help me with this: set_SourceData/Set_LoggingData: business key + correlation id from triggerOutputs()['headers']['x-correlation-id'] (fallback guid()); logger Received."
+    },
+    {
+      "id": "S05",
+      "prompt": "Help me with this: optional lookup (Lookup API / SQL) for reference data used by the map."
+    },
+    {
+      "id": "S06",
+      "prompt": "Help me with this: transform_Request_Using_Liquid (edge -> backend contract), kind JsonToJson."
+    },
+    {
+      "id": "S07",
+      "prompt": "Build the sync api facade pattern for this integration."
+    },
+    {
+      "id": "S08",
+      "prompt": "What does the project standard say here: Bound by the ~230 s Request timeout: keep it short?"
+    },
+    {
+      "id": "S09",
+      "prompt": "What does the project standard say here: Catch: log Error, Response with the mapped status and a sanitized body, then Terminate Failed?"
+    },
+    {
+      "id": "S10",
+      "prompt": "What does the project standard say here: Handle Service Bus locks in sync flows (no peek-lock)?"
+    },
+    {
+      "id": "S11",
+      "prompt": "What does the project standard say here: Echo backend error bodies or tokens to callers?"
+    },
+    {
+      "id": "S12",
+      "prompt": "What does the project standard say here: Pass through only whitelisted headers?"
+    }
+  ],
+  "should_not": [
+    {
+      "id": "N01",
+      "prompt": "Help me with this: a workflow is triggered by an HTTP request (API, child workflow, orchestrator) rather than a queue.",
+      "source": "near-miss",
+      "belongsTo": "logicapps-http-api"
+    },
+    {
+      "id": "N02",
+      "prompt": "I am writing the API-level or per-operation policy XML for an APIM API in front of a Logic App - what do I need to do?",
+      "source": "near-miss",
+      "belongsTo": "apim-policies"
+    },
+    {
+      "id": "N03",
+      "prompt": "I am adding or changing a Logger call or the variables feeding it - what do I need to do?",
+      "source": "near-miss",
+      "belongsTo": "standards-logging"
+    },
+    {
+      "id": "N04",
+      "prompt": "Help me with this: a design shows OAuth2.0 / token / identity-service arrows or a token-caching module.",
+      "source": "near-miss",
+      "belongsTo": "logicapps-oauth-token-caching"
+    },
+    {
+      "id": "N05",
+      "prompt": "Help me with this: the LLD exposes an API to a consumer through APIM (an APIM row in the integration component table, an API URL in the connectivity section).",
+      "source": "near-miss",
+      "belongsTo": "apim-api-design"
+    },
+    {
+      "id": "N06",
+      "prompt": "Help me with this: a workflow reads Epics / Integration Requests / RAID items from ADO.",
+      "source": "near-miss",
+      "belongsTo": "logicapps-ado-connector"
+    },
+    {
+      "id": "N07",
+      "prompt": "Explain how Kubernetes horizontal pod autoscaling decides the replica count.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N08",
+      "prompt": "Fix the state update bug in this React component that renders twice.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N09",
+      "prompt": "Write a SQL window function that ranks salespeople by monthly revenue.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N10",
+      "prompt": "Summarise the meeting notes from yesterday into three bullet points.",
+      "source": "off-domain",
+      "belongsTo": null
+    }
+  ]
+}

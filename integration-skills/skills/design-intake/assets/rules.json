@@ -1,0 +1,213 @@
+{
+    "$schema": "../../logicapps-catalog/assets/schema/rules.schema.json",
+    "schemaVersion": 1,
+    "name": "design-intake",
+    "legacyName": "logicapp-design-intake",
+    "group": "design",
+    "title": "Design Intake (LLD / discussion / docs -> Design Brief)",
+    "description": "Turn an LLD diagram, discussion notes, meeting transcript, or spec document into an approved, unambiguous design-to-action table BEFORE writing any Logic App JSON. Covers extraction checklist, gap/assumption questions, the Design Brief template, and the approval gate. Use first for any non-trivial or complex workflow request, or whenever the requirement comes from a diagram or document.",
+    "status": "approved",
+    "since": "1.0.0",
+    "phase": "lld",
+    "profiles": [
+        "A",
+        "B"
+    ],
+    "summary": "Turn an LLD diagram, notes, transcript or spec into an approved, unambiguous design-to-action table (Design Brief) BEFORE writing any workflow JSON: extraction checklist, gap questions, template, approval gate.",
+    "whenToUse": [
+        "Any non-trivial or complex workflow request",
+        "Requirements that come from a diagram or document",
+        "Gate G3 of the orchestrator"
+    ],
+    "loadFirst": [
+        "standards-project"
+    ],
+    "related": [
+        "design-requirements-analysis",
+        "design-hld-architecture",
+        "design-lld-authoring",
+        "design-mapping-spec",
+        "design-integration-patterns",
+        "design-decomposition",
+        "logicapps-workflow-new",
+        "quality-traceability-testing",
+        "governance-grounding"
+    ],
+    "outputs": [
+        {
+            "artifact": "Design Brief",
+            "location": "docs/design/<workflow-name>.md"
+        }
+    ],
+    "procedure": [
+        {
+            "step": 1,
+            "title": "Collect every source",
+            "do": [
+                "list each input and its authority (LLD image/PDF/drawio/Visio, specs, notes, samples, mapping sheets, existing workflows)",
+                "conflicts: later/more specific/explicitly approved wins AND goes to the user as a question",
+                "read images/PDFs fully (boxes, arrow labels, swimlanes, notes, legend); re-read after drafting"
+            ]
+        },
+        {
+            "step": "1b",
+            "title": "Reading a system-landscape diagram (inventory first)",
+            "do": [
+                "Logic App icons with a wf-... label = one workflow each; box title = Logic App resource name",
+                "arrows: colour/direction, protocol label (HTTPS, OAuth2.0, ASB Publishing, Okta), endpoints; double-headed = sync request/response",
+                "map/document icons beside a workflow (liquid-...-map) = transform files in Artifacts/Maps, name verbatim",
+                "modules (e.g. Token Caching Module with wf-token-caching) = child workflows/shared components",
+                "queues/topics/APIs/APIM between shapes = triggers/targets; exact names and <env>/<region>/<instance> placeholders",
+                "shapes outside the Logic App boundary = external dependencies: list under Dependencies/Provisioning with owner",
+                "failure arrows/notes = error design; classify in-scope vs external",
+                "pair each workflow with the narrative; ask where they disagree (worked example: examples/magento-petc-slsae-landscape.md)"
+            ]
+        },
+        {
+            "step": 2,
+            "title": "Extract (write UNKNOWN instead of guessing)",
+            "do": [
+                "purpose & business entity, volume, frequency, latency, ordering",
+                "systems/participants with protocol and auth",
+                "trigger: type, entity name, message shape, sender",
+                "steps in order with input/output/system",
+                "decision points: condition in business terms, both branches, default",
+                "loops: what is iterated, per-item vs batch, partial-failure policy",
+                "parallelism / fan-out / joins",
+                "data mapping: fields, transforms, defaults, formats, code lists",
+                "correlation: business id, correlation id source, log fields",
+                "error handling per step: recoverable vs non-recoverable, retry, DLQ, alert, compensation",
+                "idempotency/duplicates",
+                "non-functional: SLA, payload size, concurrency, security, PII, retention",
+                "environments & config: per-env values, Key Vault names",
+                "acceptance criteria / test scenarios"
+            ]
+        },
+        {
+            "step": 3,
+            "title": "Ask about gaps in ONE message, grouped, each with a proposed default",
+            "do": [
+                "diamond with one labelled exit",
+                "arrow without protocol/operation",
+                "no failure path drawn (state the default)",
+                "missing field mapping",
+                "unclear sync vs async or who settles the message",
+                "ambiguous ordering/parallelism",
+                "do NOT ask what standards decide (naming, Try/Catch, logging, retries, settings)"
+            ]
+        },
+        {
+            "step": 4,
+            "title": "Produce the Design Brief (template DIN-T-brief)"
+        },
+        {
+            "step": 5,
+            "title": "Approval gate: show summary + table + open questions; wait for explicit approval; 'just build it' -> ASSUMED-DEFAULT listed prominently"
+        }
+    ],
+    "templates": [
+        {
+            "id": "DIN-T-brief",
+            "title": "Design Brief",
+            "path": "docs/design/<workflow-name>.md",
+            "language": "markdown",
+            "lines": [
+                "# Design Brief: wf-<Source>to<Target>-<Entity>",
+                "Status: DRAFT | APPROVED by <name> on <date>",
+                "Sources: <list with versions/dates>",
+                "## 1. Summary",
+                "## 2. Decisions & assumptions (A1..An - each CONFIRMED or ASSUMED-DEFAULT)",
+                "## 3. Trigger",
+                "## 4. Flow (design-to-action table)",
+                "| # | LLD ref | Business step | Workflow action name | Type | Input | Output | On failure | Skill |",
+                "|---|---|---|---|---|---|---|---|---|",
+                "| 1 | Box \"Receive\" | Read queue | When_messages_are_available... | ServiceProvider trigger | - | message | n/a | logicapps-triggers |",
+                "## 5. Decision points (id, business rule, expression, true path, false path)",
+                "## 6. Data mapping (source field -> target field, rule)",
+                "## 7. Error matrix (step, error, class, disposition, log, run status)",
+                "## 8. Configuration (new app settings per env, secrets, connections, queues, routing)",
+                "## 9. Child workflows (if any) - see design-decomposition",
+                "## 10. Test scenarios (id, input, expected outcome) - see quality-traceability-testing",
+                "## 11. Open questions (must be empty before APPROVED)",
+                "## 12. Review findings (security / performance)",
+                "## 13. Evidence register (element | used in | tag | evidence) - see governance-grounding"
+            ]
+        }
+    ],
+    "examples": [
+        {
+            "id": "DIN-EX-landscape",
+            "title": "Worked example: landscape diagram -> draft brief inputs",
+            "source": "design-intake/references/magento-petc-slsae-landscape.md",
+            "language": "markdown",
+            "lines": [
+                "See the file: inventory read from the diagram, decisions D1-D7, ten batched questions with defaults, draft workflow list, out-of-scope dependencies."
+            ]
+        }
+    ],
+    "rules": [
+        {
+            "id": "DIN-01",
+            "level": "mustNot",
+            "text": "Write workflow JSON until the Design Brief is approved by the user."
+        },
+        {
+            "id": "DIN-02",
+            "level": "must",
+            "text": "Every LLD box/arrow appears in section 4 or is marked out of scope with a reason."
+        },
+        {
+            "id": "DIN-03",
+            "level": "must",
+            "text": "Every action name in the table is the exact name used in workflow.json."
+        },
+        {
+            "id": "DIN-04",
+            "level": "must",
+            "text": "Keep the brief in the repo; it is the traceability anchor."
+        },
+        {
+            "id": "DIN-05",
+            "level": "mustNot",
+            "text": "Invent systems, endpoints, field names or secret names; unknown = question."
+        },
+        {
+            "id": "DIN-06",
+            "level": "must",
+            "text": "Input is a BRD or HLD -> run requirements-analysis, hld-architecture and lld-authoring first; field mappings -> mapping-spec."
+        }
+    ],
+    "checklist": [
+        {
+            "id": "DIN-CL-1",
+            "text": "All sources listed with authority; conflicts asked"
+        },
+        {
+            "id": "DIN-CL-2",
+            "text": "Extraction complete (UNKNOWN where needed)"
+        },
+        {
+            "id": "DIN-CL-3",
+            "text": "Gap questions batched with defaults"
+        },
+        {
+            "id": "DIN-CL-4",
+            "text": "Brief sections 1-13 filled; open questions empty or accepted; APPROVED"
+        }
+    ],
+    "next": [
+        "design-integration-patterns",
+        "design-decomposition",
+        "logicapps-workflow-new"
+    ],
+    "notes": [
+        {
+            "at": "Step 2 - Extract (fill all, write \"UNKNOWN\" instead of guessing)",
+            "text": "11. Idempotency/duplicates: what happens if the same message arrives twice or a step reruns."
+        },
+        {
+            "at": "Upstream / downstream",
+            "text": "If the input is a BRD or HLD rather than an LLD, run `design-requirements-analysis`, `design-hld-architecture` and `design-lld-authoring` first; for field mappings use `design-mapping-spec`. Full sequence: `orchestration-sdlc`."
+        }
+    ]
+}

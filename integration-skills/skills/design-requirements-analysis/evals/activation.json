@@ -1,0 +1,122 @@
+{
+  "schemaVersion": 1,
+  "skill": "design-requirements-analysis",
+  "reviewStatus": "draft",
+  "note": "Generated from whenToUse / description / decision tables (should) and notFor / nearest skills / off-domain (should_not). A skill owner reviews, edits and sets reviewStatus to reviewed.",
+  "thresholds": {
+    "shouldPickRate": 0.8,
+    "shouldNotPickRate": 0.2
+  },
+  "should": [
+    {
+      "id": "S01",
+      "prompt": "Help me with this: a request arrives as business language rather than a technical design."
+    },
+    {
+      "id": "S02",
+      "prompt": "Help me with this: phase 1 of orchestration-sdlc."
+    },
+    {
+      "id": "S03",
+      "prompt": "Draft the Requirements catalogue for this integration."
+    },
+    {
+      "id": "S04",
+      "prompt": "Help me with this: read everything, list sources."
+    },
+    {
+      "id": "S05",
+      "prompt": "Help me with this: extract in business language."
+    },
+    {
+      "id": "S06",
+      "prompt": "Help me with this: write the catalogue (template RQA-T-catalogue)."
+    },
+    {
+      "id": "S07",
+      "prompt": "Help me with this: gate G1: show scope, REQ/NFR counts, assumptions, open questions; wait for confirmation (or the 'just build it' path)."
+    },
+    {
+      "id": "S08",
+      "prompt": "What does the project standard say here: One testable statement per ID using 'shall'; no 'etc.', 'fast', 'appropriate' - use numbers?"
+    },
+    {
+      "id": "S09",
+      "prompt": "What does the project standard say here: Every business rule becomes at least one acceptance criterion that can turn into a test scenario?"
+    },
+    {
+      "id": "S10",
+      "prompt": "What does the project standard say here: Every failure expectation becomes a REQ (drives the error matrix later)?"
+    },
+    {
+      "id": "S11",
+      "prompt": "What does the project standard say here: Keep the user's terms here and add a glossary?"
+    },
+    {
+      "id": "S12",
+      "prompt": "What does the project standard say here: Ask gaps in ONE batched message with a proposed default each (volumes, SLA, duplicates, ordering, retention, who is alerted)?"
+    }
+  ],
+  "should_not": [
+    {
+      "id": "N01",
+      "prompt": "I am judging or verifying a finished build (Gate B) - what do I need to do?",
+      "source": "near-miss",
+      "belongsTo": "quality-judging"
+    },
+    {
+      "id": "N02",
+      "prompt": "Help me with this: the user hands over a BRD, HLD, LLD, meeting notes or diagram.",
+      "source": "near-miss",
+      "belongsTo": "orchestration-sdlc"
+    },
+    {
+      "id": "N03",
+      "prompt": "Help me with this: the source of truth is an existing implementation rather than a BRD.",
+      "source": "near-miss",
+      "belongsTo": "design-migration"
+    },
+    {
+      "id": "N04",
+      "prompt": "Help me with this: any non-trivial or complex workflow request.",
+      "source": "near-miss",
+      "belongsTo": "design-intake"
+    },
+    {
+      "id": "N05",
+      "prompt": "I am adding or editing any built-in action - what do I need to do?",
+      "source": "near-miss",
+      "belongsTo": "logicapps-actions-builtin"
+    },
+    {
+      "id": "N06",
+      "prompt": "I am recording a design choice, default, assumption, deviation from the LLD, open question / GAP, or Gate A / Gate B - what do I need to do?",
+      "source": "near-miss",
+      "belongsTo": "governance-decision-log"
+    },
+    {
+      "id": "N07",
+      "prompt": "Explain how Kubernetes horizontal pod autoscaling decides the replica count.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N08",
+      "prompt": "Fix the state update bug in this React component that renders twice.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N09",
+      "prompt": "Write a SQL window function that ranks salespeople by monthly revenue.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N10",
+      "prompt": "Summarise the meeting notes from yesterday into three bullet points.",
+      "source": "off-domain",
+      "belongsTo": null
+    }
+  ]
+}

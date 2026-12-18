@@ -1,0 +1,34 @@
+# ── Source & tooling — never ship ─────────────────────────────────────────────
+.vscode/**
+.vscode-test/**
+
+# TypeScript source (only the esbuild bundle in out/ is shipped)
+src/**
+**/*.ts
+**/*.map
+tsconfig.json
+
+# Build tooling — not needed at runtime
+esbuild.js
+.obfuscatorrc.json
+scripts/**
+
+# Node modules — NOT needed in the VSIX; esbuild bundles all deps into out/extension.js
+node_modules/**
+
+# Tests
+test/**
+out-test/**
+
+# Webview source — only compiled dist ships
+webview-ui-src/**
+
+# Hub seed (runtime data, not part of the installed extension)
+hub-seed/**
+
+# Misc dev files
+.gitignore
+*.vsix
+*.zip
+media/webview/assets/mock.js
+media/webview/index.html

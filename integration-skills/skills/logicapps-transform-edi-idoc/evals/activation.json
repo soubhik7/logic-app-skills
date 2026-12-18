@@ -1,0 +1,114 @@
+{
+  "schemaVersion": 1,
+  "skill": "logicapps-transform-edi-idoc",
+  "reviewStatus": "draft",
+  "note": "Generated from whenToUse / description / decision tables (should) and notFor / nearest skills / off-domain (should_not). A skill owner reviews, edits and sets reviewStatus to reviewed.",
+  "thresholds": {
+    "shouldPickRate": 0.8,
+    "shouldNotPickRate": 0.2
+  },
+  "should": [
+    {
+      "id": "S01",
+      "prompt": "Help me with this: the source or target is IDoc, EDI, HL7 or another B2B/industry standard."
+    },
+    {
+      "id": "S02",
+      "prompt": "Help me decide: Format handling - for my IDoc, EDI & Industry Formats work."
+    },
+    {
+      "id": "S03",
+      "prompt": "Draft the Design Brief additions for this integration."
+    },
+    {
+      "id": "S04",
+      "prompt": "Build the edi idoc transform for this integration."
+    },
+    {
+      "id": "S05",
+      "prompt": "What does the project standard say here: Confirm connector/Integration Account availability in current docs and record an ADR; generate action JSON once from the designer and copy i?"
+    },
+    {
+      "id": "S06",
+      "prompt": "What does the project standard say here: Keep the original IDoc XML as the audit payload (claim-check large ones)?"
+    },
+    {
+      "id": "S07",
+      "prompt": "What does the project standard say here: Capture SAP's returned IDoc number/status?"
+    },
+    {
+      "id": "S08",
+      "prompt": "What does the project standard say here: EDI outbound: canonical -> XSLT to schema-valid X12/EDIFACT XML -> Encode (ISA/GS or UNB/UNH, agreement control numbers) -> send?"
+    },
+    {
+      "id": "S09",
+      "prompt": "What does the project standard say here: Separate EDI validation (agreement) from business validation after decode?"
+    },
+    {
+      "id": "S10",
+      "prompt": "I need the IDoc, EDI & Industry Formats rules for this Logic Apps / Azure integration task: SAP IDoc send/receive and mapping, EDI X12/EDIFACT decode/encode with Integration Account partners and agreements, AS2, HL7/FHIR, cXML/UBL/PEPPOL XML, acknowled"
+    }
+  ],
+  "should_not": [
+    {
+      "id": "N01",
+      "prompt": "Help me with this: any conversion or mapping question - then load the technique skill it points to.",
+      "source": "near-miss",
+      "belongsTo": "logicapps-transforms"
+    },
+    {
+      "id": "N02",
+      "prompt": "Help me with this: a JSON->JSON, JSON->text or XML->JSON/text mapping should be template-driven and readable.",
+      "source": "near-miss",
+      "belongsTo": "logicapps-transform-liquid"
+    },
+    {
+      "id": "N03",
+      "prompt": "Help me with this: a mapping is more than a flat rename.",
+      "source": "near-miss",
+      "belongsTo": "logicapps-transform-xslt"
+    },
+    {
+      "id": "N04",
+      "prompt": "Help me with this: a requirement transforms or enriches messages between formats or systems.",
+      "source": "near-miss",
+      "belongsTo": "design-mapping-spec"
+    },
+    {
+      "id": "N05",
+      "prompt": "Help me with this: before creating or editing any workflow, settings, connection, map, test or doc.",
+      "source": "near-miss",
+      "belongsTo": "standards-project"
+    },
+    {
+      "id": "N06",
+      "prompt": "Help me with this: the design has more than a linear receive-transform-deliver flow.",
+      "source": "near-miss",
+      "belongsTo": "design-integration-patterns"
+    },
+    {
+      "id": "N07",
+      "prompt": "Explain how Kubernetes horizontal pod autoscaling decides the replica count.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N08",
+      "prompt": "Fix the state update bug in this React component that renders twice.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N09",
+      "prompt": "Write a SQL window function that ranks salespeople by monthly revenue.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N10",
+      "prompt": "Summarise the meeting notes from yesterday into three bullet points.",
+      "source": "off-domain",
+      "belongsTo": null
+    }
+  ]
+}

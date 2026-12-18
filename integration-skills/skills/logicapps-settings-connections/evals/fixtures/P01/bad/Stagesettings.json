@@ -1,0 +1,27 @@
+[
+  {
+    "name": "LogicAppName",
+    "value": "logic-demo-stage-01",
+    "slotSetting": false
+  },
+  {
+    "name": "environment",
+    "value": "STAGE",
+    "slotSetting": false
+  },
+  {
+    "name": "serviceBus_connectionString",
+    "value": "@Microsoft.KeyVault(SecretUri=https://kv-demo-stage.vault.azure.net/secrets/sb-conn)",
+    "slotSetting": false
+  },
+  {
+    "name": "erpBaseUrl",
+    "value": "https://erp-stage.example.com",
+    "slotSetting": false
+  },
+  {
+    "name": "erpApiKey",
+    "value": "plain-text-key-123456789",
+    "slotSetting": false
+  }
+]

@@ -1,0 +1,74 @@
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Editor/IDE
+.vs/
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+*.suo
+*.user
+
+# Logs and temp files
+*.log
+*.tmp
+*.bak
+.ledger/
+
+# Archives (build/download artifacts)
+*.zip
+*.7z
+*.tar.gz
+
+# PowerShell
+*.ps1xml.bak
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+.pytest_cache/
+
+# Secrets / local config
+*.env
+.env.*
+!.env.example
+local.settings.json
+*.pem
+*.key
+*.pfx
+*.p12
+*.publishsettings
+
+# Node / VS Code extension
+node_modules/
+*.vsix
+
+# Azurite / Functions local runtime
+__azurite*
+__blobstorage__/
+__queuestorage__/
+
+# Local agent/session artifacts
+# (.claude/agents/*.md are tracked on purpose: the LLD build subagents)
+.claude/settings.local.json
+Claude outputs/
+
+# Raw extractions of internal guideline documents (Confluence PDFs): they hold names, production
+# resource names, internal hosts and, in page images, a subscription key. Keep them out of git;
+# the sanitised digest is docs/security/GUIDELINE-COMPLIANCE-REVIEW-2026-12-11.md section 4.
+extracted_pdf_guidelines.json
+pdf_inspections/
+
+# Test/build output
+/out/
+/bin/
+/obj/
+
+# Nested repo (separate remote, not a submodule of this repo)
+AzureAutomation/
+.vscode/settings.json

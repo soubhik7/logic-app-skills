@@ -1,0 +1,103 @@
+{
+  "$schema": "../readiness-input.schema.json",
+  "schemaVersion": 1,
+  "solutionId": "I002659A",
+  "lldPath": "src/Interfaces/Business Requirement/LLD AIS - I002659A - Lucernex - Fixed Assets.md",
+  "workflows": [
+    {
+      "id": "wf-MarsSFTP2ASB-JournalEntry",
+      "pattern": "file-to-queue",
+      "capabilities": [
+        "trigger:sftpFileAdded",
+        "artifact:servicebus-entity"
+      ],
+      "findings": [
+        {
+          "factId": "fact:trigger:sftpFileAdded:host-setting",
+          "status": "MISSING",
+          "notes": "EVAL MUTATION: host setting removed"
+        },
+        {
+          "factId": "fact:trigger:sftpFileAdded:folder",
+          "status": "FOUND",
+          "lldRef": "4.5 step 4"
+        },
+        {
+          "factId": "fact:trigger:sftpFileAdded:mask",
+          "status": "MISSING",
+          "notes": "LLD does not state a file-name mask for the inbound SFTP folder"
+        },
+        {
+          "factId": "fact:trigger:sftpFileAdded:size",
+          "status": "MISSING",
+          "notes": "No max size stated; LLD s.12/s.21 referenced but empty"
+        },
+        {
+          "factId": "fact:trigger:sftpFileAdded:polling",
+          "status": "MISSING"
+        },
+        {
+          "factId": "fact:trigger:sftpFileAdded:archive-delete",
+          "status": "FOUND",
+          "lldRef": "4.5 step 4, s.12, s.21"
+        },
+        {
+          "factId": "fact:artifact:servicebus-entity:namespace",
+          "status": "FOUND",
+          "lldRef": "4.2 row 3"
+        },
+        {
+          "factId": "fact:artifact:servicebus-entity:dead-letter",
+          "status": "MISSING",
+          "notes": "lockDuration/ttl/maxDeliveryCount not stated"
+        }
+      ]
+    },
+    {
+      "id": "wf-ASB2Solace-JournalEntry",
+      "pattern": "pub-sub",
+      "capabilities": [
+        "trigger:serviceBusQueue",
+        "connector:solace"
+      ],
+      "findings": [
+        {
+          "factId": "fact:trigger:serviceBusQueue:queue-name",
+          "status": "FOUND",
+          "lldRef": "4.2 row 3"
+        },
+        {
+          "factId": "fact:trigger:serviceBusQueue:concurrency",
+          "status": "MISSING"
+        },
+        {
+          "factId": "fact:connector:solace:base-url",
+          "status": "FOUND",
+          "lldRef": "4.2 row 4"
+        },
+        {
+          "factId": "fact:connector:solace:topic",
+          "status": "FOUND",
+          "lldRef": "s.16"
+        },
+        {
+          "factId": "fact:connector:solace:auth",
+          "status": "MISSING"
+        },
+        {
+          "factId": "fact:connector:solace:delivery-mode",
+          "status": "MISSING"
+        },
+        {
+          "factId": "fact:connector:solace:retry",
+          "status": "MISSING"
+        },
+        {
+          "factId": "fact:connector:solace:reuse",
+          "status": "FOUND",
+          "lldRef": "gap-intake.json: asset.solace-rest-api reuse confirmed 2026-10-28"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,295 @@
+{
+    "catalog": "snippets",
+    "schemaVersion": 1,
+    "skillsVersion": "2.0.0",
+    "description": "Copy-ready snippets that used to live only in the retired SKILL.md files (skills are JSON-only since 2.0.0). Each entry has one or more examples[] with lines[]. Look up by id (snippet.<topic>.<name>) or by the skills[] field.",
+    "conventions": { "idScheme": "snippet.<topic>.<name>", "tier": "skillGuidance = authored guidance migrated from the former SKILL.md; real-workflow evidence is in the cited catalog entries" },
+    "entries": [
+        {
+            "id": "snippet.builtin.variableOperations", "kind": "pattern", "title": "Set / Increment / Decrement / Append variable actions",
+            "summary": "One-line shapes for the variable actions (variable must be declared in the top-level Initialize_variables).",
+            "tags": ["variables", "builtin"], "profiles": ["A", "B"], "verification": { "tier": "skillGuidance", "evidence": ["skill:logicapps-actions-builtin"] }, "skills": ["logicapps-actions-builtin"], "related": ["action.setVariable", "action.incrementVariable"],
+            "examples": [ { "id": "snippet.builtin.variableOperations.ex", "title": "Variable actions", "source": "skill:logicapps-actions-builtin", "language": "json", "lines": [
+                "\"Set_PartnerSftpPath\": { \"type\": \"SetVariable\", \"inputs\": { \"name\": \"PartnerSftpPath\", \"value\": \"@variables('X')\" } }",
+                "\"Increment_RetryCount\": { \"type\": \"IncrementVariable\", \"inputs\": { \"name\": \"RetryCount\", \"value\": 1 } }",
+                "\"Decrement_RetryCount\": { \"type\": \"DecrementVariable\", \"inputs\": { \"name\": \"RetryCount\", \"value\": 1 } }",
+                "\"Append_Message\": { \"type\": \"AppendToStringVariable\", \"inputs\": { \"name\": \"Msg\", \"value\": \"text\" } }",
+                "\"Append_Id\": { \"type\": \"AppendToArrayVariable\", \"inputs\": { \"name\": \"Ids\", \"value\": \"@item()\" } }" ] } ]
+        },
+        {
+            "id": "snippet.builtin.compose", "kind": "pattern", "title": "Compose",
+            "summary": "Minimal Compose; read with outputs('Compose_X').",
+            "tags": ["compose", "builtin"], "profiles": ["A", "B"], "verification": { "tier": "skillGuidance", "evidence": ["skill:logicapps-actions-builtin"] }, "skills": ["logicapps-actions-builtin"], "related": ["action.compose"],
+            "examples": [ { "id": "snippet.builtin.compose.ex", "title": "Compose", "source": "skill:logicapps-actions-builtin", "language": "json", "lines": [
+                "\"Compose_X\": { \"type\": \"Compose\", \"inputs\": \"@{concat('a','b')}\" }" ] } ]
+        },
+        {
+            "id": "snippet.builtin.parseJsonMinimal", "kind": "pattern", "title": "ParseJson (minimal schema)",
+            "summary": "Typed tokens via body('Parse_Payload')?['field']; keep the schema loose when upstream is unreliable.",
+            "tags": ["parsejson", "builtin"], "profiles": ["A", "B"], "verification": { "tier": "skillGuidance", "evidence": ["skill:logicapps-actions-builtin"] }, "skills": ["logicapps-actions-builtin"], "related": ["action.parseJson"],
+            "examples": [ { "id": "snippet.builtin.parseJsonMinimal.ex", "title": "ParseJson", "source": "skill:logicapps-actions-builtin", "language": "json", "lines": [
+                "\"Parse_Payload\": {",
+                "  \"type\": \"ParseJson\",",
+                "  \"inputs\": {",
+                "    \"content\": \"@triggerBody()?['contentData']\",",
+                "    \"schema\": { \"type\": \"object\", \"properties\": { \"billingDocumentNumber\": { \"type\": \"string\" } } }",
+                "  },",
+                "  \"runAfter\": { }",
+                "}" ] } ]
+        },
+        {
+            "id": "snippet.builtin.responseOk", "kind": "pattern", "title": "Response 200 with correlation id",
+            "summary": "HTTP-trigger workflows: one Response in Try (success) and one in Catch.",
+            "tags": ["response", "http", "builtin"], "profiles": ["A", "B"], "verification": { "tier": "skillGuidance", "evidence": ["skill:logicapps-actions-builtin"] }, "skills": ["logicapps-actions-builtin"], "related": ["action.response"],
+            "examples": [ { "id": "snippet.builtin.responseOk.ex", "title": "Response_200", "source": "skill:logicapps-actions-builtin", "language": "json", "lines": [
+                "\"Response_200\": {",
+                "  \"type\": \"Response\",",
+                "  \"kind\": \"Http\",",
+                "  \"inputs\": { \"statusCode\": 200, \"headers\": { \"Content-Type\": \"application/json\" }, \"body\": { \"status\": \"ok\", \"correlationId\": \"@{variables('LoggingData').correlationId}\" } },",
+                "  \"runAfter\": { }",
+                "}" ] } ]
+        },
+        {
+            "id": "snippet.builtin.terminateFailed", "kind": "pattern", "title": "Terminate (Failed)",
+            "summary": "In Catch always Failed so monitoring sees the failure; must be the last action in its path.",
+            "tags": ["terminate", "builtin", "error"], "profiles": ["A", "B"], "verification": { "tier": "skillGuidance", "evidence": ["skill:logicapps-actions-builtin"] }, "skills": ["logicapps-actions-builtin"], "related": ["action.terminate"],
+            "examples": [ { "id": "snippet.builtin.terminateFailed.ex", "title": "Terminate", "source": "skill:logicapps-actions-builtin", "language": "json", "lines": [
+                "\"Terminate\": {",
+                "  \"type\": \"Terminate\",",
+                "  \"inputs\": { \"runStatus\": \"Failed\", \"runError\": { \"code\": \"400\", \"message\": \"Reason, in plain words.\" } },",
+                "  \"runAfter\": { }",
+                "}" ] } ]
+        },
+        {
+            "id": "snippet.catalog.queryRecipes", "kind": "pattern", "title": "Catalog / skill lookup recipes (PowerShell, jq)",
+            "summary": "How to filter catalog entries and assets/rules.json rules. Set the skills root once; read-only commands only.",
+            "tags": ["catalog", "lookup", "powershell", "jq"], "profiles": ["A", "B"], "verification": { "tier": "skillGuidance", "evidence": ["skill:logicapps-catalog"] }, "skills": ["logicapps-catalog"],
+            "examples": [
+                { "id": "snippet.catalog.queryRecipes.ps", "title": "PowerShell", "source": "skill:logicapps-catalog", "language": "powershell", "lines": [
+                    "$root = '.github/skills/logicapps-catalog'   # or .github/skills/logicapps-catalog",
+                    "$all  = Get-ChildItem \"$root/catalog/*.json\" | ForEach-Object { (Get-Content $_ -Raw | ConvertFrom-Json).entries }",
+                    "$all | Where-Object id -eq 'op.azureCosmosDB.QueryDocuments' | ConvertTo-Json -Depth 20      # one entry",
+                    "$all | Where-Object { $_.kind -eq 'action' -and $_.profiles -contains 'B' } | Select-Object id, title",
+                    "$all | Where-Object { $_.tags -contains 'retry' } | Select-Object id, kind, title",
+                    "$all | Where-Object { $_.verification.tier -eq 'documentedUnverified' } | Select-Object id      # report as UNVERIFIED",
+                    "(Get-Content \"$root/../logicapps-error-handling/assets/rules.json\" -Raw | ConvertFrom-Json).rules | Where-Object level -eq 'must'" ] },
+                { "id": "snippet.catalog.queryRecipes.jq", "title": "jq", "source": "skill:logicapps-catalog", "language": "bash", "lines": [
+                    "jq '.entries[] | select(.id==\"action.http\") | .codeView' .github/skills/logicapps-catalog/assets/catalog/actions.json",
+                    "jq -r '.entries[] | select(.kind==\"finding\" and .severity==\"High\") | \"\\(.id) \\(.title)\"' .github/skills/logicapps-catalog/assets/catalog/findings.json",
+                    "jq '.entries[] | select(.tags | index(\"cosmos\"))' .github/skills/logicapps-catalog/assets/catalog/*.json" ] } ]
+        },
+        {
+            "id": "snippet.decomposition.childPayload", "kind": "pattern", "title": "Child workflow request payload (parent -> child)",
+            "summary": "Envelope passed to a synchronous child workflow so correlation survives the hop.",
+            "tags": ["decomposition", "child", "correlation"], "profiles": ["A", "B"], "verification": { "tier": "skillGuidance", "evidence": ["skill:design-decomposition"] }, "skills": ["design-decomposition"], "related": ["pattern.decomposition.childWorkflow"],
+            "examples": [ { "id": "snippet.decomposition.childPayload.ex", "title": "Child payload", "source": "skill:design-decomposition", "language": "json", "lines": [
+                "{ \"correlationId\": \"\", \"businessId\": \"\", \"parentRunId\": \"\", \"payload\": { } }" ] } ]
+        },
+        {
+            "id": "snippet.errorHandling.architectureTree", "kind": "pattern", "title": "Profile A Try/Catch architecture (tree)",
+            "summary": "Order of actions inside Initialize_variables / Try / Catch for the Service Bus profile.",
+            "tags": ["error", "try-catch", "tree"], "profiles": ["A"], "verification": { "tier": "skillGuidance", "evidence": ["skill:logicapps-error-handling"] }, "skills": ["logicapps-error-handling"], "related": ["pattern.errorHandling.profileA"],
+            "examples": [ { "id": "snippet.errorHandling.architectureTree.ex", "title": "Architecture", "source": "skill:logicapps-error-handling", "language": "text", "lines": [
+                "Initialize_variables",
+                "  Try (Scope)            all business actions",
+                "    Logger(start)        -> Handle_Logger_Function_Error-Start (Compose \"Terminator\")",
+                "    ...business...",
+                "    Complete SB message",
+                "    Logger(success)      -> Handle_Logger_Function_Error-<Stage>",
+                "  Catch (Scope)          runAfter Try [FAILED, TIMEDOUT]",
+                "    Filter_Try_Scope_Errors (Query)",
+                "    Format_Errors           (Select)",
+                "    Calling_Logger_Function_-_Error2",
+                "    Condition-Check_Recoverable_Error (If) -> Dead-letter | Complete",
+                "    Terminate (Failed)" ] } ]
+        },
+        {
+            "id": "snippet.expressions.nullSafety", "kind": "pattern", "title": "Null-safety expressions (mandatory)",
+            "summary": "?[] on every hop and coalesce defaults for strings, arrays and objects.",
+            "tags": ["expressions", "null-safety", "coalesce"], "profiles": ["A", "B"], "verification": { "tier": "skillGuidance", "evidence": ["skill:logicapps-expressions"] }, "skills": ["logicapps-expressions"], "related": ["rule.R5"],
+            "examples": [ { "id": "snippet.expressions.nullSafety.ex", "title": "Null-safe access", "source": "skill:logicapps-expressions", "language": "text", "lines": [
+                "triggerBody()?['contentData']?['seller']?['globalLocationNumber']      # ?[] on every hop",
+                "@{coalesce(<value>, '')}                                              # default for strings",
+                "@coalesce(body('A')?['items'], json('[]'))                            # default for arrays",
+                "@coalesce(<x>, json('{}'))                                            # default for objects",
+                "first(coalesce(body('A')?['receivers'], json('[]')))?['name']         # first() of empty array = null" ] } ]
+        },
+        {
+            "id": "snippet.expressions.strings", "kind": "pattern", "title": "String expressions (file name, message size, base64 guard, truncation)",
+            "summary": "Frequently used concat / formatNumber / base64 / slice expressions.",
+            "tags": ["expressions", "strings"], "profiles": ["A", "B"], "verification": { "tier": "skillGuidance", "evidence": ["skill:logicapps-expressions"] }, "skills": ["logicapps-expressions"], "related": ["expr.pattern.messageSizeKb", "expr.pattern.base64Guard"],
+            "examples": [ { "id": "snippet.expressions.strings.ex", "title": "Strings", "source": "skill:logicapps-expressions", "language": "text", "lines": [
+                "@concat('SALES_INVOICE_', formatDateTime(utcNow(),'yyyy.MM.dd'), '_', toUpper(variables('LoggingData').correlationId), '.xml')",
+                "@concat(formatNumber(div(length(string(triggerBody())), 1024.0), '0.00'), ' KB')",
+                "@{if(empty(triggerBody()), null, base64(string(triggerBody())))}",
+                "@slice(<long text>, 0, 3700)" ] } ]
+        },
+        {
+            "id": "snippet.expressions.starterkitPatterns", "kind": "pattern", "title": "Expression patterns seen in the StarterKit workflows",
+            "summary": "OData keys, scalar-or-array input, setProperty chains, epoch seconds, index-zip, flat-or-wrapped connector results.",
+            "tags": ["expressions", "starterkit"], "profiles": ["B"], "verification": { "tier": "verifiedInRepo", "evidence": ["B:StarterKitLogicAppAutomationLayer workflows (per skill:logicapps-expressions)"] }, "skills": ["logicapps-expressions"],
+            "examples": [ { "id": "snippet.expressions.starterkitPatterns.ex", "title": "StarterKit expressions", "source": "skill:logicapps-expressions", "language": "text", "lines": [
+                "\"@@odata.nextLink\"  (ParseJson schema key)      body('P')?['@odata.nextLink']  (read side, no doubling)",
+                "@if(equals(x, null), json('[]'), if(startsWith(string(x), '['), x, createArray(x)))   # scalar-or-array input",
+                "@setProperty(obj, 'source_ticket', concat('Epic ', id))                              # chain Composes, one optional field each",
+                "@int(last(split(item()?['url'], '/')))                                               # id from a REST url",
+                "@range(0, length(list))   +   list[item()]                                          # index-zip inside Select",
+                "@coalesce(body('A')?['relations'], body('A')?['body']?['relations'], json('[]'))   # connector result may be flat or wrapped",
+                "@div(sub(ticks(ts), ticks('1970-01-01T00:00:00Z')), 10000000)                         # epoch seconds (watermarks)",
+                "@addSeconds('1970-01-01T00:00:00Z', int(epoch))                                      # and back",
+                "@greater(ticks(field), ticks(addDays(utcNow(), -7)))                                 # within last 7 days (guard with empty())",
+                "@string(triggerBody())                                                              # pass an object to custom code",
+                "@if(empty(appsetting('x')), 'DEFAULT', appsetting('x'))                              # setting with fallback" ] } ]
+        },
+        {
+            "id": "snippet.http.skeletonTree", "kind": "pattern", "title": "HTTP workflow skeleton (tree)",
+            "summary": "Profile B HTTP workflows: top-level variables, Scope-Try ending in a success Response, Scope-Catch answering 500.",
+            "tags": ["http", "skeleton", "starterkit"], "profiles": ["B"], "verification": { "tier": "verifiedInRepo", "evidence": ["B:wf-approved-ir-api", "B:wf-ado-spec-transform"] }, "skills": ["logicapps-http-api"], "related": ["standard.skeleton.profileB.http"],
+            "examples": [ { "id": "snippet.http.skeletonTree.ex", "title": "Skeleton", "source": "skill:logicapps-http-api", "language": "text", "lines": [
+                "[Initialize_* variables]   top level only (status-master: results, errors, specs)",
+                "Scope-Try                  business actions, ends in a success Response",
+                "Scope-Catch                runAfter Scope-Try [FAILED, TIMEDOUT]  -> Response 500 { error, runId }" ] } ]
+        },
+        {
+            "id": "snippet.loops.sequentialCapped", "kind": "pattern", "title": "Sequential and capped Foreach",
+            "summary": "operationOptions Sequential; cap the source with take().",
+            "tags": ["loops", "foreach", "sequential"], "profiles": ["B"], "verification": { "tier": "verifiedInRepo", "evidence": ["B:wf-ado-ir-fetch"] }, "skills": ["logicapps-loops"], "related": ["loop.foreach.sequential", "loop.foreach.capped"],
+            "examples": [ { "id": "snippet.loops.sequentialCapped.ex", "title": "Foreach", "source": "skill:logicapps-loops", "language": "json", "lines": [
+                "\"Foreach_work_item\": { \"type\": \"Foreach\", \"foreach\": \"@variables('ids')\", \"operationOptions\": \"Sequential\", \"actions\": { } }",
+                "\"Foreach_epic_related_id\": { \"type\": \"Foreach\", \"foreach\": \"@take(body('Select_epic_related_ids'), 25)\", \"operationOptions\": \"Sequential\", \"actions\": { } }" ] } ]
+        },
+        {
+            "id": "snippet.loops.queryFilter", "kind": "pattern", "title": "Query (filter array) on result('Try')",
+            "summary": "Filter failed children of a scope.",
+            "tags": ["loops", "query", "filter"], "profiles": ["A", "B"], "verification": { "tier": "skillGuidance", "evidence": ["skill:logicapps-loops"] }, "skills": ["logicapps-loops"], "related": ["action.query", "pattern.catchErrorFilter"],
+            "examples": [ { "id": "snippet.loops.queryFilter.ex", "title": "Filter_Failed", "source": "skill:logicapps-loops", "language": "json", "lines": [
+                "\"Filter_Failed\": {",
+                "  \"type\": \"Query\",",
+                "  \"inputs\": {",
+                "    \"from\": \"@result('Try')\",",
+                "    \"where\": \"@equals(item()?['status'], 'Failed')\"",
+                "  }",
+                "}" ] } ]
+        },
+        {
+            "id": "snippet.loops.joinTable", "kind": "pattern", "title": "Join and Table (CSV)",
+            "summary": "Data operations Join and Table.",
+            "tags": ["loops", "join", "table"], "profiles": ["A", "B"], "verification": { "tier": "skillGuidance", "evidence": ["skill:logicapps-loops"] }, "skills": ["logicapps-loops"], "related": ["action.join", "action.table"],
+            "examples": [ { "id": "snippet.loops.joinTable.ex", "title": "Join / Table", "source": "skill:logicapps-loops", "language": "json", "lines": [
+                "\"Join_Ids\": { \"type\": \"Join\", \"inputs\": { \"from\": \"@body('Select_Ids')\", \"joinWith\": \",\" } }",
+                "\"Create_CSV_table\": { \"type\": \"Table\", \"inputs\": { \"from\": \"@body('Select_Lines')\", \"format\": \"CSV\" } }" ] } ]
+        },
+        {
+            "id": "snippet.customCode.layout", "kind": "pattern", "title": "Local .NET function project layout (StarterKit)",
+            "summary": "functions/ next to logicapp/; a tests project is mandatory.",
+            "tags": ["custom-code", "dotnet", "layout"], "profiles": ["B"], "verification": { "tier": "verifiedInRepo", "evidence": ["B:StarterKitLogicAppAutomationLayer/functions"] }, "skills": ["logicapps-transform-custom-code"], "related": ["standard.layout.profileB"],
+            "examples": [ { "id": "snippet.customCode.layout.ex", "title": "Layout", "source": "skill:logicapps-transform-custom-code", "language": "text", "lines": [
+                "StarterKitLogicAppAutomationLayer/logicapp/      # workflows, host.json, connections, Artifacts/Maps",
+                "StarterKitLogicAppAutomationLayer/functions/     # net8 custom-code project (starterkit.csproj), LogicAppFolderToPublish -> ../logicapp",
+                "   Program.cs  Functions/  Services/  Models/  Assets/",
+                "(tests project: none yet - add one, mandatory)" ] } ]
+        },
+        {
+            "id": "snippet.customCode.invokeFunction", "kind": "pattern", "title": "InvokeFunction (local .NET function)",
+            "summary": "functionName + parameters, retryPolicy none.",
+            "tags": ["custom-code", "invokefunction"], "profiles": ["B"], "verification": { "tier": "verifiedInRepo", "evidence": ["action.invokeFunction"] }, "skills": ["logicapps-transform-custom-code"], "related": ["action.invokeFunction"],
+            "examples": [ { "id": "snippet.customCode.invokeFunction.ex", "title": "InvokeFunction", "source": "skill:logicapps-transform-custom-code", "language": "json", "lines": [
+                "\"Call_Local_Function_Normalize_Order\": {",
+                "    \"type\": \"InvokeFunction\",",
+                "    \"inputs\": {",
+                "        \"functionName\": \"NormalizeOrder\",",
+                "        \"parameters\": { \"orderJson\": \"@string(body('Parse_Order'))\", \"correlationId\": \"@variables('LoggingData').correlationId\" },",
+                "        \"retryPolicy\": { \"type\": \"none\" }",
+                "    },",
+                "    \"runAfter\": {}",
+                "}" ] } ]
+        },
+        {
+            "id": "snippet.liquid.action", "kind": "pattern", "title": "Liquid action (JsonToJson) in workflow.json",
+            "summary": "Action name contains Transform so Catch treats failures as non-recoverable; map under Artifacts/Maps.",
+            "tags": ["liquid", "transform"], "profiles": ["A", "B"], "verification": { "tier": "skillGuidance", "evidence": ["skill:logicapps-transform-liquid", "action.liquid"] }, "skills": ["logicapps-transform-liquid"], "related": ["action.liquid"],
+            "examples": [ { "id": "snippet.liquid.action.ex", "title": "Liquid action", "source": "skill:logicapps-transform-liquid", "language": "json", "lines": [
+                "\"Transform_Order_Json_To_Json_Using_Liquid\": {",
+                "    \"type\": \"Liquid\",",
+                "    \"kind\": \"JsonToJson\",",
+                "    \"inputs\": {",
+                "        \"content\": \"@body('Parse_Order')\",",
+                "        \"map\": { \"source\": \"LogicApp\", \"name\": \"Src-Tgt-Order.liquid\" }",
+                "    },",
+                "    \"runAfter\": { \"Parse_Order\": [\"SUCCEEDED\"] }",
+                "}" ] } ]
+        },
+        {
+            "id": "snippet.liquid.textOutput", "kind": "pattern", "title": "Liquid template for JsonToText (CSV lines)",
+            "summary": "Whitespace-trimmed loop producing delimited text.",
+            "tags": ["liquid", "text", "csv"], "profiles": ["A", "B"], "verification": { "tier": "skillGuidance", "evidence": ["skill:logicapps-transform-liquid"] }, "skills": ["logicapps-transform-liquid"],
+            "examples": [ { "id": "snippet.liquid.textOutput.ex", "title": "JsonToText", "source": "skill:logicapps-transform-liquid", "language": "liquid", "lines": [
+                "{%- for l in content.lines -%}{{ l.sku }};{{ l.qty }}{{ \"\\n\" }}{%- endfor -%}" ] } ]
+        },
+        {
+            "id": "snippet.xslt.lookup", "kind": "pattern", "title": "XSLT inline lookup table (code translation)",
+            "summary": "document('') self-reference for a small inline code table.",
+            "tags": ["xslt", "lookup"], "profiles": ["A"], "verification": { "tier": "skillGuidance", "evidence": ["skill:logicapps-transform-xslt"] }, "skills": ["logicapps-transform-xslt"],
+            "examples": [ { "id": "snippet.xslt.lookup.ex", "title": "Lookup", "source": "skill:logicapps-transform-xslt", "language": "xml", "lines": [
+                "<xsl:variable name=\"uom\" select=\"document('')/*/my:uom/item\" xmlns:my=\"urn:my\"/>" ] } ]
+        },
+        {
+            "id": "snippet.transforms.artifactLocations", "kind": "pattern", "title": "Where transform artifacts live (Standard)",
+            "summary": "Maps, schemas, inline code files and the optional local functions project.",
+            "tags": ["transforms", "artifacts", "layout"], "profiles": ["A", "B"], "verification": { "tier": "skillGuidance", "evidence": ["skill:logicapps-transforms"] }, "skills": ["logicapps-transforms"], "related": ["standard.layout.profileA", "standard.layout.profileB"],
+            "examples": [ { "id": "snippet.transforms.artifactLocations.ex", "title": "Artifact locations", "source": "skill:logicapps-transforms", "language": "text", "lines": [
+                "src/LogicApp/Artifacts/Maps/*.xslt|*.liquid      # Xslt and Liquid action maps (map.source = \"LogicApp\")",
+                "src/LogicApp/Artifacts/Schemas/*.xsd             # XML validation / flat file / parse-XML schemas",
+                "src/LogicApp/<workflow>/<Action>.js|.csx         # inline code files (see custom-code skill)",
+                "src/Functions/ (optional)                        # local .NET custom code project (ADR required); StarterKit: functions/ next to logicapp/" ] } ]
+        },
+        {
+            "id": "snippet.transforms.xsltConventions", "kind": "pattern", "title": "XSLT authoring skeleton",
+            "summary": "UTF-8 output, indent, one root template per source element.",
+            "tags": ["xslt", "transforms"], "profiles": ["A"], "verification": { "tier": "skillGuidance", "evidence": ["skill:logicapps-transforms"] }, "skills": ["logicapps-transforms", "logicapps-transform-xslt"],
+            "examples": [ { "id": "snippet.transforms.xsltConventions.ex", "title": "XSLT skeleton", "source": "skill:logicapps-transforms", "language": "xml", "lines": [
+                "<?xml version=\"1.0\" encoding=\"UTF-8\"?>",
+                "<xsl:stylesheet version=\"1.0\" xmlns:xsl=\"http://www.w3.org/1999/XSL/Transform\">",
+                "  <xsl:output method=\"xml\" indent=\"yes\" encoding=\"UTF-8\" omit-xml-declaration=\"no\"/>",
+                "  <xsl:template match=\"/BillingDocument\">",
+                "    <INVOIC>",
+                "      <Header>",
+                "        <DocNumber><xsl:value-of select=\"billingDocumentNumber\"/></DocNumber>",
+                "      </Header>",
+                "    </INVOIC>",
+                "  </xsl:template>",
+                "</xsl:stylesheet>" ] } ]
+        },
+        {
+            "id": "snippet.transforms.xmlToJson", "kind": "pattern", "title": "XML to JSON expressions",
+            "summary": "json(xml-string) and xpath extraction.",
+            "tags": ["xml", "json", "transforms"], "profiles": ["A", "B"], "verification": { "tier": "skillGuidance", "evidence": ["skill:logicapps-transforms"] }, "skills": ["logicapps-transforms"],
+            "examples": [ { "id": "snippet.transforms.xmlToJson.ex", "title": "XML -> JSON", "source": "skill:logicapps-transforms", "language": "text", "lines": [
+                "@json(body('Get_File'))                         # xml string/body -> JSON object (attributes become '@attr', text '#text')",
+                "@xpath(xml(body('X')), '/Root/Item/text()')     # extract" ] } ]
+        },
+        {
+            "id": "snippet.watermark.shape", "kind": "pattern", "title": "Watermark sync workflow shape (tree)",
+            "summary": "Variables, Cosmos watermark read, Until paging, per-record SQL upsert, watermark write, Response.",
+            "tags": ["watermark", "paging", "sync"], "profiles": ["B"], "verification": { "tier": "verifiedInRepo", "evidence": ["B:wf-leanix-sync-businessapp-paging"] }, "skills": ["logicapps-watermark-paging"], "related": ["pattern.P15"],
+            "examples": [ { "id": "snippet.watermark.shape.ex", "title": "Shape", "source": "skill:logicapps-watermark-paging", "language": "text", "lines": [
+                "Initialize_variables   watermarkName, nextPageUrl, collection[], tmpCollection[], counter=1, newWatermark, stopLooping=false, watermark",
+                "Scope-Try",
+                "  Get_items-Watermarks      Cosmos QueryDocuments   (id = watermarkName)",
+                "  Set_variable_watermark    epoch seconds -> ISO string, or a bootstrap default",
+                "  Until (paging)            HTTP GET -> ParseJson -> filter by watermark -> merge",
+                "  For_each (records)        SQL select by business key -> insert | update",
+                "  Condition_watermark_exists -> Cosmos CreateOrUpdateDocument (isUpsert: true)",
+                "  Response-Success (200)",
+                "Scope-Catch                 Filter_Try_Scope_Errors + Format_Errors" ] } ]
+        },
+        {
+            "id": "snippet.watermark.cosmosQuery", "kind": "pattern", "title": "Cosmos watermark query parameters",
+            "summary": "databaseId / containerId from app settings; query by watermark id.",
+            "tags": ["watermark", "cosmos"], "profiles": ["B"], "verification": { "tier": "verifiedInRepo", "evidence": ["op.azureCosmosDB.QueryDocuments"] }, "skills": ["logicapps-watermark-paging"], "related": ["op.azureCosmosDB.QueryDocuments"],
+            "examples": [ { "id": "snippet.watermark.cosmosQuery.ex", "title": "Parameters", "source": "skill:logicapps-watermark-paging", "language": "json", "lines": [
+                "\"parameters\": { \"databaseId\": \"@appsetting('<src>CosmosDatabaseId')\", \"containerId\": \"@appsetting('<src>CosmosContainerId')\",",
+                "                \"queryText\": \"SELECT c.lastWatermark, c.partitionKey FROM c WHERE c.id = '@{variables('watermarkName')}'\" }" ] } ]
+        }
+    ]
+}

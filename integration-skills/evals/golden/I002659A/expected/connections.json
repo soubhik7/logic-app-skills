@@ -1,0 +1,31 @@
+{
+    "managedApiConnections":  {
+
+                              },
+    "serviceProviderConnections":  {
+                                       "serviceBus":  {
+                                                          "displayName":  "sb-marsis-\u003cenv\u003e-eu2-01",
+                                                          "parameterSetName":  "connectionString",
+                                                          "parameterValues":  {
+                                                                                  "connectionString":  "@appsetting(\u0027serviceBus_connectionString\u0027)"
+                                                                              },
+                                                          "serviceProvider":  {
+                                                                                  "id":  "/serviceProviders/serviceBus"
+                                                                              }
+                                                      },
+                                       "Sftp":  {
+                                                    "displayName":  "Mars SFTP - Lucernex",
+                                                    "parameterValues":  {
+                                                                            "sshHostAddress":  "@appsetting(\u0027sftp_mars_sshHostAddress\u0027)",
+                                                                            "portNumber":  "@appsetting(\u0027sftp_mars_portNumber\u0027)",
+                                                                            "username":  "@appsetting(\u0027sftp_mars_username\u0027)",
+                                                                            "sshPrivateKey":  "@appsetting(\u0027sftp_mars_sshPrivateKey\u0027)",
+                                                                            "rootDirectory":  "@appsetting(\u0027sftp_mars_rootDirectory\u0027)",
+                                                                            "disableConnectionCache":  "@appsetting(\u0027sftp_mars_disableConnectionCache\u0027)"
+                                                                        },
+                                                    "serviceProvider":  {
+                                                                            "id":  "/serviceProviders/Sftp"
+                                                                        }
+                                                }
+                                   }
+}

@@ -1,0 +1,29 @@
+# Prepares the Copilot cloud agent environment. The job MUST be named copilot-setup-steps.
+# The cloud agent runs hooks with the 'bash' key only, so hook commands are 'pwsh -NoProfile -File ...': make sure pwsh exists.
+name: Copilot Setup Steps
+on:
+  workflow_dispatch:
+  push:
+    paths: [ .github/workflows/copilot-setup-steps.yml ]
+  pull_request:
+    paths: [ .github/workflows/copilot-setup-steps.yml ]
+jobs:
+  copilot-setup-steps:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: PowerShell 7 (hooks and skill scripts)
+        run: |
+          if ! command -v pwsh >/dev/null 2>&1; then
+            source /etc/os-release
+            wget -q "https://packages.microsoft.com/config/ubuntu/${VERSION_ID}/packages-microsoft-prod.deb"
+            sudo dpkg -i packages-microsoft-prod.deb && sudo apt-get update -q && sudo apt-get install -y -q powershell
+          fi
+          pwsh -NoProfile -Command '$PSVersionTable.PSVersion.ToString()'
+      - name: Bicep CLI (validate-on-write hook)
+        run: az bicep install && az bicep version
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: '3.12'

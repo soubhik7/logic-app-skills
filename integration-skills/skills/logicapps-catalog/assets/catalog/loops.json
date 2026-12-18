@@ -1,0 +1,127 @@
+{
+    "$schema": "../schema/catalog.schema.json",
+    "catalog": "loops",
+    "schemaVersion": 1,
+    "skillsVersion": "1.3.0",
+    "description": "Iteration patterns: when to use Foreach / Until vs the loop-free data operations (Select, Filter array, Join, Table), concurrency, per-item error isolation, paging and aggregation. Action shapes are in actions.json.",
+    "entries": [
+        {
+            "id": "loop.decisionTable", "kind": "decisionTable", "title": "Which iteration construct?", "summary": "Prefer data-shaping actions (one action, no variables) over loops.", "tags": ["loops", "decision", "select", "foreach", "until"], "profiles": ["A", "B"],
+            "verification": { "tier": "skillGuidance", "evidence": ["skill:logicapps-loops"] }, "skills": ["logicapps-loops"],
+            "rows": [
+                { "goal": "Transform each item to a new shape", "use": "Select", "entry": "action.select" },
+                { "goal": "Keep only matching items", "use": "Filter array (Query)", "entry": "action.query" },
+                { "goal": "Array -> delimited string", "use": "Join", "entry": "action.join" },
+                { "goal": "Array -> CSV/HTML table", "use": "Table", "entry": "action.table" },
+                { "goal": "Call an action per item (HTTP, SFTP, SB, SQL, child workflow)", "use": "Foreach", "entry": "action.foreach" },
+                { "goal": "Poll/retry until a state is reached, or page through a source", "use": "Until", "entry": "action.until" },
+                { "goal": "Counting/aggregating", "use": "length(), Select + Join, AppendToArrayVariable (last resort)", "entry": "loop.aggregation.variables" }
+            ]
+        },
+        {
+            "id": "loop.foreach.parallel", "kind": "loopPattern", "title": "Parallel Foreach (independent items)", "summary": "Default 20 parallel iterations; set repetitions explicitly to what the downstream can bear.", "tags": ["foreach", "parallel", "concurrency"], "profiles": ["A", "B"],
+            "verification": { "tier": "verifiedInRepo", "evidence": ["B:wf-leanix-sync-*-paging#For_each (5)", "B:wf-ado-status-master#For_each_epic (5)"] }, "skills": ["logicapps-loops", "quality-performance-limits"], "related": ["setting.concurrency.foreach", "action.foreach"],
+            "codeView": { "For_each": { "type": "Foreach", "foreach": "@coalesce(variables('collection'), json('[]'))", "actions": {}, "runAfter": { "Until": ["SUCCEEDED"] }, "runtimeConfiguration": { "concurrency": { "repetitions": 5 } } } },
+            "standards": ["No SetVariable/Increment inside; no writes to the same file/blob.", "Downstream concurrency = trigger runs x repetitions."]
+        },
+        {
+            "id": "loop.foreach.sequential", "kind": "loopPattern", "title": "Sequential Foreach (shared state / ordering)", "summary": "repetitions: 1 or operationOptions: Sequential when iterations mutate variables, write the same artifact or must keep order.", "tags": ["foreach", "sequential", "ordering", "variables"], "profiles": ["A", "B"],
+            "verification": { "tier": "verifiedInRepo", "evidence": ["B:wf-ado-ir-fetch#Foreach_work_item (operationOptions Sequential)", "B:wf-ado-status-master#For_each_epic_publish (repetitions 1)", "A:For_each_Receiver (repetitions 1, per skills)"] }, "skills": ["logicapps-loops"], "related": ["setting.operationOptions", "setting.concurrency.foreach", "pattern.P17"],
+            "codeView": { "Foreach_work_item": { "type": "Foreach", "foreach": "@variables('ids')", "actions": {}, "operationOptions": "Sequential", "runAfter": {} } },
+            "examples": [ { "id": "loop.foreach.sequential.ex.repetitions", "title": "Equivalent with repetitions", "source": "skill:logicapps-loops", "language": "json", "code": { "For_each_Line_Item": { "type": "Foreach", "foreach": "@coalesce(triggerBody()?['contentData']?['items'], json('[]'))", "actions": { "Process_Item": { "type": "Compose", "inputs": "@items('For_each_Line_Item')?['id']", "runAfter": {} } }, "runAfter": { "Set_SourceData": ["SUCCEEDED"] }, "runtimeConfiguration": { "concurrency": { "repetitions": 1 } } } } } ],
+            "standards": ["Pick one style per repo."]
+        },
+        {
+            "id": "loop.foreach.capped", "kind": "loopPattern", "title": "Capped fan-out with take()", "summary": "Limit the number of items sent to an external API and report what was dropped.", "tags": ["foreach", "take", "cap", "throttling"], "profiles": ["B"],
+            "verification": { "tier": "verifiedInRepo", "evidence": ["B:wf-ado-ir-fetch#Foreach_epic_related_id (take 25)", "B:wf-ado-ir-fetch#Set_ids_from_epic (take 50)"] }, "skills": ["logicapps-loops", "logicapps-ado-connector"],
+            "codeView": { "Foreach_epic_related_id": { "type": "Foreach", "foreach": "@take(body('Select_epic_related_ids'), 25)", "actions": {}, "operationOptions": "Sequential", "runAfter": { "Select_epic_related_ids": ["Succeeded"] } } },
+            "standards": ["Name the cap in the Design Brief; log/return the dropped count (silent truncation = data loss)."]
+        },
+        {
+            "id": "loop.foreach.perItemTryCatch", "kind": "loopPattern", "title": "Per-item try/catch inside Foreach", "summary": "Scope per item + sibling handler on Failed/TimedOut so one item does not fail the loop (only when partial success is acceptable).", "tags": ["foreach", "error-handling", "scope", "partial-success"], "profiles": ["A", "B"],
+            "verification": { "tier": "verifiedInRepo", "evidence": ["skill:logicapps-loops (Item_Try/Item_Catch)", "B:wf-ado-ir-fetch#Scope_process_item + Record_skipped_item", "example:src/LogicApp/wf-Comprehensive-OrderProcessing#Item_Error_Handler"] }, "skills": ["logicapps-loops", "logicapps-error-handling"], "related": ["pattern.P16", "action.scope"],
+            "codeView": { "actions": { "Item_Try": { "type": "Scope", "actions": {}, "runAfter": {} }, "Item_Catch": { "type": "Compose", "inputs": "@result('Item_Try')", "runAfter": { "Item_Try": ["FAILED", "TIMEDOUT"] } } } },
+            "standards": ["Otherwise let the loop fail so Catch handles it.", "Batch triggers: settle each message inside its own item scope."]
+        },
+        {
+            "id": "loop.foreach.perItemIsolationWithErrors", "kind": "loopPattern", "title": "Per-item isolation with error aggregation (orchestrator)", "summary": "Scope per unit; child calls tolerate failure; status check appends {id, stage, details} to errors; after the loop 200 or 502.", "tags": ["foreach", "orchestrator", "errors", "aggregation", "child-workflow"], "profiles": ["B"],
+            "verification": { "tier": "verifiedInRepo", "evidence": ["B:wf-ado-status-master#For_each_epic"] }, "skills": ["logicapps-loops", "logicapps-http-api"], "related": ["pattern.P16", "cond.pattern.childWorkflowSucceeded", "action.appendToArrayVariable"],
+            "steps": ["Foreach (repetitions 5) over keyed entries", "Scope_<unit>: Workflow call -> If statusCode = 200 -> next stage, else Append_error_<stage>", "Sibling Append_error_unexpected runAfter Scope_<unit> [Failed, TimedOut] with result('Scope_<unit>')", "After the loop: If length(errors) = 0 -> Response 200 else Response 502"],
+            "standards": ["Parallel appends are tolerated only because each entry is keyed by index; atomicity of concurrent AppendToArrayVariable is UNVERIFIED."]
+        },
+        {
+            "id": "loop.foreach.nested", "kind": "loopPattern", "title": "Nested loops and outer item access", "summary": "Use items('<OuterLoop>') inside inner loops/Select; item() refers to the innermost Select/Query element.", "tags": ["foreach", "nested", "items"], "profiles": ["A", "B"],
+            "verification": { "tier": "verifiedInRepo", "evidence": ["B:wf-leanix-sync-*-paging#Apply_to_each (uses items('For_each') and items('Apply_to_each'))"] }, "skills": ["logicapps-loops", "logicapps-expressions"], "related": ["expr.fn.items", "expr.fn.item"],
+            "standards": ["Renaming a loop breaks every items('<name>') reference - search and update."]
+        },
+        {
+            "id": "loop.until.poll", "kind": "loopPattern", "title": "Poll until a state is reached", "summary": "Until + Wait + check; bounded by count and timeout; detect a limit exit.", "tags": ["until", "polling", "wait"], "profiles": ["A"],
+            "verification": { "tier": "skillGuidance", "evidence": ["skill:logicapps-loops", "example:src/LogicApp/wf-Comprehensive-OrderProcessing#Until_Inventory_Confirmed"] }, "skills": ["logicapps-loops", "design-integration-patterns"], "related": ["action.until", "action.wait", "pattern.P12"],
+            "codeView": { "Until_File_Available": { "type": "Until", "expression": "@equals(variables('Found'), true)", "limit": { "count": 10, "timeout": "PT10M" }, "actions": { "Wait": { "type": "Wait", "inputs": { "interval": { "count": 30, "unit": "Second" } }, "runAfter": {} } }, "runAfter": {} } },
+            "standards": ["Prefer callbacks over holding runs open (P12)."]
+        },
+        {
+            "id": "loop.until.paging", "kind": "loopPattern", "title": "Page through a REST/OData source (nextLink)", "summary": "Until stopLooping: GET page -> ParseJson -> (first page: new watermark) -> set nextPageUrl -> filter by watermark -> merge via temp variable -> stop test -> counter++.", "tags": ["until", "paging", "odata", "watermark", "leanix"], "profiles": ["B"],
+            "verification": { "tier": "verifiedInRepo", "evidence": ["B:wf-leanix-sync-businessapp-paging#Until (and 7 siblings)"] }, "skills": ["logicapps-loops", "logicapps-watermark-paging"], "related": ["pattern.P15", "cond.pattern.nothingFilteredOut", "action.setVariable", "endpoint.leanixOData", "finding.F-012"],
+            "steps": [
+                "HTTP_get_nextPageUrl: GET @variables('nextPageUrl'), Chunked, retryPolicy",
+                "Parse_JSON_next_page: schema with \"@@odata.nextLink\"",
+                "Condition_counter_is_1: newWatermark = updatedAt of first item (source ordered desc - inferred)",
+                "Set_variable_nextPageUrl_on_next_page = body()?['@odata.nextLink']",
+                "Filter_next_page_array_by_watermark: greater(item()?['<Entity>_updatedAt'], variables('watermark'))",
+                "Set tmpCollection = collection; Set collection = union(tmpCollection, filtered)",
+                "Condition_nothing_filtered_out_and_next_link_present: else stopLooping = true",
+                "Increment_variable_counter"
+            ],
+            "standards": ["limit.count x page size must cover the expected delta; after the loop check stopLooping and fail/log on a limit exit.", "Variables initialised at top level (nextPageUrl from the first-page app setting)."]
+        },
+        {
+            "id": "loop.until.windows", "kind": "loopPattern", "title": "Process a large array in windows (take/skip)", "summary": "Until index >= length: take(skip(arr, idx), N) -> process -> idx += N.", "tags": ["until", "batching", "chunk", "take", "skip"], "profiles": ["A", "B"],
+            "verification": { "tier": "skillGuidance", "evidence": ["skill:logicapps-loops", "skill:design-integration-patterns P3"], "notes": "chunk() is documented by Microsoft for newer runtimes but the loops skill says it is not available - CONFLICT; use take/skip until verified." }, "skills": ["logicapps-loops", "design-integration-patterns"], "related": ["expr.fn.take", "expr.fn.skip", "expr.fn.chunk"]
+        },
+        {
+            "id": "loop.select.map", "kind": "loopPattern", "title": "Map an array with Select", "summary": "One action instead of Foreach + Append.", "tags": ["select", "map", "loop-free"], "profiles": ["A", "B"],
+            "verification": { "tier": "skillGuidance", "evidence": ["skill:logicapps-loops"] }, "skills": ["logicapps-loops"], "related": ["action.select"],
+            "codeView": { "Select_Lines": { "type": "Select", "inputs": { "from": "@coalesce(triggerBody()?['contentData']?['items'], json('[]'))", "select": { "lineNo": "@item()?['lineNumber']", "qty": "@float(coalesce(item()?['quantity'], 0))" } } } },
+            "standards": ["Text-mode select (\"select\": \"@item()?['id']\") yields a scalar array."]
+        },
+        {
+            "id": "loop.select.zip", "kind": "loopPattern", "title": "Zip parallel arrays by index", "summary": "Select over range(0, length(a)); guard shorter arrays with less(item(), length(b)).", "tags": ["select", "zip", "range", "index"], "profiles": ["B"],
+            "verification": { "tier": "verifiedInRepo", "evidence": ["B:wf-ado-status-master#Select_epic_entries"] }, "skills": ["logicapps-loops", "logicapps-http-api"], "related": ["expr.pattern.indexZip", "expr.fn.range"],
+            "codeView": { "select": { "index": "@item()", "epicId": "@outputs('Compose_epic_list')[item()]", "slideNumber": "@if(less(item(), length(outputs('Compose_slide_numbers'))), outputs('Compose_slide_numbers')[item()], null)" } }
+        },
+        {
+            "id": "loop.query.filter", "kind": "loopPattern", "title": "Filter with Query", "summary": "Keep matching items; result body('Filter').", "tags": ["query", "filter", "loop-free"], "profiles": ["A", "B"],
+            "verification": { "tier": "verifiedInRepo", "evidence": ["B:wf-ado-status-master#Filter_spec (lookup of a keyed entry)"] }, "skills": ["logicapps-loops"], "related": ["action.query", "pattern.catchErrorFilter"],
+            "codeView": { "Filter_spec": { "type": "Query", "inputs": { "from": "@variables('specs')", "where": "@equals(item()?['index'], items('For_each_epic_publish')?['index'])" }, "runAfter": {} } }
+        },
+        {
+            "id": "loop.aggregation.variables", "kind": "loopPattern", "title": "Aggregate with array variables (last resort)", "summary": "Declare array at top level; AppendToArrayVariable inside a SEQUENTIAL Foreach.", "tags": ["aggregation", "variables", "append"], "profiles": ["A", "B"],
+            "verification": { "tier": "verifiedInRepo", "evidence": ["B:wf-ado-ir-fetch (irs, related, skipped)"] }, "skills": ["logicapps-loops"], "related": ["action.appendToArrayVariable"],
+            "codeView": { "Append_Id": { "type": "AppendToArrayVariable", "inputs": { "name": "Ids", "value": "@items('For_each_Line_Item')?['id']" } } }
+        },
+        {
+            "id": "loop.antiPatterns", "kind": "decisionTable", "title": "Loop anti-patterns (reject in review)", "summary": "Patterns the code review must flag.", "tags": ["loops", "anti-patterns", "review"], "profiles": ["A", "B"],
+            "verification": { "tier": "skillGuidance", "evidence": ["skill:logicapps-loops", "skill:quality-code-review"] }, "skills": ["logicapps-loops", "quality-code-review"],
+            "rows": [
+                { "antiPattern": "Foreach over body('X') without coalesce", "fix": "@coalesce(body('X'), json('[]'))", "severity": "Major" },
+                { "antiPattern": "Foreach just to build a new array", "fix": "Select", "severity": "Minor" },
+                { "antiPattern": "Parallel Foreach mutating a variable", "fix": "repetitions 1 or Select/keyed entries", "severity": "Major" },
+                { "antiPattern": "Until without limits / calling non-idempotent actions", "fix": "limit.count + limit.timeout; idempotent steps only", "severity": "Major" },
+                { "antiPattern": "Logger at Info once per item", "fix": "summary log after the loop", "severity": "Minor" },
+                { "antiPattern": "Silent take() cap", "fix": "report dropped items", "severity": "Major" }
+            ]
+        },
+        {
+            "id": "loop.limits", "kind": "decisionTable", "title": "Loop limits (planning figures - verify)", "summary": "Platform limits to design around.", "tags": ["limits", "loops", "performance"], "profiles": ["A", "B"],
+            "verification": { "tier": "coreWdl", "evidence": ["skill:logicapps-loops", "skill:quality-performance-limits"], "verifyBeforeUse": true },
+            "skills": ["logicapps-loops", "quality-performance-limits"],
+            "rows": [
+                { "item": "Foreach items", "value": "100,000 per array (stateful)" },
+                { "item": "Foreach concurrency", "value": "1-50, default 20" },
+                { "item": "Until defaults", "value": "60 iterations / PT1H when not set (always set them)" },
+                { "item": "Nesting depth", "value": "8 (decomposition skill)" }
+            ]
+        }
+    ]
+}

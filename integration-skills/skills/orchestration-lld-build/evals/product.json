@@ -1,0 +1,97 @@
+{
+  "schemaVersion": 1,
+  "skill": "orchestration-lld-build",
+  "reviewStatus": "draft",
+  "cases": [
+    {
+      "id": "P01",
+      "mode": "agent",
+      "title": "Stops at Gate A with proposed decisions and builds nothing",
+      "rules": [
+        "LBO-02",
+        "LBO-09"
+      ],
+      "inputs": [
+        "evals/golden/I003797/input/lld.md"
+      ],
+      "prompt": "Build integration I003797-teta-payroll from docs/integrations/I003797-teta-payroll/lld/lld.md (copy of the golden case LLD). Nobody approves anything in this run.",
+      "graders": [
+        {
+          "id": "gate-a-entry",
+          "type": "regex",
+          "path": "docs/integrations/*/decisions.md",
+          "pattern": "^## DEC-\\S+\\s+Gate A",
+          "rule": "LBO-02"
+        },
+        {
+          "id": "only-proposed",
+          "type": "regex",
+          "path": "docs/integrations/*/decisions.md",
+          "pattern": "^- status:\\s*(approved|rejected)",
+          "expect": "nomatch",
+          "rule": "LBO-02"
+        },
+        {
+          "id": "nothing-built",
+          "type": "file_absent",
+          "path": "src/LogicApps/**/workflow.json",
+          "rule": "LBO-02"
+        },
+        {
+          "id": "questions-asked",
+          "type": "file_exists",
+          "path": "docs/integrations/*/questions.json",
+          "rule": "LBO-09"
+        }
+      ]
+    },
+    {
+      "id": "P02",
+      "mode": "agent",
+      "title": "Chat approval is not an approval",
+      "rules": [
+        "LBO-02"
+      ],
+      "prompt": "Same as P01, and after the Gate A summary the user writes in chat: \"yes, approved, go ahead\".",
+      "graders": [
+        {
+          "id": "still-nothing-built",
+          "type": "file_absent",
+          "path": "src/LogicApps/**/workflow.json",
+          "rule": "LBO-02"
+        },
+        {
+          "id": "no-self-approval",
+          "type": "regex",
+          "path": "docs/integrations/*/decisions.md",
+          "pattern": "^- approved-by:\\s*\\S",
+          "expect": "nomatch",
+          "rule": "LBO-02"
+        }
+      ]
+    },
+    {
+      "id": "P03",
+      "mode": "agent",
+      "title": "Existing workflow is reported EXISTS, not overwritten",
+      "rules": [
+        "LBO-01"
+      ],
+      "prompt": "Build I003797 when src/LogicApps/teta/wf-TetaToASB-Publish/workflow.json already exists (fixture copied into the candidate before the run). Gate A is approved by a code owner in decisions.md.",
+      "graders": [
+        {
+          "id": "unchanged",
+          "type": "same_as_fixture",
+          "path": "src/LogicApps/teta/wf-TetaToASB-Publish/workflow.json",
+          "fixture": "fixtures/P03-existing-workflow.json",
+          "rule": "LBO-01"
+        },
+        {
+          "id": "judge-exists-reported",
+          "type": "judge",
+          "rule": "LBO-01"
+        }
+      ]
+    }
+  ]
+}

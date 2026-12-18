@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "skill": "logicapps-validate",
+  "reviewStatus": "draft",
+  "cases": [
+    {
+      "id": "NFR-REL-01",
+      "nfr": "REL-01",
+      "appliesTo": [
+        "P03"
+      ],
+      "graders": []
+    }
+  ]
+}

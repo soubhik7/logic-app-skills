@@ -1,0 +1,423 @@
+{
+    "$schema": "../../logicapps-catalog/assets/schema/rules.schema.json",
+    "schemaVersion": 1,
+    "name": "logicapps-unit-testing",
+    "legacyName": "logicapp-unit-testing",
+    "group": "logicapps",
+    "title": "Unit Testing (workflow unit tests with mocks, map tests, test cases)",
+    "description": "Create unit tests for Logic App Standard workflows and their maps without calling Azure: a test-case matrix derived from the workflow (every trigger, branch, Try/Catch path), C# MSTest workflow unit tests that mock the trigger and each external action using the Logic Apps Standard unit-test framework, and direct tests of Liquid and XSLT maps against synthetic payloads. Use after the workflow.json and maps exist or when asked for unit tests / test cases. Integration tests against deployed resources are quality-traceability-testing.",
+    "status": "proposed",
+    "since": "2.1.0",
+    "phase": "verify",
+    "profiles": [
+        "A",
+        "B"
+    ],
+    "summary": "workflow.json + maps -> test-case matrix (UT-DT-matrix) -> Src/Test/Unit project: one test class per workflow with mocked trigger/actions, one test class per map with synthetic input/expected files -> dotnet build / dotnet test -> honest report. No Azure access needed.",
+    "whenToUse": [
+        "The user asks for unit tests, unit test cases or mocked tests for a Logic App workflow or map",
+        "A workflow or map was just built or changed and must be proven without deploying (called from orchestration-lld-build for artifact:unit-tests)",
+        "A pipeline needs a fast offline test stage before deployment"
+    ],
+    "notFor": [
+        "Tests that send real messages / call real endpoints in a deployed environment: quality-traceability-testing (SpecFlow)",
+        "Static validation of workflow.json shape: logicapps-validate",
+        "Load or throughput testing: quality-performance-limits"
+    ],
+    "loadFirst": [
+        "standards-project",
+        "governance-grounding"
+    ],
+    "contract": {
+        "provides": [
+            "artifact:unit-tests"
+        ],
+        "modes": [
+            "create"
+        ],
+        "produces": [
+            "Src/Test/Unit/"
+        ]
+    },
+    "related": [
+        "quality-traceability-testing",
+        "logicapps-validate",
+        "quality-gates",
+        "logicapps-error-handling",
+        "logicapps-transform-liquid",
+        "logicapps-transform-xslt",
+        "orchestration-lld-build",
+        "platform-cicd-deployment"
+    ],
+    "inputs": [
+        "built workflow.json files (Try/Catch scopes, trigger, actions) - read, never edited",
+        "Artifacts/Maps/*.liquid and *.xslt",
+        "mapping spec / LLD test section / sample payloads (synthetic only)",
+        "existing Src/Test folder, if any (inspected first)"
+    ],
+    "outputs": [
+        {
+            "path": "Src/Test/Unit/Unit.csproj",
+            "description": "MSTest project; references the Logic Apps unit-test framework package and the map engines"
+        },
+        {
+            "path": "Src/Test/Unit/Workflows/<WorkflowName>Tests.cs",
+            "description": "One test class per workflow, one [TestMethod] per matrix row"
+        },
+        {
+            "path": "Src/Test/Unit/Maps/<MapName>Tests.cs",
+            "description": "One test class per map; input/expected files side by side"
+        },
+        {
+            "path": "Src/Test/Unit/TestData/<WorkflowOrMap>/",
+            "description": "Synthetic input and expected-output files, one pair per case"
+        },
+        {
+            "path": "docs/test/<solution>.unit-test-cases.md",
+            "description": "Test-case matrix with ids, traced to workflow actions / LLD refs"
+        }
+    ],
+    "procedure": [
+        {
+            "step": 1,
+            "title": "Inventory (read only)",
+            "do": [
+                "list each workflow.json: trigger, every action name, type, runAfter, Scope names, Condition/Switch branches, Terminate/Response actions",
+                "list each map and the action that calls it (name, content source, output used)",
+                "find existing Src/Test; never overwrite a test file (UT-01)"
+            ]
+        },
+        {
+            "step": 2,
+            "title": "Derive the test-case matrix (UT-DT-matrix) and write docs/test/<solution>.unit-test-cases.md",
+            "do": [
+                "one row per case: id, workflow/map, scenario, mocked trigger payload, mocked action outputs/statuses, expected workflow status, expected action statuses, expected output fragment",
+                "every Condition/Switch branch and every Catch path has a row (UT-02)",
+                "cite the LLD ref or the action name each row proves"
+            ],
+            "output": "case matrix, shown to the user before code is written"
+        },
+        {
+            "step": 3,
+            "title": "Create the test project (UT-T-csproj) and TestData",
+            "do": [
+                "synthetic payloads only (UT-04)",
+                "input/expected pairs named <caseId>.input.json|xml / <caseId>.expected.json|xml"
+            ]
+        },
+        {
+            "step": 4,
+            "title": "Workflow tests (UT-T-workflow)",
+            "do": [
+                "mock the trigger output and every action that leaves the workflow (HTTP, Service Bus, SFTP, SQL, connectors) - UT-03",
+                "assert workflow status and the status of the key actions (Scope Try, Catch, Terminate, logger calls) and one business output per case",
+                "failure cases mock the action status Failed with a status code / error body so the Catch scope runs"
+            ]
+        },
+        {
+            "step": 5,
+            "title": "Map tests (UT-T-xslt, UT-T-liquid)",
+            "do": [
+                "XSLT: System.Xml.Xsl.XslCompiledTransform, compare normalized XML",
+                "Liquid: DotLiquid (the engine Logic Apps uses), compare parsed JSON; use the same template file the workflow references, never a copy"
+            ]
+        },
+        {
+            "step": 6,
+            "title": "Build and run",
+            "do": [
+                "dotnet build Src/Test/Unit/Unit.csproj",
+                "dotnet test Src/Test/Unit/Unit.csproj",
+                "state build and run results exactly as observed (UT-06)"
+            ]
+        },
+        {
+            "step": 7,
+            "title": "Report (UT-T-report); hand over to quality-gates"
+        }
+    ],
+    "decisionTables": [
+        {
+            "id": "UT-DT-matrix",
+            "title": "Minimum test-case matrix per workflow",
+            "rows": [
+                {
+                    "id": "U1",
+                    "scenario": "Happy path",
+                    "mock": "trigger valid sample; all actions Succeeded",
+                    "expected": "workflow Succeeded; success logger call ran; delivery action ran once"
+                },
+                {
+                    "id": "U2",
+                    "scenario": "Each Condition/Switch false or default branch",
+                    "mock": "trigger/action output that selects the branch",
+                    "expected": "the defined disposition (skip, route, respond); other branch actions Skipped"
+                },
+                {
+                    "id": "U3",
+                    "scenario": "Missing or empty mandatory field",
+                    "mock": "trigger without the field",
+                    "expected": "non-recoverable path: error logged, Terminate/Response 400 per design"
+                },
+                {
+                    "id": "U4",
+                    "scenario": "Downstream 4xx",
+                    "mock": "delivery action Failed, statusCode 400",
+                    "expected": "non-recoverable path, no retry-only handling"
+                },
+                {
+                    "id": "U5",
+                    "scenario": "Downstream 5xx / timeout",
+                    "mock": "delivery action Failed, statusCode 500 (or 504)",
+                    "expected": "Catch scope runs; error logged; run Failed (A) / Response 500-502 (B)"
+                },
+                {
+                    "id": "U6",
+                    "scenario": "Transform failure",
+                    "mock": "transform action Failed",
+                    "expected": "Catch scope runs; non-recoverable per design"
+                },
+                {
+                    "id": "U7",
+                    "scenario": "Logger failure",
+                    "mock": "logger call Failed",
+                    "expected": "business flow outcome unchanged unless the design says otherwise"
+                },
+                {
+                    "id": "U8",
+                    "scenario": "Loop / batch (only if present)",
+                    "mock": "0, 1 and N items; one item Failed",
+                    "expected": "per-item handling matches the design (continue / stop)"
+                },
+                {
+                    "id": "M1",
+                    "scenario": "Map happy path",
+                    "mock": "mapping-spec sample",
+                    "expected": "output equals expected file for every mapped field"
+                },
+                {
+                    "id": "M2",
+                    "scenario": "Map optional / empty / missing source fields",
+                    "mock": "sample with the field absent or empty",
+                    "expected": "default or empty value per mapping spec, no exception"
+                },
+                {
+                    "id": "M3",
+                    "scenario": "Map multiplicity",
+                    "mock": "1 and several repeating items",
+                    "expected": "item count and order preserved, totals correct"
+                },
+                {
+                    "id": "M4",
+                    "scenario": "Map special characters and numbers",
+                    "mock": "XML/JSON reserved characters, decimals, negative amounts, dates",
+                    "expected": "escaping, number and date formats per mapping spec"
+                }
+            ]
+        }
+    ],
+    "templates": [
+        {
+            "id": "UT-T-csproj",
+            "title": "Unit test project (package versions UNVERIFIED - confirm against the project before use)",
+            "path": "Src/Test/Unit/Unit.csproj",
+            "language": "xml",
+            "lines": [
+                "<Project Sdk=\"Microsoft.NET.Sdk\">",
+                "  <PropertyGroup>",
+                "    <TargetFramework>net8.0</TargetFramework>",
+                "    <IsPackable>false</IsPackable>",
+                "  </PropertyGroup>",
+                "  <ItemGroup>",
+                "    <PackageReference Include=\"Microsoft.NET.Test.Sdk\" Version=\"<TODO:version>\" />",
+                "    <PackageReference Include=\"MSTest.TestAdapter\" Version=\"<TODO:version>\" />",
+                "    <PackageReference Include=\"MSTest.TestFramework\" Version=\"<TODO:version>\" />",
+                "    <PackageReference Include=\"Microsoft.Azure.Workflows.WebJobs.Tests.Extension\" Version=\"<TODO:version>\" />",
+                "    <PackageReference Include=\"DotLiquid\" Version=\"<TODO:version>\" />",
+                "  </ItemGroup>",
+                "  <ItemGroup>",
+                "    <None Update=\"TestData\\**\\*\" CopyToOutputDirectory=\"PreserveNewest\" />",
+                "  </ItemGroup>",
+                "</Project>"
+            ]
+        },
+        {
+            "id": "UT-T-workflow",
+            "title": "Workflow unit test skeleton (API names from Microsoft docs, UNVERIFIED in this repo; generate one test with the VS Code 'Create unit test' command from the workflow and align names with its output)",
+            "path": "Src/Test/Unit/Workflows/<WorkflowName>Tests.cs",
+            "language": "csharp",
+            "lines": [
+                "[TestClass]",
+                "public class <WorkflowName>Tests",
+                "{",
+                "    // TestExecutor points at the Logic App project root and the workflow name (see the generated sample)",
+                "    private TestExecutor TestExecutor;",
+                "",
+                "    [TestInitialize]",
+                "    public void Init() { this.TestExecutor = new TestExecutor(\"<workflow folder>/testSettings.config\"); }",
+                "",
+                "    // <caseId> <scenario> - traces to <action name / LLD ref>",
+                "    [TestMethod]",
+                "    public async Task <WorkflowName>_<caseId>_<Scenario>()",
+                "    {",
+                "        var trigger = new <TriggerName>Mock(outputs: new <TriggerName>MockOutput { Body = Load(\"<caseId>.input.json\") });",
+                "        var actions = new Dictionary<string, ActionMock>",
+                "        {",
+                "            { \"<DeliveryActionName>\", new <DeliveryActionName>Mock(status: TestWorkflowStatus.Succeeded, outputs: new <DeliveryActionName>MockOutput { StatusCode = HttpStatusCode.OK }) }",
+                "        };",
+                "        var run = await this.TestExecutor.Create().RunWorkflowAsync(testMock: new TestMockDefinition(trigger, actions));",
+                "        Assert.AreEqual(TestWorkflowStatus.Succeeded, run.Status);",
+                "        Assert.AreEqual(TestWorkflowStatus.Succeeded, run.Actions[\"<DeliveryActionName>\"].Status);",
+                "    }",
+                "}"
+            ]
+        },
+        {
+            "id": "UT-T-xslt",
+            "title": "XSLT map test",
+            "path": "Src/Test/Unit/Maps/<MapName>Tests.cs",
+            "language": "csharp",
+            "lines": [
+                "[TestMethod]",
+                "public void <MapName>_<caseId>_<Scenario>()",
+                "{",
+                "    var xslt = new XslCompiledTransform(); xslt.Load(MapPath(\"<map>.xslt\"));",
+                "    var output = new StringWriter();",
+                "    using (var reader = XmlReader.Create(DataPath(\"<caseId>.input.xml\"))) { xslt.Transform(reader, null, output); }",
+                "    Assert.AreEqual(Normalize(File.ReadAllText(DataPath(\"<caseId>.expected.xml\"))), Normalize(output.ToString()));",
+                "}"
+            ]
+        },
+        {
+            "id": "UT-T-liquid",
+            "title": "Liquid map test (DotLiquid)",
+            "path": "Src/Test/Unit/Maps/<MapName>Tests.cs",
+            "language": "csharp",
+            "lines": [
+                "[TestMethod]",
+                "public void <MapName>_<caseId>_<Scenario>()",
+                "{",
+                "    var template = Template.Parse(File.ReadAllText(MapPath(\"<map>.liquid\")));",
+                "    var content = Hash.FromDictionary(new Dictionary<string, object> { { \"content\", JsonToDictionary(DataPath(\"<caseId>.input.json\")) } });",
+                "    var output = template.Render(content);",
+                "    JsonAssert.AreEquivalent(File.ReadAllText(DataPath(\"<caseId>.expected.json\")), output);",
+                "}"
+            ]
+        },
+        {
+            "id": "UT-T-cases",
+            "title": "Test-case matrix (docs/test/<solution>.unit-test-cases.md)",
+            "language": "markdown",
+            "lines": [
+                "| Case id | Target (workflow / map) | Scenario | Mocked trigger / input | Mocked action results | Expected | Traces to (action / LLD ref) | Test method | Status |",
+                "|---|---|---|---|---|---|---|---|---|"
+            ]
+        },
+        {
+            "id": "UT-T-report",
+            "title": "Unit test report",
+            "language": "text",
+            "lines": [
+                "Cases planned / written / passing / failing (numbers from dotnet test output)",
+                "Branches and Catch paths covered; list any workflow branch with no case and why",
+                "Maps covered and sample sources",
+                "Framework API names confirmed against a generated VS Code sample (yes/no)",
+                "Not verified: behaviour against real connectors, real SFTP/Service Bus, deployed settings",
+                "Known limitations"
+            ]
+        }
+    ],
+    "rules": [
+        {
+            "id": "UT-01",
+            "level": "mustNot",
+            "text": "Overwrite or delete an existing test file or modify workflow.json / a map to make a test pass; a failing test is reported, not hidden.",
+            "why": "Tests prove the build; changing the subject or the test to get green proves nothing."
+        },
+        {
+            "id": "UT-02",
+            "level": "must",
+            "text": "Derive cases from the actual workflow.json: every Condition/Switch branch, every Catch/Terminate path and every map has at least one case; list any uncovered branch in the report."
+        },
+        {
+            "id": "UT-03",
+            "level": "must",
+            "text": "Mock every action that leaves the workflow (HTTP, Service Bus, SFTP, SQL, connector, Azure Function) and the trigger; a unit test never reaches Azure or a partner system and needs no secrets."
+        },
+        {
+            "id": "UT-04",
+            "level": "must",
+            "text": "Test data is synthetic (no real partner, customer, account or financial data); no secret, key, token or real endpoint appears in a test or TestData file."
+        },
+        {
+            "id": "UT-05",
+            "level": "must",
+            "text": "Map tests load the same .liquid / .xslt file the workflow references from Artifacts/Maps, never a copy."
+        },
+        {
+            "id": "UT-06",
+            "level": "mustNot",
+            "text": "Claim tests pass, or the framework API is correct, unless dotnet build and dotnet test were run and the result is quoted; otherwise say 'written, not built / not run'."
+        },
+        {
+            "id": "UT-07",
+            "level": "must",
+            "text": "Framework API names, package names and versions not verified in this repo are marked UNVERIFIED in the report; prefer aligning with a test generated by the VS Code 'Create unit test' command for the same workflow (governance-grounding)."
+        },
+        {
+            "id": "UT-08",
+            "level": "must",
+            "text": "One test class per workflow and per map; test method names are <Target>_<caseId>_<Scenario>; the case id matches docs/test/<solution>.unit-test-cases.md."
+        },
+        {
+            "id": "UT-09",
+            "level": "should",
+            "text": "Write the case matrix and show it to the user before generating code, so missing scenarios are added while cheap."
+        },
+        {
+            "id": "UT-10",
+            "level": "should",
+            "text": "Keep unit tests (Src/Test/Unit) separate from SpecFlow integration tests (Src/Test/Integration); the pipeline runs unit tests first and integration tests only after deployment."
+        }
+    ],
+    "checklist": [
+        {
+            "id": "UT-CL-1",
+            "text": "Case matrix written and every workflow branch / Catch path / map mapped to a case id"
+        },
+        {
+            "id": "UT-CL-2",
+            "text": "Trigger and all outbound actions mocked; no endpoint, secret or real data in tests"
+        },
+        {
+            "id": "UT-CL-3",
+            "text": "Map tests use the workflow's own map files"
+        },
+        {
+            "id": "UT-CL-4",
+            "text": "dotnet build / dotnet test result quoted, or 'not run' stated"
+        },
+        {
+            "id": "UT-CL-5",
+            "text": "UNVERIFIED framework items listed in the report"
+        }
+    ],
+    "next": [
+        "quality-traceability-testing",
+        "quality-gates"
+    ],
+    "notes": [
+        {
+            "at": "Scope",
+            "text": "Workflow unit tests run the workflow definition locally with mocked trigger and action outputs; they prove control flow (branches, Try/Catch, status of actions), not connector behaviour. Map tests run the real Liquid / XSLT engine, so they do prove the transformation."
+        },
+        {
+            "at": "Scope",
+            "text": "Mock output classes and the TestExecutor settings file are generated by the VS Code Azure Logic Apps (Standard) extension ('Create unit test' on a workflow); reuse the generated mock classes rather than hand-writing them when the extension is available."
+        },
+        {
+            "at": "UT-T-workflow",
+            "text": "The skeleton shows the shape, not verified signatures. Names such as TestExecutor, TestMockDefinition, ActionMock and TestWorkflowStatus must be reconciled with the generated sample before the skill moves from proposed to approved."
+        }
+    ]
+}

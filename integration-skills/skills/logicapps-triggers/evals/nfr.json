@@ -1,0 +1,59 @@
+{
+  "schemaVersion": 1,
+  "skill": "logicapps-triggers",
+  "reviewStatus": "draft",
+  "cases": [
+    {
+      "id": "NFR-PERF-01",
+      "nfr": "PERF-01",
+      "appliesTo": [
+        "P01"
+      ],
+      "graders": [
+        {
+          "id": "perf-concurrency-host",
+          "type": "trigger_concurrency_within_host"
+        }
+      ]
+    },
+    {
+      "id": "NFR-SEC-01",
+      "nfr": "SEC-01",
+      "appliesTo": [
+        "P01",
+        "P02",
+        "P03"
+      ],
+      "graders": [
+        {
+          "id": "no-secret-values",
+          "type": "regex",
+          "path": "**/*",
+          "pattern": "(AccountKey|SharedAccessKey|client_secret|password)\\s*[=:]\\s*[\"\\']?[A-Za-z0-9+/=_-]{12,}",
+          "expect": "nomatch",
+          "ignoreCase": true
+        }
+      ]
+    },
+    {
+      "id": "NFR-SEC-02",
+      "nfr": "SEC-02",
+      "appliesTo": [
+        "P02"
+      ],
+      "graders": [
+        {
+          "id": "no-callback-sig",
+          "type": "regex",
+          "path": "**/*",
+          "pattern": "[?&]sig=[A-Za-z0-9%+/=_-]{10,}",
+          "expect": "nomatch"
+        },
+        {
+          "id": "judge-apim-front",
+          "type": "judge"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,867 @@
+/**
+ * Privacy protection for every text that leaves this machine — to an AI engine (Copilot, Claude,
+ * Gemini, watsonx, Bob), to the Copilot agent, or to the shared learning hub.
+ *
+ * Three layers, each with its own placeholder namespace (src/security/vault.ts):
+ *   pii           personal data — names, e-mails, phones, national ids, bank / card data, addresses,
+ *                 dates of birth, health and other special-category data, personal ids (LBO-12)
+ *   secrets       credentials — passwords, keys, tokens, connection strings, SAS / signatures,
+ *                 private keys, webhook URLs
+ *   confidential  client-confidential values — client / company names, configured sensitive terms,
+ *                 hosts, IP / MAC addresses, tenant / subscription / client ids, resource names
+ *
+ * Two modes:
+ *   source  everything the engineer adds (documents, guideline pages, feedback, answers, workflow
+ *           JSON, chat questions): every layer, keyed values redacted whatever they look like.
+ *   guard   the last check on a finished prompt (skills, catalog and all): only high-precision rules
+ *           (credential formats, checksummed ids, e-mails, phones, IPs, configured terms) so the
+ *           governed skill text is never damaged. Nothing reaches an engine without it.
+ *
+ * Values are matched by key (JSON, XML, YAML / label lines, inline "Label: value", Markdown and CSV
+ * tables, connection strings, query strings, CLI flags) and by pattern (checksums where they exist).
+ * Same value → same placeholder. The map back lives in a PlaceholderVault, in memory only.
+ * No vscode import.
+ */
+import * as R from './rules';
+import { PlaceholderVault, PLACEHOLDER_RX, isPlaceholder, normalizeTerms } from './vault';
+
+export type ProtectMode = 'source' | 'guard';
+
+export interface PrivacyOptions {
+    /** Values (or hosts / domains) that are kept as they are. */
+    allowList?: readonly string[];
+    /** Client names, project code names, internal system names… that never leave this machine. */
+    sensitiveTerms?: readonly string[];
+    /** The engineer's own identity (OS user, git name / e-mail, machine name): protected as personal data. */
+    identity?: readonly string[];
+}
+
+export interface ProtectOptions extends PrivacyOptions {
+    mode?: ProtectMode;
+    layers?: Partial<Record<R.Layer, boolean>>;
+    /** Shared numbering / re-identification map (a fresh one when omitted). */
+    vault?: PlaceholderVault;
+}
+
+export interface ProtectResult {
+    text: string;
+    /** Replaced values per category (values themselves are never reported). */
+    counts: Record<string, number>;
+    total: number;
+}
+
+interface Ctx {
+    mode: ProtectMode;
+    layers: Record<R.Layer, boolean>;
+    allow: Set<string>;
+    allowHosts: string[];
+    terms: string[];
+    identity: string[];
+    vault: PlaceholderVault;
+    counts: Record<string, number>;
+    persons: Set<string>;
+    clients: Set<string>;
+    origin?: string;
+}
+
+function makeCtx(o: ProtectOptions): Ctx {
+    const allow = (o.allowList ?? []).map(a => String(a).trim().toLowerCase()).filter(Boolean);
+    return {
+        mode: o.mode ?? 'source',
+        layers: { pii: o.layers?.pii ?? true, secrets: o.layers?.secrets ?? true, confidential: o.layers?.confidential ?? true },
+        allow: new Set(allow),
+        allowHosts: allow.filter(a => /^[a-z0-9.-]+\.[a-z]{2,}$/.test(a)),
+        terms: normalizeTerms(o.sensitiveTerms),
+        identity: normalizeTerms(o.identity).filter(t => t.length >= 3),
+        vault: o.vault ?? new PlaceholderVault(),
+        counts: {},
+        persons: new Set(),
+        clients: new Set(),
+    };
+}
+
+function finish(ctx: Ctx, text: string): ProtectResult {
+    for (const k of Object.keys(ctx.counts)) { if (!ctx.counts[k]) { delete ctx.counts[k]; } }
+    return { text, counts: ctx.counts, total: Object.values(ctx.counts).reduce((a, b) => a + b, 0) };
+}
+
+/** PERSON-LABEL: "Author:", "Approved by:" …; NAME-LABEL: a bare "Name:" line, a person only when the value says so. */
+const isPersonLabel = (cat: string) => cat === 'PERSON-LABEL' || cat === 'NAME-LABEL';
+const baseCat = (cat: string) => (isPersonLabel(cat) ? 'PERSON' : cat === 'CLIENT-LABEL' ? 'CLIENT' : cat);
+const active = (ctx: Ctx, cat: string) => ctx.layers[R.layerOf(baseCat(cat))];
+const allowed = (ctx: Ctx, v: string) => ctx.allow.has(v.trim().toLowerCase());
+
+function ph(ctx: Ctx, cat: string, value: string, raw?: unknown): string {
+    ctx.counts[cat] = (ctx.counts[cat] ?? 0) + 1;
+    return ctx.vault.take(cat, value, ctx.origin, raw ?? value);
+}
+
+const GUID = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}';
+const MASK = /^\u0000[\d:]+\u0000$/;
+const HAS_MASK = /\u0000[\d:]+\u0000/;
+/** An authentication scheme or type name, not a credential. */
+const AUTH_SCHEME = /^(?:bearer|basic|digest|token|negotiate|ntlm|kerberos|sharedkey|sharedaccesssignature|sas|apikey|api key|oauth2?|activedirectoryoauth|managedserviceidentity|managedidentity|clientcertificate|raw|none|anonymous|header|query)$/i;
+
+function skipValue(ctx: Ctx, cat: string, v: string): boolean {
+    const t = v.trim();
+    if (!t || MASK.test(t) || R.NOT_VALUE.test(t) || isPlaceholder(t) || allowed(ctx, t) || /\$[A-Za-z_]\w*$|^\$env:/i.test(t)) { return true; }
+    if (/\[(?:PII|SECRET|CONFIDENTIAL|HIDDEN):[A-Z]/.test(t) && t.replace(PLACEHOLDER_RX, '').replace(/[\s,;/&+-]|\band\b/g, '') === '') { return true; }
+    if (R.TYPE_WORD.test(t) || /<[A-Za-z][\w :-]*>/.test(t)) { return true; }
+    if (R.layerOf(cat) === 'secrets') { return AUTH_SCHEME.test(t) || (/\s/.test(t) && R.SECRET_REFERENCE.test(t)); }
+    return cat !== 'HOST' && cat !== 'EMAIL' && R.FIELD_REF.test(t);
+}
+
+/** Replacement for a keyed value, or undefined to keep it. */
+function convert(ctx: Ctx, rule: R.KeyRule, v: string, raw?: unknown): string | undefined {
+    const cat = baseCat(rule.cat);
+    if (!active(ctx, cat) || skipValue(ctx, cat, v)) { return undefined; }
+    if (!isPersonLabel(rule.cat) && (HAS_MASK.test(v) || /\[(?:PII|SECRET|CONFIDENTIAL|HIDDEN):/.test(v))) { return undefined; }
+    const t = v.trim();
+    const swap = (r: string) => (t === v ? r : v.replace(t, r));
+    if (ctx.mode === 'guard') {
+        if (cat === 'CONNECTION' && !/(?:key|password|pwd|secret|signature|sig|token)\s*=/i.test(t)) { return undefined; }
+        return R.layerOf(cat) === 'secrets' && (R.looksLikeSecret(t) || cat === 'PRIVATE-KEY' && t.length > 40) ? swap(ph(ctx, cat, t, raw)) : undefined;
+    }
+    if (rule.weak && !R.looksLikeSecret(t)) { return undefined; }
+    if (isPersonLabel(rule.cat)) { return personLabel(ctx, v, rule.cat === 'NAME-LABEL'); }
+    if (rule.cat === 'CLIENT-LABEL') { return clientLabel(ctx, v); }
+    if (!R.shapeOk(cat, t)) { return undefined; }
+    if (cat === 'EMAIL' && isFictionalEmail(t)) { return undefined; }
+    if (cat === 'HOST') { const r = hostValue(ctx, t); return r === undefined ? undefined : swap(r); }
+    if (cat === 'IP' && trivialIp(t)) { return undefined; }
+    if (cat === 'PERSON') {
+        if (/\d|@|https?:/.test(t) || t.length > 80) { return undefined; }
+        if (t.includes(' ') || R.isPersonName(t)) { ctx.persons.add(t); }
+    }
+    return swap(ph(ctx, cat, t, raw));
+}
+
+function personLabel(ctx: Ctx, v: string, bareName = false): string | undefined {
+    let out = v, changed = false;
+    for (const part of v.split(/\s*(?:,|;|\/|&|\+|\band\b|\bund\b|\bet\b|<br\s*\/?>|\s[-–—]\s|\|)\s*/)) {
+        const n = R.stripHonorific(part.replace(/<[^>]*>/g, '').replace(/\s*\([^)]*\)\s*$/, '').replace(/^\s*[-*•@]\s*/, '').trim()).trim();
+        if (!n || skipValue(ctx, 'PERSON', n) || !R.isPersonName(n) || (bareName && R.NAME_LABEL_TECH.test(n))) { continue; }
+        ctx.persons.add(n);
+        out = out.split(n).join(ph(ctx, 'PERSON', n));
+        changed = true;
+    }
+    return changed ? out : undefined;
+}
+
+function clientLabel(ctx: Ctx, v: string): string | undefined {
+    const t = v.replace(/\s*\([^)]*\)\s*$/, '').trim();
+    if (!R.isOrgName(t)) { return undefined; }
+    // Several words or a legal form: safe to replace everywhere. A single word only here.
+    if (/\s/.test(t) && t.length >= 5) { ctx.clients.add(t); }
+    return v.replace(t, ph(ctx, 'CLIENT', t));
+}
+
+function isFictionalEmail(v: string): boolean {
+    const m = /@([^\s>]+)$/.exec(v.trim());
+    return !!m && R.FICTIONAL_DOMAIN.test(m[1]);
+}
+
+function trivialIp(v: string): boolean {
+    const ip = v.split('/')[0].trim();
+    if (!/^\d{1,3}(?:\.\d{1,3}){3}$/.test(ip)) { return false; }
+    const o = ip.split('.').map(Number);
+    return o.every(x => x <= 9) || o[0] === 127 || o[0] === 0 || o.every(x => x === 255);
+}
+
+function hostValue(ctx: Ctx, t: string): string | undefined {
+    const m = /^(tcp:)?([^,:\\\s]+)(.*)$/i.exec(t);
+    if (!m) { return undefined; }
+    const host = m[2];
+    if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(host)) { return trivialIp(host) ? undefined : `${m[1] ?? ''}${ph(ctx, 'IP', host)}${m[3]}`; }
+    const d = R.hostDecision(host, ctx.allowHosts);
+    if (d.keep) { return undefined; }
+    const label = d.suffix ? host.slice(0, -(d.suffix.length + 1)) : host;
+    return `${m[1] ?? ''}${ph(ctx, 'HOST', label.toLowerCase())}${d.suffix ? `.${d.suffix}` : ''}${m[3]}`;
+}
+
+/** Key rule of a label: the whole label, then without its leading words ("Business approver" → "approver"). */
+function labelRule(text: string): R.KeyRule | undefined {
+    const words = text.replace(/[*_`]/g, '').trim().split(/\s+/);
+    for (let i = 0; i < words.length && i < 5; i++) {
+        const r = R.keyRule(words.slice(i).join(' '));
+        if (r) { return r; }
+    }
+    return undefined;
+}
+
+let maskDepth = 0;
+
+/**
+ * Runs `fn` on the text with every placeholder masked, so no pass can ever match inside one.
+ * Re-entrant: each level uses its own token prefix.
+ */
+function masked(text: string, fn: (s: string) => string): string {
+    const d = maskDepth++;
+    try {
+        const kept: string[] = [];
+        const s = text.replace(PLACEHOLDER_RX, m => { kept.push(m); return `\u0000${d}:${kept.length - 1}\u0000`; });
+        if (!kept.length) { return fn(s); }
+        return fn(s).replace(new RegExp(`\u0000${d}:(\\d+)\u0000`, 'g'), (_m, i) => kept[Number(i)] ?? '');
+    } finally { maskDepth--; }
+}
+
+/** One regex replacement over the text with the placeholders made so far masked. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function rep(text: string, rx: RegExp, fn: (m: string, ...args: any[]) => string): string {
+    return masked(text, s => s.replace(rx, fn));
+}
+
+/** Case-insensitive regex source for a phrase (for patterns that also use \p{…}, which cannot take the i flag). */
+function ci(phrase: string): string {
+    return phrase.replace(/[A-Za-z]/g, c => `[${c.toLowerCase()}${c.toUpperCase()}]`);
+}
+
+const escapeRx = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+// ── 1. Credentials with a structure ──────────────────────────────────────────
+
+const CONN_SECRET: Array<[RegExp, string]> = [
+    [/^(?:accountkey|sharedaccesskey|accesskey|apikey|primarykey|secondarykey|key)$/, 'KEY'],
+    [/^(?:sharedaccesssignature)$/, 'SIGNATURE'],
+    [/^(?:password|pwd|passwd)$/, 'PASSWORD'],
+    [/^(?:clientsecret|secret|sharedsecretvalue)$/, 'CREDENTIAL'],
+    [/^(?:token|sastoken|authtoken)$/, 'TOKEN'],
+];
+const QUERY_SECRET: Array<[RegExp, string]> = [
+    [/^(?:sig|signature|sharedaccesssignature|sas)$/, 'SIGNATURE'],
+    [/^(?:code|key|apikey|subscriptionkey|xapikey|accesskey)$/, 'KEY'],
+    [/^(?:token|accesstoken|idtoken|refreshtoken|auth|authtoken|sessiontoken|jwt)$/, 'TOKEN'],
+    [/^(?:password|pwd|passwd|pass)$/, 'PASSWORD'],
+    [/^(?:clientsecret|secret)$/, 'CREDENTIAL'],
+];
+const catOf = (list: Array<[RegExp, string]>, k: string) => list.find(([rx]) => rx.test(k.replace(/[\s_-]/g, '').toLowerCase()))?.[1];
+
+const TOKEN_FORMATS: Array<[RegExp, string]> = [
+    [/\bgh[pousr]_[A-Za-z0-9]{30,}\b/g, 'TOKEN'],
+    [/\bgithub_pat_[A-Za-z0-9_]{30,}/g, 'TOKEN'],
+    [/\bglpat-[A-Za-z0-9_-]{20,}/g, 'TOKEN'],
+    [/\bxox[abposr]-[A-Za-z0-9-]{10,}/g, 'TOKEN'],
+    [/\b(?:AKIA|ASIA|AGPA|AIDA|AROA|AIPA|ANPA|ANVA)[0-9A-Z]{16}\b/g, 'KEY'],
+    [/\bAIza[0-9A-Za-z_-]{35}\b/g, 'KEY'],
+    [/\bGOCSPX-[A-Za-z0-9_-]{20,}/g, 'CREDENTIAL'],
+    [/\bya29\.[0-9A-Za-z_-]{20,}/g, 'TOKEN'],
+    [/\b(?:sk|rk|pk)_(?:live|test)_[A-Za-z0-9]{10,}\b/g, 'KEY'],
+    [/\bwhsec_[A-Za-z0-9+/=]{20,}/g, 'CREDENTIAL'],
+    [/\bsk-ant-[A-Za-z0-9_-]{20,}/g, 'KEY'],
+    [/\bsk-(?:proj-|svcacct-|admin-)?[A-Za-z0-9_-]{20,}/g, 'KEY'],
+    [/\bnpm_[A-Za-z0-9]{36}\b/g, 'TOKEN'],
+    [/\bpypi-[A-Za-z0-9_-]{50,}/g, 'TOKEN'],
+    [/\bSG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,}/g, 'KEY'],
+    [/\bSK[0-9a-fA-F]{32}\b/g, 'KEY'],
+    [/\bshp(?:at|ca|pa|ss)_[a-fA-F0-9]{32}\b/g, 'TOKEN'],
+    [/(?<![A-Za-z0-9_.~-])[A-Za-z0-9_.~-]{0,3}\dQ~[A-Za-z0-9_.~-]{30,}/g, 'CREDENTIAL'], // Entra ID (Azure AD) client secret
+    [/\b[A-Za-z0-9+/]{86}==/g, 'KEY'], // Azure storage / Cosmos account key
+    [/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g, 'TOKEN'], // JWT
+    [/\b\d{8,10}:AA[A-Za-z0-9_-]{33}\b/g, 'TOKEN'], // Telegram bot
+];
+
+function structuredSecrets(ctx: Ctx, text: string): string {
+    if (!ctx.layers.secrets) { return text; }
+    const source = ctx.mode === 'source';
+    // Private keys (PEM / PGP / OpenSSH / PuTTY): the whole block, even when it is cut off.
+    text = rep(text, /-----BEGIN ((?:[A-Z0-9]+ )*)PRIVATE KEY( BLOCK)?-----[\s\S]*?(?:-----END \1PRIVATE KEY\2-----|$)/g, m => ph(ctx, 'PRIVATE-KEY', m));
+    text = rep(text, /PuTTY-User-Key-File-\d+:[\s\S]*?(?:Private-MAC:\s*[0-9a-fA-F]+|$)/g, m => ph(ctx, 'PRIVATE-KEY', m));
+    // user:password@ in any URL.
+    text = rep(text, /\b([a-z][a-z0-9+.-]{1,15}:\/\/)([^\s:/@"'<>[\]]+):([^\s@/"'<>]+)@/gi, (m, scheme: string, user: string, pass: string) => {
+        if (R.NOT_VALUE.test(pass) || isPlaceholder(pass) || MASK.test(pass) || allowed(ctx, pass)) { return m; }
+        const u = source && ctx.layers.pii && !MASK.test(user) && !R.NOT_VALUE.test(user) && !allowed(ctx, user) ? ph(ctx, 'USERNAME', user) : user;
+        return `${scheme}${u}:${ph(ctx, 'PASSWORD', pass)}@`;
+    });
+    // Connection strings: AccountKey=…; Password=…; SharedAccessSignature=…
+    text = rep(text, /(^|[;\s"'(,{])((?:Account|Shared\s?Access|Access|Api|Primary|Secondary)\s?Key|Shared\s?Access\s?Signature|SharedSecretValue|Password|Passwd|Pwd|Client\s?Secret|Secret|(?:Sas|Auth)?\s?Token)(\s*=\s*)("[^"\n]*"|'[^'\n]*'|[^;"'\s<>]+)/gi,
+        (m, pre: string, key: string, eq: string, val: string) => {
+            const inner = val.replace(/^["']|["']$/g, '');
+            const cat = catOf(CONN_SECRET, key);
+            if (!cat || inner.length < 3 || R.NOT_VALUE.test(inner) || isPlaceholder(inner) || MASK.test(inner) || allowed(ctx, inner) || /^[@{<$%]/.test(inner)) { return m; }
+            return `${pre}${key}${eq}${val.replace(inner, ph(ctx, cat, inner))}`;
+        });
+    if (source) {
+        // Who and where, inside a connection string (Server=…; User ID=…; AccountName=…).
+        text = rep(text, /(^|;)(\s*)(User\s?ID|UID|User\s?Name|Username|Login)(\s*=\s*)([^;"'\n<>]+)(?=;|["']|$)/gim, (m, a: string, sp: string, k: string, eq: string, v: string) => {
+            const r = ctx.layers.pii ? convert(ctx, { cat: 'USERNAME' }, v) : undefined;
+            return r === undefined ? m : `${a}${sp}${k}${eq}${r}`;
+        });
+        text = rep(text, /(^|;|\b)(Server|Data\s?Source|Address|Addr|Network\s?Address|Host|Hostname)(\s*=\s*)([^;"'\n<>]+)(?=;|["']|$)/gim, (m, a: string, k: string, eq: string, v: string) => {
+            if (!ctx.layers.confidential || /^\s*(?:@|\{|<|\[|\$|%)/.test(v)) { return m; }
+            const r = hostValue(ctx, v.trim());
+            return r === undefined ? m : `${a}${k}${eq}${v.replace(v.trim(), r)}`;
+        });
+        text = rep(text, /(^|;)(\s*AccountName\s*=\s*)([^;"'\n<>]+)/gim, (m, a: string, k: string, v: string) => {
+            const r = convert(ctx, { cat: 'RESOURCE' }, v);
+            return r === undefined ? m : `${a}${k}${r}`;
+        });
+    }
+    // Authorization header schemes.
+    text = rep(text, /\b(Bearer|Basic|Digest|Token|SharedKey(?:Lite)?|SharedAccessSignature|AWS4-HMAC-SHA256|HMAC-SHA256)\s+([A-Za-z0-9._~+/=:%&,-]{8,})/g, (m, scheme: string, tok: string) => {
+        const t = tok.replace(/[,.]$/, '');
+        if (MASK.test(t) || isPlaceholder(t) || allowed(ctx, t)) { return m; }
+        if (scheme === 'SharedAccessSignature' || /^(?:sr|sig|se|skn|sv)=/.test(t)) { return m.replace(t, ph(ctx, 'SIGNATURE', t)); }
+        return R.looksLikeSecret(t) || t.startsWith('eyJ') ? m.replace(t, ph(ctx, 'TOKEN', t)) : m;
+    });
+    // Webhook URLs whose path is the credential.
+    text = rep(text, /(https?:\/\/(?:hooks\.slack\.com\/(?:services|workflows|triggers)\/|[a-z0-9-]+\.webhook\.office\.com\/webhookb2\/|(?:ptb\.|canary\.)?discord(?:app)?\.com\/api\/webhooks\/|outlook\.office\.com\/webhook\/))([^\s"'<>)\]]+)/gi,
+        (m, base: string, path: string) => (MASK.test(path) ? m : `${base}${ph(ctx, 'TOKEN', path)}`));
+    // Known token formats.
+    for (const [rx, cat] of TOKEN_FORMATS) {
+        text = rep(text, rx, m => (allowed(ctx, m) ? m : ph(ctx, cat, m)));
+    }
+    // Secrets in query strings: ?sig=…&code=…&api-key=…
+    text = rep(text, /([?&;#](sig|signature|sharedaccesssignature|sas|code|key|api[-_]?key|apikey|subscription[-_]key|x-api-key|access[-_]?key|token|access[-_]token|id[-_]token|refresh[-_]token|auth|auth[-_]?token|session[-_]?token|jwt|password|pwd|passwd|pass|client[-_]secret|secret)=)([^&\s"'<>#)\]]+)/gi,
+        (m, pre: string, k: string, v: string) => {
+            const cat = catOf(QUERY_SECRET, k);
+            if (!cat || v.length < 4 || /^(?:@|%7B|\{|<|\$|%24)/i.test(v) || MASK.test(v) || isPlaceholder(v) || allowed(ctx, v)) { return m; }
+            if (!R.looksLikeSecret(v) && !(/\d/.test(v) && /[A-Za-z]/.test(v) && v.length >= 6) && v.length < 16) { return m; }
+            return `${pre}${ph(ctx, cat, v)}`;
+        });
+    // CLI flags: --password X, --client-secret=X
+    text = rep(text, /(--?(password|passwd|pwd|secret|client-secret|token|access-token|api-key|apikey|access-key|account-key|sas-token|connection-string|private-key|passphrase)(?:[ =]|:\s*))("[^"\n]*"|'[^'\n]*'|[^\s"']+)/gi,
+        (m, pre: string, k: string, v: string) => {
+            const inner = v.replace(/^["']|["']$/g, '');
+            if (inner.length < 3 || /^[-$%<@{[]/.test(inner) || R.NOT_VALUE.test(inner) || MASK.test(inner) || allowed(ctx, inner)) { return m; }
+            if (!source && !R.looksLikeSecret(inner)) { return m; }
+            const cat = /pass|pwd/.test(k) ? 'PASSWORD' : /token/.test(k) ? 'TOKEN' : /connection/.test(k) ? 'CONNECTION' : /private/.test(k) ? 'PRIVATE-KEY' : /secret/.test(k) ? 'CREDENTIAL' : 'KEY';
+            return `${pre}${v.replace(inner, ph(ctx, cat, inner))}`;
+        });
+    return text;
+}
+
+// ── 2. Keyed values ──────────────────────────────────────────────────────────
+
+const NUMERIC_CATS = new Set(['PASSWORD', 'PHONE', 'NATIONAL-ID', 'BANK', 'CARD', 'ID', 'DOB', 'HEALTH', 'SENSITIVE', 'LOCATION', 'KEY', 'TOKEN']);
+
+function keyedValues(ctx: Ctx, text: string): string {
+    // Settings rows: {"name": "SftpPassword", "value": "…"} — the name says what the value is.
+    text = rep(text, /("name"\s*:\s*"([^"\n]{1,100})"\s*,\s*"value"\s*:\s*")((?:[^"\\\n]|\\.)*)(")/g, (m, pre: string, name: string, v: string, post: string) => {
+        const rule = R.keyRule(name);
+        const r = rule ? convert(ctx, rule, v) : undefined;
+        return r === undefined ? m : `${pre}${r}${post}`;
+    });
+    // JSON / JS / Python pairs: "key": "value", 'key': 'value', "key": 12345
+    text = rep(text, /(["'])([A-Za-z@$][\w\-.@$: ]{0,60}?)\1(\s*:\s*)(?:(["'])((?:(?!\4)[^\\\n]|\\.)*)\4|(-?\d[\d.,]*)(?=\s*[,}\]\n]))/g,
+        (m, q: string, k: string, sep: string, q2: string | undefined, sv: string | undefined, nv: string | undefined) => {
+            const rule = R.keyRule(k);
+            if (!rule || (k === 'value' || k === 'key')) { return m; }
+            if (nv !== undefined) {
+                if (!NUMERIC_CATS.has(baseCat(rule.cat))) { return m; }
+                const r = convert(ctx, rule, nv);
+                return r === undefined ? m : `${q}${k}${q}${sep}"${r}"`;
+            }
+            const r = convert(ctx, rule, sv ?? '');
+            return r === undefined ? m : `${q}${k}${q}${sep}${q2}${r}${q2}`;
+        });
+    // XML elements: <Password>…</Password>, <ns0:Email>…</ns0:Email>
+    text = rep(text, /<((?:[A-Za-z][\w-]*:)?[A-Za-z][\w-]*)(\s[^>\n]*)?>([^<\n]+)<\/\1>/g, (m, k: string, attrs: string | undefined, v: string) => {
+        const rule = R.keyRule(k);
+        const r = rule ? convert(ctx, rule, v) : undefined;
+        return r === undefined ? m : `<${k}${attrs ?? ''}>${r}</${k}>`;
+    });
+    // app.config / web.config: <add key="SftpPassword" value="…"/>
+    text = rep(text, /(<add\s+key\s*=\s*"([^"]*)"\s+value\s*=\s*")([^"]*)(")/gi, (m, pre: string, k: string, v: string, post: string) => {
+        const rule = R.keyRule(k);
+        const r = rule ? convert(ctx, rule, v) : undefined;
+        return r === undefined ? m : `${pre}${r}${post}`;
+    });
+    // XML / HTML attributes: password="…" email="…"
+    text = rep(text, /(?<=[\s<])([A-Za-z_][\w:.-]{0,60})(\s*=\s*)(["'])([^"'\n]*)\3/g, (m, k: string, eq: string, q: string, v: string) => {
+        if (/^(?:key|value|name|id|type|class|style|href|src|xmlns(?::\w+)?)$/i.test(k)) { return m; }
+        const rule = R.keyRule(k);
+        const r = rule ? convert(ctx, rule, v) : undefined;
+        return r === undefined ? m : `${k}${eq}${q}${r}${q}`;
+    });
+    // Label lines: "Author: Jane Doe", "- **Approved by:** Jane Doe", "password: \"x\"", "SFTP_PASSWORD=x"
+    text = rep(text, /^([ \t>]*(?:[-*+][ \t]+|\d{1,2}[.)][ \t]+)?(?:export[ \t]+|set[ \t]+|\$(?:env:)?)?(?:\*\*|__|\*|_)?)(\p{L}[\p{L}\p{N} \-_./()#&']{0,48}?)((?:\*\*|__|\*|_)?[ \t]*[:=][ \t]*(?:\*\*|__|\*|_)?[ \t]*)([^\n|{}]+?)([ \t]*(?:\*\*|__|\*|_)?[ \t]*[,;]?)$/gmu,
+        (m, pre: string, k: string, mid: string, v: string, post: string) => {
+            // A bare "Name:" counts on a label line only (in JSON / XML / tables "name" is mostly technical).
+            const rule = labelRule(k) ?? (/^names?$/i.test(k.replace(/[*_`]/g, '').trim()) ? { cat: 'NAME-LABEL' } : undefined);
+            if (!rule) { return m; }
+            const q = /^(["'`“‘])([\s\S]*)(["'`”’])$/.exec(v.trim());
+            const inner = q ? q[2] : v;
+            const r = convert(ctx, rule, inner);
+            return r === undefined ? m : pre + k + mid + (q ? v.replace(inner, r) : r) + post;
+        });
+    // Inline labels anywhere on a line: "… Contact: Jane Doe, Phone: 020 7946 0958 …"
+    text = rep(text, /(?<![\p{L}\p{N}_\-.@/])(\p{L}[\p{L}\p{N}_\-./]{1,30}(?:[ \t]\p{L}[\p{L}\p{N}_\-./]{0,30}){0,2})([ \t]*[:=][ \t]*(?:\*\*|__)?[ \t]*)("[^"\n]{1,200}"|'[^'\n]{1,200}'|[^\s,;|"'<>()[\]{}]+(?:[ \t]+(?![^\s:=]+[ \t]*[:=])[^\s,;|"'<>()[\]{}:=]+){0,3})/gu,
+        (m, k: string, mid: string, v: string) => {
+            if (/^(?:https?|s?ftps?|sb|mailto|file|urn|tcp|data)$/i.test(k)) { return m; }
+            const rule = labelRule(k);
+            if (!rule || rule.weak) { return m; }
+            const inner = v.replace(/^["']|["']$/g, '');
+            const r = convert(ctx, rule, inner);
+            return r === undefined ? m : k + mid + v.replace(inner, r);
+        });
+    return masked(text, t => tables(ctx, t));
+}
+
+// ── Markdown and CSV tables ──────────────────────────────────────────────────
+
+interface TablePlan { cols: Map<number, R.KeyRule>; mapping: boolean; exampleCols: number[] }
+
+const MAPPING_HEADER = /^(?:source|target|src|tgt|sourcefield|targetfield|sourceelement|targetelement|sourcepath|targetpath|sourcecolumn|targetcolumn|field|fields|fieldname|element|elementname|attribute|column|columnname|property|propertyname|path|xpath|jsonpath|datatype|type|format|length|maxlength|mandatory|required|cardinality|mapping|transformation|transformationrule|rule|rules|logic|description|definition)$/;
+const EXAMPLE_HEADER = /^(?:example|examples|sample|samplevalue|samplevalues|exampledata|examplevalue|testvalue|testdata|value|values|default|defaultvalue|constant|data)$/;
+
+function tablePlan(headers: string[]): TablePlan {
+    const norm = headers.map(h => R.normKey(h));
+    const mapping = norm.some(h => MAPPING_HEADER.test(h));
+    const exampleCols = mapping ? norm.map((h, i) => (EXAMPLE_HEADER.test(h) ? i : -1)).filter(i => i >= 0) : [];
+    const hasContext = headers.some(h => ['EMAIL', 'PHONE'].includes(R.keyRule(h)?.cat ?? '') ||
+        /^(role|title|job title|position|team|department|organi[sz]ation|company|responsibility|responsibilities|raci)$/i.test(h));
+    const cols = new Map<number, R.KeyRule>();
+    headers.forEach((h, c) => {
+        if (mapping && (MAPPING_HEADER.test(norm[c]) || EXAMPLE_HEADER.test(norm[c]))) { return; }
+        const rule = R.keyRule(h);
+        if (rule) { cols.set(c, rule.cat === 'PERSON' ? { cat: 'PERSON-LABEL' } : rule); }
+        else if (hasContext && /^(name|names|person|people|full name|contact name)$/i.test(h)) { cols.set(c, { cat: 'PERSON-LABEL' }); }
+    });
+    return { cols, mapping, exampleCols };
+}
+
+/** Redacts the cells of one row; returns the new cells (or undefined when unchanged). */
+function redactCells(ctx: Ctx, cells: string[], plan: TablePlan | undefined): string[] | undefined {
+    let changed = false;
+    const out = cells.slice();
+    const put = (c: number, rule: R.KeyRule) => {
+        if (c >= out.length) { return; }
+        const v = out[c].replace(/^\s*[*_`]+|[*_`]+\s*$/g, '').trim();
+        const r = convert(ctx, rule.cat === 'PERSON' ? { cat: 'PERSON-LABEL' } : rule, v);
+        if (r !== undefined && v) { out[c] = out[c].replace(v, r); changed = true; }
+    };
+    if (plan) {
+        for (const [c, rule] of plan.cols) { put(c, rule); }
+        if (plan.mapping && plan.exampleCols.length) {
+            // A mapping row: the field it describes decides what its sample value is.
+            const field = out.slice(0, 3).map(x => R.keyRule(x.replace(/[*_`]/g, '').trim())).find(Boolean);
+            if (field) { for (const c of plan.exampleCols) { put(c, field.cat === 'PERSON-LABEL' ? { cat: 'PERSON' } : field); } }
+        }
+    }
+    if (!plan?.mapping) {
+        // Key / value rows: "| Author | Jane Doe |", env matrices "| SFTP host | dev… | qa… |",
+        // pairs "| Author | Jane | Reviewer | Bob |".
+        let rule: R.KeyRule | undefined;
+        for (let c = 0; c < out.length; c++) {
+            const label = out[c].replace(/[*_`]/g, '').trim();
+            const here = label && label.length <= 48 && !/\d{3,}|@/.test(label) ? R.keyRule(label) : undefined;
+            if (here) { rule = here; continue; }
+            if (rule) { put(c, rule); }
+        }
+    }
+    return changed ? out : undefined;
+}
+
+function splitMdRow(raw: string): { lead: string; cells: string[]; trail: string } {
+    const lead = raw.slice(0, raw.indexOf('|') + 1);
+    let body = raw.slice(lead.length);
+    const trail = body.trimEnd().endsWith('|') ? body.slice(body.trimEnd().length - 1) : '';
+    if (trail) { body = body.trimEnd().slice(0, -1); }
+    return { lead, cells: body.split('|'), trail };
+}
+
+function splitCsv(line: string, d: string): string[] {
+    const out: string[] = [];
+    let cur = '', q = false;
+    for (const ch of line) {
+        if (ch === '"') { q = !q; cur += ch; continue; }
+        if (ch === d && !q) { out.push(cur); cur = ''; continue; }
+        cur += ch;
+    }
+    out.push(cur);
+    return out;
+}
+
+function tables(ctx: Ctx, text: string): string {
+    const lines = text.split('\n');
+    const isRow = (l: string) => /^\s*\|.*\|\s*$/.test(l);
+    const planOf = new Map<number, TablePlan>();
+    for (let i = 0; i < lines.length;) {
+        if (!isRow(lines[i]) || i + 1 >= lines.length || !/^\s*\|?\s*:?-{2,}/.test(lines[i + 1])) { i++; continue; }
+        const plan = tablePlan(splitMdRow(lines[i]).cells.map(h => h.replace(/[*_`]/g, '').trim()));
+        let j = i + 2;
+        while (j < lines.length && isRow(lines[j])) { planOf.set(j, plan); j++; }
+        i = j;
+    }
+    for (let k = 0; k < lines.length; k++) {
+        if (!isRow(lines[k]) || /^\s*\|?\s*:?-{2,}/.test(lines[k])) { continue; }
+        const { lead, cells, trail } = splitMdRow(lines[k]);
+        const out = redactCells(ctx, cells, planOf.get(k));
+        if (out) { lines[k] = lead + out.join('|') + trail; }
+    }
+    // CSV / TSV blocks: a header line and rows with the same number of delimiters.
+    for (let i = 0; i < lines.length - 1; i++) {
+        const d = lines[i].includes('\t') ? '\t' : lines[i].includes(',') ? ',' : lines[i].includes(';') ? ';' : '';
+        if (!d || isRow(lines[i]) || /^\s*[{[<"'#>*|-]/.test(lines[i])) { continue; }
+        const n = splitCsv(lines[i], d).length;
+        if (n < 2 || splitCsv(lines[i + 1], d).length !== n || /^\s*[{[<]/.test(lines[i + 1])) { continue; }
+        const headers = splitCsv(lines[i], d).map(h => h.replace(/^"|"$/g, '').trim());
+        // A header row: short names only (no JSON, no prose, no values).
+        if (headers.some(h => !/^[\p{L}][\p{L}\p{N} _\-./()#]{0,40}$/u.test(h)) || headers.filter(h => h.includes(' ')).length > n / 2 && headers.some(h => h.split(' ').length > 4)) { continue; }
+        const plan = tablePlan(headers);
+        let j = i + 1;
+        while (j < lines.length && lines[j].trim() && splitCsv(lines[j], d).length === n) {
+            const cells = splitCsv(lines[j], d);
+            const out = redactCells(ctx, cells.map(c => c.replace(/^"|"$/g, '')), { ...plan, mapping: true, exampleCols: plan.mapping ? plan.exampleCols : [] });
+            if (out) { lines[j] = out.map((c, x) => (cells[x].startsWith('"') ? `"${c}"` : c)).join(d); }
+            j++;
+        }
+        i = j - 1;
+    }
+    return lines.join('\n');
+}
+
+// ── 3. Credentials without a structure ───────────────────────────────────────
+
+function looseSecrets(ctx: Ctx, text: string): string {
+    if (!ctx.layers.secrets) { return text; }
+    // "the password is Summer2024!", "API key: …" in prose.
+    text = rep(text, /\b(password|passwd|pwd|passphrase|pin|passcode|secret|client secret|api key|apikey|access key|account key|token|access token|subscription key|shared access key)\s+(?:is|was|=|:|will be|set to|becomes)\s+["'“‘`]?([^\s"'”’`,;<>()]{4,})/gi,
+        (m, k: string, v: string) => {
+            const t = v.replace(/[.!?]$/, (x: string) => (/[A-Za-z0-9]/.test(v.slice(-2, -1)) && x === '.' ? '' : x));
+            if (MASK.test(t) || isPlaceholder(t) || R.NOT_VALUE.test(t) || allowed(ctx, t)) { return m; }
+            const kl = k.toLowerCase();
+            const pin = /^(?:pin|passcode)$/.test(kl) && /^\d{4,8}$/.test(t);
+            if (!pin && !R.looksLikeSecret(t) && !(/\d/.test(t) && /[A-Za-z]/.test(t)) && !/[!@#$%^&*]/.test(t)) { return m; }
+            const cat = /pass|pwd|pin/.test(kl) ? 'PASSWORD' : /token/.test(kl) ? 'TOKEN' : /secret/.test(kl) ? 'CREDENTIAL' : 'KEY';
+            return m.replace(t, ph(ctx, cat, t));
+        });
+    // A sentence about a credential (typed text only, never the guard over skill text): a token in it
+    // shaped like a password — letters and digits with a symbol inside ("Summer2024!", "P@ssw0rd")
+    // or interleaved three times ("Pa55w0rd") — is protected: "Is Summer2024! ok as the SFTP password?".
+    if (ctx.mode === 'source') {
+        text = rep(text, /^.*\b(?:password|passwd|pwd|passphrase|passcode|pin|secret|credentials?|api[ -]?key|access[ -]?key|token|login|log[ -]?in|sign[ -]?in)\b.*$/gim, line =>
+            line.replace(/(?<![^\s([{"'`,;])([^\s"'`()[\]{}<>,;]{6,})(?=$|[\s"'`)\]},;])/g, (tok: string) => {
+                const t = tok.replace(/[.,:;?]+$/, '').replace(/^[*_`~]+|[*_`~]+$/g, '');
+                if (t.length < 6 || MASK.test(t) || HAS_MASK.test(t) || allowed(ctx, t) || /:\/\/|@.*\.|^[@$%/\\]|\/|\\/.test(t) || R.NOT_VALUE.test(t)) { return tok; }
+                if (!/\d/.test(t) || !/[A-Za-z]/.test(t) || new RegExp(`^${GUID}$`).test(t)) { return tok; }
+                if (!/[!#$%^&*?~@]/.test(t.slice(1)) && !randomCode(t)) { return tok; }
+                return tok.replace(t, ph(ctx, 'PASSWORD', t));
+            }));
+    }
+    // Long hex strings (keys, hashes of secrets) and high-entropy tokens.
+    text = rep(text, /(?<![\w-])(?:[0-9a-f]{32,}|[0-9A-F]{32,})(?![\w-])/g, m => (allowed(ctx, m) || /^(\d)\1+$/.test(m) ? m : ph(ctx, 'KEY', m)));
+    text = rep(text, /(?<![A-Za-z0-9+/=_\-\u0000\\])[A-Za-z0-9+/_-]{32,}={0,2}(?![A-Za-z0-9+/=_\-\u0000])/g, m => {
+        if (allowed(ctx, m) || !R.looksLikeSecret(m) || R.shannon(m) < 4.0 || /^[/]|\/\//.test(m)) { return m; }
+        const segs = m.split('/').filter(Boolean);
+        if (segs.length > 2 && segs.every(s => s.length < 32)) { return m; }
+        return ph(ctx, 'KEY', m);
+    });
+    return text;
+}
+
+// ── 4. Personal data in free text ────────────────────────────────────────────
+
+interface Pattern { cat: string; rx: RegExp; check?: (v: string) => boolean; group?: number; guard?: boolean }
+
+const MONTH = '(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\\.?';
+const DATE = `(\\d{1,2}[/.\\-]\\d{1,2}[/.\\-]\\d{2,4}|\\d{4}-\\d{2}-\\d{2}|\\d{1,2}(?:st|nd|rd|th)?\\s+${MONTH},?\\s+\\d{4}|${MONTH}\\s+\\d{1,2}(?:st|nd|rd|th)?,?\\s+\\d{4})`;
+const STREET = 'Street|St\\.?|Road|Rd\\.?|Avenue|Ave\\.?|Lane|Ln\\.?|Boulevard|Blvd\\.?|Drive|Dr\\.?|Court|Ct\\.?|Way|Place|Pl\\.?|Parkway|Pkwy\\.?|Square|Sq\\.?|Terrace|Close|Crescent|Highway|Hwy\\.?|Row|Mews|Gardens|Grove|Walk|Marg|Nagar';
+
+const PII_PATTERNS: Pattern[] = [
+    { cat: 'EMAIL', guard: true, rx: /(?<![\w.%+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}(?![\w-])/g, check: v => !isFictionalEmail(v) },
+    { cat: 'EMAIL', rx: /(?<![\w.])[A-Za-z0-9._%+-]+\s*[[({<]\s*at\s*[\])}>]\s*[A-Za-z0-9-]+(?:\s*(?:[[({<]\s*dot\s*[\])}>]|\.)\s*[A-Za-z0-9-]+)+/gi },
+    { cat: 'BANK', guard: true, rx: /\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){2,7}(?: ?[A-Z0-9]{1,4})?\b/g, check: v => R.ibanValid(v) },
+    { cat: 'CARD', guard: true, rx: /(?<![\d-])(?:\d[ -]?){12,18}\d(?![\d-])/g, check: v => { const d = v.replace(/\D/g, ''); return d.length >= 13 && d.length <= 19 && R.luhn(d) && !/^(\d)\1+$/.test(d); } },
+    { cat: 'PHONE', guard: true, rx: /(?<![\w+])\+\d{1,3}(?:[ .-]?\(?\d{1,5}\)?){2,6}(?![\w])/g, check: v => { const n = v.replace(/\D/g, '').length; return n >= 8 && n <= 15; } },
+    { cat: 'PHONE', guard: true, rx: /(?<![\w(])\(\d{3}\) ?\d{3}[-. ]\d{4}(?![\w])/g },
+    { cat: 'NATIONAL-ID', guard: true, rx: /(?<![\d-])(?!000|666|9\d\d)\d{3}-(?!00)\d{2}-(?!0000)\d{4}(?![\d-])/g },
+    { cat: 'NATIONAL-ID', guard: true, rx: /\b(?!BG|GB|NK|KN|TN|NT|ZZ)[A-CEGHJ-PR-TW-Z][A-CEGHJ-NPR-TW-Z] ?\d{2} ?\d{2} ?\d{2} ?[A-D]\b/g },
+    { cat: 'NATIONAL-ID', guard: true, rx: /(?<![\d.])\d{3}\.\d{3}\.\d{3}-\d{2}(?![\d])/g, check: v => R.cpfValid(v.replace(/\D/g, '')) },
+    { cat: 'NATIONAL-ID', guard: true, rx: /(?<![\d-])\d{3}[ -]\d{3}[ -]\d{4}(?![\d-])/g, check: v => R.nhsValid(v.replace(/\D/g, '')) },
+    { cat: 'NATIONAL-ID', guard: true, rx: /(?<![\d-])[2-9]\d{3}[ -]\d{4}[ -]\d{4}(?![\d-])/g, check: v => R.verhoeff(v.replace(/\D/g, '')) },
+    { cat: 'NATIONAL-ID', guard: true, rx: /(?<![\d-])\d{3}[ -]\d{3}[ -]\d{3}(?![\d-])/g, check: v => R.luhn(v.replace(/\D/g, '')) && !/^(\d)\1+$/.test(v.replace(/\D/g, '')) },
+    { cat: 'NATIONAL-ID', guard: true, rx: /\b[A-Z]{3}[PCHFATBLJG][A-Z]\d{4}[A-Z]\b/g },
+    { cat: 'PHONE', guard: true, rx: /(?<![\w+\-./:])(?:1[-.\s])?\d{3}[-.]\d{3}[-.]\d{4}(?![\w\-./])/g },
+    { cat: 'PHONE', rx: /\b(?:phone|tel|telephone|mobile|cell|fax|call|ring|whatsapp|sms)\b\.?:?\s*(?:on|at|me|us|him|her|them|no\.?|number|#)?\s*((?:\+|00)?\d[\d\s().-]{5,18}\d)/gi, group: 1, check: v => { const n = v.replace(/\D/g, '').length; return n >= 7 && n <= 15; } },
+    // An identity number right after its name, without a colon: "Aadhaar 2345 6789 0123", "passport no K1234567".
+    { cat: 'NATIONAL-ID', rx: /\b(?:aadhaa?r|uidai|pan|ssn|social security(?: number| no\.?)?|passport|nhs|national insurance|ni number|nino|sin|cpf|nric|tax id|tin|driver'?s? licen[cs]e|driving licen[cs]e|licen[cs]e|id card|identity card|national id)(?:\s*(?:no\.?|number|num|#|card|id))?\s*[:#-]?\s*([A-Z0-9][A-Z0-9 -]{2,20}[A-Z0-9])(?![A-Za-z0-9])/gi, group: 1, check: v => (v.match(/\d/g)?.length ?? 0) >= 3 },
+    { cat: 'DOB', rx: new RegExp(`\\b(?:born(?:\\s+on)?|d\\.?o\\.?b\\.?|date\\s+of\\s+birth|birth\\s?date|birthday)\\s*[:\\-–]?\\s*${DATE}`, 'gi'), group: 1 },
+    { cat: 'BANK', rx: /\b(?:account\s*(?:number|no\.?|#|num)|acct\.?\s*(?:no\.?|#)?|a\/c\s*(?:no\.?)?|routing\s*(?:number|no\.?)?|sort\s*code|aba)\s*[:#]?\s*(\d[\d\s-]{4,20}\d)/gi, group: 1 },
+    { cat: 'ADDRESS', rx: new RegExp(`\\b\\d{1,5}[A-Za-z]?(?:[-/]\\d{1,4}[A-Za-z]?)?\\s+(?:\\p{Lu}[\\p{L}'’.-]+\\s+){1,4}(?:${STREET})(?![\\p{L}])`, 'gu') },
+    { cat: 'ADDRESS', rx: /\b\p{Lu}[\p{Ll}]+(?:straße|strasse|str\.|weg|gasse|platz|allee|laan|straat|vej|gatan|gade)\s+\d{1,4}[a-z]?\b/gu },
+    { cat: 'ADDRESS', rx: /\b(?:GIR ?0AA|[A-PR-UWYZ][A-HK-Y]?\d[A-Z\d]? ?\d[ABD-HJLNP-UW-Z]{2})\b/g },
+    { cat: 'ADDRESS', rx: /(?<=,\s*)[A-Z]{2}\s+\d{5}(?:-\d{4})?\b/g },
+    { cat: 'LOCATION', rx: /(?<![\d.])-?(?:[1-8]?\d\.\d{4,}|90\.0{4,})\s*,\s*-?(?:1[0-7]\d|0?\d{1,2})\.\d{4,}(?![\d.])/g },
+];
+
+const NAME_TOKEN = "\\p{Lu}[\\p{Ll}'’-]+";
+const HONORIFIC_NAME = new RegExp(`\\b(?:Mr|Mrs|Ms|Miss|Mx|Dr|Prof|Sir|Dame|Herr|Frau|Mme|Mlle|Shri|Smt)\\.?\\s+(${NAME_TOKEN}(?:\\s+(?:\\p{Lu}\\.|${NAME_TOKEN})){0,3})`, 'gu');
+// Verbs that name a person (not "sent by" / "managed by", which systems do too).
+const CONTEXT_NAME = new RegExp(`\\b(?:${['contact', 'contacted', 'ask', 'asked', 'cc', 'ping', 'reach out to', 'escalate to', 'escalated to', 'approved by', 'signed off by',
+    'raised by', 'requested by', 'reviewed by', 'prepared by', 'written by', 'authored by', 'documented by', 'assigned to', 'confirmed by', 'confirmed with',
+    'check with', 'thanks to', 'attn', 'attention', 'on behalf of', 'agreed with', 'spoke to', 'spoke with', 'met with', 'call', 'email', 'e-mail',
+    'notify', 'inform'].map(ci).join('|')}):?\\s+(${NAME_TOKEN}(?:\\s+${NAME_TOKEN}){1,3})`, 'gu');
+/** Confluence / Teams @mentions: "@Jane Doe", "@Doe, Jane". */
+const MENTION_NAME = new RegExp(`(?<![\\w.@])@(${NAME_TOKEN}(?:,?\\s+${NAME_TOKEN}){1,3})`, 'gu');
+/**
+ * Page bylines, also when a Confluence header is flattened into "Last updated by | Doe, Jane (Contractor) | date"
+ * or written without a colon: "Created by Doe, Jane", "Owner | Jane Doe".
+ */
+const BYLINE_NAME = new RegExp(`\\b(?:(?:${ci('last')}\\s+)?(?:${['created', 'updated', 'modified', 'edited', 'changed', 'owned', 'maintained', 'published'].map(ci).join('|')})\\s+${ci('by')}|(?:${['owner', 'author', 'approver', 'reviewer'].map(ci).join('|')})\\s*(?=\\|))\\s*(?:[:|–—-]\\s*)?@?(${NAME_TOKEN}(?:,?\\s+${NAME_TOKEN}){1,3})`, 'gu');
+
+function personalData(ctx: Ctx, text: string): string {
+    if (!ctx.layers.pii) { return text; }
+    const source = ctx.mode === 'source';
+    for (const p of PII_PATTERNS) {
+        if (!source && !p.guard) { continue; }
+        text = rep(text, p.rx, (m: string, ...args: unknown[]) => {
+            const v = p.group ? String(args[p.group - 1] ?? '') : m;
+            if (!v || MASK.test(v) || allowed(ctx, v.trim()) || (p.check && !p.check(v))) { return m; }
+            return p.group ? m.replace(v, ph(ctx, p.cat, v.trim())) : ph(ctx, p.cat, m);
+        });
+    }
+    if (source) {
+        for (const rx of [HONORIFIC_NAME, CONTEXT_NAME, MENTION_NAME, BYLINE_NAME]) {
+            text = rep(text, rx, (m: string, name: string) => {
+                const n = name.trim();
+                const plain = n.replace(/,\s*/g, ' ');
+                if (allowed(ctx, n) || !R.isPersonName(plain) || R.hasTechWord(plain)) { return m; }
+                ctx.persons.add(n);
+                return m.replace(n, ph(ctx, 'PERSON', n));
+            });
+        }
+    }
+    return text;
+}
+
+/**
+ * Every person / client name found anywhere is replaced everywhere (case-insensitive for full names), except
+ * that a name found capitalised never replaces an all-lowercase phrase: "Will Grant" must not eat "will grant".
+ */
+function propagate(ctx: Ctx, text: string): string {
+    const names: Array<[string, string]> = [
+        ...Array.from(ctx.persons).map(n => [n, 'PERSON'] as [string, string]),
+        ...Array.from(ctx.clients).map(n => [n, 'CLIENT'] as [string, string]),
+    ].sort((a, b) => b[0].length - a[0].length);
+    if (!names.length) { return text; }
+    for (const [n, cat] of names) {
+        if (n.length < 2) { continue; }
+        const latin = /\p{Script=Latin}/u.test(n);
+        const multi = /\s/.test(n);
+        const parts = n.replace(/,/g, ' ').split(/\s+/).filter(Boolean);
+        const body = multi
+            ? `(?:${parts.map(escapeRx).join(',?\\s+')}|${parts.length === 2 ? `${escapeRx(parts[1])},?\\s+${escapeRx(parts[0])}` : parts.map(escapeRx).join('\\s+')})`
+            : escapeRx(n);
+        const rx = latin ? new RegExp(`(?<![\\p{L}\\p{N}_\\[:-])${body}(?![\\p{L}\\p{N}_])`, multi ? 'giu' : 'gu') : new RegExp(body, 'gu');
+        const cased = n !== n.toLowerCase();
+        text = rep(text, rx, (m: string) => (multi && cased && m === m.toLowerCase() ? m : ph(ctx, cat, multi ? n : m)));
+    }
+    return text;
+}
+
+// ── 6. Client-confidential values ────────────────────────────────────────────
+
+/**
+ * Any scheme://host (tcps, smf, kafka, net.tcp, file …), not only the common ones; schemes whose "host" is an
+ * app or extension id, not a network host, are left alone.
+ */
+const URL_SCHEMES = 'jdbc:[a-z]+|(?!(?:vscode(?:-insiders)?|chrome(?:-extension)?|moz-extension|edge|about|javascript|data|blob|ms-[a-z-]+):\\/\\/)[a-z][a-z0-9+.-]{1,15}';
+
+/** Azure resource names (CAF style): type prefix, workload, environment, then a region and/or an instance number. */
+const AZ_TYPES = 'logic|la|func|fa|kv|st|sa|sb|sbns|evhns|evh|ia|apim|appi|ai|log|law|rg|asp|plan|app|sql|sqldb|cosmos|cr|acr|aks|vnet|snet|pe|nsg|agw|adf|redis|srch|id|uami';
+const AZ_ENV = /^(?:d|t|q|u|p|dev|dv|tst|test|qa|uat|sit|int|stg|stage|staging|pre|preprod|pprd|ppd|prd|prod|np|nonprod|sbx|sandbox|perf|dr)$/i;
+const AZ_REGION = /^(?:weu|neu|we|ne|eus\d?|wus\d?|cus|ncus|scus|wcus|uks|ukw|sea|ea|eu\d?|us\d?|uk|cin|sin|jpe|jpw|aue|ause|frc|gwc|swn|sdc|noe|cac|cae|brs|westeurope|northeurope|(?:east|west|central|northcentral|southcentral|westcentral)us\d?|uk(?:south|west)|(?:southeast|east)asia|(?:central|south|west)india|japan(?:east|west)|australia(?:east|southeast)|francecentral|germanywestcentral|switzerlandnorth|swedencentral|norwayeast|canada(?:central|east)|brazilsouth)$/i;
+const AZ_RESOURCE = new RegExp(`(?<![\\w.\\-/@:\\\\])(?:${AZ_TYPES})(?:-[A-Za-z0-9]+){2,7}(?![\\w-]|\\.[A-Za-z0-9])`, 'gi');
+function azureResourceName(m: string): boolean {
+    const segs = m.split('-').slice(1);
+    return segs.some(s => AZ_ENV.test(s)) && segs.some(s => AZ_REGION.test(s) || /^\d{2,3}$/.test(s)) && segs.some(s => !AZ_ENV.test(s) && !AZ_REGION.test(s) && !/^\d+$/.test(s));
+}
+
+function confidential(ctx: Ctx, text: string): string {
+    if (!ctx.layers.confidential) { return text; }
+    const source = ctx.mode === 'source';
+    const keep = (v: string) => !v || MASK.test(v) || allowed(ctx, v) || /^(?:@|\{|<|\$|%|\[)/.test(v);
+    // Azure resource ids.
+    text = rep(text, new RegExp(`(/subscriptions/)(${GUID})`, 'gi'), (m, a: string, id: string) => (keep(id) ? m : `${a}${ph(ctx, 'AZURE-ID', id.toLowerCase())}`));
+    text = rep(text, /(\/resourceGroups\/)([A-Za-z0-9._()-]+)/gi, (m, a: string, rg: string) => (keep(rg) ? m : `${a}${ph(ctx, 'RESOURCE', rg)}`));
+    text = rep(text, /(\/providers\/Microsoft\.[A-Za-z]+\/(?:namespaces|storageAccounts|vaults|servers|sites|service|registries|accounts|databaseAccounts|workspaces|components|serverfarms|managedClusters|virtualNetworks|flexibleServers|integrationAccounts|topics|domains|redis|searchServices)\/)([A-Za-z0-9._-]+)/gi,
+        (m, a: string, n: string) => (keep(n) ? m : `${a}${ph(ctx, 'RESOURCE', n)}`));
+    // Tenant / subscription / client / object ids next to what they are.
+    text = rep(text, new RegExp(`\\b(tenant|directory|subscription|client|application|app|object|principal|managed identity|msi|spn|service principal|workspace|instrumentation|aad|entra)\\b([^\\n]{0,40}?)\\b(${GUID})\\b`, 'gi'),
+        (m, k: string, mid: string, id: string) => (keep(id) ? m : `${k}${mid}${ph(ctx, 'AZURE-ID', id.toLowerCase())}`));
+    if (source) {
+        // Hosts in URLs: the client-specific part goes, a public service suffix stays.
+        text = rep(text, new RegExp(`\\b((?:${URL_SCHEMES}):\\/\\/)((?:[^\\s/@"'<>]*@)?)(\\[[0-9a-fA-F:.]+\\]|[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?)`, 'gi'),
+            (m, scheme: string, user: string, host: string) => {
+                if (keep(host)) { return m; }
+                if (/^\[.*\]$/.test(host) || /^\d{1,3}(?:\.\d{1,3}){3}$/.test(host)) {
+                    return trivialIp(host) || /^\[::1\]$/.test(host) ? m : `${scheme}${user}${ph(ctx, 'IP', host.replace(/^\[|\]$/g, ''))}`;
+                }
+                const r = hostValue(ctx, host);
+                return r === undefined ? m : `${scheme}${user}${r}`;
+            });
+        // Bare host names in prose (lowercase, known top-level domain).
+        const LABEL = '[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?';
+        const HOST = `(?:${LABEL}\\.)+(?:${R.HOST_TLDS_LONG})|(?:${LABEL}\\.){2,}(?:${R.HOST_TLDS_SHORT})`;
+        text = rep(text, new RegExp(`(?<![\\w.@/\\]\\\\:-])(${HOST})(?![\\w-]|\\.[a-z0-9])`, 'g'),
+            (m: string) => (keep(m) ? m : hostValue(ctx, m) ?? m));
+        // A domain after a bare "@" (no mailbox before it): the tenant in a portal link "#@acme.onmicrosoft.com/…", "users @acme.com".
+        text = rep(text, new RegExp(`(?<![\\w.%+-])@(${HOST})(?![\\w-]|\\.[a-z0-9])`, 'g'), (m: string, host: string) => {
+            const r = keep(host) ? undefined : hostValue(ctx, host);
+            return r === undefined ? m : `@${r}`;
+        });
+        // Azure resource names in prose: "logic-acme-prd-weu-01", "kv-acme-prd-weu".
+        text = rep(text, AZ_RESOURCE, (m: string) => (keep(m) || !azureResourceName(m) ? m : ph(ctx, 'RESOURCE', m)));
+    }
+    // IPv4 (with CIDR), IPv6, MAC.
+    text = rep(text, /(?<![\w.])((?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?:\.(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3})(\/\d{1,2})?(?![\w]|\.\d)/g, (m, ip: string, _cidr: string | undefined, off: number, all: string) => {
+        if (trivialIp(ip) || allowed(ctx, ip) || /(?:version|ver|v)\s*[:=]?\s*["']?$/i.test(all.slice(Math.max(0, off - 12), off))) { return m; }
+        return ph(ctx, 'IP', m);
+    });
+    text = rep(text, /(?<![\w:.])(?:(?:[0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}|(?:[0-9a-fA-F]{1,4}:){1,6}:(?:[0-9a-fA-F]{1,4}(?::[0-9a-fA-F]{1,4}){0,5})?)(?:\/\d{1,3})?(?![\w:])/g, (m: string) => {
+        const groups = m.split('/')[0].split(':').filter(Boolean);
+        if (groups.length < 3 || !/\d/.test(m) || allowed(ctx, m)) { return m; }
+        return ph(ctx, 'IP', m.toLowerCase());
+    });
+    text = rep(text, /(?<![\w:-])[0-9A-Fa-f]{2}([:-])(?:[0-9A-Fa-f]{2}\1){4}[0-9A-Fa-f]{2}(?![\w:-])/g, m => (allowed(ctx, m) ? m : ph(ctx, 'MAC', m.toUpperCase())));
+    return text;
+}
+
+/**
+ * Matches a term case-insensitively, with any separator between its words, also inside camelCase /
+ * kebab / snake identifiers ("Globex" in "wf-GlobexToSap"), but not inside an ordinary word ("Mars" in "Marshal").
+ */
+function replaceTerm(text: string, t: string, to: () => string): string {
+    const body = t.split(/[\s_.@-]+/).filter(Boolean).map(escapeRx).join('[\\s_.@\\-]*');
+    return text.replace(new RegExp(body, 'gi'), (m: string, off: number, all: string) => {
+        const before = all[off - 1] ?? '';
+        const after = all[off + m.length] ?? '';
+        const first = m[0], last = m[m.length - 1];
+        const word = (c: string) => /[\p{L}\p{N}]/u.test(c);
+        const upper = (c: string) => /\p{Lu}/u.test(c), lower = (c: string) => /\p{Ll}/u.test(c);
+        const capsRun = m === m.toUpperCase() && /\p{L}/u.test(m);
+        const okBefore = !word(before) || /\p{N}/u.test(before) || (lower(before) && upper(first)) || (capsRun && upper(before) && t.length >= 4);
+        const okAfter = !word(after) || /\p{N}/u.test(after) || (upper(after) && lower(last)) || (capsRun && upper(after) && t.length >= 4);
+        return okBefore && okAfter ? to() : m;
+    });
+}
+
+/** Configured terms ([CONFIDENTIAL:TERM-NN], numbered by position) and the engineer's own identity. */
+function sensitiveTerms(ctx: Ctx, text: string): string {
+    if (ctx.layers.confidential && ctx.terms.length) {
+        const order = ctx.terms.map((t, i) => ({ t, n: i + 1 })).sort((a, b) => b.t.length - a.t.length);
+        for (const { t, n } of order) {
+            text = replaceTerm(text, t, () => { ctx.counts.TERM = (ctx.counts.TERM ?? 0) + 1; return ctx.vault.fixed('TERM', n, t); });
+        }
+    }
+    if (ctx.layers.pii && ctx.identity.length) {
+        for (const t of [...ctx.identity].sort((a, b) => b.length - a.length)) {
+            if (allowed(ctx, t)) { continue; }
+            text = replaceTerm(text, t, () => ph(ctx, /@/.test(t) ? 'EMAIL' : 'PERSON', t.toLowerCase()));
+        }
+    }
+    return text;
+}
+
+// ── Unlabelled codes ─────────────────────────────────────────────────────────
+
+/** Letters and digits interleaved three times or more: "wb34ab8756", "AB12CD34" — not "REQ00657", "sha256", "Solace2ASB". */
+function randomCode(m: string): boolean {
+    const digits = (m.match(/\d/g) ?? []).length;
+    if (digits < 2 || m.length - digits < 2) { return false; }
+    return (m.match(/(?<=\d)(?=[A-Za-z])|(?<=[A-Za-z])(?=\d)/g) ?? []).length >= 3;
+}
+
+/**
+ * Values with no label at all (source mode): long numbers — account, card, phone or id numbers;
+ * build values (counts, timeouts, ports, company codes) are far shorter — and random-looking codes
+ * such as a password or a voucher code on a line of its own.
+ */
+function unlabelledCodes(ctx: Ctx, text: string): string {
+    if (ctx.mode !== 'source' || !ctx.layers.confidential) { return text; }
+    text = rep(text, /(?<![\w.,/:@#$%\\-])(?:\d{9,19}|\d{3,4}(?:[ -]\d{3,4}){2,4})(?![\w/:@-]|[.,]\d)/g, m => {
+        const d = m.replace(/\D/g, '');
+        return d.length < 9 || /^(\d)\1+$/.test(d) || allowed(ctx, m) ? m : ph(ctx, 'CODE', m);
+    });
+    text = rep(text, /(?<![\w.,/:@#$%\\-])[A-Za-z0-9]{8,64}(?![\w/:@-]|\.\w)/g, m => (allowed(ctx, m) || !randomCode(m) ? m : ph(ctx, 'CODE', m)));
+    return text;
+}
+
+// ── Pipeline ─────────────────────────────────────────────────────────────────
+
+function run(ctx: Ctx, input: string): string {
+    if (!input) { return input; }
+    let text = input.replace(/\r\n/g, '\n');
+    // Every stage sees the placeholders of the earlier ones masked, so none is ever re-matched.
+    for (const stage of [structuredSecrets, keyedValues, looseSecrets, personalData, propagate, confidential, unlabelledCodes, sensitiveTerms]) {
+        text = masked(text, s => stage(ctx, s));
+    }
+    return text;
+}
+
+/** Protects one text. */
+export function protectText(input: string, opts: ProtectOptions = {}): ProtectResult {
+    const ctx = makeCtx(opts);
+    if (opts.vault) { ctx.vault.seed(input); }
+    return finish(ctx, run(ctx, input ?? ''));
+}
+
+/**
+ * The last check on a finished prompt (mode guard). Placeholders already in the prompt are kept and
+ * new ones are numbered after them.
+ */
+export function guardText(input: string, opts: PrivacyOptions = {}, vault = new PlaceholderVault()): ProtectResult {
+    vault.seed(input);
+    return protectText(input, { ...opts, mode: 'guard', vault });
+}
+
+export interface ProtectJsonResult<T> { value: T; counts: Record<string, number>; total: number; vault: PlaceholderVault }
+
+/**
+ * Protects a JSON value structurally (keys are schema and stay; values are checked with their key as
+ * context, so `{"password": "x"}` and `{"path": "inputs.password", "value": "x"}` are caught).
+ * `hidden` puts the values in the HIDDEN namespace and records which trigger / action each came from,
+ * so they can be given back to that same action only (PlaceholderVault.resolver).
+ */
+export function protectJson<T>(value: T, opts: ProtectOptions & { hidden?: boolean } = {}): ProtectJsonResult<T> {
+    const vault = opts.vault ?? new PlaceholderVault(!!opts.hidden);
+    const ctx = makeCtx({ ...opts, vault });
+    const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x);
+    const walk = (v: unknown, key: string | undefined, depth: number): unknown => {
+        if (depth > 60) { return undefined; }
+        if (typeof v === 'string') {
+            const rule = key ? R.keyRule(key) : undefined;
+            if (rule && key !== 'value') {
+                const r = convert(ctx, rule, v, v);
+                if (r !== undefined) { return r; }
+            }
+            return run(ctx, v);
+        }
+        if (typeof v === 'number' && key) {
+            const rule = R.keyRule(key);
+            if (rule && NUMERIC_CATS.has(baseCat(rule.cat))) { const r = convert(ctx, rule, String(v), v); if (r !== undefined) { return r; } }
+            return v;
+        }
+        if (Array.isArray(v)) { return v.map(x => walk(x, key, depth + 1)); }
+        if (isObj(v)) {
+            const sib = typeof v.name === 'string' && 'value' in v ? v.name
+                : typeof v.path === 'string' && 'value' in v ? v.path.split(/[./]/).filter(Boolean).pop() : undefined;
+            const out: Record<string, unknown> = {};
+            for (const [k, x] of Object.entries(v)) {
+                if ((k === 'triggers' || k === 'actions') && isObj(x)) {
+                    const inner: Record<string, unknown> = {};
+                    for (const [name, a] of Object.entries(x)) {
+                        const prev = ctx.origin;
+                        ctx.origin = name;
+                        inner[name] = walk(a, undefined, depth + 2);
+                        ctx.origin = prev;
+                    }
+                    out[k] = inner;
+                    continue;
+                }
+                out[k] = walk(x, k === 'value' && sib ? sib : k, depth + 1);
+            }
+            return out;
+        }
+        return v;
+    };
+    const res = walk(value, undefined, 0) as T;
+    const fin = finish(ctx, '');
+    return { value: res, counts: fin.counts, total: fin.total, vault };
+}
+
+/** Short value-free summary for logs: "PASSWORD 2, EMAIL 1". */
+export function describeCounts(counts: Record<string, number>): string {
+    return Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join(', ');
+}

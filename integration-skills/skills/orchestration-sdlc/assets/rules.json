@@ -1,0 +1,292 @@
+{
+    "$schema": "../../logicapps-catalog/assets/schema/rules.schema.json",
+    "schemaVersion": 1,
+    "name": "orchestration-sdlc",
+    "legacyName": "logicapp-sdlc-orchestrator",
+    "group": "orchestration",
+    "title": "Logic App SDLC Orchestrator (BRD / HLD / LLD -> production)",
+    "description": "Master end-to-end delivery workflow for Azure Logic Apps Standard - takes a business requirement (BRD), HLD, LLD, meeting notes or diagram all the way to deployed, monitored, documented workflows. Defines the phases, gates, artifacts and which skill to load at each phase. Use FIRST when the user hands over any business/design document or asks for a \"full end to end\" solution, before loading any other skill.",
+    "status": "approved",
+    "since": "1.0.0",
+    "phase": "start",
+    "profiles": [
+        "A",
+        "B"
+    ],
+    "summary": "Master end-to-end delivery workflow: phases, gates, artifacts and which skill to load at each phase. Only sequences; the named skills do the work. Never skip a gate; never write workflow.json before Gate 3.",
+    "whenToUse": [
+        "The user hands over a BRD, HLD, LLD, meeting notes or diagram",
+        "The user asks for a full end-to-end solution",
+        "Before loading any other skill for such requests"
+    ],
+    "loadFirst": [
+        "standards-project"
+    ],
+    "related": [
+        "orchestration-lld-build",
+        "design-lld-readiness",
+        "governance-skills",
+        "governance-grounding",
+        "design-requirements-analysis",
+        "design-hld-architecture",
+        "design-lld-authoring",
+        "design-mapping-spec",
+        "design-intake",
+        "design-integration-patterns",
+        "design-decomposition",
+        "logicapps-workflow-new",
+        "logicapps-workflow-generator",
+        "governance-skill-learning",
+        "quality-security-review",
+        "quality-performance-limits",
+        "quality-traceability-testing",
+        "quality-code-review",
+        "quality-gates",
+        "quality-documentation",
+        "platform-cicd-deployment",
+        "platform-monitoring-operations",
+        "logicapps-troubleshooting",
+        "design-migration"
+    ],
+    "procedure": [
+        {
+            "step": "0.1",
+            "title": "Integrity check (governance-skills); stop on failure; note the skills version"
+        },
+        {
+            "step": "0.2",
+            "title": "Load governance-grounding; every concrete token needs a source tag"
+        },
+        {
+            "step": "0.3",
+            "title": "Look for an existing Design Brief, requirements, evidence register and skill proposals - resume instead of restarting"
+        },
+        {
+            "step": "0.4",
+            "title": "Inspect before generating: list existing workflows, shared child flows, maps, settings keys and connections; pick the reference workflow (per profile)"
+        },
+        {
+            "step": "0.5",
+            "title": "When the input is an LLD (ORC-DT-triage): run the readiness gate before Phase 3/4 - classify every workflow's pattern and check capabilities.json requiredFacts (skills/design-lld-readiness/scripts/Test-LldReadiness.ps1). Exit 3 (open BLOCKER) stops here; the questions go to the user before any Design Brief is drafted.",
+            "skill": "design-lld-readiness"
+        },
+        {
+            "step": "triage",
+            "title": "Classify the input and enter at the right phase (ORC-DT-triage)"
+        },
+        {
+            "step": "capability-map",
+            "title": "Before Phase 4: map every capability (trigger, each connector operation, auth, transform, persistence, error handling, logging sink, retry, idempotency, deployment) to skill + section + evidence tier + status COVERED/PARTIAL/GAP; PARTIAL/GAP -> search skills/repo/fetched docs, else raise an SP and continue provisionally"
+        },
+        {
+            "step": "plan",
+            "title": "Before modifying files: ordered list of files to create/change (workflows, settings x5, connections, maps, schemas, tests, docs, pipeline) with capability rows and REQ ids; build one workflow at a time; validate after each"
+        }
+    ],
+    "decisionTables": [
+        {
+            "id": "ORC-DT-triage",
+            "title": "Input triage",
+            "rows": [
+                {
+                    "input": "Business requirement / BRD / user story / email",
+                    "enterAt": "Phase 1"
+                },
+                {
+                    "input": "HLD / architecture diagram / solution doc",
+                    "enterAt": "Phase 2 (verify against Phase 1 outputs; create them if missing)"
+                },
+                {
+                    "input": "LLD / sequence diagram / flowchart / mapping sheet",
+                    "enterAt": "Step 0.5 readiness gate first (design-lld-readiness), then Phase 3; when the workflows do not exist yet hand Phases 3-6 to orchestration-lld-build (create mode)"
+                },
+                {
+                    "input": "Approved Design Brief",
+                    "enterAt": "Phase 4"
+                },
+                {
+                    "input": "Existing broken/changed workflow",
+                    "enterAt": "logicapps-troubleshooting or quality-code-review, then Phase 4"
+                },
+                {
+                    "input": "Legacy integration (BizTalk, SSIS, Mule, Boomi, Function)",
+                    "enterAt": "design-migration then Phase 1"
+                }
+            ]
+        },
+        {
+            "id": "ORC-DT-phases",
+            "title": "Phases, artifacts, gates",
+            "rows": [
+                {
+                    "phase": 1,
+                    "name": "Requirements",
+                    "skills": "design-requirements-analysis",
+                    "artifact": "docs/requirements/<feature>.md (REQ-/NFR- ids)",
+                    "gate": "G1 user confirms scope + open questions closed"
+                },
+                {
+                    "phase": 2,
+                    "name": "HLD / architecture",
+                    "skills": "design-hld-architecture",
+                    "artifact": "docs/architecture/<feature>-hld.md + ADRs",
+                    "gate": "G2 user approves architecture"
+                },
+                {
+                    "phase": 3,
+                    "name": "LLD + data mapping",
+                    "skills": "design-lld-authoring, design-mapping-spec, design-intake, design-integration-patterns, design-decomposition",
+                    "artifact": "docs/design/<wf>.md (Design Brief), docs/design/<wf>-mapping.md",
+                    "gate": "G3 Design Brief APPROVED"
+                },
+                {
+                    "phase": 4,
+                    "name": "Build",
+                    "skills": "logicapps-workflow-generator (spec→output, preferred when an LLD spec JSON exists) OR logicapps-workflow-new -> triggers / loops / conditions / builtin / connector / expressions / transforms / error-handling / logging / settings (+ logicapps-catalog for shapes)",
+                    "artifact": "workflow folders (src/LogicApp/ reference patterns) or workspace src/<project>/",
+                    "gate": "each workflow passes logicapps-validate"
+                },
+                {
+                    "phase": 5,
+                    "name": "Security & perf review",
+                    "skills": "quality-security-review, quality-performance-limits",
+                    "artifact": "findings table (Design Brief s.12)",
+                    "gate": "G4 no open High findings"
+                },
+                {
+                    "phase": 6,
+                    "name": "Verify",
+                    "skills": "quality-traceability-testing, quality-code-review, quality-gates",
+                    "artifact": "traceability table, SpecFlow tests, review report, docs/quality/<wf>-quality-gates.md",
+                    "gate": "G5 zero MISSING, tests built, no Failed quality gate"
+                },
+                {
+                    "phase": 7,
+                    "name": "Document",
+                    "skills": "quality-documentation",
+                    "artifact": "README section, runbook, handover",
+                    "gate": "docs match behaviour"
+                },
+                {
+                    "phase": 8,
+                    "name": "Release",
+                    "skills": "platform-cicd-deployment",
+                    "artifact": "manifest/pipeline/queue/routing changes, release notes",
+                    "gate": "G6 release checklist signed"
+                },
+                {
+                    "phase": 9,
+                    "name": "Operate",
+                    "skills": "platform-monitoring-operations, logicapps-troubleshooting",
+                    "artifact": "alerts, dashboards, runbook",
+                    "gate": "handover accepted"
+                }
+            ]
+        },
+        {
+            "id": "ORC-DT-sizing",
+            "title": "Scope sizing",
+            "rows": [
+                {
+                    "size": "Small (one source -> one target, linear)",
+                    "phases": "1-3 collapse into one Design Brief; still run 4, 6, 8"
+                },
+                {
+                    "size": "Medium (branches/loops/routing)",
+                    "phases": "all phases, patterns required"
+                },
+                {
+                    "size": "Large (multiple workflows, shared child flows, new infra)",
+                    "phases": "all phases; Phase 2 ADRs mandatory; one workflow at a time, validate after each"
+                }
+            ]
+        }
+    ],
+    "rules": [
+        {
+            "id": "ORC-01",
+            "level": "mustNot",
+            "text": "Skip a gate, or write workflow.json before Gate 3."
+        },
+        {
+            "id": "ORC-02",
+            "level": "must",
+            "text": "Run a gate as: short summary (<= 15 lines: produced, decisions, ASSUMED-DEFAULT items, open questions) -> all open questions in ONE batch, each with a proposed default -> wait for approval."
+        },
+        {
+            "id": "ORC-03",
+            "level": "must",
+            "text": "On 'just build it / go ahead': mark every unknown ASSUMED-DEFAULT, record it in the artifact, list it prominently in the final summary, continue."
+        },
+        {
+            "id": "ORC-04",
+            "level": "must",
+            "text": "Traceability spine: REQ-001 -> HLD-C01 -> LLD step # -> action name -> Txx test -> README section; keep ids in the Design Brief 'LLD ref' column and in test scenario names."
+        },
+        {
+            "id": "ORC-05",
+            "level": "must",
+            "text": "Parallel sub-agents only if the user allows; one agent per workflow folder returning validator output; shared files (settings x5, connections.json, queue.json, routing-data.json) edited by ONE agent only."
+        },
+        {
+            "id": "ORC-06",
+            "level": "mustNot",
+            "text": "Claim completeness beyond what the audit and validator showed."
+        }
+    ],
+    "templates": [
+        {
+            "id": "ORC-T-final",
+            "title": "Final response format",
+            "language": "text",
+            "lines": [
+                "Delivered: <workflows, maps, settings, pipelines, docs, tests>",
+                "Gates: G1 ok | G2 ok | G3 ok | ...",
+                "Traceability: <n> OK / <n> MISSING / <n> DEVIATION",
+                "Validator: <result>   Tests: <written/built/run>",
+                "ASSUMED-DEFAULT items: <list>",
+                "You must provision: <Key Vault secrets, queues, routing rows, SFTP folders, APIM subscriptions, RBAC>",
+                "Not verified: <runtime behaviour in Azure, partner acceptance>",
+                "Quality gates (quality-gates): Q1..Q11 Passed/Failed/Blocked/N/A  Overall: READY | NOT READY | READY WITH BLOCKERS",
+                "Skills version: <from .skills-lock.json>   Integrity: OK",
+                "UNVERIFIED items (need evidence): <list, or none>",
+                "Skill proposals raised: <SP ids, or none>"
+            ]
+        }
+    ],
+    "checklist": [
+        {
+            "id": "ORC-CL-1",
+            "text": "Step 0 done (integrity, grounding, resume check, repo inspection)"
+        },
+        {
+            "id": "ORC-CL-2",
+            "text": "Capability map and implementation plan presented before changes"
+        },
+        {
+            "id": "ORC-CL-3",
+            "text": "Every gate run with summary + batched questions + approval"
+        },
+        {
+            "id": "ORC-CL-4",
+            "text": "Final report in the template format, including quality gates and UNVERIFIED items"
+        }
+    ],
+    "next": [
+        "the phase skill from ORC-DT-phases"
+    ],
+    "notes": [
+        {
+            "at": "Step 0 (mandatory, before triage)",
+            "text": "4. Inspect before generating: list existing workflows, shared child flows, maps, settings keys and connections (`Glob src/LogicApp/`, or the StarterKit `logicapp/` folder) and pick the reference workflow to copy from (per profile, `standards-project`)."
+        },
+        {
+            "at": "Capability map (before Phase 4, part of the Design Brief)",
+            "text": "Status = COVERED (skill + verified evidence) / PARTIAL (skill exists, element `documentedUnverified`) / GAP (no skill). For PARTIAL/GAP: search the skills (`Grep`) and the repo, then fetched official docs; if still uncovered raise a Skill Change Proposal (`governance-skills` s.4) and continue in provisional mode. Discovery never becomes a standard by itself."
+        },
+        {
+            "at": "Phases, artifacts, gates",
+            "text": "| 4 | Build | `logicapps-workflow-new` -> triggers / loops / conditions / builtin-actions / connector-actions / expressions / transforms / error-handling / logging / settings-connections (+ `logicapps-catalog` for exact shapes) | `src/LogicApp/wf-*` | each workflow passes `logicapps-validate` |"
+        }
+    ]
+}

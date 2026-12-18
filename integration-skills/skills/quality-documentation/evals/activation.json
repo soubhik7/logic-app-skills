@@ -1,0 +1,122 @@
+{
+  "schemaVersion": 1,
+  "skill": "quality-documentation",
+  "reviewStatus": "draft",
+  "note": "Generated from whenToUse / description / decision tables (should) and notFor / nearest skills / off-domain (should_not). A skill owner reviews, edits and sets reviewStatus to reviewed.",
+  "thresholds": {
+    "shouldPickRate": 0.8,
+    "shouldNotPickRate": 0.2
+  },
+  "should": [
+    {
+      "id": "S01",
+      "prompt": "Help me with this: after building or changing a workflow."
+    },
+    {
+      "id": "S02",
+      "prompt": "When asked for documentation, handover or release notes?"
+    },
+    {
+      "id": "S03",
+      "prompt": "I am building or changing a workflow, and when asked for \"documentation\", \"handover\" or \"release notes\" - what do I need to do?"
+    },
+    {
+      "id": "S04",
+      "prompt": "Help me decide: Document set - for my Documentation work."
+    },
+    {
+      "id": "S05",
+      "prompt": "Draft the README flow section for this integration."
+    },
+    {
+      "id": "S06",
+      "prompt": "Draft the Release notes for this integration."
+    },
+    {
+      "id": "S07",
+      "prompt": "What does the project standard say here: Docs describe what the code DOES (verify against workflow.json), not what the design hoped?"
+    },
+    {
+      "id": "S08",
+      "prompt": "What does the project standard say here: Update docs in the same PR as the code?"
+    },
+    {
+      "id": "S09",
+      "prompt": "What does the project standard say here: Mermaid diagrams, one per workflow, matching action names?"
+    },
+    {
+      "id": "S10",
+      "prompt": "What does the project standard say here: Secrets: names only, never values?"
+    },
+    {
+      "id": "S11",
+      "prompt": "What does the project standard say here: Numbering and action names identical to workflow.json?"
+    },
+    {
+      "id": "S12",
+      "prompt": "I need the Documentation rules for this Logic Apps / Azure integration task: Produce and maintain the documentation set (README flow section, interface spec, runbook, release notes, handover pack, architecture/ADR index) consistent with "
+    }
+  ],
+  "should_not": [
+    {
+      "id": "N01",
+      "prompt": "Help me with this: asked to create a new workflow or integration flow (Phase 4 of the orchestrator).",
+      "source": "near-miss",
+      "belongsTo": "logicapps-workflow-new"
+    },
+    {
+      "id": "N02",
+      "prompt": "Help me with this: a requirement transforms or enriches messages between formats or systems.",
+      "source": "near-miss",
+      "belongsTo": "design-mapping-spec"
+    },
+    {
+      "id": "N03",
+      "prompt": "I am preparing a release - what do I need to do?",
+      "source": "near-miss",
+      "belongsTo": "platform-cicd-deployment"
+    },
+    {
+      "id": "N04",
+      "prompt": "Help me with this: after requirements are confirmed (Phase 2).",
+      "source": "near-miss",
+      "belongsTo": "design-hld-architecture"
+    },
+    {
+      "id": "N05",
+      "prompt": "I am adding or changing a Logger call or the variables feeding it - what do I need to do?",
+      "source": "near-miss",
+      "belongsTo": "standards-logging"
+    },
+    {
+      "id": "N06",
+      "prompt": "Help me with this: any non-trivial or complex workflow request.",
+      "source": "near-miss",
+      "belongsTo": "design-intake"
+    },
+    {
+      "id": "N07",
+      "prompt": "Explain how Kubernetes horizontal pod autoscaling decides the replica count.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N08",
+      "prompt": "Fix the state update bug in this React component that renders twice.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N09",
+      "prompt": "Write a SQL window function that ranks salespeople by monthly revenue.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N10",
+      "prompt": "Summarise the meeting notes from yesterday into three bullet points.",
+      "source": "off-domain",
+      "belongsTo": null
+    }
+  ]
+}

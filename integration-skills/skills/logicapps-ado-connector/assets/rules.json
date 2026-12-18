@@ -1,0 +1,224 @@
+{
+    "$schema": "../../logicapps-catalog/assets/schema/rules.schema.json",
+    "schemaVersion": 1,
+    "name": "logicapps-ado-connector",
+    "legacyName": "logicapp-ado-connector",
+    "group": "logicapps",
+    "title": "Azure DevOps connector & status-deck pipeline",
+    "description": "How to read Azure DevOps work items from Logic Apps Standard with the managed \"visualstudioteamservices\" ApiConnection - raw REST passthrough (/httprequest), typed work-item V2 get, comments, relation filtering (Hierarchy/Related), field-name quirks (dotted vs underscore), caps, skip/exclude bookkeeping, and the fetch -> Liquid transform -> PPTX (InvokeFunction + Blob) status-deck pipeline. Use when a workflow reads Epics/Integration Requests/RAID items from ADO or builds on wf-ado-ir-fetch, wf-ado-spec-transform, wf-ado-status-master or wf-ado-ppt-generator.",
+    "status": "proposed",
+    "since": "1.2.0",
+    "phase": "build",
+    "profiles": [
+        "B"
+    ],
+    "summary": "Read Azure DevOps work items with the managed visualstudioteamservices ApiConnection (raw /httprequest, typed v2 work item, comments), handle field-name quirks, cap fan-out, keep skip/exclude bookkeeping, and run the fetch -> Liquid -> PPTX (InvokeFunction + Blob) status-deck pipeline.",
+    "whenToUse": [
+        "A workflow reads Epics / Integration Requests / RAID items from ADO",
+        "Building on wf-ado-ir-fetch, wf-ado-spec-transform, wf-ado-status-master or wf-ado-ppt-generator"
+    ],
+    "loadFirst": [
+        "standards-project",
+        "logicapps-actions-connector",
+        "logicapps-http-api"
+    ],
+    "contract": {
+        "provides": [
+            "connector:visualstudioteamservices"
+        ],
+        "modes": [
+            "create"
+        ]
+    },
+    "related": [
+        "logicapps-transform-liquid",
+        "logicapps-transform-custom-code",
+        "design-decomposition",
+        "logicapps-catalog"
+    ],
+    "catalogRefs": [
+        "connection.visualstudioteamservices",
+        "op.visualstudioteamservices.*",
+        "action.apiConnection",
+        "pattern.adoStatusPipeline",
+        "expr.pattern.flatOrWrapped",
+        "expr.pattern.idFromUrl",
+        "expr.pattern.withinDays",
+        "expr.pattern.weekStamp",
+        "cond.pattern.typeAndStateFilter",
+        "loop.foreach.capped",
+        "op.azureBlob.*",
+        "action.invokeFunction",
+        "action.liquid"
+    ],
+    "findingRefs": [
+        "finding.F-007",
+        "finding.F-008",
+        "finding.F-017",
+        "finding.F-025"
+    ],
+    "decisionTables": [
+        {
+            "id": "ADO-DT-calls",
+            "title": "Calls (all verified)",
+            "rows": [
+                {
+                    "need": "Raw ADO REST (expand relations)",
+                    "call": "post /httprequest, body {Method: GET, Uri: <project>/_apis/wit/workitems/<id>?$expand=relations&api-version=7.1}",
+                    "entry": "op.visualstudioteamservices.httpRequest"
+                },
+                {
+                    "need": "Typed work item",
+                    "call": "get /_apis/wit/v2/workitems/<id> + queries account, project, typeName",
+                    "entry": "op.visualstudioteamservices.getWorkItemDetails"
+                },
+                {
+                    "need": "Comments",
+                    "call": "get /_apis/wit/workitems/<id>/comments + queries account, project, order desc, includeDeleted false",
+                    "entry": "op.visualstudioteamservices.getWorkItemComments"
+                }
+            ]
+        }
+    ],
+    "rules": [
+        {
+            "id": "ADO-01",
+            "level": "must",
+            "text": "Actions are type ApiConnection with host.connection.referenceName visualstudioteamservices and queries.account = ADO organisation from the request (never hard-coded)."
+        },
+        {
+            "id": "ADO-02",
+            "level": "must",
+            "text": "The managedApiConnections entry is absent from connections.json (GAP): obtain it from a designer export / deployed app, keep it secret-free, document it. Do not invent the JSON."
+        },
+        {
+            "id": "ADO-03",
+            "level": "must",
+            "text": "encodeURIComponent on project and id path segments; typeName for the typed call comes from the raw call's fields['System.WorkItemType'] with a default."
+        },
+        {
+            "id": "ADO-04",
+            "level": "must",
+            "text": "Raw REST fields are dotted (System.AssignedTo); the typed v2 call returns underscores (System_State, Custom_*). Keep a mapping note in the Liquid map header."
+        },
+        {
+            "id": "ADO-05",
+            "level": "must",
+            "text": "Read /httprequest results defensively: coalesce(body('A')?['relations'], body('A')?['body']?['relations'], json('[]')) (same for fields)."
+        },
+        {
+            "id": "ADO-06",
+            "level": "info",
+            "text": "Relations: rel System.LinkTypes.Hierarchy-Forward = children, System.LinkTypes.Related = related; ids via int(last(split(item()?['url'], '/'))). Comments are HTML."
+        },
+        {
+            "id": "ADO-07",
+            "level": "must",
+            "text": "Cap fan-out explicitly (children take 50, related take 25) and report what was dropped."
+        },
+        {
+            "id": "ADO-08",
+            "level": "must",
+            "text": "Foreach over work items is Sequential because iterations append to irs/related/skipped."
+        },
+        {
+            "id": "ADO-09",
+            "level": "must",
+            "text": "Per item: Scope_process_item + sibling Record_skipped_item (runAfter Failed/TimedOut); excluded items recorded with a reason; final Response runs after [Succeeded, Failed, TimedOut, Skipped] returning {irs, related, epic, skipped}. Statuses: 200 data, 422 nothing to fetch (with hint), 500 Catch."
+        },
+        {
+            "id": "ADO-10",
+            "level": "must",
+            "text": "Status-deck pipeline: master per epic -> fetch -> spec-transform (Liquid JsonToJson, {request, bundle} -> {spec, warnings, assets}) -> keyed specs; then sequentially ppt-generator per spec (read deck blob -> InvokeFunction GenerateAdoStatusPptFunction -> uploadBlob -> archive previous week). previewOnly returns specs without decks."
+        },
+        {
+            "id": "ADO-11",
+            "level": "should",
+            "text": "Compute the deck file name (period/week stamp from the Thursday of report_date, 13 periods of 4 weeks) in one place and unit-test year-end and week-53 dates."
+        },
+        {
+            "id": "ADO-12",
+            "level": "must",
+            "text": "Use the skAdoPptStorageContainerName setting instead of the literal 'test' container."
+        }
+    ],
+    "checklist": [
+        {
+            "id": "ADO-CL-1",
+            "text": "queries.account from the request; no org/project literals"
+        },
+        {
+            "id": "ADO-CL-2",
+            "text": "connections.json entry exists and is secret-free"
+        },
+        {
+            "id": "ADO-CL-3",
+            "text": "Both field-name styles and flat/wrapped responses handled"
+        },
+        {
+            "id": "ADO-CL-4",
+            "text": "Fan-out capped; per-item Scope + skipped list"
+        },
+        {
+            "id": "ADO-CL-5",
+            "text": "Sequential where variables are appended"
+        }
+    ],
+    "next": [
+        "logicapps-http-api"
+    ],
+    "notes": [
+        {
+            "at": "Azure DevOps connector & status-deck pipeline",
+            "text": "Load `standards-project` (StarterKit profile), `logicapps-actions-connector`, `logicapps-http-api`. Evidence: `wf-ado-ir-fetch`, `wf-ado-spec-transform`, `wf-ado-status-master`, `wf-ado-ppt-generator`, `Artifacts/Maps/ado-status-spec.liquid`, `docs/ado-status-dashboard-setup.md`."
+        },
+        {
+            "at": "1. Connection (managed, NOT a built-in provider)",
+            "text": "Actions are `type: ApiConnection` with `host.connection.referenceName: \"visualstudioteamservices\"` and `queries.account` = ADO organisation (taken from the request, never hard-coded). This is the managed-connector exception in `logicapps-actions-connector`."
+        },
+        {
+            "at": "2. Calls (all verified)",
+            "text": "| Typed work item | `get /_apis/wit/v2/workitems/<id>` + `queries: account, project, typeName` |"
+        },
+        {
+            "at": "2. Calls (all verified)",
+            "text": "| Comments | `get /_apis/wit/workitems/<id>/comments` + `queries: account, project, order: \"desc\", includeDeleted: false` |"
+        },
+        {
+            "at": "2. Calls (all verified)",
+            "text": "- `typeName` is required by the typed call: take it from the raw call (`fields['System.WorkItemType']`) with a default, as `Get_epic_related_work_item_details_(V2)` does."
+        },
+        {
+            "at": "3. Response-shape quirks (read defensively)",
+            "text": "- Raw REST fields are dotted (`System.AssignedTo`); the typed V2 call returns underscores (`System_State`, `Custom_iARBActualDate`). Keep a mapping note in the Liquid map header (the existing map does)."
+        },
+        {
+            "at": "3. Response-shape quirks (read defensively)",
+            "text": "- Relations: `Query where equals(item()?['rel'], 'System.LinkTypes.Hierarchy-Forward')` = children, `'System.LinkTypes.Related'` = related. Ids: `Select` with `@int(last(split(item()?['url'], '/')))`."
+        },
+        {
+            "at": "3. Response-shape quirks (read defensively)",
+            "text": "- Recency flags: `greater(ticks(field), ticks(addDays(utcNow(), -7)))`, guarded with `empty(field)`."
+        },
+        {
+            "at": "4. Loops, caps, bookkeeping (`wf-ado-ir-fetch`)",
+            "text": "- Cap fan-out explicitly: children `take(ids, 50)`, related `take(ids, 25)`."
+        },
+        {
+            "at": "4. Loops, caps, bookkeeping (`wf-ado-ir-fetch`)",
+            "text": "- Per item: `Scope_process_item` + sibling `Record_skipped_item` (`runAfter` Failed/TimedOut) so one bad ticket does not fail the run; filtered items go to `Record_excluded_item` with a reason. The final `Response` runs after `[Succeeded, Failed, TimedOut, Skipped]` and returns `{ irs, related, epic, skipped }`."
+        },
+        {
+            "at": "4. Loops, caps, bookkeeping (`wf-ado-ir-fetch`)",
+            "text": "- Type/state filter is a set test (see `logicapps-conditions`): `not(contains('|done|closed|cancelled|…|', concat('|', toLower(state), '|')))`."
+        },
+        {
+            "at": "5. Status-deck pipeline (parent/child, `design-decomposition`)",
+            "text": "- Deck file name embeds a period/week stamp `YYYY-Pnn` + `W<n>` (13 periods of 4 weeks, `min(...,13)`) derived from the Thursday of the `report_date` week (`Compose_iso_thursdays`, `Compose_deck_file_name`). The same long expression is duplicated for the previous week; compute both from one Select/function and unit-test year-end and week-53 dates."
+        },
+        {
+            "at": "5. Status-deck pipeline (parent/child, `design-decomposition`)",
+            "text": "- Container name is currently the literal `\"test\"` in `wf-ado-ppt-generator` although `skAdoPptStorageContainerName` exists in the settings sample - use the setting."
+        }
+    ]
+}

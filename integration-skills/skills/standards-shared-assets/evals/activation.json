@@ -1,0 +1,134 @@
+{
+  "schemaVersion": 1,
+  "skill": "standards-shared-assets",
+  "reviewStatus": "draft",
+  "note": "Generated from whenToUse / description / decision tables (should) and notFor / nearest skills / off-domain (should_not). A skill owner reviews, edits and sets reviewStatus to reviewed.",
+  "thresholds": {
+    "shouldPickRate": 0.8,
+    "shouldNotPickRate": 0.2
+  },
+  "should": [
+    {
+      "id": "S01",
+      "prompt": "Help me with this: skills/orchestration-lld-build/scripts/Get-CapabilityMap.ps1 reports a GAP (no skill provides a capability)."
+    },
+    {
+      "id": "S02",
+      "prompt": "Help me with this: the user says an existing function / workflow / API already does part of the LLD."
+    },
+    {
+      "id": "S03",
+      "prompt": "I am recording a newly built shared asset so other integrations reuse it - what do I need to do?"
+    },
+    {
+      "id": "S04",
+      "prompt": "Help me with this: a capability map shows a GAP or the user names an existing asset to reuse."
+    },
+    {
+      "id": "S05",
+      "prompt": "Help me decide: Gap intake choice -> result - for my Shared Assets Registry (reuse existing functions, workflows, APIs) work."
+    },
+    {
+      "id": "S06",
+      "prompt": "Help me decide: Generic intake questions (every GAP) - for my Shared Assets Registry (reuse existing functions, workflows, APIs) work."
+    },
+    {
+      "id": "S07",
+      "prompt": "Draft the Gap question to the user for this integration."
+    },
+    {
+      "id": "S08",
+      "prompt": "Help me with this: read gap-intake.json; for each GAP ask the user ONE question with three options: existing asset / create new asset / stub for now (SA-DT-choice)."
+    },
+    {
+      "id": "S09",
+      "prompt": "What does the project standard say here: Record a secret value, key, password, certificate, connection string or token in an asset entry, proposal or intake file - names of settings?"
+    },
+    {
+      "id": "S10",
+      "prompt": "What does the project standard say here: Assume an existing asset exists or invent its endpoint/contract?"
+    },
+    {
+      "id": "S11",
+      "prompt": "What does the project standard say here: Capture user answers through skills/standards-shared-assets/scripts/Add-AssetKnowledge.ps1 (proposal first)?"
+    },
+    {
+      "id": "S12",
+      "prompt": "What does the project standard say here: User-provided assets enter as status proposed and are reported as PARTIAL / UNVERIFIED until the skill owners approve them?"
+    }
+  ],
+  "should_not": [
+    {
+      "id": "N01",
+      "prompt": "Help me with this: connector operations and action shapes - those belong in logicapps-catalog (governance-skill-learning).",
+      "source": "notFor",
+      "belongsTo": "logicapps-catalog"
+    },
+    {
+      "id": "N02",
+      "prompt": "Help me with this: secret values of any kind - only names are recorded.",
+      "source": "notFor",
+      "belongsTo": null
+    },
+    {
+      "id": "N03",
+      "prompt": "Help me with this: the user hands over an LLD (or LLD-level design) and asks to build, implement or generate the integration.",
+      "source": "near-miss",
+      "belongsTo": "orchestration-lld-build"
+    },
+    {
+      "id": "N04",
+      "prompt": "Help me with this: a solution spec contains an artifact of type shared-workflow.",
+      "source": "near-miss",
+      "belongsTo": "logicapps-shared-workflow"
+    },
+    {
+      "id": "N05",
+      "prompt": "Help me with this: the artifact decision table (orchestration-lld-build LBO-DT-artifact) selects a Function App for a step.",
+      "source": "near-miss",
+      "belongsTo": "functions-app"
+    },
+    {
+      "id": "N06",
+      "prompt": "Help me with this: the source of truth is an existing implementation rather than a BRD.",
+      "source": "near-miss",
+      "belongsTo": "design-migration"
+    },
+    {
+      "id": "N07",
+      "prompt": "Help me with this: need the exact JSON shape, designer settings, operationId, parameters or expression signature.",
+      "source": "near-miss",
+      "belongsTo": "logicapps-catalog"
+    },
+    {
+      "id": "N08",
+      "prompt": "Help me with this: a solution spec contains an artifact of type sql-script.",
+      "source": "near-miss",
+      "belongsTo": "platform-sql-script"
+    },
+    {
+      "id": "N09",
+      "prompt": "Explain how Kubernetes horizontal pod autoscaling decides the replica count.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N10",
+      "prompt": "Fix the state update bug in this React component that renders twice.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N11",
+      "prompt": "Write a SQL window function that ranks salespeople by monthly revenue.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N12",
+      "prompt": "Summarise the meeting notes from yesterday into three bullet points.",
+      "source": "off-domain",
+      "belongsTo": null
+    }
+  ]
+}

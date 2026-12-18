@@ -1,0 +1,196 @@
+{
+    "$schema": "../../logicapps-catalog/assets/schema/rules.schema.json",
+    "schemaVersion": 1,
+    "name": "quality-security-review",
+    "legacyName": "logicapp-security-review",
+    "group": "quality",
+    "title": "Security Review",
+    "description": "Security design and review checklist for Azure Logic Apps Standard integrations - managed identity vs keys, Key Vault references, RBAC least privilege, APIM subscription keys, HTTP trigger auth (SAS/OAuth/IP restrictions), network isolation (VNet, private endpoints), secure inputs/outputs and run-history redaction, PII in logs, SFTP key handling, input validation, supply chain. Use during HLD, before merge, and whenever a new system, secret, endpoint or data class is introduced.",
+    "status": "approved",
+    "since": "1.0.0",
+    "phase": "review",
+    "profiles": [
+        "A",
+        "B"
+    ],
+    "summary": "Security design and review checklist: managed identity vs keys, Key Vault references, RBAC least privilege, APIM keys, HTTP trigger auth, network isolation, secure inputs/outputs, PII in logs, SFTP keys, input validation, SQL injection, supply chain.",
+    "whenToUse": [
+        "During HLD",
+        "Before merge",
+        "Whenever a new system, secret, endpoint or data class is introduced"
+    ],
+    "loadFirst": [
+        "standards-project"
+    ],
+    "related": [
+        "logicapps-settings-connections",
+        "standards-logging",
+        "logicapps-triggers",
+        "logicapps-http-api",
+        "quality-gates",
+        "logicapps-catalog"
+    ],
+    "catalogRefs": [
+        "rule.R1",
+        "rule.R2",
+        "config.keyVaultReference",
+        "config.rbac",
+        "config.apimNamedValues",
+        "setting.secureData"
+    ],
+    "findingRefs": [
+        "finding.F-005",
+        "finding.F-006",
+        "finding.F-019"
+    ],
+    "outputs": [
+        {
+            "artifact": "Findings table",
+            "location": "Design Brief section 12 or the PR"
+        }
+    ],
+    "decisionTables": [
+        {
+            "id": "SEC-DT-checklist",
+            "title": "Checklist (mark PASS / FAIL / N/A with evidence)",
+            "rows": [
+                {
+                    "area": "Identity & secrets",
+                    "check": "Managed identity (system-assigned) for Service Bus, Storage/Blob, Key Vault, SQL (Entra auth); connections use authProvider ManagedServiceIdentity where supported; connection strings only if MI unsupported (state why)"
+                },
+                {
+                    "area": "Identity & secrets",
+                    "check": "Every secret is a Key Vault reference in the settings files; none in workflow.json, XSLT/Liquid, samples, README, tests, git history"
+                },
+                {
+                    "area": "Identity & secrets",
+                    "check": "Secret names documented in Design Brief section 8 for provisioning; rotation owner named"
+                },
+                {
+                    "area": "Identity & secrets",
+                    "check": "RBAC least privilege (e.g. Service Bus Data Receiver/Sender on the queue, Key Vault Secrets User, Storage Blob Data Contributor), not Owner/Contributor; list assignments to request"
+                },
+                {
+                    "area": "Identity & secrets",
+                    "check": "SFTP key-based auth; private key and passphrase in Key Vault; host key pinned if supported"
+                },
+                {
+                    "area": "Inbound exposure",
+                    "check": "No anonymous Request endpoints: APIM (subscription key + JWT + IP filter); Logic App restricted to APIM (access restrictions / private endpoint); an unavoidable SAS URL is a secret"
+                },
+                {
+                    "area": "Inbound exposure",
+                    "check": "Request body validated with a schema; size limits considered; unknown content types rejected"
+                },
+                {
+                    "area": "Inbound exposure",
+                    "check": "Callback/webhook URLs are not logged; error bodies to external callers carry no internals (no result('Scope-Try'))"
+                },
+                {
+                    "area": "Data protection",
+                    "check": "runtimeConfiguration.secureData.properties [inputs, outputs] on actions carrying secrets, tokens or PII"
+                },
+                {
+                    "area": "Data protection",
+                    "check": "Logger payload has business keys only; message-size rule respected"
+                },
+                {
+                    "area": "Data protection",
+                    "check": "No PII in blob/file names, queue user properties or action names"
+                },
+                {
+                    "area": "Data protection",
+                    "check": "Data classification stated; retention for run history, DLQ and logger store matches NFRs; TLS 1.2+ / encryption at rest verified in IaC"
+                },
+                {
+                    "area": "Network",
+                    "check": "Prod/Stage/DR: VNet integration + private endpoints for Storage, Service Bus, Key Vault, SQL where the platform requires; no public network access unless approved"
+                },
+                {
+                    "area": "Network",
+                    "check": "Outbound allow-list (partner SFTP/API IPs) recorded; firewall requests in provisioning notes"
+                },
+                {
+                    "area": "Code & supply chain",
+                    "check": "No Http to user-supplied URLs (SSRF): targets from settings/routing only"
+                },
+                {
+                    "area": "Code & supply chain",
+                    "check": "XSLT: no document()/script extensions on untrusted paths; no external entity resolution"
+                },
+                {
+                    "area": "Code & supply chain",
+                    "check": "No untrusted input concatenated into SQL - parameterised actions or procedures (StarterKit sync workflows fail this)"
+                },
+                {
+                    "area": "Code & supply chain",
+                    "check": "Extension bundle version pinned in host.json; NuGet/dotnet packages reviewed"
+                },
+                {
+                    "area": "Code & supply chain",
+                    "check": "Secret scan before commit: only Key Vault references allowed"
+                }
+            ]
+        }
+    ],
+    "rules": [
+        {
+            "id": "SEC-01",
+            "level": "must",
+            "text": "Baseline: project-standards rules 1-2 (no hard-coded env values, no secrets in repo)."
+        },
+        {
+            "id": "SEC-02",
+            "level": "must",
+            "text": "High = secret exposure, anonymous inbound, over-broad RBAC, PII in logs, SQL injection; High findings block gate G4."
+        },
+        {
+            "id": "SEC-03",
+            "level": "must",
+            "text": "Fix in the owning skill (settings-connections, logging, triggers, connector-actions); re-run logicapps-validate."
+        },
+        {
+            "id": "SEC-04",
+            "level": "must",
+            "text": "High: a SharePoint connector (managed or built-in) without an approved architecture exception DEC, or Graph access with a tenant-wide Sites.* permission instead of Sites.Selected (CON-15)."
+        },
+        {
+            "id": "SEC-05",
+            "level": "must",
+            "text": "High: a platform runtime setting (CFG-13: AzureWebJobsStorage, WEBSITE_CONTENT*, FUNCTIONS_*, APP_KIND, Application Insights keys, log-level or sampling overrides) in a deployed settings file, Vars token file or IaC app-settings block."
+        }
+    ],
+    "templates": [
+        {
+            "id": "SEC-T-findings",
+            "title": "Findings format",
+            "language": "markdown",
+            "lines": [
+                "| ID | Area | Finding | Severity (High/Med/Low) | Fix | Status |",
+                "|---|---|---|---|---|---|"
+            ]
+        }
+    ],
+    "checklist": [
+        {
+            "id": "SEC-CL-1",
+            "text": "Every SEC-DT-checklist row marked PASS/FAIL/N/A with evidence"
+        },
+        {
+            "id": "SEC-CL-2",
+            "text": "No open High findings"
+        },
+        {
+            "id": "SEC-CL-3",
+            "text": "Provisioning list includes secrets, RBAC, firewall"
+        },
+        {
+            "id": "SEC-CL-4",
+            "text": "No SharePoint connector without an exception DEC; no platform runtime settings deployed (SEC-04, SEC-05)"
+        }
+    ],
+    "next": [
+        "quality-performance-limits",
+        "quality-code-review"
+    ]
+}

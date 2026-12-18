@@ -1,0 +1,104 @@
+{
+    "$schema": "../../../skills-logicapp/logicapp-lld-build-orchestrator/spec/solution-spec.schema.json",
+    "schemaVersion": 1,
+    "solution": {
+        "id": "I002659A",
+        "name": "Lucernex - Fixed Assets - Journal Entry (Release 0.6)",
+        "mode": "create",
+        "profile": "A",
+        "lld": {
+            "path": "src/Interfaces/Business Requirement/LLD AIS - I002659A - Lucernex - Fixed Assets.md",
+            "version": "0.2",
+            "sha256": "3ece03a1cbb60178c085522ac633d3e11682e270cb6feaa11a72e617e661e476"
+        },
+        "targetRoot": "src/Interfaces/generated/lucernex-journalentry",
+        "reqIds": ["REQ_00657"]
+    },
+    "artifacts": [
+        {
+            "id": "la-lucernex",
+            "type": "logicapp-project",
+            "name": "logic-lucernex-<env>-eu2-01",
+            "lldRefs": ["4.2 row 2", "4.5 steps 2-18, 20", "16 Authentication", "19 Logging & Exception Handling"],
+            "reqIds": ["REQ_00657"],
+            "workflowSpec": "../../../spec/lucernex-journalentry.spec.json",
+            "capabilities": ["capability:pgp-encrypt-decrypt", "capability:enterprise-lookup", "connector:solace", "pattern:content-routing", "capability:servicenow-incident"],
+            "dependsOn": ["map-je-intermediate", "map-je-s4", "sbq-lucernex"],
+            "notes": ["Reuse confirmed by the user (2026-10-28): asset.pgp-crypto-api (step 4.5-5), asset.bai-enterprise-lookup (steps 4.5-8, 4.5-15), asset.solace-rest-api (step 4.5-18), asset.mars-global-logger-incidents (Catch Error log raises ServiceNow incidents). reuseAsset is not allowed on a logicapp-project, so the workflow spec calls each asset through its invocation."]
+        },
+        {
+            "id": "map-je-intermediate",
+            "type": "liquid-map",
+            "name": "lucernex-je-to-intermediate.liquid",
+            "lldRefs": ["4.5 step 16", "14 Data Mapping"],
+            "details": {
+                "transformationType": "JsonToJson",
+                "source": "Lucernex JE (Lucernex.xml converted to JSON) + BAI account mapping",
+                "target": "Intermediate JE structure",
+                "mappingSheet": "src/Interfaces/Business Requirement/MappingLucernex.xlsx (local copy of the LLD s.14 SharePoint sheet)",
+                "rules": [
+                    "Header: DocumentType->AccountingDocumentType, CompanyCode->CompanyCode, PostingDate->PostingDate, DocumentDate->DocumentDate, CurrencyKey->currencyCode, ReferenceDocNumber->OriginalReferenceDocument, DocHeaderText->DocumentHeaderText",
+                    "Row: AccountNumber->GLAccount via mapping table (sheet row 18), DocCurrAmount->AmountInTransactionCurrency, CostCenter->CostCenter, Assignment->AssignmentReference, Text->DocumentItemText, ProfitCenter->ProfitCenter",
+                    "Do not populate (sheet 'NA'): ExchangeRateDate, ExchangeRate, CalculateTax, CalcTaxonNetAmount, VATdate, TaxCode, AmountInCompanyCodeCurrency, OrderID, WBSElement, Plant, Customer, Soldto, QuantityInEntryUnit, UOM, TaxJurisdiction, TradingPartner",
+                    "Indicator H/G: 'Logic in Solace' - not mapped by AIS"
+                ]
+            }
+        },
+        {
+            "id": "map-je-s4",
+            "type": "xslt-map",
+            "name": "Lucernex-S4-JournalEntry.xslt",
+            "lldRefs": ["4.5 step 17", "14 Data Mapping"],
+            "dependsOn": ["map-je-intermediate"],
+            "details": { "source": "Intermediate JE (XML)", "target": "SAP S/4 Journal Entry Create request XML", "targetSchema": "<TODO:S/4 JE Create schema / sample - LLD s.13 'S/4 File' is empty>" }
+        },
+        {
+            "id": "sbq-lucernex",
+            "type": "servicebus-entity",
+            "name": "sbq-lucernexjournalentry-lucernextosolace-<env>",
+            "lldRefs": ["4.2 row 3", "4.5 step 11"],
+            "details": { "namespace": "sb-marsis-<env>-eu2-01", "deadLetter": true, "lockDuration": "<TODO>", "ttl": "<TODO>", "maxDeliveryCount": "<TODO>" }
+        },
+        {
+            "id": "ut-lucernex",
+            "type": "unit-tests",
+            "name": "lucernex-journalentry.UnitTests",
+            "lldRefs": ["17.1 Unit Test Results"],
+            "dependsOn": ["la-lucernex"]
+        },
+        {
+            "id": "it-lucernex",
+            "type": "integration-tests",
+            "name": "lucernex-journalentry.Tests",
+            "lldRefs": ["17.2 Test Scenarios"],
+            "dependsOn": ["la-lucernex"]
+        }
+    ],
+    "openQuestions": [
+        { "id": "Q1", "question": "Source field for SAP_S4_Instance - not present in the sample file", "lldRef": "4 Regional Routing / 4.5 step 7", "proposedDefault": "Header/SAPRegion", "status": "assumed", "answer": "Proposed default accepted by the user at Gate A (2026-10-28)" },
+        { "id": "Q2", "question": "Source file-name pattern carrying System_Instance (BAU/SIT/SIT2)", "lldRef": "4 Test Routing / 4.5 step 9", "proposedDefault": "Split name on _ - . and take the first token in Lucernex-SystemInstanceAllowed", "status": "assumed", "answer": "Proposed default accepted by the user at Gate A (2026-10-28)" },
+        { "id": "Q3", "question": "Split unit: one message per Header (journal entry) or per logical group; can a file hold several Headers?", "lldRef": "4.5 step 10", "proposedDefault": "One message per Header", "status": "assumed", "answer": "Proposed default accepted by the user at Gate A (2026-10-28)" },
+        { "id": "Q4", "question": "Inbound/archive folder names, file extension and maximum size", "lldRef": "4.5 step 4, s.12, s.21", "proposedDefault": "/Inbound, /Archive, .pgp, 1 MB", "status": "assumed", "answer": "Proposed default accepted by the user at Gate A (2026-10-28)" },
+        { "id": "Q5", "question": "BAI Enterprise Lookup API routes, auth and response shape (routing and GL account mapping)", "lldRef": "4.2 row 7, 4.5 steps 8 and 15", "proposedDefault": "Stub with <TODO> until the contract is provided", "status": "answered", "answer": "BAI routes are API calls to an API hosted on Azure APIM (asset.bai-enterprise-lookup). Routes, response shape and auth still to be provided; auth assumed APIM subscription key." },
+        { "id": "Q6", "question": "Solace publish: REST path for the topic, delivery mode, how System_Instance is passed (header / user property)", "lldRef": "4.5 step 18, s.16", "proposedDefault": "POST {base}{topic}, Solace-Delivery-Mode: Persistent, System_Instance as header", "status": "assumed", "answer": "Proposed default accepted by the user at Gate A (2026-10-28)" },
+        { "id": "Q7", "question": "Value and meaning of the regionalRouting property", "lldRef": "4.5 step 10", "proposedDefault": "true", "status": "assumed", "answer": "Proposed default accepted by the user at Gate A (2026-10-28)" },
+        { "id": "Q8", "question": "Logging sink: MARS Global Logger (Common Azure Logger via APIM, forwards to Datadog) or direct Datadog (logicapp-logging-datadog)?", "lldRef": "19 Logging", "proposedDefault": "Common logger (pattern:logging-common-logger)", "status": "assumed", "answer": "Proposed default accepted by the user at Gate A (2026-10-28)" },
+        { "id": "Q9", "question": "Stage and DR environment values (no LLD columns)", "lldRef": "4.3, 12", "proposedDefault": "<TODO> placeholders", "status": "assumed", "answer": "Proposed default accepted by the user at Gate A (2026-10-28)" },
+        { "id": "Q10", "question": "SAP S/4 JE Create target schema/sample for the XSLT", "lldRef": "13 Sample Payloads", "proposedDefault": "Field names from the mapping sheet, flagged UNVERIFIED", "status": "assumed", "answer": "Proposed default accepted by the user at Gate A (2026-10-28)" }
+    ],
+    "assumedDefaults": [
+        { "id": "AD1", "item": "wf-ASB2Solace-JournalEntry trigger concurrency", "value": "1", "reason": "LLD s.18: < 10 messages/hour" },
+        { "id": "AD2", "item": "QA environment", "value": "LLD 'TEST/UAT' column", "reason": "LLD has Dev / TEST-UAT / Prod only" },
+        { "id": "AD3", "item": "Non-retryable steps (PGP decrypt, validation)", "value": "retryPolicy none", "reason": "LLD s.19" }
+    ],
+    "provisioning": [
+        { "kind": "serviceBusQueue", "name": "sbq-lucernexjournalentry-lucernextosolace-<env>", "environments": ["Dev", "QA", "Stage", "Prod", "DR"], "lldRef": "4.2 row 3", "notes": "with DLQ; namespace sb-marsis-<env>-eu2-01" },
+        { "kind": "keyVaultSecret", "name": "Finance-Lucernex-JournalEntry-PGPPrivateKeypasscode", "lldRef": "12", "notes": "kv-marsis-<env>-eu2-01" },
+        { "kind": "keyVaultSecret", "name": "lucernexjournalentry-PGPPrivateKeypassword", "lldRef": "12" },
+        { "kind": "keyVaultSecret", "name": "<TODO:lucernexjournalentry-* Solace password secret name>", "lldRef": "16" },
+        { "kind": "keyVaultSecret", "name": "<TODO:lucernexjournalentry-* SFTP SSH key secret name>", "lldRef": "16" },
+        { "kind": "rbac", "name": "Logic App MI: Service Bus Data Sender + Data Receiver, Key Vault Secrets User", "lldRef": "16" },
+        { "kind": "sftpFolder", "name": "<TODO:Lucernex inbound + archive folders>", "lldRef": "12, 21" },
+        { "kind": "firewallRule", "name": "Lucernex SFTP NAT TCP/8003 -> [INTERNAL_IP_REDACTED]/10:22", "lldRef": "4.5 sFTP process" }
+    ]
+}

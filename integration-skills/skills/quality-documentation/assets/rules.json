@@ -1,0 +1,164 @@
+{
+    "$schema": "../../logicapps-catalog/assets/schema/rules.schema.json",
+    "schemaVersion": 1,
+    "name": "quality-documentation",
+    "legacyName": "logicapp-documentation",
+    "group": "quality",
+    "title": "Documentation",
+    "description": "Produce and maintain the documentation set for a Logic Apps Standard workflow - README flow section (numbered steps, message requirements, logging fields, routing), interface specification, runbook, release notes, handover pack and architecture/ADR index - kept consistent with the Design Brief and the actual workflow.json. Use after building or changing a workflow, and when asked for \"documentation\", \"handover\" or \"release notes\".",
+    "status": "approved",
+    "since": "1.0.0",
+    "phase": "document",
+    "profiles": [
+        "A",
+        "B"
+    ],
+    "summary": "Produce and maintain the documentation set (README flow section, interface spec, runbook, release notes, handover pack, architecture/ADR index) consistent with the Design Brief and the actual workflow.json.",
+    "whenToUse": [
+        "After building or changing a workflow",
+        "When asked for documentation, handover or release notes"
+    ],
+    "loadFirst": [
+        "standards-project"
+    ],
+    "related": [
+        "platform-monitoring-operations",
+        "platform-cicd-deployment",
+        "quality-traceability-testing"
+    ],
+    "findingRefs": [
+        "finding.F-010"
+    ],
+    "decisionTables": [
+        {
+            "id": "DOC-DT-set",
+            "title": "Document set",
+            "rows": [
+                {
+                    "doc": "Requirements",
+                    "location": "docs/requirements/",
+                    "audience": "business, QA",
+                    "sourceOfTruth": "BRD"
+                },
+                {
+                    "doc": "HLD + ADRs",
+                    "location": "docs/architecture/",
+                    "audience": "architects",
+                    "sourceOfTruth": "approved HLD"
+                },
+                {
+                    "doc": "Design Brief / LLD / mapping",
+                    "location": "docs/design/",
+                    "audience": "developers, reviewers",
+                    "sourceOfTruth": "approved design"
+                },
+                {
+                    "doc": "Workflow README section",
+                    "location": "root README.md (Profile B: layer README.md)",
+                    "audience": "devs, support",
+                    "sourceOfTruth": "workflow.json"
+                },
+                {
+                    "doc": "Runbook",
+                    "location": "docs/runbook/<wf>.md",
+                    "audience": "support/on-call",
+                    "sourceOfTruth": "platform-monitoring-operations"
+                },
+                {
+                    "doc": "Release notes",
+                    "location": "PR / release",
+                    "audience": "release manager",
+                    "sourceOfTruth": "diff + manifest"
+                },
+                {
+                    "doc": "Interface spec",
+                    "location": "docs/interfaces/<entity>.md",
+                    "audience": "partner teams",
+                    "sourceOfTruth": "mapping spec"
+                }
+            ]
+        }
+    ],
+    "templates": [
+        {
+            "id": "DOC-T-readme",
+            "title": "README flow section",
+            "language": "markdown",
+            "lines": [
+                "### wf-<Source>to<Target>-<Entity>",
+                "**Purpose**: one sentence.  **Trigger**: queue/endpoint (setting name), volume, SLA.",
+                "**Flow**",
+                "1. Receive message ...  2. Validate ...  3. Enrich/route ...  4. Transform (map name) ...  5. Deliver ...  6. Complete / dead-letter / respond ...",
+                "**Message requirements**: mandatory fields, user properties, format, max size.",
+                "**Logging**: markers, business key, correlation id, additionalProperties.",
+                "**Routing / configuration**: app settings (name - purpose), queues, routing rows, connections, secrets (names only).",
+                "**Error handling**: table recoverable / non-recoverable -> disposition -> run status.",
+                "**Operations**: alerts, DLQ owner, reprocess steps (link to runbook). **Tests**: feature file + scenarios."
+            ]
+        },
+        {
+            "id": "DOC-T-release",
+            "title": "Release notes",
+            "language": "text",
+            "lines": [
+                "Release <tag> (<date>)  Work items: <ids>",
+                "New / changed workflows: ...   Config: new settings (all envs), queues, routing, secrets, RBAC, connections",
+                "Breaking changes / migration steps: ...   Known issues: ...   Rollback: ...   Verified: validator, tests (built/run)"
+            ]
+        }
+    ],
+    "rules": [
+        {
+            "id": "DOC-01",
+            "level": "must",
+            "text": "Docs describe what the code DOES (verify against workflow.json), not what the design hoped; reference style: the wf-SolacetoMarsSFTP-BillingDocument README section."
+        },
+        {
+            "id": "DOC-02",
+            "level": "must",
+            "text": "Update docs in the same PR as the code; flow behaviour changed -> README changes."
+        },
+        {
+            "id": "DOC-03",
+            "level": "must",
+            "text": "Mermaid diagrams, one per workflow, matching action names."
+        },
+        {
+            "id": "DOC-04",
+            "level": "must",
+            "text": "Secrets: names only, never values; samples synthetic."
+        },
+        {
+            "id": "DOC-05",
+            "level": "must",
+            "text": "Numbering and action names identical to workflow.json; re-read the workflow and tick each README step against an action."
+        },
+        {
+            "id": "DOC-06",
+            "level": "should",
+            "text": "Link, don't copy (mapping spec, runbook)."
+        },
+        {
+            "id": "DOC-07",
+            "level": "must",
+            "text": "Handover pack: requirements, HLD, Design Briefs, traceability table, test report, runbook, alert list, provisioning list with owners, open risks, contacts."
+        }
+    ],
+    "checklist": [
+        {
+            "id": "DOC-CL-1",
+            "text": "README section matches workflow.json"
+        },
+        {
+            "id": "DOC-CL-2",
+            "text": "Runbook and release notes updated"
+        },
+        {
+            "id": "DOC-CL-3",
+            "text": "No secret values or real data"
+        }
+    ],
+    "next": [
+        "platform-cicd-deployment"
+    ]
+}

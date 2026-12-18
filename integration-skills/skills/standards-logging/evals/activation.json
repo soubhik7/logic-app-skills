@@ -1,0 +1,124 @@
+{
+  "schemaVersion": 1,
+  "skill": "standards-logging",
+  "reviewStatus": "draft",
+  "note": "Generated from whenToUse / description / decision tables (should) and notFor / nearest skills / off-domain (should_not). A skill owner reviews, edits and sets reviewStatus to reviewed.",
+  "thresholds": {
+    "shouldPickRate": 0.8,
+    "shouldNotPickRate": 0.2
+  },
+  "should": [
+    {
+      "id": "S01",
+      "prompt": "I am adding or changing a Logger call or the variables feeding it - what do I need to do?"
+    },
+    {
+      "id": "S02",
+      "prompt": "Help me with this: profile B: once a logging sink is decided (none today)."
+    },
+    {
+      "id": "S03",
+      "prompt": "Help me decide: What varies per log point - for my Logging (Common Azure Logger via APIM) work."
+    },
+    {
+      "id": "S04",
+      "prompt": "Help me decide: Error-only fields - for my Logging (Common Azure Logger via APIM) work."
+    },
+    {
+      "id": "S05",
+      "prompt": "Build the logging common logger pattern for this integration."
+    },
+    {
+      "id": "S06",
+      "prompt": "What does the project standard say here: Three log points per workflow: Message Received (Info, start of Try), Delivered/Success (Info, after the final side effect), Error (Error, i?"
+    },
+    {
+      "id": "S07",
+      "prompt": "What does the project standard say here: Set_SourceData then Set_LoggingData first inside Try?"
+    },
+    {
+      "id": "S08",
+      "prompt": "What does the project standard say here: Body keys are flat dotted strings?"
+    },
+    {
+      "id": "S09",
+      "prompt": "What does the project standard say here: businessMarker is a readable sentence with business keys - never secrets or PII beyond business ids?"
+    },
+    {
+      "id": "S10",
+      "prompt": "What does the project standard say here: Every logger step is followed by Handle_Logger_Function_Error-* and never blocks the business flow?"
+    },
+    {
+      "id": "S11",
+      "prompt": "I need the Logging (Common Azure Logger via APIM) rules for this Logic Apps / Azure integration task: The Common Azure Logger contract: LoggingData/SourceData variables, the flat payload fields for Received, Delivered and Error log calls, business markers, sever"
+    }
+  ],
+  "should_not": [
+    {
+      "id": "N01",
+      "prompt": "Help me with this: a Design Brief that names Datadog or another sink - use standards-logging-datadog.",
+      "source": "notFor",
+      "belongsTo": "standards-logging-datadog"
+    },
+    {
+      "id": "N02",
+      "prompt": "Help me with this: the LLD/description says errors are logged in Datadog (or any non-Common-Logger sink).",
+      "source": "near-miss",
+      "belongsTo": "standards-logging-datadog"
+    },
+    {
+      "id": "N03",
+      "prompt": "I am adding or editing any built-in action - what do I need to do?",
+      "source": "near-miss",
+      "belongsTo": "logicapps-actions-builtin"
+    },
+    {
+      "id": "N04",
+      "prompt": "Help me with this: any new workflow.",
+      "source": "near-miss",
+      "belongsTo": "logicapps-error-handling"
+    },
+    {
+      "id": "N05",
+      "prompt": "Help me with this: a solution spec contains an artifact of type shared-workflow.",
+      "source": "near-miss",
+      "belongsTo": "logicapps-shared-workflow"
+    },
+    {
+      "id": "N06",
+      "prompt": "Help me with this: a requirement transforms or enriches messages between formats or systems.",
+      "source": "near-miss",
+      "belongsTo": "design-mapping-spec"
+    },
+    {
+      "id": "N07",
+      "prompt": "Help me with this: request/response integrations such as sales-order recalculation or material-availability lookups.",
+      "source": "near-miss",
+      "belongsTo": "logicapps-sync-proxy"
+    },
+    {
+      "id": "N08",
+      "prompt": "Explain how Kubernetes horizontal pod autoscaling decides the replica count.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N09",
+      "prompt": "Fix the state update bug in this React component that renders twice.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N10",
+      "prompt": "Write a SQL window function that ranks salespeople by monthly revenue.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N11",
+      "prompt": "Summarise the meeting notes from yesterday into three bullet points.",
+      "source": "off-domain",
+      "belongsTo": null
+    }
+  ]
+}

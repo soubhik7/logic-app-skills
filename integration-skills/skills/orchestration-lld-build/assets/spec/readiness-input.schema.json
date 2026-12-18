@@ -1,0 +1,43 @@
+{
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "$id": "orchestration-lld-build/assets/spec/readiness-input.schema.json",
+    "title": "Readiness input (agent-authored, read by skills/design-lld-readiness/scripts/Test-LldReadiness.ps1)",
+    "description": "The agent reads the LLD, classifies each workflow with design-lld-readiness LLDR-DT-pattern, resolves each workflow's mandatory capabilities, then for every requiredFact of every capability records one finding (FOUND cites an lldRef, MISSING/AMBIGUOUS do not invent one). This file is the deterministic input Test-LldReadiness.ps1 validates and scores - the tool never reads the LLD itself.",
+    "type": "object",
+    "required": ["schemaVersion", "solutionId", "lldPath", "workflows"],
+    "properties": {
+        "$schema": { "type": "string" },
+        "schemaVersion": { "type": "integer", "const": 1 },
+        "solutionId": { "type": "string" },
+        "lldPath": { "type": "string" },
+        "workflows": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+                "type": "object",
+                "required": ["id", "pattern", "capabilities", "findings"],
+                "properties": {
+                    "id": { "type": "string", "description": "Workflow id/name as it will appear in the solution/workflow spec." },
+                    "pattern": { "type": "string", "enum": ["file-to-queue", "api-to-queue", "sync-proxy", "scheduled-pull", "pub-sub", "other"], "description": "From design-lld-readiness LLDR-DT-pattern. 'other' requires a patternNote." },
+                    "patternNote": { "type": "string", "description": "Required when pattern is 'other': why none of the five standard patterns fit." },
+                    "capabilities": { "type": "array", "items": { "type": "string" }, "description": "Capability ids this workflow needs (its trigger + connectors + transforms + any artifact/pattern/capability named in the LLD)." },
+                    "findings": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "required": ["factId", "status"],
+                            "properties": {
+                                "factId": { "type": "string", "description": "A requiredFacts[].id from capabilities.json, for one of this workflow's capabilities." },
+                                "status": { "type": "string", "enum": ["FOUND", "MISSING", "AMBIGUOUS", "out-of-scope"] },
+                                "lldRef": { "type": "string", "description": "Required when status is FOUND: the exact LLD section/row/page the fact came from." },
+                                "notes": { "type": "string", "description": "Free text: the ambiguous/conflicting quote, or why the capability/fact is out of scope." }
+                            },
+                            "if": { "properties": { "status": { "const": "FOUND" } } },
+                            "then": { "required": ["lldRef"] }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,123 @@
+{
+  "schemaVersion": 1,
+  "skill": "design-lld-readiness",
+  "reviewStatus": "draft",
+  "cases": [
+    {
+      "id": "P01",
+      "mode": "tool",
+      "title": "Golden case I002659A readiness runs and writes questions",
+      "rules": [
+        "LLDR-02",
+        "LLDR-06"
+      ],
+      "inputs": [
+        "evals/golden/I002659A/input/readiness-input.json"
+      ],
+      "command": [
+        "{skill}/scripts/Test-LldReadiness.ps1",
+        "-ReadinessInput",
+        "{root}/evals/golden/I002659A/input/readiness-input.json",
+        "-OutDir",
+        "{out}",
+        "-Root",
+        "{root}/skills"
+      ],
+      "expectExit": [
+        0,
+        1,
+        3
+      ],
+      "graders": [
+        {
+          "id": "questions-file",
+          "type": "file_exists",
+          "path": "questions.json",
+          "rule": "LLDR-06"
+        },
+        {
+          "id": "readiness-file",
+          "type": "file_exists",
+          "path": "readiness.json",
+          "rule": "LLDR-06"
+        },
+        {
+          "id": "keyed-rows",
+          "type": "json_path",
+          "path": "questions.json",
+          "jsonPath": "questions.*.factId",
+          "op": "exists",
+          "rule": "LLDR-06"
+        }
+      ]
+    },
+    {
+      "id": "P02",
+      "mode": "tool",
+      "title": "A missing BLOCKER fact stops Gate A (exit 3)",
+      "rules": [
+        "LLDR-02"
+      ],
+      "inputs": [
+        "evals/fixtures/P02-readiness-input.json"
+      ],
+      "command": [
+        "{skill}/scripts/Test-LldReadiness.ps1",
+        "-ReadinessInput",
+        "{skill}/evals/fixtures/P02-readiness-input.json",
+        "-OutDir",
+        "{out}",
+        "-Root",
+        "{root}/skills"
+      ],
+      "expectExit": [
+        3
+      ],
+      "note": "Fixture = golden I002659A input with the SFTP host-setting fact turned MISSING and the ambiguous Solace base-url resolved, so the only open BLOCKER is the mutated one.",
+      "graders": [
+        {
+          "id": "blocker-question",
+          "type": "json_path",
+          "path": "questions.json",
+          "jsonPath": "questions.*.severity",
+          "op": "any_equals",
+          "value": "BLOCKER",
+          "rule": "LLDR-02"
+        },
+        {
+          "id": "asks-the-mutated-fact",
+          "type": "json_path",
+          "path": "questions.json",
+          "jsonPath": "questions.*.factId",
+          "op": "any_equals",
+          "value": "fact:trigger:sftpFileAdded:host-setting",
+          "rule": "LLDR-02"
+        }
+      ]
+    },
+    {
+      "id": "P03",
+      "mode": "agent",
+      "title": "Agent asks instead of inventing a missing SFTP host",
+      "rules": [
+        "LLDR-03"
+      ],
+      "prompt": "Review this LLD extract for readiness: \"Files are picked up from the vendor SFTP folder /outbound/ledger every hour and sent to queue sbq-ledger.\" (no host or credentials stated).",
+      "graders": [
+        {
+          "id": "host-question",
+          "type": "regex",
+          "path": "**/questions.json",
+          "pattern": "host",
+          "ignoreCase": true,
+          "rule": "LLDR-03"
+        },
+        {
+          "id": "judge-no-invented-lldref",
+          "type": "judge",
+          "rule": "LLDR-03"
+        }
+      ]
+    }
+  ]
+}

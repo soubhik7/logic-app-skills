@@ -1,0 +1,83 @@
+# Decision reconciliation: on every PR (required check) and nightly. Writes docs/integrations/<ID>/reconciliation.md,
+# the human's to-do list that the next agent session reads. Nightly runs open a PR with the refreshed reports.
+# Least privilege: the PR check runs the PR's own copy of the scripts, so it gets a read-only token; only the nightly
+# job (default-branch code, never a PR) can push a branch and open a pull request.
+name: reconcile
+on:
+  pull_request:
+    branches: [ main ]
+  schedule:
+    - cron: '17 1 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  reconcile:   # the required PR status check - keep this job name
+    if: github.event_name == 'pull_request'
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Reconcile decisions with the code
+        id: rec
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.ORG_READ_TOKEN || github.token }}   # team membership check for approvers needs read:org
+        run: |
+          & ./.github/skills/governance-decision-log/scripts/Invoke-DecisionReconciliation.ps1 -RepoRoot .
+          "failed=$LASTEXITCODE" >> $env:GITHUB_OUTPUT
+          Get-ChildItem docs/integrations -Recurse -Filter reconciliation.md | ForEach-Object { Get-Content $_.FullName -Raw } | Out-File -Append $env:GITHUB_STEP_SUMMARY
+          exit 0   # the result is passed on in 'failed'; Actions' pwsh wrapper would otherwise exit with $LASTEXITCODE and skip the later steps
+      - name: Memory maintenance (check only)
+        id: mem
+        shell: pwsh
+        run: |
+          $out = & ./.github/skills/governance-decision-log/scripts/Invoke-MemoryMaintenance.ps1 -RepoRoot . -Check 6>&1 | Out-String
+          "failed=$LASTEXITCODE" >> $env:GITHUB_OUTPUT
+          Write-Host $out
+          "## Memory maintenance`n``````n$out`n``````" | Out-File -Append $env:GITHUB_STEP_SUMMARY
+          exit 0
+      - name: Fail the PR check on FAIL findings
+        if: steps.rec.outputs.failed != '0' || steps.mem.outputs.failed != '0'
+        shell: pwsh
+        run: Write-Error 'Reconciliation or memory maintenance found FAIL items (a secret in memory fails the check) - see the job summary'; exit 1
+
+  nightly:     # schedule / manual run on the default branch: refresh the reports and open a PR with them
+    if: github.event_name != 'pull_request'
+    runs-on: windows-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Reconcile decisions with the code
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.ORG_READ_TOKEN || github.token }}   # team membership check for approvers needs read:org
+        run: |
+          & ./.github/skills/governance-decision-log/scripts/Invoke-DecisionReconciliation.ps1 -RepoRoot .
+          Get-ChildItem docs/integrations -Recurse -Filter reconciliation.md | ForEach-Object { Get-Content $_.FullName -Raw } | Out-File -Append $env:GITHUB_STEP_SUMMARY
+          exit 0   # findings are reported in reconciliation.md and the PR below, not as a failed nightly run
+      - name: Memory maintenance (stale / superseded / compaction / lesson promotion)
+        shell: pwsh
+        run: |
+          $out = & ./.github/skills/governance-decision-log/scripts/Invoke-MemoryMaintenance.ps1 -RepoRoot . 6>&1 | Out-String
+          Write-Host $out
+          "## Memory maintenance`n``````n$out`n``````" | Out-File -Append $env:GITHUB_STEP_SUMMARY
+          exit 0   # a non-zero exit here would skip the PR step
+      - name: Open a PR with refreshed reconciliation.md and memory files
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name 'reconcile-bot'; git config user.email 'reconcile-bot@users.noreply.github.com'
+          $branch = "reconcile/$(Get-Date -Format yyyyMMdd)"
+          git switch -c $branch
+          git add -A -- docs/integrations docs/skill-proposals
+          git diff --cached --quiet; if ($LASTEXITCODE -eq 0) { Write-Host 'No changes'; exit 0 }
+          git commit -m "Reconciliation and memory maintenance $(Get-Date -Format yyyy-MM-dd)"
+          git push origin $branch
+          gh pr create --title "Reconciliation and memory maintenance $(Get-Date -Format yyyy-MM-dd)" --body 'Nightly decision reconciliation and memory maintenance (generated). Review the To do lists in reconciliation.md and memory/MAINTENANCE.md, and any new draft Skill Change Proposal in docs/skill-proposals/.'

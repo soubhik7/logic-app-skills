@@ -1,0 +1,98 @@
+{
+    "$schema": "../../../../../skills-logicapp/logicapp-lld-build-orchestrator/spec/solution-spec.schema.json",
+    "schemaVersion": 1,
+    "solution": {
+        "id": "I003797",
+        "name": "Teta Payroll - Journal Entry to S/4 HANA via Solace (REQ_00074)",
+        "mode": "create",
+        "profile": "A",
+        "lld": {
+            "path": "src/Teta/Business Requirement/LLD AIS - I003797 - Teta Payroll.md",
+            "version": "0.1",
+            "sha256": "ee08fe448ef29f5194df8ce47f9012cdb713651b12c4dfd8b0cf2d92549f3368"
+        },
+        "targetRoot": "src/Teta/generated/teta-payroll",
+        "reqIds": ["REQ_00074"]
+    },
+    "artifacts": [
+        {
+            "id": "la-teta",
+            "type": "logicapp-project",
+            "name": "logic-tetapetcfinsys-<env>-eu2-01",
+            "lldRefs": ["4.2 row 1-3", "4.3 Logging & Exception Handling", "11 steps 1-7", "16 Authentication"],
+            "reqIds": ["REQ_00074"],
+            "workflowSpec": "../../../spec/teta-payroll.spec.json",
+            "capabilities": ["connector:solace"],
+            "dependsOn": ["map-teta-s4", "sbq-teta"],
+            "notes": ["wf-TetaToASB-Publish: APIM (OAuth 2.0) -> HTTP request trigger -> Service Bus queue. wf-ASBToSolace-Publish: queue -> XSLT -> Solace topic. No debatching (LLD 11 step 4). On error the message is NOT dead-lettered (LLD 11 step 4): it is completed after the error is logged to Datadog; Teta re-sends."]
+        },
+        {
+            "id": "map-teta-s4",
+            "type": "xslt-map",
+            "name": "Teta-S4-JournalEntry.xslt",
+            "lldRefs": ["11 step 4", "13 Sample Payloads", "14 Data Mapping"],
+            "details": {
+                "source": "Teta payroll JSON array (flat rows, one row per line; converted to XML <Payroll><Row> by the workflow)",
+                "target": "SAP S/4 Journal Entry XML (JournalEntry / Item / CreditorItem), one JournalEntry per DOCUMENT_NO",
+                "targetSchema": "<TODO:S4Payload_F2.xml - LLD s.13 SharePoint sample not provided; element names taken from the 'API Segment' columns of TetaMapping.xlsx and flagged UNVERIFIED>",
+                "mappingSheet": "src/Teta/Business Requirement/TetaMapping.xlsx",
+                "rules": [
+                    "Group rows by DOCUMENT_NO: one JournalEntry per DOCUMENT_NO, rows become Item (GL) or CreditorItem (when VENDOR_NUMBER is present)",
+                    "Header (first row of group): REF_PROCEDURE->OriginalReferenceDocumentType, BUS_TRANSACTION->BusinessTransactionType, DOCUMENT_TYPE->AccountingDocumentType, USER_NAME->CreatedByUser, COMPANY_CODE->CompanyCode, DOCUMENT_DATE->DocumentDate, POSTING_DATE->PostingDate, DOCUMENT_NO->DocumentReferenceID, HEADER_TEXT->DocumentHeaderText, HEADER_REFERENCE_KEY_1->Reference1InDocumentHeader, HEADER_REFERENCE_KEY_2->Reference2InDocumentHeader",
+                    "Item: LINE_NO->ReferenceDocumentItem, DEBIT_CREDIT->DebitCreditCode, ACCOUNT_NUMBER->GLAccount, BUSINESS_TRANSACTION_TYPE->FinancialTransactionType, amount->AmountInTransactionCurrency (currency CURRENCY_CODE), DESCRIPTION->DocumentItemText, COST_CENTER->AccountAssignment/CostCenter, PROFIT_CENTER->AccountAssignment/ProfitCenter, INTERNAL_ORDER->AccountAssignment/OrderID, LINE_ITEM_REFERENCE_KEY_1..3->Reference1..3IDByBusinessPartner",
+                    "CreditorItem: same fields except ACCOUNT_NUMBER/COST_CENTER/INTERNAL_ORDER; VENDOR_NUMBER->Creditor",
+                    "Mapping sheet 'if null skip the value': omit the element when the source is null or empty",
+                    "Dates already YYYY-MM-DD in the sample; copied as is"
+                ]
+            }
+        },
+        {
+            "id": "sbq-teta",
+            "type": "servicebus-entity",
+            "name": "sbq-tetapetcfinsys-<env>",
+            "lldRefs": ["4.2 rows 1-3", "11 step 3"],
+            "details": { "namespace": "sb-marsis-np-eu2-01 (Dev, QA) / sb-marsis-prod-eu2-01 (Prod)", "deadLetter": false, "lockDuration": "<TODO>", "ttl": "<TODO>", "maxDeliveryCount": "<TODO>" }
+        },
+        {
+            "id": "apim-teta",
+            "type": "apim-api",
+            "name": "tetafinsys",
+            "lldRefs": ["4.2 item 1", "11 steps 1-2", "12", "16 Authentication"],
+            "dependsOn": ["la-teta"],
+            "details": { "operations": ["POST JournalEntryDocumentPost -> wf-TetaToASB-Publish (trigger When_a_HTTP_request_is_received)"], "auth": "OAuth 2.0 (validate-jwt + scope), subscription key", "host": "<TODO:APIM/cloudflare host - LLD shows xxxxxxxx>" }
+        },
+        {
+            "id": "ut-teta",
+            "type": "unit-tests",
+            "name": "teta-payroll.UnitTests",
+            "lldRefs": ["17.1 Unit Test Results"],
+            "dependsOn": ["la-teta"]
+        }
+    ],
+    "openQuestions": [
+        { "id": "Q1", "question": "Solace topic: LLD 10.2 says .../live/mxp/glob, LLD 11 step 6 says .../live/teta/glob/ww", "lldRef": "10.2 vs 11 step 6", "proposedDefault": "Use step 6: fin/afc/s4petc/expense/1000/created/v1/live/teta/glob/ww (setting Teta-SolaceTopic)", "status": "assumed" },
+        { "id": "Q2", "question": "Teta posts JSON over HTTP, so there is no file name for the logger businessId (LLD 4.3 'FileName')", "lldRef": "4.3, 11 step 2", "proposedDefault": "Header x-file-name if Teta sends it, else Teta-Payroll-<utc timestamp>", "status": "assumed" },
+        { "id": "Q3", "question": "Rows that carry VENDOR_NUMBER: GL Item and CreditorItem for the same row, or CreditorItem only?", "lldRef": "14 Data Mapping rows 19-42", "proposedDefault": "CreditorItem only when VENDOR_NUMBER present, else GL Item", "status": "assumed" },
+        { "id": "Q4", "question": "Which amount feeds AmountInTransactionCurrency when both DEBIT_AMOUNT and CREDIT_AMOUNT are filled (sample rows have both)", "lldRef": "14 Data Mapping rows 21-22", "proposedDefault": "DEBIT_CREDIT 'H' -> CREDIT_AMOUNT, otherwise DEBIT_AMOUNT", "status": "assumed" },
+        { "id": "Q5", "question": "Sample payload field is VENDOR_NUMBER_X, mapping sheet says VENDOR_NUMBER", "lldRef": "13 / 14", "proposedDefault": "Accept either name in the XSLT", "status": "assumed" },
+        { "id": "Q6", "question": "Document type: mapping sheet says 'define with ST team'; sample uses SA", "lldRef": "14 row 7", "proposedDefault": "Pass DOCUMENT_TYPE through unchanged (trimmed)", "status": "assumed" },
+        { "id": "Q7", "question": "UNIQUE_ID (Reference Key 1 header) is 'generated by TETA' but absent from the sample", "lldRef": "14 row 4", "proposedDefault": "Map HEADER_REFERENCE_KEY_1 only; UNIQUE_ID not mapped", "status": "assumed" },
+        { "id": "Q8", "question": "Logger 'message' = base64 payload per LLD 4.3, but the payload is confidential payroll data going to Datadog", "lldRef": "4.3, 3 Data Classification", "proposedDefault": "Follow the LLD (base64 payload); confirm with security before Prod", "status": "assumed" },
+        { "id": "Q9", "question": "APIM API, OAuth client id and cloudflare URL are placeholders (xxxxxxxx) in the LLD", "lldRef": "11 step 2, 12", "proposedDefault": "APIM not built (no builder skill); settings and APIM route left as <TODO>", "status": "assumed" },
+        { "id": "Q10", "question": "Stage and DR environment values (LLD has np / test / prod only)", "lldRef": "4.2", "proposedDefault": "<TODO> placeholders; Dev -> np, QA -> test", "status": "assumed" },
+        { "id": "Q11", "question": "Payload limit: LLD says <= 600 items per JE; must the workflow reject larger payloads?", "lldRef": "11 step 5", "proposedDefault": "No check (Teta confirmed the limit); logged only", "status": "assumed" },
+        { "id": "Q12", "question": "SFTP test path in LLD 11 step 8 (Mobilexpense crushftp 5512) although the interface is HTTP", "lldRef": "11 step 8", "proposedDefault": "Ignored: no SFTP in this build", "status": "assumed" }
+    ],
+    "assumedDefaults": [
+        { "id": "AD1", "item": "wf-ASBToSolace-Publish trigger concurrency", "value": "1", "reason": "LLD 18: 1 doc per day" },
+        { "id": "AD2", "item": "Error handling in wf-ASBToSolace-Publish", "value": "log to Datadog then complete the message (no DLQ)", "reason": "LLD 11 step 4" },
+        { "id": "AD3", "item": "Environment mapping", "value": "Dev = np, QA = test, Prod = prod", "reason": "LLD 4.2 has np / test / prod" }
+    ],
+    "provisioning": [
+        { "kind": "serviceBusQueue", "name": "sbq-tetapetcfinsys-<np|test|prod>", "environments": ["Dev", "QA", "Prod"], "lldRef": "4.2", "notes": "namespace sb-marsis-np-eu2-01 / sb-marsis-prod-eu2-01" },
+        { "kind": "keyVaultSecret", "name": "<TODO:Solace basic-auth password secret name>", "lldRef": "16", "notes": "kv-marsis-np-eu2-01" },
+        { "kind": "keyVaultSecret", "name": "tetapetcfinsys-Mars-ClientID", "lldRef": "4.2 item 2", "notes": "APIM OAuth client; name only" },
+        { "kind": "apim", "name": "tetafinsys API with OAuth 2.0 policy and POST operation to the Logic App request trigger", "lldRef": "4.2 item 1, 11 step 1-2", "notes": "no APIM builder skill - manual / GAP" },
+        { "kind": "rbac", "name": "Logic App MI: Service Bus Data Sender + Data Receiver, Key Vault Secrets User", "lldRef": "16" }
+    ]
+}

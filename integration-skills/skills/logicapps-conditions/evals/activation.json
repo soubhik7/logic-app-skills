@@ -1,0 +1,106 @@
+{
+  "schemaVersion": 1,
+  "skill": "logicapps-conditions",
+  "reviewStatus": "draft",
+  "note": "Generated from whenToUse / description / decision tables (should) and notFor / nearest skills / off-domain (should_not). A skill owner reviews, edits and sets reviewStatus to reviewed.",
+  "thresholds": {
+    "shouldPickRate": 0.8,
+    "shouldNotPickRate": 0.2
+  },
+  "should": [
+    {
+      "id": "S01",
+      "prompt": "I am adding any conditional logic - what do I need to do?"
+    },
+    {
+      "id": "S02",
+      "prompt": "Build the condition pattern for this integration."
+    },
+    {
+      "id": "S03",
+      "prompt": "What does the project standard say here: If expression = object tree of and/or/not with comparison leaves (equals, greater, greaterOrEquals, less, lessOrEquals, contains, startsWith?"
+    },
+    {
+      "id": "S04",
+      "prompt": "What does the project standard say here: not wraps a single node: {\"not\": {\"equals\": [\"@variables('X')\", \"\"]}}.?"
+    },
+    {
+      "id": "S05",
+      "prompt": "What does the project standard say here: Every If branch that handles a Service Bus message ends in Complete or Dead-letter?"
+    },
+    {
+      "id": "S06",
+      "prompt": "What does the project standard say here: Use Switch for one value against 3+ constants?"
+    },
+    {
+      "id": "S07",
+      "prompt": "What does the project standard say here: Child workflow / tolerant calls: If runAfter [Succeeded, Failed, TimedOut] and test outputs('Call')?['statusCode'] = 200?"
+    },
+    {
+      "id": "S08",
+      "prompt": "I need the Conditions & Branching rules for this Logic Apps / Azure integration task: If (and/or/not, comparison operators, else), Switch (cases/default), expression-level if()/coalesce(), runAfter-based branching, the StarterKit condition patter"
+    }
+  ],
+  "should_not": [
+    {
+      "id": "N01",
+      "prompt": "Help me with this: any new workflow.",
+      "source": "near-miss",
+      "belongsTo": "logicapps-error-handling"
+    },
+    {
+      "id": "N02",
+      "prompt": "I am writing or debugging any \"@...\" expression - what do I need to do?",
+      "source": "near-miss",
+      "belongsTo": "logicapps-expressions"
+    },
+    {
+      "id": "N03",
+      "prompt": "Help me with this: before creating or editing any workflow, settings, connection, map, test or doc.",
+      "source": "near-miss",
+      "belongsTo": "standards-project"
+    },
+    {
+      "id": "N04",
+      "prompt": "Help me with this: need the exact JSON shape, designer settings, operationId, parameters or expression signature.",
+      "source": "near-miss",
+      "belongsTo": "logicapps-catalog"
+    },
+    {
+      "id": "N05",
+      "prompt": "I am iterating over arrays - what do I need to do?",
+      "source": "near-miss",
+      "belongsTo": "logicapps-loops"
+    },
+    {
+      "id": "N06",
+      "prompt": "Help me with this: the user asks for unit tests, unit test cases or mocked tests for a Logic App workflow or map.",
+      "source": "near-miss",
+      "belongsTo": "logicapps-unit-testing"
+    },
+    {
+      "id": "N07",
+      "prompt": "Explain how Kubernetes horizontal pod autoscaling decides the replica count.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N08",
+      "prompt": "Fix the state update bug in this React component that renders twice.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N09",
+      "prompt": "Write a SQL window function that ranks salespeople by monthly revenue.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N10",
+      "prompt": "Summarise the meeting notes from yesterday into three bullet points.",
+      "source": "off-domain",
+      "belongsTo": null
+    }
+  ]
+}

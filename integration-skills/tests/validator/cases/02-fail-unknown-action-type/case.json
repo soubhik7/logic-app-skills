@@ -1,0 +1,10 @@
+{
+    "description": "Hallucinated action type (not in verified-registry.json) is an ERROR - the core anti-invention check",
+    "settings": [],
+    "expect": {
+        "exitCode": 1,
+        "errorCount": 1,
+        "warningCount": 0,
+        "errors": [ "'Summarize_Order' has unknown action type 'AiSummarize'" ]
+    }
+}

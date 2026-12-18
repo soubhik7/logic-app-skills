@@ -1,0 +1,203 @@
+{
+    "$schema": "../../logicapps-catalog/assets/schema/rules.schema.json",
+    "schemaVersion": 1,
+    "name": "platform-cicd-deployment",
+    "legacyName": "logicapp-cicd-deployment",
+    "group": "platform",
+    "title": "CI/CD & Release",
+    "description": "Build, package, release and roll back Logic Apps Standard changes in this repo - manifest.yml resource map, ReplaceToken.ps1 token substitution of *settings.json from pipelines/Variables, sbQueue.ps1 queue provisioning from queue.json, workflow FlowState enable/disable, environment promotion Dev->QA->Stage->Prod->DR, release checklist, smoke test and rollback. Use when preparing a release, adding infrastructure for a workflow, or debugging a deployment.",
+    "status": "approved",
+    "since": "1.0.0",
+    "phase": "release",
+    "profiles": [
+        "A",
+        "B"
+    ],
+    "summary": "Build, package, release and roll back: manifest.yml, ReplaceToken.ps1 settings tokens, sbQueue.ps1 queues, FlowState, promotion Dev->QA->Stage->Prod->DR, release checklist, smoke test, rollback. Describes what the repo supports; never invent pipeline YAML that doesn't exist.",
+    "whenToUse": [
+        "Preparing a release",
+        "Adding infrastructure for a workflow",
+        "Debugging a deployment"
+    ],
+    "loadFirst": [
+        "standards-project",
+        "logicapps-settings-connections"
+    ],
+    "contract": {
+        "provides": [
+            "artifact:pipeline"
+        ],
+        "modes": [
+            "create"
+        ]
+    },
+    "related": [
+        "platform-monitoring-operations",
+        "quality-documentation",
+        "logicapps-transform-custom-code",
+        "logicapps-catalog"
+    ],
+    "catalogRefs": [
+        "config.manifestYml",
+        "config.pipelineTokens",
+        "config.queueJson",
+        "config.flowState",
+        "config.functionsProject",
+        "config.rbac"
+    ],
+    "decisionTables": [
+        {
+            "id": "CICD-DT-assets",
+            "title": "Repo deployment assets (Profile A)",
+            "rows": [
+                {
+                    "asset": "manifest.yml",
+                    "purpose": "per-env resource names/RGs, tag-name, tag-description, work-item-id, skipSonarScan; bump per release"
+                },
+                {
+                    "asset": "pipelines/Scripts/ReplaceToken.ps1",
+                    "purpose": "replaces #{Token}# in -InputFile from -TokenFile (pipelines/Variables/<Env>Vars); warns on unresolved tokens"
+                },
+                {
+                    "asset": "pipelines/Variables/{Dev,QA,Stage,PROD,DR}Vars",
+                    "purpose": "non-secret token values; secrets stay Key Vault refs"
+                },
+                {
+                    "asset": "pipelines/Scripts/sbQueue.ps1",
+                    "purpose": "idempotently creates queues (and topics) from queue.json; existing queues are not modified"
+                },
+                {
+                    "asset": "src/AzureSQL/Routing/<ENV>/routing-data.json, src/AzureSQL/Lookup",
+                    "purpose": "routing/lookup data"
+                },
+                {
+                    "asset": "src/Test/Integration",
+                    "purpose": "SpecFlow post-deploy checks"
+                },
+                {
+                    "asset": "Profile B: functions/starterkit.csproj, apim/deploy-dev.ps1",
+                    "purpose": "custom code build into the Logic App package; APIM API deployment (run section by section)"
+                }
+            ]
+        },
+        {
+            "id": "CICD-DT-failures",
+            "title": "Common failures",
+            "rows": [
+                {
+                    "symptom": "Workflow runs but setting empty",
+                    "cause": "token not replaced / missing key in <Env>Vars / setting only in some env files"
+                },
+                {
+                    "symptom": "KeyVaultReferenceNotFound",
+                    "cause": "secret missing or Logic App MI lacks Key Vault Secrets User"
+                },
+                {
+                    "symptom": "Trigger never fires",
+                    "cause": "queue missing (sbQueue not run), wrong queue name per env, FlowState Disabled, MI lacks Receiver role"
+                },
+                {
+                    "symptom": "New queue property not applied",
+                    "cause": "sbQueue.ps1 only creates missing queues"
+                },
+                {
+                    "symptom": "Connector action fails right after deploy (B)",
+                    "cause": "connections.json entry missing (sql, AzureCosmosDB, visualstudioteamservices) or API connection access policy not deployed"
+                }
+            ]
+        }
+    ],
+    "procedure": [
+        {
+            "step": 1,
+            "title": "Pre-merge: validator 0 errors; code review; security review no High; traceability audit"
+        },
+        {
+            "step": 2,
+            "title": "Token check: every new #{Token}# has a value in all five Vars files (run ReplaceToken locally to a temp output; never commit it)"
+        },
+        {
+            "step": 3,
+            "title": "Infra first: queues, routing rows, Key Vault secrets, RBAC, SFTP folders, APIM products/subscriptions, firewall rules, API connections - before enabling the workflow; list them in release notes with owner"
+        },
+        {
+            "step": 4,
+            "title": "Deploy order: infra/data -> Logic App code (zip deploy; B: build functions first) -> app settings -> enable workflow"
+        },
+        {
+            "step": 5,
+            "title": "FlowState: new workflows Disabled in lower envs until tested; Prod only after Stage sign-off; DR per runbook (usually Disabled until failover) - confirm"
+        },
+        {
+            "step": 6,
+            "title": "Promotion Dev -> QA -> Stage -> Prod -> DR: same artifact, different settings; never hot-edit in the portal (back-port emergency edits the same day)"
+        },
+        {
+            "step": 7,
+            "title": "Smoke test per env: one synthetic message/request, run Succeeded, queue empty, target received, logs present"
+        },
+        {
+            "step": 8,
+            "title": "Tag: update manifest.yml tag-name, tag-description, work-item-id; tag the commit"
+        }
+    ],
+    "rules": [
+        {
+            "id": "CICD-01",
+            "level": "mustNot",
+            "text": "Invent pipeline YAML that is not in the repo; ask for the user's Azure DevOps/GitHub pipeline definition before editing."
+        },
+        {
+            "id": "CICD-02",
+            "level": "must",
+            "text": "Rollback: redeploy the previous tag (in-flight runs finish on their version); fast stop = FlowState Disabled (check lock duration/TTL/MaxDeliveryCount before long disables); data changes need a reverse script written before release; afterwards review DLQ and resubmit deliberately."
+        }
+    ],
+    "checklist": [
+        {
+            "id": "CICD-CL-1",
+            "text": "validator 0 errors, tests built (run status stated)"
+        },
+        {
+            "id": "CICD-CL-2",
+            "text": "settings files + Vars files + queue.json (+ routing) updated and consistent"
+        },
+        {
+            "id": "CICD-CL-3",
+            "text": "Key Vault secrets created in each env (names listed), RBAC granted, connections deployed"
+        },
+        {
+            "id": "CICD-CL-4",
+            "text": "manifest.yml bumped; release notes list workflows, config, infra, known risks"
+        },
+        {
+            "id": "CICD-CL-5",
+            "text": "rollback plan written"
+        },
+        {
+            "id": "CICD-CL-6",
+            "text": "ops handover updated: alerts, runbook, DLQ owner"
+        }
+    ],
+    "next": [
+        "platform-monitoring-operations"
+    ],
+    "notes": [
+        {
+            "at": "Release flow",
+            "text": "2. Token check: any new `#{Token}#` in `*settings.json` has a value in all five `*Vars` files. Run locally:"
+        },
+        {
+            "at": "Release flow",
+            "text": "5. FlowState: new workflows ship `Workflows.<wf>.FlowState = Disabled` in lower envs until tested (repo practice); enable per env after smoke test. In Prod enable only after Stage sign-off. In DR keep per DR runbook (usually Disabled until failover) - confirm with user."
+        },
+        {
+            "at": "Release flow",
+            "text": "7. Smoke test after each env: send one synthetic message (SpecFlow `@Smoke` scenario or manual), check run Succeeded, queue empty, target received, Logger entries present (`platform-monitoring-operations`)."
+        },
+        {
+            "at": "Rollback",
+            "text": "- Fast stop: set `Workflows.<wf>.FlowState = Disabled` (messages accumulate safely in the queue; lock duration/TTL/MaxDeliveryCount in `queue.json` determine how long they are safe - check before disabling for long)."
+        }
+    ]
+}

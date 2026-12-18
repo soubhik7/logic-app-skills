@@ -1,0 +1,282 @@
+{
+    "$schema": "../../logicapps-catalog/assets/schema/rules.schema.json",
+    "schemaVersion": 1,
+    "name": "governance-grounding",
+    "legacyName": "logicapp-grounding",
+    "group": "governance",
+    "title": "Grounding (no invention)",
+    "description": "Anti-hallucination protocol for every Logic Apps task - source-of-truth hierarchy, evidence tiers (verified-in-repo, core WDL, documented-unverified, unknown), never-invent list (operationIds, parameters, endpoints, names, secrets, limits, expression functions), how to resolve unknowns, evidence register and final self-check. Load immediately after standards-project and keep applying it for the whole task, especially when generating workflow.json, settings, connections, maps or tests from an LLD/description.",
+    "status": "approved",
+    "since": "1.0.0",
+    "phase": "governance",
+    "profiles": [
+        "A",
+        "B"
+    ],
+    "summary": "Anti-hallucination protocol: source-of-truth hierarchy, evidence tiers, never-invent list, how to resolve unknowns, evidence register and final self-check. Applies for the whole task.",
+    "whenToUse": [
+        "Immediately after standards-project",
+        "Whenever generating workflow.json, settings, connections, maps or tests from an LLD/description",
+        "Whenever a token (operationId, parameter, function, endpoint, name, limit) has no source yet"
+    ],
+    "loadFirst": [
+        "standards-project"
+    ],
+    "related": [
+        "governance-skills",
+        "logicapps-validate",
+        "quality-gates",
+        "logicapps-catalog",
+        "design-lld-readiness"
+    ],
+    "inputs": [
+        "LLD / Design Brief",
+        "repo files",
+        "verified-registry.json",
+        "fetched docs",
+        "designer exports",
+        "docs/integrations/<id>/questions.json (answered/assumed rows are evidence, B-202)"
+    ],
+    "outputs": [
+        {
+            "artifact": "Evidence register",
+            "location": "Design Brief section 13"
+        }
+    ],
+    "catalogRefs": [
+        "rule.R11"
+    ],
+    "decisionTables": [
+        {
+            "id": "GRD-DT-sources",
+            "title": "Source hierarchy (highest wins; stop at the first that answers)",
+            "rows": [
+                {
+                    "rank": 1,
+                    "source": "User statement / approved Design Brief / LLD text / answered questions.json row (status answered or assumed)",
+                    "use": "names, rules, limits, endpoints - quote, use verbatim; an answered clarification question is as authoritative as the LLD itself once recorded"
+                },
+                {
+                    "rank": 2,
+                    "source": "The repo itself",
+                    "use": "existing workflow.json, connections.json, settings, maps, queue.json, manifest.yml, tests - search before writing, copy shapes"
+                },
+                {
+                    "rank": 3,
+                    "source": "Central skills (incl. logicapps-catalog)",
+                    "use": "curated patterns; unverified items are not evidence"
+                },
+                {
+                    "rank": 4,
+                    "source": "Official documentation fetched in this session",
+                    "use": "only if actually retrieved; cite URL + date"
+                },
+                {
+                    "rank": 5,
+                    "source": "Designer export",
+                    "use": "authoritative way to get exact property names (scratch workflow, synthetic values)"
+                },
+                {
+                    "rank": 6,
+                    "source": "none of the above",
+                    "use": "UNKNOWN - ask, do not guess"
+                }
+            ]
+        },
+        {
+            "id": "GRD-DT-tiers",
+            "title": "Evidence tiers (verified-registry.json)",
+            "rows": [
+                {
+                    "tier": "verifiedInRepo",
+                    "meaning": "seen in a real workflow of a reference repo",
+                    "use": "use freely, copy the repo shape"
+                },
+                {
+                    "tier": "coreWdl",
+                    "meaning": "standard Workflow Definition Language action/trigger type",
+                    "use": "use; parameters per docs/skills"
+                },
+                {
+                    "tier": "documentedUnverified",
+                    "meaning": "in docs/skills but never seen in repo/designer export",
+                    "use": "only after resolving (procedure GRD-P-resolve); else mark UNVERIFIED"
+                },
+                {
+                    "tier": "unknown",
+                    "meaning": "not in the registry",
+                    "use": "do not use; validator errors on unknown action types"
+                }
+            ]
+        },
+        {
+            "id": "GRD-DT-tags",
+            "title": "Evidence tags used in text and tables",
+            "rows": [
+                {
+                    "tag": "[LLD]"
+                },
+                {
+                    "tag": "[REPO file:line]"
+                },
+                {
+                    "tag": "[SKILL name]"
+                },
+                {
+                    "tag": "[DOC url]"
+                },
+                {
+                    "tag": "[DESIGNER-EXPORT]"
+                },
+                {
+                    "tag": "[ANSWER Qn]"
+                },
+                {
+                    "tag": "[ASSUMED-DEFAULT]"
+                },
+                {
+                    "tag": "[UNVERIFIED]"
+                }
+            ]
+        }
+    ],
+    "rules": [
+        {
+            "id": "GRD-01",
+            "level": "mustNot",
+            "text": "Produce from memory: operationIds and their parameters; serviceProviderIds; connection parameter names; action/trigger property names beyond verified shapes; expression function names/signatures; Liquid filters/casing; XSLT extension functions; REST endpoints, headers, scopes, URLs; queue/topic/secret/app-setting names the LLD didn't state; payload field names; limits and quotas; Azure resource names/regions/SKUs; RBAC role names for a specific resource; SAP/Magento/Datadog API shapes; person/team/owner names."
+        },
+        {
+            "id": "GRD-02",
+            "level": "may",
+            "text": "Derive names by a documented standard (e.g. <Entity>-SourceQueue) - show the rule."
+        },
+        {
+            "id": "GRD-03",
+            "level": "must",
+            "text": "Keep LLD placeholders (<env>, <region>, <instance>) as placeholders until a value source (manifest/user) exists."
+        },
+        {
+            "id": "GRD-04",
+            "level": "mustNot",
+            "text": "Fabricate secrets, hosts, URLs, client ids, ServerName, partner ids, SFTP paths or queue properties; use the repo token style (#{Name}#) or a user-confirmed Key Vault reference name and list it under Provisioning required."
+        },
+        {
+            "id": "GRD-05",
+            "level": "must",
+            "text": "Tests and samples use synthetic data only, labelled synthetic."
+        },
+        {
+            "id": "GRD-06",
+            "level": "must",
+            "text": "Every action in workflow.json maps to a Design Brief row and every non-trivial token to an evidence tag."
+        },
+        {
+            "id": "GRD-07",
+            "level": "mustNot",
+            "text": "'Fix' the validator, registry or skills to make a task pass."
+        },
+        {
+            "id": "GRD-08",
+            "level": "must",
+            "text": "Read before write; re-read the LLD after drafting; one source of names (copy from the LLD); small steps with validation after each workflow."
+        },
+        {
+            "id": "GRD-09",
+            "level": "must",
+            "text": "Say 'I don't know / not verified' instead of a plausible guess."
+        },
+        {
+            "id": "GRD-10",
+            "level": "must",
+            "text": "Knowledge gaps: continue in provisional mode (UNVERIFIED) and propose the change via governance-skills; never edit skills inline."
+        },
+        {
+            "id": "GRD-11",
+            "level": "must",
+            "text": "A value that came from an answered clarification question (design-lld-readiness questions.json row, status answered or assumed) is grounded evidence, not invention: tag it [ANSWER Qn] in the evidence register, citing the question id; never re-derive or silently re-guess a value the user already answered (B-202)."
+        },
+        {
+            "id": "GRD-12",
+            "level": "must",
+            "text": "Before Gate B run skills/governance-grounding/scripts/Test-LiteralProvenance.ps1 -Project <logic app folder> -Lld <LLD> [-Questions questions.json] [-Spec solution/workflow spec] -Strict: every folder, app-setting, map, connection and non-secret setting value must trace to the LLD, an answered question (ANSWER Qn), a skill/catalog entry or the spec; anything reported INVENTED is fixed (cite its source) or replaced with <TODO:...> and listed in the BUILD-REPORT (B-410)."
+        }
+    ],
+    "procedure": [
+        {
+            "step": "GRD-P-resolve-1",
+            "title": "Search the repo for an existing use (operationId, action type, parameter)"
+        },
+        {
+            "step": "GRD-P-resolve-2",
+            "title": "Ask the user (batched): add the action in the designer on a scratch workflow and paste the JSON, or name an existing workflow that does it"
+        },
+        {
+            "step": "GRD-P-resolve-3",
+            "title": "If documentation retrieval is available, fetch the exact page, copy the shape, cite it in the evidence register"
+        },
+        {
+            "step": "GRD-P-resolve-4",
+            "title": "Still unresolved: build the rest; leave a placeholder Compose named TODO_UNVERIFIED_<what> with the intended behaviour; list it as UNVERIFIED; never present it as done"
+        },
+        {
+            "step": "GRD-P-resolve-5",
+            "title": "When it becomes verified (designer export, working deployment), raise a skill proposal to promote it"
+        }
+    ],
+    "templates": [
+        {
+            "id": "GRD-T-register",
+            "title": "Evidence register (Design Brief section 13)",
+            "language": "markdown",
+            "lines": [
+                "| Element (action/operation/param/function/value) | Used in | Source tier tag | Evidence (file:line, LLD quote, doc URL, designer export) |",
+                "|---|---|---|---|"
+            ]
+        }
+    ],
+    "checklist": [
+        {
+            "id": "GRD-CL-1",
+            "text": "logicapps-validate ran: 0 errors; every WARN fixed or listed"
+        },
+        {
+            "id": "GRD-CL-2",
+            "text": "No documentedUnverified/unknown element used silently - each is in the report as UNVERIFIED with what is needed to verify"
+        },
+        {
+            "id": "GRD-CL-3",
+            "text": "Grep for TODO, REPLACE_WITH, TBD, lorem, example.com, xxx in changed files: none unexplained"
+        },
+        {
+            "id": "GRD-CL-4",
+            "text": "Every name from the LLD appears verbatim; no invented names/endpoints/secrets"
+        },
+        {
+            "id": "GRD-CL-5",
+            "text": "Evidence register complete; assumptions list matches the code"
+        },
+        {
+            "id": "GRD-CL-6",
+            "text": "README/runbook claims verified against the final workflow.json"
+        },
+        {
+            "id": "GRD-CL-7",
+            "text": "Report states what was NOT run (deploy, runtime tests, designer open)"
+        }
+    ],
+    "next": [
+        "governance-skills",
+        "topic skills"
+    ],
+    "notes": [
+        {
+            "at": "1. Source hierarchy (highest wins; stop at the first that answers)",
+            "text": "2. The repo itself - existing `workflow.json`, `connections.json`, `*settings.json`, maps, `queue.json`, `manifest.yml`, tests. Search before writing (`Grep`/`Glob`); copy shapes from real files."
+        },
+        {
+            "at": "4. Resolving an UNKNOWN or documentedUnverified item",
+            "text": "1. Search the repo for an existing use (`Grep operationId`, action type, parameter)."
+        }
+    ]
+}

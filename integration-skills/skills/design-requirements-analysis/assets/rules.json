@@ -1,0 +1,150 @@
+{
+    "$schema": "../../logicapps-catalog/assets/schema/rules.schema.json",
+    "schemaVersion": 1,
+    "name": "design-requirements-analysis",
+    "legacyName": "logicapp-requirements-analysis",
+    "group": "design",
+    "title": "Requirements Analysis (BRD -> requirements catalogue)",
+    "description": "Convert a business requirement document (BRD), user story, email thread or workshop notes into a numbered, testable requirements catalogue (functional REQ-ids, non-functional NFR-ids, acceptance criteria, scope, assumptions, risks) for an integration built on Azure Logic Apps Standard. Use at the start of any request that arrives as business language rather than a technical design.",
+    "status": "approved",
+    "since": "1.0.0",
+    "phase": "requirements",
+    "profiles": [
+        "A",
+        "B"
+    ],
+    "summary": "Convert a BRD, user story, email thread or workshop notes into a numbered, testable requirements catalogue (REQ/NFR ids, acceptance criteria, scope, assumptions, risks). Do not design or build here.",
+    "whenToUse": [
+        "A request arrives as business language rather than a technical design",
+        "Phase 1 of orchestration-sdlc"
+    ],
+    "loadFirst": [
+        "standards-project"
+    ],
+    "related": [
+        "orchestration-sdlc",
+        "design-hld-architecture",
+        "design-migration"
+    ],
+    "outputs": [
+        {
+            "artifact": "Requirements catalogue",
+            "location": "docs/requirements/<feature>.md"
+        }
+    ],
+    "procedure": [
+        {
+            "step": 1,
+            "title": "Read everything, list sources",
+            "do": [
+                "BRD, stories, emails, sample files, interface specs, screenshots",
+                "note version/date/author",
+                "conflicting sources -> question, never silently choose"
+            ]
+        },
+        {
+            "step": 2,
+            "title": "Extract in business language",
+            "do": [
+                "Business goal & value (one sentence), owner/sponsor, consumers",
+                "Business events that start the integration",
+                "Actors / systems (producer, consumer, intermediaries, people alerted)",
+                "Data: entities, key ids, samples, formats (JSON/XML/EDI/flat file/IDoc), volumes (day/peak), size",
+                "Rules: validation, enrichment, routing, filtering, de-duplication, ordering, code translation",
+                "Timing: real-time vs batch, SLA/latency, cut-off times, time zones, calendars",
+                "Failure expectations: bad data vs system down (reject, retry, park, alert, manual fix, reprocess)",
+                "Compliance: PII, audit retention, SOX, GDPR, data residency",
+                "Environments/rollout: testers, UAT data, go-live, cut-over, parallel run",
+                "Out of scope (explicit)"
+            ]
+        },
+        {
+            "step": 3,
+            "title": "Write the catalogue (template RQA-T-catalogue)"
+        },
+        {
+            "step": 4,
+            "title": "Gate G1: show scope, REQ/NFR counts, assumptions, open questions; wait for confirmation (or the 'just build it' path)"
+        }
+    ],
+    "rules": [
+        {
+            "id": "RQA-01",
+            "level": "must",
+            "text": "One testable statement per ID using 'shall'; no 'etc.', 'fast', 'appropriate' - use numbers."
+        },
+        {
+            "id": "RQA-02",
+            "level": "must",
+            "text": "Every business rule becomes at least one acceptance criterion that can turn into a test scenario."
+        },
+        {
+            "id": "RQA-03",
+            "level": "must",
+            "text": "Every failure expectation becomes a REQ (drives the error matrix later)."
+        },
+        {
+            "id": "RQA-04",
+            "level": "should",
+            "text": "Keep the user's terms here and add a glossary; translate to project vocabulary only in design."
+        },
+        {
+            "id": "RQA-05",
+            "level": "must",
+            "text": "Ask gaps in ONE batched message with a proposed default each (volumes, SLA, duplicates, ordering, retention, who is alerted)."
+        },
+        {
+            "id": "RQA-06",
+            "level": "info",
+            "text": "Defaults when unanswered (ASSUMED-DEFAULT): at-least-once delivery with idempotency, Service Bus peek-lock, Try/Catch + Logger, non-recoverable -> complete + error log, recoverable -> dead-letter (Profile A). Profile B equivalents: HTTP/Recurrence trigger, Try/Catch with Response, status-code classification."
+        }
+    ],
+    "templates": [
+        {
+            "id": "RQA-T-catalogue",
+            "title": "Requirements catalogue",
+            "path": "docs/requirements/<feature>.md",
+            "language": "markdown",
+            "lines": [
+                "# Requirements: <feature>",
+                "Status: DRAFT | CONFIRMED by <name> on <date>",
+                "Sources: ...",
+                "## 1. Context & goal",
+                "## 2. Scope (in / out)",
+                "## 3. Functional requirements",
+                "| ID | Requirement (shall ...) | Priority (MoSCoW) | Source | Acceptance criterion (Given/When/Then) |",
+                "|---|---|---|---|---|",
+                "| REQ-001 | The system shall ... | Must | BRD s3.2 | Given ... When ... Then ... |",
+                "## 4. Non-functional requirements",
+                "| ID | Category (volume, latency, availability, security, audit, retention, RPO/RTO) | Target | Measure |",
+                "|---|---|---|---|",
+                "| NFR-001 | Throughput | 5k msgs/day, peak 200/min | load test |",
+                "## 5. Data entities & sample payloads (paths)",
+                "## 6. Assumptions (A1..)  ASSUMED-DEFAULT vs CONFIRMED",
+                "## 7. Risks & dependencies (other teams, certificates, firewall, partner onboarding)",
+                "## 8. Open questions (must be empty or accepted before G1)"
+            ]
+        }
+    ],
+    "checklist": [
+        {
+            "id": "RQA-CL-1",
+            "text": "Every REQ testable, with source and acceptance criterion"
+        },
+        {
+            "id": "RQA-CL-2",
+            "text": "Failure expectations captured as REQs"
+        },
+        {
+            "id": "RQA-CL-3",
+            "text": "NFRs quantified (volumes, latency, retention)"
+        },
+        {
+            "id": "RQA-CL-4",
+            "text": "Open questions batched with defaults; G1 confirmation recorded"
+        }
+    ],
+    "next": [
+        "design-hld-architecture"
+    ]
+}

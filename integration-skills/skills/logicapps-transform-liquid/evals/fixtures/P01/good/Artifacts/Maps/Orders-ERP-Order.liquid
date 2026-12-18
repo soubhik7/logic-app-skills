@@ -1,0 +1,6 @@
+{%- assign o = content.order -%}
+{
+  "orderId": "{{ o.id }}",
+  "quantity": {{ o.qty | Default: 0 }},
+  "uom": "{{ o.uom | Downcase }}"
+}

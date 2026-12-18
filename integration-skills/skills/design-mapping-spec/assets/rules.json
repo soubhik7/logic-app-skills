@@ -1,0 +1,189 @@
+{
+    "$schema": "../../logicapps-catalog/assets/schema/rules.schema.json",
+    "schemaVersion": 1,
+    "name": "design-mapping-spec",
+    "legacyName": "logicapp-mapping-spec",
+    "group": "design",
+    "title": "Mapping Specification",
+    "description": "Create a field-level data mapping specification (source path -> target path, rule, default, format, cardinality, code lists) from sample payloads, XSD/JSON schema or a mapping spreadsheet, then derive the implementation (XSLT, Select/Compose, Parse JSON schema) and test payloads. Use whenever a requirement involves transforming or enriching messages between formats or systems.",
+    "status": "approved",
+    "since": "1.0.0",
+    "phase": "lld",
+    "profiles": [
+        "A",
+        "B"
+    ],
+    "summary": "Field-level data mapping specification (source -> target, rule, default, format, cardinality, code lists) from samples, XSD/JSON schema or a spreadsheet, then derive the implementation and test payloads.",
+    "whenToUse": [
+        "A requirement transforms or enriches messages between formats or systems"
+    ],
+    "loadFirst": [
+        "standards-project"
+    ],
+    "related": [
+        "logicapps-transforms",
+        "logicapps-expressions",
+        "logicapps-transform-xslt",
+        "logicapps-transform-liquid",
+        "logicapps-transform-csv-flatfile",
+        "logicapps-transform-edi-idoc",
+        "logicapps-transform-custom-code"
+    ],
+    "outputs": [
+        {
+            "artifact": "Mapping spec",
+            "location": "docs/design/<wf>-mapping.md"
+        },
+        {
+            "artifact": "Sample payloads",
+            "location": "src/Test/Integration/SpecFlowProject.Test/Features/Samples/<wf>/"
+        }
+    ],
+    "procedure": [
+        {
+            "step": 1,
+            "title": "Collect schemas and samples",
+            "do": [
+                "source and target schema (XSD/JSON schema/IDoc/flat-file layout)",
+                "at least 3 real-shaped samples: typical, minimal (mandatory only), edge (nulls, repeating groups, long strings, special characters, multiple lines)",
+                "spreadsheet only -> convert to the table and confirm",
+                "never invent target fields"
+            ]
+        },
+        {
+            "step": 2,
+            "title": "Mapping table (template MAP-T-table) + repeating groups, lookups/code lists, derived values, ordering, namespaces/encoding, dates/time zones, decimal/locale, null vs empty vs absent"
+        },
+        {
+            "step": 3,
+            "title": "Choose implementation (MAP-DT-impl; full matrix in logicapps-transforms)"
+        },
+        {
+            "step": 4,
+            "title": "Derive tests: per row with a rule/validation one sample each for normal, boundary, missing, invalid; expected outputs next to inputs (<case>.in.json, <case>.out.xml); run maps locally and say if not run"
+        }
+    ],
+    "decisionTables": [
+        {
+            "id": "MAP-DT-impl",
+            "title": "Choose implementation",
+            "rows": [
+                {
+                    "situation": "JSON -> XML / XML -> XML / complex repeat or grouping",
+                    "use": "XSLT map (Artifacts/Maps/*.xslt) via Xslt",
+                    "skill": "logicapps-transforms"
+                },
+                {
+                    "situation": "Flat JSON reshaping, rename, filter",
+                    "use": "Select / Query / Compose",
+                    "skill": "logicapps-loops, logicapps-actions-builtin"
+                },
+                {
+                    "situation": "Validate input shape",
+                    "use": "ParseJson with schema (mark required fields)",
+                    "skill": "logicapps-actions-builtin"
+                },
+                {
+                    "situation": "Code lookups",
+                    "use": "app setting JSON, SQL lookup table (src/AzureSQL/Lookup) or a table embedded in the XSLT - state which",
+                    "skill": "logicapps-transform-xslt"
+                },
+                {
+                    "situation": "JSON->JSON / JSON->text templates",
+                    "use": "Liquid",
+                    "skill": "logicapps-transform-liquid"
+                },
+                {
+                    "situation": "XML->XML, XML->JSON, grouping",
+                    "use": "XSLT recipes",
+                    "skill": "logicapps-transform-xslt"
+                },
+                {
+                    "situation": "CSV / fixed-width / flat file",
+                    "use": "csv/flat-file techniques",
+                    "skill": "logicapps-transform-csv-flatfile"
+                },
+                {
+                    "situation": "IDoc / EDI / HL7",
+                    "use": "industry-format techniques",
+                    "skill": "logicapps-transform-edi-idoc"
+                },
+                {
+                    "situation": "Heavy logic, binary, regex, crypto",
+                    "use": "inline code / local function / Azure Function (ADR required)",
+                    "skill": "logicapps-transform-custom-code"
+                }
+            ]
+        }
+    ],
+    "templates": [
+        {
+            "id": "MAP-T-table",
+            "title": "Mapping table",
+            "path": "docs/design/<wf>-mapping.md",
+            "language": "markdown",
+            "lines": [
+                "| # | Target path | Type/len/format | Mandatory | Source path | Rule (direct / constant / lookup / concat / conditional / derive) | Default if missing | Validation / on error | REQ |",
+                "|---|---|---|---|---|---|---|---|---|",
+                "| 1 | Invoice/ID | string(35) | Y | $.header.invoiceNo | direct, trim | - | missing => non-recoverable 400 | REQ-004 |",
+                "| 2 | Invoice/Date | xs:date | Y | $.header.postingDate | ISO-8601 -> yyyy-MM-dd | - | invalid => non-recoverable | REQ-005 |",
+                "| 3 | Line/Qty | decimal(13,3) | Y | $.items[*].qty | decimal point '.', no thousands sep | 0 | negative => reject | REQ-007 |"
+            ]
+        }
+    ],
+    "rules": [
+        {
+            "id": "MAP-01",
+            "level": "must",
+            "text": "Every mandatory target field has a source or constant/default; every source field is mapped or marked 'ignored' with a reason."
+        },
+        {
+            "id": "MAP-02",
+            "level": "must",
+            "text": "Row count in the table == XSLT/Select outputs (spot-check by name)."
+        },
+        {
+            "id": "MAP-03",
+            "level": "must",
+            "text": "Escape special characters (& < > in XML, quotes/backslashes in JSON); keep precision-sensitive numbers as string/decimal, not floating point."
+        },
+        {
+            "id": "MAP-04",
+            "level": "must",
+            "text": "State the file naming rule for generated documents (logicapps-transforms)."
+        },
+        {
+            "id": "MAP-05",
+            "level": "mustNot",
+            "text": "Invent target fields."
+        }
+    ],
+    "checklist": [
+        {
+            "id": "MAP-CL-1",
+            "text": "3+ samples (typical, minimal, edge) collected"
+        },
+        {
+            "id": "MAP-CL-2",
+            "text": "Mapping table complete incl. repeats, lookups, dates, decimals, null/empty/absent"
+        },
+        {
+            "id": "MAP-CL-3",
+            "text": "Implementation chosen and recorded"
+        },
+        {
+            "id": "MAP-CL-4",
+            "text": "Test fixtures per rule; local map test run or stated as not run"
+        }
+    ],
+    "next": [
+        "Design Brief section 6 references the mapping doc",
+        "build per logicapps-transforms"
+    ],
+    "notes": [
+        {
+            "at": "Step 4 - Derive tests from the table",
+            "text": "For each row with a Rule or Validation produce at least one sample: normal, boundary, missing, invalid. Record expected output files next to inputs (`<case>.in.json`, `<case>.out.xml`). Where XSLT is used, verify locally (e.g. `dotnet`/`xsltproc`/VS Code XSLT tooling) and say if not run."
+        }
+    ]
+}

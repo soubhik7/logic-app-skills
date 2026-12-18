@@ -1,0 +1,5 @@
+evals/results/*
+!evals/results/.gitignore
+.ledger/
+*.tmp
+.vs/

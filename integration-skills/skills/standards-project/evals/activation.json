@@ -1,0 +1,122 @@
+{
+  "schemaVersion": 1,
+  "skill": "standards-project",
+  "reviewStatus": "draft",
+  "note": "Generated from whenToUse / description / decision tables (should) and notFor / nearest skills / off-domain (should_not). A skill owner reviews, edits and sets reviewStatus to reviewed.",
+  "thresholds": {
+    "shouldPickRate": 0.8,
+    "shouldNotPickRate": 0.2
+  },
+  "should": [
+    {
+      "id": "S01",
+      "prompt": "Help me with this: before creating or editing any workflow, settings, connection, map, test or doc."
+    },
+    {
+      "id": "S02",
+      "prompt": "Help me with this: to find which topic skill covers a need (skill map)."
+    },
+    {
+      "id": "S03",
+      "prompt": "Help me with this: to decide whether Profile A (Mars EDI) or Profile B (StarterKit) rules apply."
+    },
+    {
+      "id": "S04",
+      "prompt": "Help me decide: Skill map (need -> skill) - for my Logic App Project Standards (Mars EDI / AIS + StarterKit) work."
+    },
+    {
+      "id": "S05",
+      "prompt": "Help me decide: Profiles A vs B (details: catalog standard.profiles) - for my Logic App Project Standards (Mars EDI / AIS + StarterKit) work."
+    },
+    {
+      "id": "S06",
+      "prompt": "Draft the workflow.json skeleton (Profile A) - catalog standard.skeleton.profileA for this integration."
+    },
+    {
+      "id": "S07",
+      "prompt": "What does the project standard say here: Run the skills integrity check before work?"
+    },
+    {
+      "id": "S08",
+      "prompt": "What does the project standard say here: No hard-coded environment values: use @appsetting('Name') and add the setting to all five env files (R1)?"
+    },
+    {
+      "id": "S09",
+      "prompt": "What does the project standard say here: Use ?[...] null-safe access and coalesce(...) for trigger, HTTP and array data (R5)?"
+    },
+    {
+      "id": "S10",
+      "prompt": "What does the project standard say here: 4-space workflow.json, 2-space *settings.json?"
+    },
+    {
+      "id": "S11",
+      "prompt": "What does the project standard say here: Action names Verb_Noun_With_Underscores, unique across the workflow, <= 80 chars, no . ' \".?"
+    },
+    {
+      "id": "S12",
+      "prompt": "I need the Logic App Project Standards (Mars EDI / AIS + StarterKit) rules for this Logic Apps / Azure integration task: Mandatory standards for any Logic Apps Standard work: application profiles, folder layout, naming, workflow.json skeleton, app-setting rules, what never to hard"
+    }
+  ],
+  "should_not": [
+    {
+      "id": "N01",
+      "prompt": "Help me with this: need the exact JSON shape, designer settings, operationId, parameters or expression signature.",
+      "source": "near-miss",
+      "belongsTo": "logicapps-catalog"
+    },
+    {
+      "id": "N02",
+      "prompt": "I am creating or changing a workflow trigger - what do I need to do?",
+      "source": "near-miss",
+      "belongsTo": "logicapps-triggers"
+    },
+    {
+      "id": "N03",
+      "prompt": "Help me with this: any conversion or mapping question - then load the technique skill it points to.",
+      "source": "near-miss",
+      "belongsTo": "logicapps-transforms"
+    },
+    {
+      "id": "N04",
+      "prompt": "Help me with this: design Brief is APPROVED (Gate 3 passed) and the user wants to generate the workflow.json from a spec file.",
+      "source": "near-miss",
+      "belongsTo": "logicapps-workflow-generator"
+    },
+    {
+      "id": "N05",
+      "prompt": "Help me with this: expressions, Select, Liquid or XSLT cannot express the logic (regex, crypto, binary/Excel/zip/PPTX, complex parsing, heavy calculation, reusable libraries).",
+      "source": "near-miss",
+      "belongsTo": "logicapps-transform-custom-code"
+    },
+    {
+      "id": "N06",
+      "prompt": "I am adding or editing any built-in action - what do I need to do?",
+      "source": "near-miss",
+      "belongsTo": "logicapps-actions-builtin"
+    },
+    {
+      "id": "N07",
+      "prompt": "Explain how Kubernetes horizontal pod autoscaling decides the replica count.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N08",
+      "prompt": "Fix the state update bug in this React component that renders twice.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N09",
+      "prompt": "Write a SQL window function that ranks salespeople by monthly revenue.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N10",
+      "prompt": "Summarise the meeting notes from yesterday into three bullet points.",
+      "source": "off-domain",
+      "belongsTo": null
+    }
+  ]
+}

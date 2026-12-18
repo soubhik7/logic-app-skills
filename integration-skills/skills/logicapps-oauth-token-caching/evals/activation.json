@@ -1,0 +1,122 @@
+{
+  "schemaVersion": 1,
+  "skill": "logicapps-oauth-token-caching",
+  "reviewStatus": "draft",
+  "note": "Generated from whenToUse / description / decision tables (should) and notFor / nearest skills / off-domain (should_not). A skill owner reviews, edits and sets reviewStatus to reviewed.",
+  "thresholds": {
+    "shouldPickRate": 0.8,
+    "shouldNotPickRate": 0.2
+  },
+  "should": [
+    {
+      "id": "S01",
+      "prompt": "Help me with this: a design shows OAuth2.0 / token / identity-service arrows or a token-caching module."
+    },
+    {
+      "id": "S02",
+      "prompt": "Help me decide: Choose the mechanism - for my OAuth2 Token Acquisition & Caching work."
+    },
+    {
+      "id": "S03",
+      "prompt": "Help me decide: Cache store options (record as ADR) - for my OAuth2 Token Acquisition & Caching work."
+    },
+    {
+      "id": "S04",
+      "prompt": "Help me with this: read the cache entry for the key."
+    },
+    {
+      "id": "S05",
+      "prompt": "Help me with this: if expiresOn > utcNow + safety margin (e.g. 120 s) -> return it."
+    },
+    {
+      "id": "S06",
+      "prompt": "Build the oauth token cache pattern for this integration."
+    },
+    {
+      "id": "S07",
+      "prompt": "What does the project standard say here: Fetch a new token per message at volume (IdPs throttle?"
+    },
+    {
+      "id": "S08",
+      "prompt": "What does the project standard say here: Fetch the token once per run (once per batch for batch triggers), not per item?"
+    },
+    {
+      "id": "S09",
+      "prompt": "What does the project standard say here: On 401 from the backend: call the token workflow with forceRefresh true and retry once?"
+    },
+    {
+      "id": "S10",
+      "prompt": "What does the project standard say here: Settings per env: <Idp>-TokenUrl, <Idp>-ClientId, <Idp>-ClientSecret (KV), <Idp>-Scope, TokenCacheStore, TokenSafetyMarginSeconds?"
+    },
+    {
+      "id": "S11",
+      "prompt": "What does the project standard say here: Encrypt the cache at rest, restrict RBAC to the Logic App identity, never log the token?"
+    },
+    {
+      "id": "S12",
+      "prompt": "I need the OAuth2 Token Acquisition & Caching rules for this Logic Apps / Azure integration task: Calling OAuth2-protected APIs (SAP BTP / IAS, Okta, Entra, custom IdPs): client-credentials token request, reusable token-caching child workflow (wf-token-cachi"
+    }
+  ],
+  "should_not": [
+    {
+      "id": "N01",
+      "prompt": "Help me with this: the artifact decision table (orchestration-lld-build LBO-DT-artifact) selects a Function App for a step.",
+      "source": "near-miss",
+      "belongsTo": "functions-app"
+    },
+    {
+      "id": "N02",
+      "prompt": "Help me with this: request/response integrations such as sales-order recalculation or material-availability lookups.",
+      "source": "near-miss",
+      "belongsTo": "logicapps-sync-proxy"
+    },
+    {
+      "id": "N03",
+      "prompt": "I am during HLD - what do I need to do?",
+      "source": "near-miss",
+      "belongsTo": "quality-security-review"
+    },
+    {
+      "id": "N04",
+      "prompt": "I am adding any app setting, secret, connection, queue or route - what do I need to do?",
+      "source": "near-miss",
+      "belongsTo": "logicapps-settings-connections"
+    },
+    {
+      "id": "N05",
+      "prompt": "Help me with this: a design has more than ~40 actions, reusable sub-flows or independent stages.",
+      "source": "near-miss",
+      "belongsTo": "design-decomposition"
+    },
+    {
+      "id": "N06",
+      "prompt": "Help me with this: a solution spec contains an artifact of type infra-bicep.",
+      "source": "near-miss",
+      "belongsTo": "platform-infra-bicep"
+    },
+    {
+      "id": "N07",
+      "prompt": "Explain how Kubernetes horizontal pod autoscaling decides the replica count.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N08",
+      "prompt": "Fix the state update bug in this React component that renders twice.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N09",
+      "prompt": "Write a SQL window function that ranks salespeople by monthly revenue.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N10",
+      "prompt": "Summarise the meeting notes from yesterday into three bullet points.",
+      "source": "off-domain",
+      "belongsTo": null
+    }
+  ]
+}

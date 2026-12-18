@@ -1,0 +1,132 @@
+{
+    "schemaVersion": 1,
+    "project": {
+        "name": "teta-payroll",
+        "profile": "A",
+        "lldRef": "src/Teta/Business Requirement/LLD AIS - I003797 - Teta Payroll.md (v0.1)",
+        "logicAppName": "logic-tetapetcfinsys-<env>-eu2-01",
+        "settingDefaults": {
+            "LogicAppName": "logic-tetapetcfinsys-<env>-eu2-01",
+            "severityInfo": "Information",
+            "severityWarning": "Warning",
+            "severityError": "Error",
+            "Teta-TargetQueue": "sbq-tetapetcfinsys-<env>",
+            "Teta-SourceQueue": "sbq-tetapetcfinsys-<env>",
+            "Teta-PrevBusinessAppName": "TetaPayroll",
+            "Teta-PrevTechAppName": "TetaPayroll",
+            "Teta-currentBusinessAppName": "AIS",
+            "Teta-Region": "<TODO:logger region>",
+            "Teta-ServerName": "logic-tetapetcfinsys-<env>-eu2-01",
+            "Solace-BaseUrl": "<TODO:Solace REST base URL without topic>",
+            "Teta-SolaceTopic": "/fin/afc/s4petc/expense/1000/created/v1/live/teta/glob/ww",
+            "Solace-Username": "<TODO:Solace basic-auth user>"
+        },
+        "settingOverrides": {
+            "Dev":  { "environment": "DEV",  "LogicAppName": "logic-tetapetcfinsys-np-eu2-01", "Teta-ServerName": "logic-tetapetcfinsys-np-eu2-01",
+                      "Teta-TargetQueue": "sbq-tetapetcfinsys-np", "Teta-SourceQueue": "sbq-tetapetcfinsys-np",
+                      "Solace-BaseUrl": "https://glb-cus-saz-use2-dev01.internal-messaging.effem.com:9443",
+                      "Workflows.wf-TetaToASB-Publish.FlowState": "Disabled", "Workflows.wf-ASBToSolace-Publish.FlowState": "Disabled" },
+            "QA":   { "environment": "QA",   "LogicAppName": "logic-tetapetcfinsys-test-eu2-01", "Teta-ServerName": "logic-tetapetcfinsys-test-eu2-01",
+                      "Teta-TargetQueue": "sbq-tetapetcfinsys-test", "Teta-SourceQueue": "sbq-tetapetcfinsys-test",
+                      "Solace-BaseUrl": "https://glb-cus-saz-use2-test01.internal-messaging.effem.com:9443" },
+            "Stage":{ "environment": "STAGE", "Solace-BaseUrl": "<TODO:Stage Solace URL - not in LLD>" },
+            "Prod": { "environment": "PROD", "LogicAppName": "logic-tetapetcfinsys-prod-eu2-01", "Teta-ServerName": "logic-tetapetcfinsys-prod-eu2-01",
+                      "Teta-TargetQueue": "sbq-tetapetcfinsys-prod", "Teta-SourceQueue": "sbq-tetapetcfinsys-prod",
+                      "Solace-BaseUrl": "https://marsglbcusprod-primary.internal-messaging.effem.com:9443" },
+            "DR":   { "environment": "DR",   "Solace-BaseUrl": "<TODO:DR Solace URL - not in LLD>" }
+        },
+        "secretSettings": ["serviceBus_connectionString", "loggerApimURL", "loggerApim_subscriptionKey", "Solace-Password"]
+    },
+    "connections": [
+        { "connectionKey": "serviceBus", "catalogId": "connection.serviceBus", "displayName": "sb-marsis-<env>-eu2-01" }
+    ],
+    "workflows": [
+        {
+            "name": "wf-TetaToASB-Publish",
+            "title": "Teta payroll JSON (via APIM) -> Service Bus queue, no debatching",
+            "trigger": { "type": "request", "method": "POST", "schema": { "type": "array", "items": { "type": "object" } } },
+            "logging": { "sink": "commonLogger", "entity": "Teta", "businessIdExpression": "@{coalesce(triggerOutputs()?['headers']?['x-file-name'], concat('Teta-Payroll-', utcNow('yyyyMMddHHmmss')))}", "messageSchema": "Payroll",
+                         "source": "TetaPayroll", "destination": "Azure Service Bus",
+                         "businessMarkers": { "received": "Payroll Data retrieved from Teta", "delivered": "Payroll Data queued to Service Bus", "error": "Teta payroll publish to Service Bus failed" } },
+            "steps": [
+                {
+                    "id": "11-2", "name": "Select_Document_Numbers", "kind": "select",
+                    "inputs": { "from": "@triggerBody()", "select": "@item()?['DOCUMENT_NO']" }
+                },
+                {
+                    "id": "11-2a", "name": "Compose_Identifiers", "kind": "compose",
+                    "inputs": { "value": {
+                        "fileName": "@{coalesce(triggerOutputs()?['headers']?['x-file-name'], concat('Teta-Payroll-', utcNow('yyyyMMddHHmmss')))}",
+                        "bulkBusinessId": "@{join(union(body('Select_Document_Numbers'), body('Select_Document_Numbers')), ',')}",
+                        "companyCode": "@{first(triggerBody())?['COMPANY_CODE']}",
+                        "correlationId": "@{variables('LoggingData')?['correlationId']}" } }
+                },
+                {
+                    "id": "11-3", "name": "Send_Payroll_To_Queue", "kind": "serviceProvider", "catalogId": "op.serviceBus.sendMessage", "connectionKey": "serviceBus",
+                    "parameters": {
+                        "entityName": "@appsetting('Teta-TargetQueue')",
+                        "message": {
+                            "contentData": "@triggerBody()",
+                            "contentType": "application/json",
+                            "messageId": "@{guid()}",
+                            "correlationId": "@{outputs('Compose_Identifiers')?['correlationId']}",
+                            "userProperties": {
+                                "Message": "Payroll",
+                                "fileName": "@{outputs('Compose_Identifiers')?['fileName']}",
+                                "bulkBusinessId": "@{slice(outputs('Compose_Identifiers')?['bulkBusinessId'], 0, 1000)}",
+                                "companyCode": "@{outputs('Compose_Identifiers')?['companyCode']}"
+                            }
+                        }
+                    }
+                },
+                {
+                    "id": "11-3a", "name": "Response_Accepted", "kind": "raw", "catalogId": "action.response",
+                    "action": { "type": "Response", "kind": "Http", "inputs": { "statusCode": 202, "headers": { "Content-Type": "application/json" },
+                        "body": { "status": "accepted", "correlationId": "@{outputs('Compose_Identifiers')?['correlationId']}", "runId": "@{workflow()?['run']?['name']}" } },
+                        "runAfter": { "Send_Payroll_To_Queue": ["SUCCEEDED"] } }
+                }
+            ],
+            "notes": [
+                "LLD 11 step 3: any failure to queue is logged to Datadog (Catch logger); Teta re-sends",
+                "LLD 4.3: BulkBusinessID = all Document No. in the Teta payload; carried in the queue message and to be added to the logger additionalProperties in refinement",
+                "Error Response to the APIM caller is added in the Catch scope in refinement (Profile A has none for request triggers)"
+            ]
+        },
+        {
+            "name": "wf-ASBToSolace-Publish",
+            "title": "Payroll message from Service Bus -> XSLT to S/4 Journal Entry XML -> Solace topic",
+            "trigger": { "type": "serviceBusQueue", "connectionKey": "serviceBus", "queueSetting": "Teta-SourceQueue", "concurrency": 1 },
+            "logging": { "sink": "commonLogger", "entity": "Teta", "businessIdExpression": "@{triggerBody()?['userProperties']?['fileName']}", "messageSchema": "Payroll",
+                         "source": "Azure Service Bus", "destination": "Solace",
+                         "businessMarkers": { "received": "Payroll message received from Service Bus", "delivered": "AIS: Journal Entry Data successfully sent to Solace", "error": "Teta payroll publish to Solace failed" } },
+            "steps": [
+                {
+                    "id": "11-4", "name": "Transform_Payroll_To_S4_Xslt", "kind": "raw", "catalogId": "action.xslt",
+                    "action": { "type": "Xslt", "inputs": {
+                        "content": "@xml(json(concat('{\"Payroll\":{\"Row\":', string(triggerBody()?['contentData']), '}}')))",
+                        "map": { "source": "LogicApp", "name": "Teta-S4-JournalEntry.xslt" } } }
+                },
+                {
+                    "id": "11-4b", "name": "Publish_To_Solace", "kind": "raw", "catalogId": "action.http",
+                    "action": { "type": "Http", "inputs": {
+                        "method": "POST",
+                        "uri": "@{concat(appsetting('Solace-BaseUrl'), appsetting('Teta-SolaceTopic'))}",
+                        "headers": {
+                            "Content-Type": "application/xml",
+                            "Solace-Delivery-Mode": "Persistent",
+                            "x-correlation-id": "@{coalesce(triggerBody()?['correlationId'], '')}" },
+                        "authentication": { "type": "Basic", "username": "@{appsetting('Solace-Username')}", "password": "@{appsetting('Solace-Password')}" },
+                        "body": "@body('Transform_Payroll_To_S4_Xslt')",
+                        "retryPolicy": { "type": "exponential", "count": 4, "interval": "PT10S" } },
+                        "runtimeConfiguration": { "secureData": { "properties": ["inputs"] } } }
+                }
+            ],
+            "serviceBus": { "completeAfterStep": "11-4b" },
+            "notes": [
+                "LLD 11 step 4: no debatching; the whole payload fails together; message is NOT moved to DLQ - generator's Catch (dead-letter branch) is replaced by 'log, then complete the message' in refinement",
+                "LLD 10.2 vs 11 step 6 topic mismatch: Teta-SolaceTopic uses step 6 (Q1)",
+                "Trigger concurrency 1: ASSUMED-DEFAULT (LLD 18: 1 doc per day)"
+            ]
+        }
+    ]
+}

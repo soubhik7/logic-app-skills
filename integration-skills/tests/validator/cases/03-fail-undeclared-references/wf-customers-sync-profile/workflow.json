@@ -1,0 +1,51 @@
+{
+  "definition": {
+    "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+    "contentVersion": "1.0.0.0",
+    "triggers": {
+      "Recurrence_Every_1_Hour": {
+        "type": "Recurrence",
+        "recurrence": { "frequency": "Hour", "interval": 1, "timeZone": "UTC" },
+        "runtimeConfiguration": { "concurrency": { "runs": 1 } }
+      }
+    },
+    "actions": {
+      "Initialize_processedCount": {
+        "type": "InitializeVariable",
+        "inputs": { "variables": [ { "name": "processedCount", "type": "integer", "value": 0 } ] }
+      },
+      "Try": {
+        "type": "Scope",
+        "runAfter": { "Initialize_processedCount": [ "SUCCEEDED" ] },
+        "actions": {
+          "Compose_Customer_Summary": {
+            "type": "Compose",
+            "inputs": "@body('Get_Customer_Profile')"
+          },
+          "Increment_processedCount": {
+            "type": "IncrementVariable",
+            "inputs": { "name": "processedCount", "value": 1 },
+            "runAfter": { "Compose_Customer_Summary": [ "SUCCEEDED" ] }
+          },
+          "Compose_Progress": {
+            "type": "Compose",
+            "inputs": "@{variables('processedCount')} processed, @{variables('retryCount')} retries",
+            "runAfter": { "Increment_processedCount": [ "SUCCEEDED" ] }
+          }
+        }
+      },
+      "Catch": {
+        "type": "Scope",
+        "runAfter": { "Try": [ "FAILED", "TIMEDOUT" ] },
+        "actions": {
+          "Terminate_Failed": {
+            "type": "Terminate",
+            "inputs": { "runStatus": "Failed", "runError": { "code": "500", "message": "Profile sync failed." } }
+          }
+        }
+      }
+    },
+    "outputs": {}
+  },
+  "kind": "Stateful"
+}

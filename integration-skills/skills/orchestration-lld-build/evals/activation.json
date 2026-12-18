@@ -1,0 +1,140 @@
+{
+  "schemaVersion": 1,
+  "skill": "orchestration-lld-build",
+  "reviewStatus": "draft",
+  "note": "Generated from whenToUse / description / decision tables (should) and notFor / nearest skills / off-domain (should_not). A skill owner reviews, edits and sets reviewStatus to reviewed.",
+  "thresholds": {
+    "shouldPickRate": 0.8,
+    "shouldNotPickRate": 0.2
+  },
+  "should": [
+    {
+      "id": "S01",
+      "prompt": "Help me with this: the user hands over an LLD (or LLD-level design) and asks to build, implement or generate the integration."
+    },
+    {
+      "id": "S02",
+      "prompt": "Help me with this: a new interface needs Logic App workflows plus maps, custom code, queues or tests derived from one design document."
+    },
+    {
+      "id": "S03",
+      "prompt": "Help me with this: called by orchestration-sdlc when the input is an LLD and the workflows do not exist yet."
+    },
+    {
+      "id": "S04",
+      "prompt": "Help me with this: the user hands over an LLD and asks to build/implement it."
+    },
+    {
+      "id": "S05",
+      "prompt": "Help me decide: Target state -> action - for my LLD Build Orchestrator (LLD -> new workflows and artifacts, create mode) work."
+    },
+    {
+      "id": "S06",
+      "prompt": "Help me decide: LLD section -> solution/workflow spec field - for my LLD Build Orchestrator (LLD -> new workflows and artifacts, create mode) work."
+    },
+    {
+      "id": "S07",
+      "prompt": "Help me decide: Artifact type -> how it is built - for my LLD Build Orchestrator (LLD -> new workflows and artifacts, create mode) work."
+    },
+    {
+      "id": "S08",
+      "prompt": "Help me decide: LLD need -> Azure artifact (state the reason in CAPABILITY-MAP.md; override with artifact.placementReason) - for my LLD Build Orchestrator (LLD -> new workflows and artifacts, create mode) work."
+    },
+    {
+      "id": "S09",
+      "prompt": "Help me decide: Capability status -> action - for my LLD Build Orchestrator (LLD -> new workflows and artifacts, create mode) work."
+    },
+    {
+      "id": "S10",
+      "prompt": "Draft the Gate A summary for this integration."
+    },
+    {
+      "id": "S11",
+      "prompt": "Draft the BUILD-REPORT.md for this integration."
+    },
+    {
+      "id": "S12",
+      "prompt": "Help me with this: preflight."
+    }
+  ],
+  "should_not": [
+    {
+      "id": "N01",
+      "prompt": "I am changing an existing workflow from a revised LLD (update mode is not available yet; use quality-code-review / logicapps-workflow-new by hand and raise an SP) - what do I need to do?",
+      "source": "notFor",
+      "belongsTo": "quality-code-review"
+    },
+    {
+      "id": "N02",
+      "prompt": "Help me with this: bRD or HLD input without an LLD: start with orchestration-sdlc Phase 1/2.",
+      "source": "notFor",
+      "belongsTo": "orchestration-sdlc"
+    },
+    {
+      "id": "N03",
+      "prompt": "Help me with this: deployment: platform-cicd-deployment after Gate B.",
+      "source": "notFor",
+      "belongsTo": "platform-cicd-deployment"
+    },
+    {
+      "id": "N04",
+      "prompt": "Help me with this: skills/orchestration-lld-build/scripts/Get-CapabilityMap.ps1 reports a GAP (no skill provides a capability).",
+      "source": "near-miss",
+      "belongsTo": "standards-shared-assets"
+    },
+    {
+      "id": "N05",
+      "prompt": "Help me with this: the user hands over a BRD, HLD, LLD, meeting notes or diagram.",
+      "source": "near-miss",
+      "belongsTo": "orchestration-sdlc"
+    },
+    {
+      "id": "N06",
+      "prompt": "Help me with this: a solution spec contains an artifact of type sql-script.",
+      "source": "near-miss",
+      "belongsTo": "platform-sql-script"
+    },
+    {
+      "id": "N07",
+      "prompt": "Help me with this: the artifact decision table (orchestration-lld-build LBO-DT-artifact) selects a Function App for a step.",
+      "source": "near-miss",
+      "belongsTo": "functions-app"
+    },
+    {
+      "id": "N08",
+      "prompt": "Help me with this: a solution spec contains an artifact of type infra-bicep.",
+      "source": "near-miss",
+      "belongsTo": "platform-infra-bicep"
+    },
+    {
+      "id": "N09",
+      "prompt": "Help me with this: the user has an HLD/requirements but no LLD.",
+      "source": "near-miss",
+      "belongsTo": "design-lld-authoring"
+    },
+    {
+      "id": "N10",
+      "prompt": "Explain how Kubernetes horizontal pod autoscaling decides the replica count.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N11",
+      "prompt": "Fix the state update bug in this React component that renders twice.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N12",
+      "prompt": "Write a SQL window function that ranks salespeople by monthly revenue.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N13",
+      "prompt": "Summarise the meeting notes from yesterday into three bullet points.",
+      "source": "off-domain",
+      "belongsTo": null
+    }
+  ]
+}

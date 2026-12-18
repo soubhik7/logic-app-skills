@@ -1,0 +1,522 @@
+{
+    "$schema": "../../logicapps-catalog/assets/schema/rules.schema.json",
+    "schemaVersion": 1,
+    "name": "orchestration-lld-build",
+    "legacyName": "logicapp-lld-build-orchestrator",
+    "group": "orchestration",
+    "title": "LLD Build Orchestrator (LLD -> new workflows and artifacts, create mode)",
+    "description": "Turns one Low-Level Design (LLD) into NEW Logic App Standard workflows and related artifacts (maps, custom code, Service Bus entities, tests; APIM and SQL when a builder skill exists). Extracts a solution spec + workflow spec from the LLD, routes every artifact and capability to the skill that declares it in its contract (skills/orchestration-lld-build/scripts/Get-CapabilityMap.ps1), builds in dependency order, validates and reports. Create mode only: stops if a target workflow already exists. Use when the user hands over an LLD and asks to build/implement it.",
+    "status": "proposed",
+    "since": "2.1.0",
+    "phase": "start",
+    "profiles": [
+        "A",
+        "B"
+    ],
+    "summary": "LLD -> solution spec (+ workflow spec) -> Gate A -> capability map and build plan from skill contracts -> build each artifact with its builder skill -> validate -> Gate B report. Never routes from memory, never overwrites an existing artifact, never invents a token.",
+    "whenToUse": [
+        "The user hands over an LLD (or LLD-level design) and asks to build, implement or generate the integration",
+        "A new interface needs Logic App workflows plus maps, custom code, queues or tests derived from one design document",
+        "Called by orchestration-sdlc when the input is an LLD and the workflows do not exist yet"
+    ],
+    "notFor": [
+        "Changing an existing workflow from a revised LLD (update mode is not available yet; use quality-code-review / logicapps-workflow-new by hand and raise an SP)",
+        "BRD or HLD input without an LLD: start with orchestration-sdlc Phase 1/2",
+        "Deployment: platform-cicd-deployment after Gate B"
+    ],
+    "loadFirst": [
+        "standards-project",
+        "governance-grounding",
+        "design-lld-readiness"
+    ],
+    "related": [
+        "orchestration-sdlc",
+        "design-lld-readiness",
+        "standards-shared-assets",
+        "governance-skills",
+        "design-intake",
+        "design-lld-authoring",
+        "design-mapping-spec",
+        "design-integration-patterns",
+        "design-decomposition",
+        "logicapps-workflow-generator",
+        "logicapps-workflow-new",
+        "logicapps-transform-liquid",
+        "logicapps-transform-xslt",
+        "logicapps-transform-custom-code",
+        "logicapps-settings-connections",
+        "logicapps-validate",
+        "quality-security-review",
+        "quality-traceability-testing",
+        "logicapps-unit-testing",
+        "quality-gates",
+        "logicapps-catalog",
+        "apim-api-design",
+        "apim-policies"
+    ],
+    "inputs": [
+        "LLD document (Markdown/Word export) - the only source of business tokens",
+        "orchestration-lld-build/assets/capabilities.json - capability vocabulary",
+        "logicapps-catalog/assets/index.json - skill contracts (contract.provides / modes / entrypoint)",
+        "Target repo folder (solution.targetRoot) - inspected for existing workflows"
+    ],
+    "outputs": [
+        {
+            "path": "docs/integrations/<solution.id>/lld-redacted.md + pii-report.json",
+            "description": "PII-stripped copy of the LLD that every later step reads, and the value-free redaction report (Invoke-LldPiiRedaction.ps1, LBO-12)"
+        },
+        {
+            "path": "docs/integrations/<solution.id>/solution.json",
+            "description": "Solution spec (solution-spec.schema.json)"
+        },
+        {
+            "path": "spec/<project>.spec.json",
+            "description": "Workflow spec per Logic App project (workflow-spec.schema.json)"
+        },
+        {
+            "path": "docs/integrations/<solution.id>/CAPABILITY-MAP.md + capability-map.json",
+            "description": "From skills/orchestration-lld-build/scripts/Get-CapabilityMap.ps1 -OutDir"
+        },
+        {
+            "path": "src/<project.name>/ and builder outputs",
+            "description": "Artifacts produced by the builder skills (project repo src/)"
+        },
+        {
+            "path": "docs/integrations/<solution.id>/BUILD-REPORT.md",
+            "description": "Gate B report (template LBO-T-report)"
+        }
+    ],
+    "procedure": [
+        {
+            "step": 0,
+            "title": "Preflight",
+            "do": [
+                "0a. Integrity check (governance-skills); stop on failure",
+                "0p. PII gate (LBO-12): run skills/orchestration-lld-build/scripts/Invoke-LldPiiRedaction.ps1 -Integration <solution.id>; exit 0 (none found) or 1 (redacted) -> continue with docs/integrations/<solution.id>/lld-redacted.md; exit 2 -> stop. Tell the user the counts per category from pii-report.json (never the values) and ask them to check the redacted copy for missed names or addresses in prose. Re-run whenever the LLD hash changes. From here on every step reads lld-redacted.md, never lld/lld.md",
+                "0b. Load governance-grounding: every concrete token needs an LLD section reference or becomes <TODO:...>",
+                "0c. Readiness gate (design-lld-readiness, skills/design-lld-readiness/scripts/Test-LldReadiness.ps1): classify every workflow's pattern, check capabilities.json requiredFacts, write readiness.json/READINESS.md/questions.json. Exit 3 (open BLOCKER) stops here - resolve those questions with the user before step 1",
+                "0d. Resume: if docs/integrations/<solution.id>/solution.json exists, compare solution.lld.sha256 with the LLD file; same hash -> resume at the recorded step; different hash -> the LLD changed: stop and tell the user (update mode not available)",
+                "0e. Inspect the target repo (Glob <targetRoot>/wf-*). Any workflow named in the LLD that already exists -> stop for that artifact (LBO-01)"
+            ]
+        },
+        {
+            "step": 1,
+            "title": "Extract the solution spec from the redacted LLD (LBO-DT-sections, LBO-12); write docs/integrations/<solution.id>/solution.json with lld.path, lld.version, lld.sha256 (of the original lld/lld.md, for change detection) and lld.redactedPath, lld.redactedSha256",
+            "skill": "design-intake"
+        },
+        {
+            "step": 2,
+            "title": "Write one workflow spec per Logic App project (spec/<project>.spec.json): trigger, steps with LLD step ids as step.id, connections, settings per env, secretSettings; reference it from the logicapp-project artifact",
+            "skill": "logicapps-workflow-generator"
+        },
+        {
+            "step": 3,
+            "title": "Data mappings: for every liquid-map / xslt-map artifact capture the field mapping (design-mapping-spec); an external mapping sheet that is not provided -> openQuestion, not invented fields",
+            "skill": "design-mapping-spec"
+        },
+        {
+            "step": 4,
+            "title": "Run skills/orchestration-lld-build/scripts/Get-CapabilityMap.ps1 -SolutionSpec docs/integrations/<id>/solution.json -OutDir docs/integrations/<id>; exit 1 = fix the spec; exit 2 = target exists (stop that artifact)",
+            "output": "CAPABILITY-MAP.md, gap-intake.json"
+        },
+        {
+            "step": "4a",
+            "title": "Reuse candidates: for each candidate the map lists, ask the user whether to reuse that shared asset; on yes set artifact.reuseAsset and add the asset's settings/secretSettings and workflowStep to the workflow spec",
+            "skill": "standards-shared-assets"
+        },
+        {
+            "step": "4b",
+            "title": "Gap intake (LBO-09): for every GAP ask the user with template SA-T-question - existing asset / create new asset / stub. Existing: ask the questions listed in gap-intake.json (generic + capability intake), names only. New: capture the request. Write the answers into gap-intake.json",
+            "skill": "standards-shared-assets"
+        },
+        {
+            "step": "4c",
+            "title": "Run skills/standards-shared-assets/scripts/Add-AssetKnowledge.ps1 -IntakeFile docs/integrations/<id>/gap-intake.json (proposal in governance/proposals; -Apply only in the central skills repo). Set reuseAsset for confirmed existing assets, re-run step 4 until no unanswered GAP remains",
+            "skill": "standards-shared-assets"
+        },
+        {
+            "step": "Gate A",
+            "title": "Present (ORC-02 format): artifacts, build plan, REUSE / GAP / PARTIAL capabilities with the user's gap answers, open questions with proposed defaults, ASSUMED-DEFAULT items each with its approvals.json id (LBO-11), provisioning list. Wait for approval. Approval = Design Brief APPROVED for GEN-02"
+        },
+        {
+            "step": 5,
+            "title": "Build in the plan order, one artifact at a time (LBO-DT-build); the plan carries the artifact decision table (LBO-DT-artifact) with a stated reason per artifact and per step. Use the builder column of the capability map; entrypoint tools first. Pattern capabilities (try-catch, logging, oauth, loops...) are applied by loading the provider skill while building the workflow"
+        },
+        {
+            "step": 6,
+            "title": "REUSE artifacts are not built: the workflow calls the asset through its invocation settings. GAP artifacts/capabilities (answer new or stub): do not hand-craft a full implementation; create a <TODO:...> stub where the workflow needs it and list it with the asset request / SP in the report"
+        },
+        {
+            "step": 7,
+            "title": "Validate after each Logic App project: logicapps-validate/scripts/validate-logicapp.ps1 on the output folder; fix and re-run until 0 errors. Then quality-security-review findings table",
+            "skill": "logicapps-validate"
+        },
+        {
+            "step": "Gate B",
+            "title": "Write BUILD-REPORT.md (LBO-T-report) and present it: delivered, validator result, traceability LLD step -> action, TODO/UNVERIFIED/ASSUMED-DEFAULT, provisioning, SPs raised. Hand over to quality-traceability-testing and quality-gates"
+        }
+    ],
+    "decisionTables": [
+        {
+            "id": "LBO-DT-mode",
+            "title": "Target state -> action",
+            "rows": [
+                {
+                    "state": "No workflow/artifact with the LLD name exists in targetRoot",
+                    "action": "create (this skill)"
+                },
+                {
+                    "state": "Workflow folder exists",
+                    "action": "STOP for that artifact; report 'exists - update mode not available'; continue with the other artifacts only if the user agrees"
+                },
+                {
+                    "state": "docs/integrations/<id>/solution.json exists with the same LLD hash",
+                    "action": "resume at the recorded step"
+                },
+                {
+                    "state": "solution.json exists with a different LLD hash",
+                    "action": "STOP; LLD revised -> update mode (not available); ask the user"
+                }
+            ]
+        },
+        {
+            "id": "LBO-DT-sections",
+            "title": "LLD section -> solution/workflow spec field",
+            "rows": [
+                {
+                    "lld": "Header / change history",
+                    "spec": "solution.id, solution.name, solution.lld.version"
+                },
+                {
+                    "lld": "Technical scope (source/target, protocol, format, criticality)",
+                    "spec": "trigger.type, connections, transform artifacts, NFR notes"
+                },
+                {
+                    "lld": "Integration component table (Logic App, workflows, Service Bus, Key Vault, APIM, DB)",
+                    "spec": "artifacts[] with names verbatim; logicAppName; workflows[].name; servicebus-entity / apim-api / sql-script artifacts"
+                },
+                {
+                    "lld": "Data flow numbered steps",
+                    "spec": "workflow steps in order; step.id = LLD step number; artifact.lldRefs"
+                },
+                {
+                    "lld": "Connectivity details per environment",
+                    "spec": "settingDefaults + settingOverrides per env (names of endpoints, never secrets)"
+                },
+                {
+                    "lld": "Authentication / security / Key Vault",
+                    "spec": "secretSettings, provisioning[keyVaultSecret], connection auth; PGP/crypto -> capability:pgp-encrypt-decrypt"
+                },
+                {
+                    "lld": "Logging and exception handling",
+                    "spec": "logging.sink commonLogger (an LLD that says 'Datadog' = commonLogger; capability pattern:logging-datadog only when the Brief decides a direct Datadog call), error matrix -> retry / dead-letter / non-retryable notes"
+                },
+                {
+                    "lld": "Data mapping / sample payloads",
+                    "spec": "liquid-map / xslt-map artifacts with details; missing sheet or samples -> openQuestions"
+                },
+                {
+                    "lld": "DB configuration / lookup tables",
+                    "spec": "sql-script artifact or lookup API call step"
+                },
+                {
+                    "lld": "Volumetrics",
+                    "spec": "trigger.concurrency, batching, performance notes (quality-performance-limits)"
+                },
+                {
+                    "lld": "Test section",
+                    "spec": "integration-tests artifact"
+                },
+                {
+                    "lld": "Empty, 'TBD' or 'NA' sections; open topics",
+                    "spec": "openQuestions with proposedDefault; NA -> no artifact"
+                }
+            ]
+        },
+        {
+            "id": "LBO-DT-build",
+            "title": "Artifact type -> how it is built",
+            "rows": [
+                {
+                    "type": "logicapp-project",
+                    "how": "logicapps-workflow-generator entrypoint (skills/logicapps-workflow-generator/scripts/New-LogicAppFromSpec.ps1 -SpecFile <workflowSpec>) -> src/<project>/; refine with pattern skills; validate"
+                },
+                {
+                    "type": "liquid-map / xslt-map",
+                    "how": "logicapps-transform-liquid / logicapps-transform-xslt from the mapping spec; map name = the name the workflow step references"
+                },
+                {
+                    "type": "custom-code-function",
+                    "how": "logicapps-transform-custom-code; capability:pgp-encrypt-decrypt has no skill -> gap intake (existing shared asset / new asset / stub)"
+                },
+                {
+                    "type": "any artifact with reuseAsset",
+                    "how": "Not built; workflow step from the asset's workflowStep / invocation (standards-shared-assets)"
+                },
+                {
+                    "type": "servicebus-entity",
+                    "how": "logicapps-settings-connections (queue.json, routing data)"
+                },
+                {
+                    "type": "unit-tests",
+                    "how": "logicapps-unit-testing after the workflows and maps validate (case matrix first, then tests; build/run honestly)"
+                },
+                {
+                    "type": "integration-tests",
+                    "how": "quality-traceability-testing after the workflows validate"
+                },
+                {
+                    "type": "pipeline",
+                    "how": "platform-cicd-deployment"
+                },
+                {
+                    "type": "apim-api",
+                    "how": "apim-api-design (manual, follow skill; policies from apim-policies) after the logicapp-project artifact exists so trigger names are known"
+                },
+                {
+                    "type": "sql-script",
+                    "how": "platform-sql-script (manual, follow skill): idempotent create scripts from the LLD DB section; never executed"
+                },
+                {
+                    "type": "function-app",
+                    "how": "functions-app (manual, follow skill); only when LBO-DT-artifact selects a Function App"
+                },
+                {
+                    "type": "infra-bicep",
+                    "how": "platform-infra-bicep (manual, follow skill); replaces the manual provisioning list for Service Bus entities, secret names and RBAC"
+                },
+                {
+                    "type": "shared-workflow",
+                    "how": "logicapps-shared-workflow (manual, follow skill); build once, register as a shared asset proposal, callers use a workflow step"
+                }
+            ]
+        },
+        {
+            "id": "LBO-DT-artifact",
+            "title": "LLD need -> Azure artifact (state the reason in CAPABILITY-MAP.md; override with artifact.placementReason)",
+            "rows": [
+                {
+                    "need": "Orchestration, routing, retries, connector calls",
+                    "target": "Logic App Standard workflow (logicapp-project)",
+                    "choose when": "Always the default for message flow"
+                },
+                {
+                    "need": "Declarative JSON/text or XML mapping",
+                    "target": "Map in the Logic App (liquid-map / xslt-map)",
+                    "choose when": "Field-to-field mapping; no regex/crypto/binary"
+                },
+                {
+                    "need": "Code the expressions and maps cannot express, used by this Logic App only",
+                    "target": "Local custom function (custom-code-function)",
+                    "choose when": "Small, single consumer"
+                },
+                {
+                    "need": "Code shared by several integrations, own scaling/identity/release, or heavy compute",
+                    "target": "Azure Function App (function-app)",
+                    "choose when": "Two or more callers, or limits of a local function exceeded (functions-app FA-DT-choice)"
+                },
+                {
+                    "need": "Same steps in two or more workflows",
+                    "target": "Shared child workflow (shared-workflow)",
+                    "choose when": "Reuse inside the Logic App estate; register as an asset"
+                },
+                {
+                    "need": "A consumer calls the integration over HTTP",
+                    "target": "API Management front door (apim-api)",
+                    "choose when": "Auth, throttling and contract at the edge"
+                },
+                {
+                    "need": "Queues/topics, secret names, role assignments",
+                    "target": "Infrastructure as code (infra-bicep, servicebus-entity)",
+                    "choose when": "Anything that is provisioned rather than coded"
+                },
+                {
+                    "need": "An existing approved asset already provides it",
+                    "target": "Shared component (reuseAsset)",
+                    "choose when": "Confirmed in the gap intake; not built"
+                },
+                {
+                    "need": "Database objects",
+                    "target": "SQL scripts (sql-script)",
+                    "choose when": "LLD section on data model"
+                }
+            ]
+        },
+        {
+            "id": "LBO-DT-coverage",
+            "title": "Capability status -> action",
+            "rows": [
+                {
+                    "status": "COVERED",
+                    "action": "Build with the listed approved skill, or reuse the approved shared asset if the user confirms"
+                },
+                {
+                    "status": "PARTIAL",
+                    "action": "Build with the proposed skill or reuse the user-provided asset; list under UNVERIFIED"
+                },
+                {
+                    "status": "GAP",
+                    "action": "Gap intake with the user (existing / new / stub) -> Add-AssetKnowledge.ps1; then reuse, or stub with <TODO:...> and list under UNVERIFIED; never improvise a full implementation"
+                },
+                {
+                    "status": "GAP with planned asset",
+                    "action": "Asset requested earlier, not built: stub with <TODO:...>; do not ask again unless the user says it now exists"
+                }
+            ]
+        }
+    ],
+    "rules": [
+        {
+            "id": "LBO-01",
+            "level": "mustNot",
+            "text": "Modify, overwrite or regenerate over an existing workflow or artifact. This skill is create-only; an existing target is reported as EXISTS and left untouched."
+        },
+        {
+            "id": "LBO-02",
+            "level": "mustNot",
+            "text": "Build any artifact before Gate A is approved (solution spec, workflow spec, capability map, open questions)."
+        },
+        {
+            "id": "LBO-03",
+            "level": "must",
+            "text": "Every artifact carries lldRefs and every workflow step carries the LLD step number as step.id; tokens without an LLD source are <TODO:...> or ASSUMED-DEFAULT, never invented."
+        },
+        {
+            "id": "LBO-04",
+            "level": "must",
+            "text": "Route artifacts and capabilities only from skills/orchestration-lld-build/scripts/Get-CapabilityMap.ps1 output (skill contracts in index.json), never from memory or skill names hard-coded in prompts."
+        },
+        {
+            "id": "LBO-05",
+            "level": "must",
+            "text": "Run logicapps-validate on every generated Logic App project and reach 0 errors before Gate B; report warnings."
+        },
+        {
+            "id": "LBO-06",
+            "level": "must",
+            "text": "Secrets appear only as names (Key Vault secret names, setting names); never copy secret values, keys or passwords from the LLD into any file."
+        },
+        {
+            "id": "LBO-07",
+            "level": "should",
+            "text": "One solution spec per LLD; record lld.version and lld.sha256 so a revised LLD is detected."
+        },
+        {
+            "id": "LBO-08",
+            "level": "should",
+            "text": "Build one artifact at a time in plan order; shared files (settings x5, connections.json, queue.json) are edited by one agent only (ORC-05)."
+        },
+        {
+            "id": "LBO-09",
+            "level": "must",
+            "text": "Ask the user about every GAP before Gate A (existing asset / new asset / stub) and capture the answers with skills/standards-shared-assets/scripts/Add-AssetKnowledge.ps1 so the next LLD finds them; never assume an asset exists or invent its contract (SA-02)."
+        },
+        {
+            "id": "LBO-10",
+            "level": "must",
+            "text": "Do not extract a solution/workflow spec (step 1) while design-lld-readiness reports an open BLOCKER (skills/design-lld-readiness/scripts/Test-LldReadiness.ps1 exit 3). Resolve those questions with the user, re-run the readiness gate, and only proceed once exit code is 0 or 1 (open MAJOR items carried into Gate A as open questions)."
+        },
+        {
+            "id": "LBO-11",
+            "level": "must",
+            "text": "Every ASSUMED-DEFAULT item in the Gate A summary and assumedDefaults in the solution spec must carry an approvals.json id (skills/orchestration-lld-build/scripts/Approve-AssumedDefaults.ps1, B-203); a questions.json row with status assumed but no matching approval is treated as still open for Gate A purposes."
+        },
+        {
+            "id": "LBO-12",
+            "level": "must",
+            "text": "Strip personal data from the LLD before any other stage reads it (step 0p, skills/orchestration-lld-build/scripts/Invoke-LldPiiRedaction.ps1). Readiness, spec extraction, mapping, planning, building, provenance checks and judging read docs/integrations/<id>/lld-redacted.md; a pii-report.json whose source.sha256 is not the current lld/lld.md hash is stale and the gate is re-run. [PII:CAT-NN] placeholders are never copied into an artifact as a literal: a value the build needs (e.g. a notification mailbox) becomes an app setting with a <TODO:...> value and an open question, or the person adds it to pii-allow.json. Never write PII values into specs, decisions, memory, questions, reports or chat; the re-identification map (-MapOut) is only written outside the repository."
+        },
+        {
+            "id": "LBO-13",
+            "level": "must",
+            "text": "One workflow spec and one project folder per Logic App resource named in the LLD (e.g. P2F: logic-FMPetcSprOprSys-*, logic-petcbiztalksys-* ... each its own project); never one project per LLD when it spans several Logic Apps."
+        },
+        {
+            "id": "LBO-14",
+            "level": "should",
+            "text": "Workflow count (company guideline): plan 10-15 workflows per Logic App resource. This is guidance for designer, deployment and manageability, not a platform limit. When a plan puts more than 15 workflows in one Logic App, say so at Gate A and record an exception (justification, expected count, mitigation) as a DEC; the validator warns above 15."
+        }
+    ],
+    "templates": [
+        {
+            "id": "LBO-T-gateA",
+            "title": "Gate A summary",
+            "language": "text",
+            "lines": [
+                "LLD: <path> v<version>  Solution: <id>  Profile: <A|B>  Mode: create",
+                "Artifacts (<n>): <id - type - name>  (build order from CAPABILITY-MAP.md)",
+                "Capabilities: <n> COVERED / <n> PARTIAL / <n> GAP  -> GAP answers: <capability: existing asset id / new asset request / stub>",
+                "Reused shared assets: <artifact -> asset id (status)>",
+                "Existing targets (blocked): <list or none>",
+                "Open questions (answer or accept default): Q1 ... (default: ...)",
+                "ASSUMED-DEFAULT (signed off, approvals.json): <question id - value - approver> or none",
+                "Provisioning: <secrets, queues, RBAC, folders>",
+                "Approve to build?"
+            ]
+        },
+        {
+            "id": "LBO-T-report",
+            "title": "BUILD-REPORT.md",
+            "language": "markdown",
+            "lines": [
+                "# Build report - <solution.id> <name>",
+                "LLD: <path> v<version> (sha256 <hash>)  Skills: v<version>  Mode: create",
+                "## Delivered",
+                "| Artifact | Type | Builder | Output path | Validator |",
+                "## Traceability",
+                "| LLD step | Workflow | Action name | Status (OK / TODO / GAP) |",
+                "## TODO placeholders",
+                "## UNVERIFIED (PARTIAL/GAP capabilities, documentedUnverified catalog shapes)",
+                "## ASSUMED-DEFAULT",
+                "## You must provision",
+                "## Skill proposals raised",
+                "## Not done: deployment, runtime test in Azure, update of existing artifacts"
+            ]
+        }
+    ],
+    "checklist": [
+        {
+            "id": "LBO-CL-1",
+            "text": "Preflight done: integrity, grounding, resume check, target inspection"
+        },
+        {
+            "id": "LBO-CL-2",
+            "text": "solution.json + workflow spec(s) written; Get-CapabilityMap.ps1 exit 0; every GAP answered in gap-intake.json and captured with Add-AssetKnowledge.ps1"
+        },
+        {
+            "id": "LBO-CL-3",
+            "text": "Gate A approved with open questions answered or defaulted"
+        },
+        {
+            "id": "LBO-CL-4",
+            "text": "Artifacts built in plan order; no existing artifact touched"
+        },
+        {
+            "id": "LBO-CL-5",
+            "text": "validate-logicapp 0 errors for each Logic App project"
+        },
+        {
+            "id": "LBO-CL-6",
+            "text": "BUILD-REPORT.md written with traceability, TODO, UNVERIFIED, provisioning and SPs"
+        }
+    ],
+    "next": [
+        "quality-traceability-testing",
+        "quality-gates",
+        "platform-cicd-deployment"
+    ],
+    "notes": [
+        {
+            "at": "Extending",
+            "text": "To add a new artifact type or capability: add the id to capabilities.json (and the type to solution-spec.schema.json for a new artifact type), give the builder skill a contract { provides, modes, entrypoint? }, run tools/build/New-SkillsCatalogIndex.ps1. The orchestrator picks it up without edits."
+        },
+        {
+            "at": "Update mode",
+            "text": "Planned separately: inventory existing artifacts into an as-is spec, diff against the to-be spec, change plan gate, builders with mode 'update'. Until then contracts declare modes ['create'] only."
+        },
+        {
+            "at": "Relation to orchestration-sdlc",
+            "text": "The SDLC orchestrator owns BRD/HLD phases and release/operate; for an LLD input with new workflows it hands Phases 3-6 to this skill."
+        }
+    ]
+}

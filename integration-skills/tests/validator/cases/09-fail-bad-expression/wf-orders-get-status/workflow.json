@@ -1,0 +1,58 @@
+{
+  "definition": {
+    "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+    "contentVersion": "1.0.0.0",
+    "triggers": {
+      "manual": {
+        "type": "Request",
+        "kind": "Http",
+        "inputs": { "method": "POST", "schema": { "type": "object" } }
+      }
+    },
+    "actions": {
+      "Scope-Try": {
+        "type": "Scope",
+        "actions": {
+          "Compose_Valid": {
+            "type": "Compose",
+            "inputs": "@coalesce(triggerBody()?['it''s'], concat('a', 'b'), formatDateTime(utcNow(), 'yyyy-MM-dd'))"
+          },
+          "Compose_Unknown_Function": {
+            "type": "Compose",
+            "inputs": "@toUpperCase(triggerBody()?['name'])",
+            "runAfter": { "Compose_Valid": [ "SUCCEEDED" ] }
+          },
+          "Compose_Unbalanced": {
+            "type": "Compose",
+            "inputs": "prefix @{concat('a', triggerBody()?['id'])",
+            "runAfter": { "Compose_Unknown_Function": [ "SUCCEEDED" ] }
+          },
+          "Compose_Escaped_And_Plain_Text": {
+            "type": "Compose",
+            "inputs": "@@notAnExpression(), plain text with (parens and 'quotes",
+            "runAfter": { "Compose_Unbalanced": [ "SUCCEEDED" ] }
+          },
+          "Response_Success": {
+            "type": "Response",
+            "kind": "Http",
+            "inputs": { "statusCode": 200, "body": "@outputs('Compose_Valid')" },
+            "runAfter": { "Compose_Escaped_And_Plain_Text": [ "SUCCEEDED" ] }
+          }
+        }
+      },
+      "Scope-Catch": {
+        "type": "Scope",
+        "runAfter": { "Scope-Try": [ "FAILED", "TIMEDOUT" ] },
+        "actions": {
+          "Response_Error": {
+            "type": "Response",
+            "kind": "Http",
+            "inputs": { "statusCode": 500, "body": { "runId": "@{workflow()['run']['name']}" } }
+          }
+        }
+      }
+    },
+    "outputs": {}
+  },
+  "kind": "Stateful"
+}

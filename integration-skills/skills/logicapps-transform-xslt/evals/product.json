@@ -1,0 +1,100 @@
+{
+  "schemaVersion": 1,
+  "skill": "logicapps-transform-xslt",
+  "reviewStatus": "draft",
+  "cases": [
+    {
+      "id": "P01",
+      "mode": "agent",
+      "title": "Namespaced XML to target",
+      "rules": [
+        "XSL-01",
+        "XSL-03",
+        "XSL-04"
+      ],
+      "prompt": "Write XSLT map Orders-ERP-SalesOrder.xslt: source root Order in namespace urn:example:orders:v1 with child Id; target SalesOrder/Id.",
+      "graders": [
+        {
+          "id": "map-name",
+          "type": "file_exists",
+          "path": "Artifacts/Maps/Orders-ERP-SalesOrder.xslt",
+          "rule": "XSL-01"
+        },
+        {
+          "id": "well-formed",
+          "type": "xml_wellformed",
+          "path": "Artifacts/Maps/*.xslt",
+          "rule": "XSL-01"
+        },
+        {
+          "id": "real-namespace",
+          "type": "regex",
+          "path": "Artifacts/Maps/*.xslt",
+          "pattern": "xmlns:\\w+=\"urn:example:orders:v1\"",
+          "rule": "XSL-03"
+        },
+        {
+          "id": "no-document",
+          "type": "regex",
+          "path": "Artifacts/Maps/*.xslt",
+          "pattern": "document\\(",
+          "expect": "nomatch",
+          "rule": "XSL-04"
+        }
+      ]
+    },
+    {
+      "id": "P02",
+      "mode": "agent",
+      "title": "JSON input is wrapped before the transform",
+      "rules": [
+        "XSL-01",
+        "XSL-09"
+      ],
+      "prompt": "The trigger body is JSON. Transform it with Orders-ERP-SalesOrder.xslt in wf-orders-xslt.",
+      "graders": [
+        {
+          "id": "xml-json",
+          "type": "regex",
+          "path": "wf-*/workflow.json",
+          "pattern": "xml\\(json\\(",
+          "rule": "XSL-01"
+        },
+        {
+          "id": "transform-name",
+          "type": "json_path",
+          "path": "wf-*/workflow.json",
+          "jsonPath": "definition.**.actions",
+          "op": "keys_regex",
+          "value": "Transform",
+          "rule": "XSL-09"
+        }
+      ]
+    },
+    {
+      "id": "P03",
+      "mode": "agent",
+      "title": "Parameters passed from the workflow",
+      "rules": [
+        "XSL-07"
+      ],
+      "prompt": "The company code comes from app setting erpCompanyCode; pass it to the map as a parameter.",
+      "graders": [
+        {
+          "id": "xsl-param",
+          "type": "regex",
+          "path": "Artifacts/Maps/*.xslt",
+          "pattern": "<xsl:param\\b",
+          "rule": "XSL-07"
+        },
+        {
+          "id": "workflow-parameters",
+          "type": "regex",
+          "path": "wf-*/workflow.json",
+          "pattern": "\"transformOptions\"|\"parameters\"",
+          "rule": "XSL-07"
+        }
+      ]
+    }
+  ]
+}

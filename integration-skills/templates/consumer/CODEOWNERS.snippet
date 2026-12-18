@@ -1,0 +1,17 @@
+# Project repo CODEOWNERS (GitHub reads .github/CODEOWNERS or CODEOWNERS). Replace the handles.
+# Governed files: only skill owners may approve changes (Sync-Skills PRs).
+/.github/skills/                              @your-org/skill-owners
+/.github/agents/                              @your-org/skill-owners
+/.github/instructions/                        @your-org/skill-owners
+/.github/prompts/                             @your-org/skill-owners
+/.github/hooks/                               @your-org/skill-owners
+/.github/skills-manifest.json                 @your-org/skill-owners
+/.github/.skills-lock.json                    @your-org/skill-owners
+/.github/copilot-instructions.md              @your-org/skill-owners
+/.github/workflows/                           @your-org/skill-owners
+/pipelines/scripts/Sync-Skills.ps1            @your-org/skill-owners
+/.vscode/settings.json                        @your-org/skill-owners
+/CODEOWNERS                                   @your-org/skill-owners
+# Decision approvers: approved-by in decisions.md must be one of these (Invoke-DecisionReconciliation.ps1 checks it).
+/docs/integrations/                           @your-org/integration-approvers
+/docs/integrations/*/lld/                     @your-org/integration-approvers

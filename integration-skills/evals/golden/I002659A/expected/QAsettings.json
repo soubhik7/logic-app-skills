@@ -1,0 +1,167 @@
+[
+    {
+        "name":  "LogicAppName",
+        "value":  "logic-lucernex-\u003cenv\u003e-eu2-01",
+        "slotSetting":  false
+    },
+    {
+        "name":  "severityInfo",
+        "value":  "Information",
+        "slotSetting":  false
+    },
+    {
+        "name":  "severityWarning",
+        "value":  "Warning",
+        "slotSetting":  false
+    },
+    {
+        "name":  "severityError",
+        "value":  "Error",
+        "slotSetting":  false
+    },
+    {
+        "name":  "Lucernex-InboundFolder",
+        "value":  "/Inbound",
+        "slotSetting":  false
+    },
+    {
+        "name":  "Lucernex-ArchiveFolder",
+        "value":  "/Archive",
+        "slotSetting":  false
+    },
+    {
+        "name":  "Lucernex-AllowedFileExtension",
+        "value":  ".pgp",
+        "slotSetting":  false
+    },
+    {
+        "name":  "Lucernex-MaxFileSizeBytes",
+        "value":  "1048576",
+        "slotSetting":  false
+    },
+    {
+        "name":  "Lucernex-SystemInstanceAllowed",
+        "value":  "BAU,SIT,SIT2",
+        "slotSetting":  false
+    },
+    {
+        "name":  "Lucernex-RouteEnabled",
+        "value":  "\u003cTODO:route_enabled flag value per env (LLD s.19)\u003e",
+        "slotSetting":  false
+    },
+    {
+        "name":  "Lucernex-TargetQueue",
+        "value":  "sbq-lucernexjournalentry-lucernextosolace-\u003cenv\u003e",
+        "slotSetting":  false
+    },
+    {
+        "name":  "Lucernex-SourceQueue",
+        "value":  "sbq-lucernexjournalentry-lucernextosolace-\u003cenv\u003e",
+        "slotSetting":  false
+    },
+    {
+        "name":  "Lucernex-MediaType",
+        "value":  "application/xml",
+        "slotSetting":  false
+    },
+    {
+        "name":  "Lucernex-NextBusinessAppName",
+        "value":  "Solace",
+        "slotSetting":  false
+    },
+    {
+        "name":  "Lucernex-PrevBusinessAppName",
+        "value":  "Lucernex",
+        "slotSetting":  false
+    },
+    {
+        "name":  "Lucernex-PrevTechAppName",
+        "value":  "Mars SFTP",
+        "slotSetting":  false
+    },
+    {
+        "name":  "Lucernex-currentBusinessAppName",
+        "value":  "\u003cTODO:current business application name for the logger\u003e",
+        "slotSetting":  false
+    },
+    {
+        "name":  "Lucernex-Region",
+        "value":  "\u003cTODO:logger region\u003e",
+        "slotSetting":  false
+    },
+    {
+        "name":  "Lucernex-ServerName",
+        "value":  "\u003cTODO:logger server name\u003e",
+        "slotSetting":  false
+    },
+    {
+        "name":  "PGP-ApimBaseUrl",
+        "value":  "\u003cTODO:PGP crypto API base URL (asset.pgp-crypto-api)\u003e",
+        "slotSetting":  false
+    },
+    {
+        "name":  "PGP-PrivateKeySecretName",
+        "value":  "Finance-Lucernex-JournalEntry-PGPPrivateKeypasscode",
+        "slotSetting":  false
+    },
+    {
+        "name":  "PGP-PassphraseSecretName",
+        "value":  "lucernexjournalentry-PGPPrivateKeypassword",
+        "slotSetting":  false
+    },
+    {
+        "name":  "BAI-LookupBaseUrl",
+        "value":  "\u003cTODO:BAI Enterprise Lookup Service base URL (LLD 4.2 row 7, Confluence link only)\u003e",
+        "slotSetting":  false
+    },
+    {
+        "name":  "Solace-BaseUrl",
+        "value":  "https://glb-cus-saz-use2-test01.internal-messaging.effem.com:9443",
+        "slotSetting":  false
+    },
+    {
+        "name":  "Solace-TopicPrefix",
+        "value":  "/fin/afc/s4shared/journalentry/1000/created/v1/live/lucernex",
+        "slotSetting":  false
+    },
+    {
+        "name":  "Solace-Username",
+        "value":  "\u003cTODO:Solace basic-auth user\u003e",
+        "slotSetting":  false
+    },
+    {
+        "name":  "environment",
+        "value":  "QA",
+        "slotSetting":  false
+    },
+    {
+        "name":  "serviceBus_connectionString",
+        "value":  "@Microsoft.KeyVault(SecretUri=\u003cTODO:kv-uri-for-serviceBus_connectionString\u003e)",
+        "slotSetting":  false
+    },
+    {
+        "name":  "Sftp_connectionString",
+        "value":  "@Microsoft.KeyVault(SecretUri=\u003cTODO:kv-uri-for-Sftp_connectionString\u003e)",
+        "slotSetting":  false
+    },
+    {
+        "name":  "loggerApimURL",
+        "value":  "@Microsoft.KeyVault(SecretUri=\u003cTODO:kv-uri-for-loggerApimURL\u003e)",
+        "slotSetting":  false
+    },
+    {
+        "name":  "loggerApim_subscriptionKey",
+        "value":  "@Microsoft.KeyVault(SecretUri=\u003cTODO:kv-uri-for-loggerApim_subscriptionKey\u003e)",
+        "slotSetting":  false
+    },
+    {
+        "name":  "BAI-SubscriptionKey",
+        "value":  "@Microsoft.KeyVault(SecretUri=\u003cTODO:kv-uri-for-BAI-SubscriptionKey\u003e)",
+        "slotSetting":  false
+    },
+    {
+        "name":  "Solace-Password",
+        "value":  "@Microsoft.KeyVault(SecretUri=\u003cTODO:kv-uri-for-Solace-Password\u003e)",
+        "slotSetting":  false
+    }
+]

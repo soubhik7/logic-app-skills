@@ -1,0 +1,660 @@
+/**
+ * In-memory model of a Logic Apps Standard workflow.json and the edits the builder makes to it.
+ *
+ * Containers — the places a step can be added — are addressed by a string id:
+ *   "$root"              definition.actions
+ *   "<Action>"           <Action>.actions          (Scope, Foreach, Until, and the TRUE branch of an If)
+ *   "<Action>#else"      <Action>.else.actions     (If)
+ *   "<Action>#case:<c>"  <Action>.cases[c].actions (Switch)
+ *   "<Action>#default"   <Action>.default.actions  (Switch)
+ * Action names are unique across the whole workflow (standard.naming.actions), so an action name
+ * is enough to find its container.
+ *
+ * runAfter wiring follows skill rule GEN-06: the first action in a container runs after {}, every
+ * later one after its predecessor; a step appended to a container whose success chain ends in a
+ * Response/Terminate is inserted BEFORE that terminal action.
+ */
+
+export type Json = null | boolean | number | string | Json[] | { [k: string]: Json };
+export type JsonObject = { [k: string]: Json };
+export type RunAfter = Record<string, string[]>;
+
+export interface WorkflowDoc {
+    definition: JsonObject;
+    kind: string;
+}
+
+export const ROOT = '$root';
+export const RUN_AFTER_STATUSES = ['SUCCEEDED', 'FAILED', 'SKIPPED', 'TIMEDOUT'];
+const TERMINAL_TYPES = new Set(['response', 'terminate']);
+const NAME_MAX = 80;
+
+export interface ContainerInfo {
+    id: string;
+    label: string;
+    depth: number;
+    /** Action that owns the container (undefined for $root). */
+    owner?: string;
+    ownerType?: string;
+    /** Names of the actions directly in this container, in execution order. */
+    actions: string[];
+    /** Ends of parallel branches still open (≥ 2): the next appended step joins them. */
+    openEnds?: string[];
+}
+
+/** Where a new action goes relative to its siblings (pattern P1 fan-out / fan-in). */
+export type PlacementMode = 'append' | 'after' | 'parallel' | 'join';
+export interface Placement { mode: PlacementMode; with: string[] }
+
+export interface ActionLocation {
+    name: string;
+    containerId: string;
+    action: JsonObject;
+    siblings: JsonObject;
+}
+
+export function emptyWorkflow(kind = 'Stateful'): WorkflowDoc {
+    return {
+        definition: {
+            $schema: 'https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#',
+            contentVersion: '1.0.0.0',
+            actions: {},
+            outputs: {},
+            triggers: {},
+        },
+        kind,
+    };
+}
+
+export function isObject(v: unknown): v is JsonObject {
+    return !!v && typeof v === 'object' && !Array.isArray(v);
+}
+
+export function clone<T>(v: T): T {
+    return JSON.parse(JSON.stringify(v)) as T;
+}
+
+/** Makes a valid, readable action name: Verb_Noun_With_Underscores, no . ' ", at most 80 chars. */
+export function sanitizeName(raw: string): string {
+    let n = String(raw ?? '').trim()
+        .replace(/[.'"]/g, '')
+        .replace(/\s+/g, '_')
+        .replace(/[^A-Za-z0-9_\-()]/g, '_')
+        .replace(/_+/g, '_')
+        .replace(/^_+|_+$/g, '');
+    if (!n) { n = 'Action'; }
+    return n.slice(0, NAME_MAX);
+}
+
+function actionsOf(def: JsonObject): JsonObject {
+    if (!isObject(def.actions)) { def.actions = {}; }
+    return def.actions as JsonObject;
+}
+
+export function triggersOf(def: JsonObject): JsonObject {
+    if (!isObject(def.triggers)) { def.triggers = {}; }
+    return def.triggers as JsonObject;
+}
+
+/** The child containers an action owns, as [containerId, actionsObject, label] (creating none). */
+function childContainers(name: string, action: JsonObject): Array<[string, JsonObject, string]> {
+    const out: Array<[string, JsonObject, string]> = [];
+    const type = String(action.type ?? '').toLowerCase();
+    if (type === 'if') {
+        out.push([name, isObject(action.actions) ? action.actions : {}, `${name} ▸ True`]);
+        const elseBlock = isObject(action.else) ? action.else : undefined;
+        out.push([`${name}#else`, elseBlock && isObject(elseBlock.actions) ? elseBlock.actions : {}, `${name} ▸ False`]);
+    } else if (type === 'switch') {
+        const cases = isObject(action.cases) ? action.cases : {};
+        for (const [c, body] of Object.entries(cases)) {
+            out.push([`${name}#case:${c}`, isObject(body) && isObject(body.actions) ? body.actions : {}, `${name} ▸ ${c}`]);
+        }
+        const def = isObject(action.default) ? action.default : undefined;
+        out.push([`${name}#default`, def && isObject(def.actions) ? def.actions : {}, `${name} ▸ Default`]);
+    } else if (type === 'scope' || type === 'foreach' || type === 'until' || isObject(action.actions)) {
+        out.push([name, isObject(action.actions) ? action.actions : {}, name]);
+    }
+    return out;
+}
+
+export function isContainerType(type: string): boolean {
+    return ['scope', 'foreach', 'until', 'if', 'switch'].includes(type.toLowerCase());
+}
+
+/** Visits every action: (name, action, containerId, siblings, depth). */
+export function walkActions(def: JsonObject, visit: (name: string, action: JsonObject, containerId: string, siblings: JsonObject, depth: number) => void): void {
+    const recurse = (actions: JsonObject, containerId: string, depth: number) => {
+        for (const [name, a] of Object.entries(actions)) {
+            if (!isObject(a)) { continue; }
+            visit(name, a, containerId, actions, depth);
+            for (const [cid, child] of childContainers(name, a)) { recurse(child, cid, depth + 1); }
+        }
+    };
+    recurse(actionsOf(def), ROOT, 0);
+}
+
+export function allActionNames(def: JsonObject): string[] {
+    const names: string[] = [];
+    walkActions(def, n => names.push(n));
+    return names;
+}
+
+export function findAction(def: JsonObject, name: string): ActionLocation | undefined {
+    let found: ActionLocation | undefined;
+    walkActions(def, (n, a, cid, siblings) => {
+        if (!found && n === name) { found = { name: n, containerId: cid, action: a, siblings }; }
+    });
+    return found;
+}
+
+/** Returns the actions object for a container id, creating the else/case/default block when needed. */
+export function getContainer(def: JsonObject, containerId: string, create = true): JsonObject | undefined {
+    if (!containerId || containerId === ROOT) { return actionsOf(def); }
+    const hash = containerId.indexOf('#');
+    const owner = hash >= 0 ? containerId.slice(0, hash) : containerId;
+    const branch = hash >= 0 ? containerId.slice(hash + 1) : '';
+    const loc = findAction(def, owner);
+    if (!loc) { return undefined; }
+    const a = loc.action;
+    const type = String(a.type ?? '').toLowerCase();
+    if (!branch) {
+        if (!isContainerType(type) && !isObject(a.actions)) { return undefined; }
+        if (!isObject(a.actions)) { if (!create) { return undefined; } a.actions = {}; }
+        return a.actions as JsonObject;
+    }
+    if (branch === 'else' && type === 'if') {
+        if (!isObject(a.else)) { if (!create) { return undefined; } a.else = { actions: {} }; }
+        const e = a.else as JsonObject;
+        if (!isObject(e.actions)) { e.actions = {}; }
+        return e.actions as JsonObject;
+    }
+    if (branch === 'default' && type === 'switch') {
+        if (!isObject(a.default)) { if (!create) { return undefined; } a.default = { actions: {} }; }
+        const d = a.default as JsonObject;
+        if (!isObject(d.actions)) { d.actions = {}; }
+        return d.actions as JsonObject;
+    }
+    if (branch.startsWith('case:') && type === 'switch') {
+        const c = branch.slice(5);
+        if (!isObject(a.cases)) { if (!create) { return undefined; } a.cases = {}; }
+        const cases = a.cases as JsonObject;
+        if (!isObject(cases[c])) { if (!create) { return undefined; } cases[c] = { case: c, actions: {} }; }
+        const body = cases[c] as JsonObject;
+        if (!isObject(body.actions)) { body.actions = {}; }
+        return body.actions as JsonObject;
+    }
+    return undefined;
+}
+
+function runAfterOf(a: JsonObject): RunAfter {
+    return isObject(a.runAfter) ? (a.runAfter as unknown as RunAfter) : {};
+}
+
+function hasSuccess(statuses: unknown): boolean {
+    return Array.isArray(statuses) && statuses.some(s => String(s).toUpperCase() === 'SUCCEEDED');
+}
+
+/** Sibling names in execution order: topological over runAfter, ties broken by insertion order. */
+export function orderSiblings(siblings: JsonObject): string[] {
+    const names = Object.keys(siblings).filter(n => isObject(siblings[n]));
+    const indeg = new Map<string, number>();
+    const succ = new Map<string, string[]>();
+    for (const n of names) { indeg.set(n, 0); succ.set(n, []); }
+    for (const n of names) {
+        for (const p of Object.keys(runAfterOf(siblings[n] as JsonObject))) {
+            if (!indeg.has(p)) { continue; }
+            indeg.set(n, (indeg.get(n) ?? 0) + 1);
+            succ.get(p)!.push(n);
+        }
+    }
+    const order: string[] = [];
+    const ready = names.filter(n => indeg.get(n) === 0);
+    const pos = new Map(names.map((n, i) => [n, i]));
+    while (ready.length) {
+        ready.sort((a, b) => pos.get(a)! - pos.get(b)!);
+        const n = ready.shift()!;
+        order.push(n);
+        for (const s of succ.get(n)!) {
+            indeg.set(s, indeg.get(s)! - 1);
+            if (indeg.get(s) === 0) { ready.push(s); }
+        }
+    }
+    // Cycles: append whatever is left in insertion order so nothing disappears from the view.
+    for (const n of names) { if (!order.includes(n)) { order.push(n); } }
+    return order;
+}
+
+/**
+ * The last action on the container's success chain: start from actions that run after nothing and
+ * follow SUCCEEDED edges. Error branches (Catch runs after Try FAILED) are not on the chain.
+ */
+export function successTail(siblings: JsonObject): string | undefined {
+    const order = orderSiblings(siblings);
+    if (order.length === 0) { return undefined; }
+    const onChain = new Set<string>();
+    for (const n of order) {
+        const ra = runAfterOf(siblings[n] as JsonObject);
+        const preds = Object.keys(ra).filter(p => p in siblings);
+        if (preds.length === 0) { onChain.add(n); continue; }
+        if (preds.some(p => onChain.has(p) && hasSuccess(ra[p]))) { onChain.add(n); }
+    }
+    let tail: string | undefined;
+    for (const n of order) {
+        if (!onChain.has(n)) { continue; }
+        const hasSuccessor = order.some(m => {
+            const ra = runAfterOf(siblings[m] as JsonObject);
+            return onChain.has(m) && m !== n && hasSuccess(ra[n]);
+        });
+        if (!hasSuccessor) { tail = n; }
+    }
+    return tail ?? order[order.length - 1];
+}
+
+export function listContainers(def: JsonObject): ContainerInfo[] {
+    const info = (siblings: JsonObject) => {
+        const ends = successEnds(siblings);
+        return { actions: orderSiblings(siblings), ...(ends.length > 1 ? { openEnds: ends } : {}) };
+    };
+    const out: ContainerInfo[] = [{ id: ROOT, label: 'Workflow (top level)', depth: 0, ...info(actionsOf(def)) }];
+    walkActions(def, (name, a, _cid, _s, depth) => {
+        for (const [cid, child, label] of childContainers(name, a)) {
+            out.push({ id: cid, label, depth: depth + 1, owner: name, ownerType: String(a.type ?? ''), ...info(child) });
+        }
+    });
+    return out;
+}
+
+/**
+ * Every end of the success chain: actions reached on success (or starting the container) that no
+ * other action follows on success. One end = a sequence; several = parallel branches still open.
+ * Actions that only run on failure (a Catch scope) are not on the success chain.
+ */
+export function successEnds(siblings: JsonObject): string[] {
+    const order = orderSiblings(siblings);
+    const onChain = new Set<string>();
+    for (const n of order) {
+        const ra = runAfterOf(siblings[n] as JsonObject);
+        const preds = Object.keys(ra).filter(p => p in siblings);
+        if (preds.length === 0 || preds.some(p => onChain.has(p) && hasSuccess(ra[p]))) { onChain.add(n); }
+    }
+    return order.filter(n => onChain.has(n) && !order.some(m => m !== n && onChain.has(m) && hasSuccess(runAfterOf(siblings[m] as JsonObject)[n])));
+}
+
+/** All siblings `name` runs after, directly or through other siblings (any status). */
+export function ancestorsOf(siblings: JsonObject, name: string): Set<string> {
+    const seen = new Set<string>();
+    const stack = [name];
+    while (stack.length) {
+        const n = stack.pop()!;
+        const a = siblings[n];
+        if (!isObject(a)) { continue; }
+        for (const p of Object.keys(runAfterOf(a))) {
+            if (p in siblings && !seen.has(p)) { seen.add(p); stack.push(p); }
+        }
+    }
+    return seen;
+}
+
+/** Makes `name` unique across the workflow by suffixing _2, _3… */
+export function uniqueName(def: JsonObject, name: string, ignore?: string): string {
+    const taken = new Set(allActionNames(def).filter(n => n !== ignore));
+    for (const t of Object.keys(triggersOf(def))) { if (t !== ignore) { taken.add(t); } }
+    if (!taken.has(name)) { return name; }
+    for (let i = 2; i < 1000; i++) {
+        const suffix = `_${i}`;
+        const candidate = name.slice(0, NAME_MAX - suffix.length) + suffix;
+        if (!taken.has(candidate)) { return candidate; }
+    }
+    return `${name.slice(0, NAME_MAX - 9)}_${Date.now().toString(36)}`;
+}
+
+function normalizeRunAfter(raw: unknown, siblings: JsonObject, self: string): RunAfter | undefined {
+    if (!isObject(raw)) { return undefined; }
+    const out: RunAfter = {};
+    for (const [k, v] of Object.entries(raw)) {
+        if (k === self || !(k in siblings)) { continue; }
+        const statuses = (Array.isArray(v) ? v : [v]).map(s => String(s).toUpperCase()).filter(s => RUN_AFTER_STATUSES.includes(s));
+        out[k] = statuses.length ? statuses : ['SUCCEEDED'];
+    }
+    return Object.keys(out).length ? out : undefined;
+}
+
+export interface InsertResult {
+    name: string;
+    containerId: string;
+    runAfter: RunAfter;
+    /** Human-readable notes about wiring decisions (shown in the decision log). */
+    notes: string[];
+}
+
+/**
+ * Adds an action to a container.
+ *  - `runAfterHint` (from the recommendation) is honoured when every key is a sibling; a successor
+ *    that already ran after that predecessor on success is re-pointed to the new action, so the
+ *    step is INSERTED rather than forking a parallel branch.
+ *  - otherwise the action is appended after the container's success tail, or inserted before the
+ *    tail when the tail is a Response/Terminate.
+ */
+/**
+ * Adds an action to a container and wires runAfter (GEN-06):
+ *  - append (default): after the end of the success chain, before a trailing Response/Terminate;
+ *    when parallel branches are open, the new action joins all of them (fan-in);
+ *  - after X: inserted right after X — X's success successors now run after the new action;
+ *  - parallel with X: same runAfter as X, nothing re-wired — a new branch beside X (P1 fan-out);
+ *  - join A, B…: runs after all of them on success; a Response/Terminate that followed one of
+ *    them now follows the join.
+ * An explicit runAfter (e.g. FAILED/TIMEDOUT) without a placement keeps the "after" behaviour.
+ */
+export function insertAction(doc: WorkflowDoc, containerId: string, rawName: string, action: JsonObject, runAfterHint?: unknown, placement?: Placement): InsertResult {
+    const def = doc.definition;
+    const notes: string[] = [];
+    let cid = containerId || ROOT;
+    let siblings = getContainer(def, cid);
+    if (!siblings) {
+        notes.push(`Container "${cid}" not found; added at the top level.`);
+        cid = ROOT;
+        siblings = getContainer(def, ROOT)!;
+    }
+    const name = uniqueName(def, sanitizeName(rawName));
+    if (name !== rawName) { notes.push(`Named "${name}" (requested "${rawName}").`); }
+    const a = clone(action);
+    delete a.runAfter;
+    const anchors = (placement?.with ?? []).filter(x => x !== name && x in siblings && isObject(siblings[x]));
+
+    if (placement?.mode === 'parallel' && anchors.length) {
+        const runAfter = clone(runAfterOf(siblings[anchors[0]] as JsonObject));
+        notes.push(`Runs in parallel with "${anchors[0]}" (same runAfter — pattern P1).`);
+        a.runAfter = runAfter as unknown as Json;
+        siblings[name] = orderKeys(a);
+        return { name, containerId: cid, runAfter, notes };
+    }
+    if (placement?.mode === 'join' && anchors.length) {
+        const runAfter: RunAfter = Object.fromEntries(anchors.map(x => [x, ['SUCCEEDED']]));
+        for (const [sib, sa] of Object.entries(siblings)) {
+            if (!isObject(sa) || !TERMINAL_TYPES.has(String(sa.type ?? '').toLowerCase())) { continue; }
+            const ra = runAfterOf(sa);
+            if (anchors.some(x => hasSuccess(ra[x]))) {
+                sa.runAfter = { [name]: ['SUCCEEDED'] };
+                notes.push(`"${sib}" now runs after "${name}" (${sa.type} stays last).`);
+            }
+        }
+        notes.push(`Joins ${anchors.map(x => `"${x}"`).join(' + ')} (fan-in — pattern P1).`);
+        a.runAfter = runAfter as unknown as Json;
+        siblings[name] = orderKeys(a);
+        return { name, containerId: cid, runAfter, notes };
+    }
+    const hint = placement?.mode === 'after' && anchors.length && !isObject(runAfterHint) ? { [anchors[0]]: ['SUCCEEDED'] } : runAfterHint;
+
+    let runAfter = normalizeRunAfter(hint, siblings, name);
+    if (runAfter) {
+        // Re-point success successors of the chosen predecessors to the new action (insertion).
+        for (const [pred, statuses] of Object.entries(runAfter)) {
+            if (!statuses.includes('SUCCEEDED')) { continue; }
+            for (const [sib, sa] of Object.entries(siblings)) {
+                if (!isObject(sa)) { continue; }
+                const ra = runAfterOf(sa);
+                if (sib !== name && hasSuccess(ra[pred])) {
+                    const moved = ra[pred];
+                    delete ra[pred];
+                    ra[name] = moved;
+                    sa.runAfter = ra as unknown as Json;
+                    notes.push(`"${sib}" now runs after "${name}".`);
+                }
+            }
+        }
+    } else {
+        const ends = successEnds(siblings);
+        const open = ends.filter(e => !TERMINAL_TYPES.has(String((siblings[e] as JsonObject).type ?? '').toLowerCase()));
+        const tail = open.length > 1 ? undefined : successTail(siblings);
+        if (open.length > 1) {
+            // Parallel branches are open: the next step waits for all of them.
+            runAfter = Object.fromEntries(open.map(e => [e, ['SUCCEEDED']]));
+            notes.push(`Joins the parallel branches ${open.map(e => `"${e}"`).join(' + ')}.`);
+            for (const e of ends.filter(x => !open.includes(x))) {
+                (siblings[e] as JsonObject).runAfter = { [name]: ['SUCCEEDED'] };
+                notes.push(`Inserted before "${e}" (it stays last).`);
+            }
+        } else if (!tail) {
+            runAfter = {};
+        } else {
+            const tailAction = siblings[tail] as JsonObject;
+            const tailType = String(tailAction.type ?? '').toLowerCase();
+            if (TERMINAL_TYPES.has(tailType)) {
+                runAfter = clone(runAfterOf(tailAction));
+                tailAction.runAfter = { [name]: ['SUCCEEDED'] };
+                notes.push(`Inserted before "${tail}" (${tailAction.type} stays last).`);
+            } else {
+                runAfter = { [tail]: ['SUCCEEDED'] };
+            }
+        }
+    }
+    a.runAfter = runAfter as unknown as Json;
+    siblings[name] = orderKeys(a);
+    return { name, containerId: cid, runAfter, notes };
+}
+
+/** Replaces an existing action's body, keeping its runAfter and (unless given) its child actions. */
+export function updateAction(doc: WorkflowDoc, name: string, action: JsonObject): boolean {
+    const loc = findAction(doc.definition, name);
+    if (!loc) { return false; }
+    const next = clone(action);
+    next.runAfter = loc.action.runAfter ?? {};
+    for (const k of ['actions', 'else', 'cases', 'default']) {
+        if (next[k] === undefined && loc.action[k] !== undefined) { next[k] = loc.action[k]; }
+    }
+    loc.siblings[name] = orderKeys(next);
+    return true;
+}
+
+/** Removes an action; its successors inherit its runAfter so the chain stays connected. */
+export function removeAction(doc: WorkflowDoc, name: string): boolean {
+    const loc = findAction(doc.definition, name);
+    if (!loc) { return false; }
+    const inherited = runAfterOf(loc.action);
+    delete loc.siblings[name];
+    for (const sa of Object.values(loc.siblings)) {
+        if (!isObject(sa)) { continue; }
+        const ra = runAfterOf(sa);
+        if (!(name in ra)) { continue; }
+        delete ra[name];
+        for (const [p, st] of Object.entries(inherited)) { if (!(p in ra)) { ra[p] = st; } }
+        sa.runAfter = ra as unknown as Json;
+    }
+    return true;
+}
+
+const REF_FUNCTIONS = ['actions', 'body', 'outputs', 'result', 'items', 'iterationIndexes', 'actionBody', 'actionOutputs'];
+
+function mapStrings(v: Json, f: (s: string) => string): Json {
+    if (typeof v === 'string') { return f(v); }
+    if (Array.isArray(v)) { return v.map(x => mapStrings(x, f)); }
+    if (isObject(v)) { for (const k of Object.keys(v)) { v[k] = mapStrings(v[k], f); } }
+    return v;
+}
+
+/**
+ * Renames an action and every reference to it: sibling runAfter keys and expressions such as
+ * body('Old') or items('Old'). Keeps the sibling order. Returns the final (sanitised, unique) name.
+ */
+export function renameAction(doc: WorkflowDoc, oldName: string, rawNew: string): string {
+    const loc = findAction(doc.definition, oldName);
+    if (!loc) { throw new Error(`"${oldName}" not found`); }
+    const name = uniqueName(doc.definition, sanitizeName(rawNew), oldName);
+    if (name === oldName) { return name; }
+    const entries = Object.entries(loc.siblings);
+    for (const k of Object.keys(loc.siblings)) { delete loc.siblings[k]; }
+    for (const [k, v] of entries) { loc.siblings[k === oldName ? name : k] = v; }
+    for (const sa of Object.values(loc.siblings)) {
+        if (!isObject(sa) || !isObject(sa.runAfter) || !(oldName in sa.runAfter)) { continue; }
+        sa.runAfter = Object.fromEntries(Object.entries(sa.runAfter).map(([k, v]) => [k === oldName ? name : k, v]));
+    }
+    const esc = oldName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const rx = new RegExp(`\\b(${REF_FUNCTIONS.join('|')})(\\(\\s*')${esc}('\\s*\\))`, 'g');
+    mapStrings(doc.definition, s => (s.includes(oldName) ? s.replace(rx, `$1$2${name}$3`) : s));
+    return name;
+}
+
+/** Sets THE trigger (a workflow has exactly one — TRG-01). Returns the final trigger name. */
+export function setTrigger(doc: WorkflowDoc, rawName: string, trigger: JsonObject): string {
+    const def = doc.definition;
+    const name = uniqueName(def, sanitizeName(rawName), Object.keys(triggersOf(def))[0]);
+    const t = clone(trigger);
+    delete t.runAfter;
+    def.triggers = { [name]: orderKeys(t) };
+    return name;
+}
+
+export function removeTrigger(doc: WorkflowDoc): void {
+    doc.definition.triggers = {};
+}
+
+export function triggerName(doc: WorkflowDoc): string | undefined {
+    return Object.keys(triggersOf(doc.definition))[0];
+}
+
+const KEY_ORDER = ['type', 'kind', 'inputs', 'expression', 'foreach', 'actions', 'else', 'cases', 'default', 'limit', 'recurrence', 'splitOn', 'conditions', 'runAfter', 'runtimeConfiguration', 'operationOptions', 'trackedProperties'];
+
+/** Key order used by the generator (5i): type, inputs, runAfter, runtimeConfiguration; others after. */
+export function orderKeys(a: JsonObject): JsonObject {
+    const out: JsonObject = {};
+    for (const k of KEY_ORDER) { if (a[k] !== undefined) { out[k] = a[k]; } }
+    for (const k of Object.keys(a)) { if (out[k] === undefined && a[k] !== undefined) { out[k] = a[k]; } }
+    return out;
+}
+
+/** workflow.json text: 4-space indent (generator step 5i). */
+export function serializeWorkflow(doc: WorkflowDoc): string {
+    return JSON.stringify({ definition: doc.definition, kind: doc.kind }, null, 4) + '\n';
+}
+
+function parseJsonText(text: string): unknown {
+    try { return JSON.parse(text); } catch (e) { throw new Error(`Not valid JSON: ${(e as Error).message}`); }
+}
+
+/** Names used more than once across the trigger and all actions (they must be unique). */
+export function duplicateNames(def: JsonObject): string[] {
+    const seen = new Set<string>();
+    const dup = new Set<string>();
+    for (const n of [...Object.keys(triggersOf(def)), ...allActionNames(def)]) { if (seen.has(n)) { dup.add(n); } seen.add(n); }
+    return [...dup];
+}
+
+/**
+ * Pasted workflow text → a checked workflow: a full workflow.json ({ definition, kind }) or just its
+ * definition. Every trigger and action needs a "type", names must be unique, at most one trigger.
+ */
+export function parseWorkflowText(text: string, fallbackKind = 'Stateful'): WorkflowDoc {
+    const raw = parseJsonText(text);
+    if (!isObject(raw)) { throw new Error('The workflow JSON must be an object'); }
+    const def = isObject(raw.definition) ? raw.definition : isObject(raw.actions) || isObject(raw.triggers) ? raw : undefined;
+    if (!def) { throw new Error('No workflow definition found — paste workflow.json ({ "definition": …, "kind": … }) or its "definition"'); }
+    const doc: WorkflowDoc = { definition: clone(def), kind: isObject(raw.definition) && typeof raw.kind === 'string' && raw.kind ? raw.kind : fallbackKind };
+    const triggers = triggersOf(doc.definition);
+    actionsOf(doc.definition);
+    if (Object.keys(triggers).length > 1) { throw new Error(`A workflow has exactly one trigger (TRG-01) — found ${Object.keys(triggers).join(', ')}`); }
+    const bad: string[] = [];
+    for (const [n, t] of Object.entries(triggers)) { if (!isObject(t) || typeof t.type !== 'string') { bad.push(`trigger "${n}"`); } }
+    const checkActions = (acts: unknown) => {
+        if (!isObject(acts)) { return; }
+        for (const [n, a] of Object.entries(acts)) {
+            if (!isObject(a) || typeof a.type !== 'string') { bad.push(`action "${n}"`); continue; }
+            for (const [, child] of childContainers(n, a)) { checkActions(child); }
+        }
+    };
+    checkActions(doc.definition.actions);
+    if (bad.length) { throw new Error(`Every trigger and action needs a "type" — missing in ${bad.slice(0, 5).join(', ')}`); }
+    const dup = duplicateNames(doc.definition);
+    if (dup.length) { throw new Error(`Names must be unique across the workflow — used twice: ${dup.slice(0, 5).join(', ')}`); }
+    return doc;
+}
+
+/**
+ * Pasted action text → named definitions: one definition ({ "type": … }, named by `name`), actions
+ * by name ({ "A": { "type": … }, "B": … }), or a designer code-view copy without the outer braces.
+ */
+export function parseNodesText(text: string, name?: string): Array<{ name: string; definition: JsonObject }> {
+    const t = text.trim();
+    let raw: unknown;
+    try { raw = JSON.parse(t); } catch (e) {
+        try { raw = JSON.parse(`{${t.replace(/,\s*$/, '')}}`); } catch { throw new Error(`Not valid JSON: ${(e as Error).message}`); }
+    }
+    if (!isObject(raw)) { throw new Error('Paste an action object'); }
+    if (typeof raw.type === 'string') {
+        if (!name?.trim()) { throw new Error('Give the action a name (or paste it as { "Name": { "type": … } })'); }
+        return [{ name: name.trim(), definition: raw }];
+    }
+    const out = Object.entries(raw).filter((e): e is [string, JsonObject] => isObject(e[1]) && typeof e[1].type === 'string').map(([n, d]) => ({ name: n, definition: d }));
+    if (!out.length || out.length !== Object.keys(raw).length) { throw new Error('Paste one action ({ "type": … }) or actions by name ({ "Name": { "type": … } })'); }
+    return out;
+}
+
+/** Default container for the next step: the top-level Try scope when there is one. */
+export function defaultCursor(doc: WorkflowDoc): string {
+    const actions = actionsOf(doc.definition);
+    for (const n of ['Try', 'Scope-Try', 'Scope_Try']) {
+        if (isObject(actions[n])) { return n; }
+    }
+    return ROOT;
+}
+
+// ── Scanning helpers (used for the report, validation and recommendation post-processing) ──
+
+export function collectStrings(v: unknown, out: string[] = []): string[] {
+    if (typeof v === 'string') { out.push(v); }
+    else if (Array.isArray(v)) { for (const x of v) { collectStrings(x, out); } }
+    else if (isObject(v)) { for (const [k, x] of Object.entries(v)) { out.push(k); collectStrings(x, out); } }
+    return out;
+}
+
+export function findTodos(v: unknown): string[] {
+    const set = new Set<string>();
+    for (const s of collectStrings(v)) {
+        for (const m of s.matchAll(/<TODO:[^>]*>/g)) { set.add(m[0]); }
+    }
+    return Array.from(set);
+}
+
+export function findAppSettings(v: unknown): string[] {
+    const set = new Set<string>();
+    for (const s of collectStrings(v)) {
+        for (const m of s.matchAll(/appsetting\(\s*'([^']+)'\s*\)/gi)) { set.add(m[1]); }
+    }
+    return Array.from(set);
+}
+
+export function findConnections(v: unknown): string[] {
+    const set = new Set<string>();
+    const visit = (x: unknown) => {
+        if (Array.isArray(x)) { x.forEach(visit); return; }
+        if (!isObject(x)) { return; }
+        const spc = x.serviceProviderConfiguration;
+        if (isObject(spc) && typeof spc.connectionName === 'string') { set.add(spc.connectionName); }
+        const host = x.host;
+        if (isObject(host) && isObject(host.connection) && typeof host.connection.referenceName === 'string') {
+            set.add(`managed:${host.connection.referenceName}`);
+        }
+        for (const y of Object.values(x)) { visit(y); }
+    };
+    visit(v);
+    return Array.from(set);
+}
+
+const VARIABLE_WRITERS = new Set(['setvariable', 'incrementvariable', 'decrementvariable', 'appendtoarrayvariable', 'appendtostringvariable']);
+
+/** Variables an action (and everything nested in it) writes. */
+export function writtenVariables(action: unknown): string[] {
+    const out = new Set<string>();
+    const visit = (a: unknown) => {
+        if (!isObject(a)) { return; }
+        if (VARIABLE_WRITERS.has(String(a.type ?? '').toLowerCase()) && isObject(a.inputs) && typeof a.inputs.name === 'string') { out.add(a.inputs.name); }
+        for (const k of ['actions', 'else', 'cases', 'default']) {
+            const c = a[k];
+            if (!isObject(c)) { continue; }
+            if (k === 'actions') { for (const x of Object.values(c)) { visit(x); } }
+            else if (k === 'cases') { for (const cs of Object.values(c)) { if (isObject(cs)) { for (const x of Object.values(isObject(cs.actions) ? cs.actions : {})) { visit(x); } } } }
+            else if (isObject(c.actions)) { for (const x of Object.values(c.actions)) { visit(x); } }
+        }
+    };
+    visit(action);
+    return [...out];
+}

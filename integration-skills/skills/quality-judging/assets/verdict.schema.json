@@ -1,0 +1,77 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "quality-judging/assets/verdict.schema.json",
+  "title": "Judge verdict (product-judge, llm-judge, outer-judge)",
+  "type": "object",
+  "required": [
+    "judge",
+    "verdict",
+    "criteria"
+  ],
+  "properties": {
+    "judge": {
+      "enum": [
+        "product",
+        "llm",
+        "outer"
+      ]
+    },
+    "integration": {
+      "type": "string"
+    },
+    "case": {
+      "type": "string",
+      "description": "Golden case id (outer loop)"
+    },
+    "verdict": {
+      "enum": [
+        "pass",
+        "fail",
+        "needs-human"
+      ]
+    },
+    "criteria": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "pass",
+          "evidence"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "acceptance id, LLD section, rubric id (ERR, IDEM, ...) or NFR id (REL-01 ...)"
+          },
+          "pass": {
+            "type": "boolean"
+          },
+          "evidence": {
+            "type": "string",
+            "minLength": 1
+          },
+          "check": {
+            "enum": [
+              "static",
+              "policy-lint",
+              "sandbox",
+              "judge",
+              "test"
+            ]
+          },
+          "note": {
+            "type": "string"
+          },
+          "attribution": {
+            "type": "string",
+            "description": "outer judge: <skill>/<rule-id> or gap"
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

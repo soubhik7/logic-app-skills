@@ -1,0 +1,61 @@
+{
+  "definition": {
+    "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+    "contentVersion": "1.0.0.0",
+    "triggers": {
+      "manual": {
+        "type": "Request",
+        "kind": "Http",
+        "inputs": { "method": "POST", "schema": { "type": "object" } }
+      }
+    },
+    "actions": {
+      "Scope-Try": {
+        "type": "Scope",
+        "actions": {
+          "HTTP_Get_Order_Status": {
+            "type": "Http",
+            "inputs": {
+              "method": "GET",
+              "uri": "@{appsetting('OrdersApiBaseUrl')}/orders",
+              "retryPolicy": { "type": "fixed", "count": 3, "interval": "PT10S" }
+            }
+          },
+          "Transform_Order_Liquid": {
+            "type": "Liquid",
+            "kind": "JsonToJson",
+            "inputs": { "content": "@body('HTTP_Get_Order_Status')", "map": { "source": "LogicApp", "name": "missing-map.liquid" } },
+            "runAfter": { "HTTP_Get_Order_Status": [ "SUCCEEDED" ] }
+          },
+          "Send_To_Queue": {
+            "type": "ServiceProvider",
+            "inputs": {
+              "parameters": { "entityName": "@appsetting('OrdersQueue')", "message": { "contentData": "@body('Transform_Order_Liquid')" } },
+              "serviceProviderConfiguration": { "connectionName": "undeclaredServiceBus", "operationId": "sendMessage", "serviceProviderId": "/serviceProviders/serviceBus" }
+            },
+            "runAfter": { "Transform_Order_Liquid": [ "SUCCEEDED" ] }
+          },
+          "Response_Success": {
+            "type": "Response",
+            "kind": "Http",
+            "inputs": { "statusCode": 200 },
+            "runAfter": { "Send_To_Queue": [ "SUCCEEDED" ] }
+          }
+        }
+      },
+      "Scope-Catch": {
+        "type": "Scope",
+        "runAfter": { "Scope-Try": [ "FAILED", "TIMEDOUT" ] },
+        "actions": {
+          "Response_Error": {
+            "type": "Response",
+            "kind": "Http",
+            "inputs": { "statusCode": 500, "body": { "runId": "@{workflow()['run']['name']}" } }
+          }
+        }
+      }
+    },
+    "outputs": {}
+  },
+  "kind": "Stateful"
+}

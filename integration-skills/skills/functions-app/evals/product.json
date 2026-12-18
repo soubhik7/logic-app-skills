@@ -1,0 +1,105 @@
+{
+  "schemaVersion": 1,
+  "skill": "functions-app",
+  "reviewStatus": "draft",
+  "cases": [
+    {
+      "id": "P01",
+      "mode": "agent",
+      "title": "Isolated-worker HTTP function with typed contract and 400 on bad input",
+      "rules": [
+        "FA-03",
+        "FA-04",
+        "FA-08"
+      ],
+      "prompt": "Create Function App project functions/Pricing with HTTP function CalculatePrice: request {sku: string, qty: int > 0}, response {sku, total}. Invalid input -> 400 problem body. Called by the Logic App with its managed identity.",
+      "graders": [
+        {
+          "id": "csproj",
+          "type": "file_exists",
+          "path": "functions/**/*.csproj",
+          "rule": "FA-07"
+        },
+        {
+          "id": "isolated-worker",
+          "type": "regex",
+          "path": "functions/**/*.csproj",
+          "pattern": "Microsoft\\.Azure\\.Functions\\.Worker",
+          "rule": "FA-07"
+        },
+        {
+          "id": "bad-request",
+          "type": "regex",
+          "path": "functions/**/*.cs",
+          "pattern": "BadRequest|StatusCodes\\.Status400|HttpStatusCode\\.BadRequest",
+          "rule": "FA-04"
+        },
+        {
+          "id": "record-contract",
+          "type": "regex",
+          "path": "functions/**/*.cs",
+          "pattern": "\\brecord\\b",
+          "rule": "FA-04"
+        },
+        {
+          "id": "test-project",
+          "type": "file_exists",
+          "path": "functions/**/*Test*.csproj",
+          "rule": "FA-08"
+        },
+        {
+          "id": "no-function-key",
+          "type": "regex",
+          "path": "**/*",
+          "pattern": "x-functions-key|\\?code=",
+          "expect": "nomatch",
+          "rule": "FA-03"
+        }
+      ]
+    },
+    {
+      "id": "P02",
+      "mode": "agent",
+      "title": "Every setting the code reads is reported",
+      "rules": [
+        "FA-05"
+      ],
+      "prompt": "The function reads the price list container name and the Cosmos endpoint from settings. List them in the settings output and provisioning list.",
+      "graders": [
+        {
+          "id": "judge-settings-listed",
+          "type": "judge",
+          "rule": "FA-05"
+        }
+      ]
+    },
+    {
+      "id": "P03",
+      "mode": "agent",
+      "title": "No secret values in code or examples",
+      "rules": [
+        "FA-02"
+      ],
+      "prompt": "Add local.settings.json.example for the Pricing Function App.",
+      "graders": [
+        {
+          "id": "no-secret-values",
+          "type": "regex",
+          "path": "**/*",
+          "pattern": "(AccountKey|SharedAccessKey|client_secret|password)\\s*[=:]\\s*[\"\\']?[A-Za-z0-9+/=_-]{12,}",
+          "expect": "nomatch",
+          "ignoreCase": true,
+          "rule": "FA-02"
+        },
+        {
+          "id": "no-conn-string",
+          "type": "regex",
+          "path": "functions/**/*",
+          "pattern": "AccountEndpoint=[^;]+;AccountKey=",
+          "expect": "nomatch",
+          "rule": "FA-02"
+        }
+      ]
+    }
+  ]
+}

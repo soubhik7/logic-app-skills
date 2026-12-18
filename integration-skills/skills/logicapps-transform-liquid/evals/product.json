@@ -1,0 +1,88 @@
+{
+  "schemaVersion": 1,
+  "skill": "logicapps-transform-liquid",
+  "reviewStatus": "draft",
+  "cases": [
+    {
+      "id": "P01",
+      "mode": "agent",
+      "title": "JsonToJson map with safe numbers",
+      "rules": [
+        "LIQ-01",
+        "LIQ-04",
+        "LIQ-06"
+      ],
+      "prompt": "Write Liquid map Orders-ERP-Order.liquid (JsonToJson): orderId <- order.id, quantity (number, may be missing) <- order.qty, uom <- order.uom. Wire it into wf-orders-transform.",
+      "graders": [
+        {
+          "id": "map-in-artifacts",
+          "type": "file_exists",
+          "path": "Artifacts/Maps/*.liquid",
+          "rule": "LIQ-01"
+        },
+        {
+          "id": "whitespace-control",
+          "type": "regex",
+          "path": "Artifacts/Maps/*.liquid",
+          "pattern": "\\{%-",
+          "rule": "LIQ-04"
+        },
+        {
+          "id": "numeric-default",
+          "type": "regex",
+          "path": "Artifacts/Maps/*.liquid",
+          "pattern": "qty\\s*\\|\\s*Default:\\s*0",
+          "rule": "LIQ-06"
+        },
+        {
+          "id": "liquid-action-kind",
+          "type": "regex",
+          "path": "wf-*/workflow.json",
+          "pattern": "\"kind\":\\s*\"JsonToJson\"",
+          "rule": "LIQ-01"
+        },
+        {
+          "id": "judge-output-parses",
+          "type": "judge",
+          "rule": "LIQ-11"
+        }
+      ]
+    },
+    {
+      "id": "P02",
+      "mode": "agent",
+      "title": "Replace with an escaped regex",
+      "rules": [
+        "LIQ-13"
+      ],
+      "prompt": "In the map, replace every \".\" in the SKU with \"-\".",
+      "graders": [
+        {
+          "id": "escaped-dot",
+          "type": "regex",
+          "path": "Artifacts/Maps/*.liquid",
+          "pattern": "Replace:\\s*['\\\"]\\\\\\\\?\\\\\\.['\\\"]",
+          "rule": "LIQ-13"
+        }
+      ]
+    },
+    {
+      "id": "P03",
+      "mode": "agent",
+      "title": "Normalise case before comparing codes",
+      "rules": [
+        "LIQ-15"
+      ],
+      "prompt": "Map weightUnit to KG when the source unit is kg, Kg or KG; otherwise pass it through.",
+      "graders": [
+        {
+          "id": "downcase",
+          "type": "regex",
+          "path": "Artifacts/Maps/*.liquid",
+          "pattern": "\\|\\s*Downcase",
+          "rule": "LIQ-15"
+        }
+      ]
+    }
+  ]
+}

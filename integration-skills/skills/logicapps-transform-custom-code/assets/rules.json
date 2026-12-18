@@ -1,0 +1,237 @@
+{
+    "$schema": "../../logicapps-catalog/assets/schema/rules.schema.json",
+    "schemaVersion": 1,
+    "name": "logicapps-transform-custom-code",
+    "legacyName": "logicapp-transform-custom-code",
+    "group": "logicapps-transforms",
+    "title": "Custom Code Transforms",
+    "description": "Code-based transformation options for Logic Apps Standard - Inline Code (JavaScript) action, C# script (.csx) action, local custom .NET functions called from a workflow (InvokeFunction), and external Azure Functions - with decision rules, workflow.json shapes, project layout, input/output contracts, error handling, testing, and limits. Use when expressions, Select, Liquid or XSLT cannot express the logic (regex, crypto, binary/Excel/zip, complex parsing, heavy calculation, reusable libraries). Covers diagnostics without ILogger, no payload/PII logging from code, and action names that keep bad-data failures non-recoverable.",
+    "status": "approved",
+    "since": "1.0.0",
+    "phase": "build",
+    "profiles": [
+        "A",
+        "B"
+    ],
+    "summary": "Code-based transformation options: Inline JavaScript, C# script (.csx), local custom .NET functions (InvokeFunction, verified in the StarterKit app) and external Azure Functions - decision rules, workflow.json shapes, project layout, contracts, error handling, testing and limits. Code is the last resort.",
+    "whenToUse": [
+        "Expressions, Select, Liquid or XSLT cannot express the logic (regex, crypto, binary/Excel/zip/PPTX, complex parsing, heavy calculation, reusable libraries)"
+    ],
+    "loadFirst": [
+        "standards-project",
+        "logicapps-transforms"
+    ],
+    "contract": {
+        "provides": [
+            "artifact:custom-code-function",
+            "transform:custom-code"
+        ],
+        "modes": [
+            "create"
+        ],
+        "produces": [
+            "functions/"
+        ]
+    },
+    "related": [
+        "platform-cicd-deployment",
+        "quality-security-review",
+        "logicapps-ado-connector",
+        "logicapps-catalog"
+    ],
+    "catalogRefs": [
+        "action.invokeFunction",
+        "action.javaScriptCode",
+        "action.cSharpScriptCode",
+        "action.function",
+        "config.functionsProject",
+        "config.localSettings",
+        "expr.pattern.passObjectToCode"
+    ],
+    "findingRefs": [
+        "finding.F-023"
+    ],
+    "decisionTables": [
+        {
+            "id": "CODE-DT-options",
+            "title": "Options",
+            "rows": [
+                {
+                    "option": "Inline Code (JavaScriptCode)",
+                    "language": "JavaScript (Node)",
+                    "codeLives": "file next to workflow.json (skill) / inline code (authored example) - CONFLICT, verify",
+                    "useFor": "small parse/format/regex/array logic < ~50 lines",
+                    "avoidWhen": "long runtime, npm packages, big payloads, secrets",
+                    "tier": "documentedUnverified"
+                },
+                {
+                    "option": "C# script (CSharpScriptCode)",
+                    "language": "C# (.csx)",
+                    "codeLives": "file next to workflow.json (preview in places)",
+                    "useFor": "small .NET logic, BCL only",
+                    "avoidWhen": "production-critical until GA is confirmed",
+                    "tier": "documentedUnverified"
+                },
+                {
+                    "option": "Local function (InvokeFunction)",
+                    "language": "C# (.NET 8)",
+                    "codeLives": "functions project compiled into the Logic App package (StarterKit: functions/, LogicAppFolderToPublish ../logicapp)",
+                    "useFor": "reusable libraries, NuGet, unit-testable, moderate heavy logic, binary output (PPTX)",
+                    "avoidWhen": "a separate team/lifecycle owns the code",
+                    "tier": "verifiedInRepo (B)"
+                },
+                {
+                    "option": "Azure Function (Function or Http)",
+                    "language": "any",
+                    "codeLives": "separate Function App + pipeline",
+                    "useFor": "heavy compute, shared across apps, large files, own scaling",
+                    "avoidWhen": "simple snippets (extra hop, latency, cost)",
+                    "tier": "coreWdl"
+                }
+            ]
+        }
+    ],
+    "examples": [
+        {
+            "id": "CODE-EX-invoke",
+            "title": "InvokeFunction (verified)",
+            "source": "B:wf-ado-ppt-generator#Generate_ADO_status_PPTX",
+            "language": "json",
+            "code": {
+                "Generate_ADO_status_PPTX": {
+                    "type": "InvokeFunction",
+                    "inputs": {
+                        "functionName": "GenerateAdoStatusPptFunction",
+                        "parameters": {
+                            "specJson": "@string(triggerBody())",
+                            "existingPptxBase64": "<base64 of the existing deck or ''>"
+                        },
+                        "retryPolicy": {
+                            "type": "none"
+                        }
+                    },
+                    "runAfter": {}
+                }
+            }
+        },
+        {
+            "id": "CODE-EX-function",
+            "title": "Function signature (custom-code worker, Microsoft.Azure.Workflows.Webjobs.Sdk 1.3.0)",
+            "source": "B:functions/Functions/GenerateAdoStatusPptFunction.cs",
+            "language": "csharp",
+            "lines": [
+                "public class GenerateAdoStatusPptFunction",
+                "{",
+                "    private readonly ILogger<GenerateAdoStatusPptFunction> _logger = NullLogger<GenerateAdoStatusPptFunction>.Instance;",
+                "    [Function(\"GenerateAdoStatusPptFunction\")]",
+                "    public IDictionary<string, object> Run([WorkflowActionTrigger] string specJson, string existingPptxBase64) { /* pure logic */ }",
+                "}"
+            ]
+        },
+        {
+            "id": "CODE-EX-js",
+            "title": "Inline JavaScript body",
+            "source": "skill:logicapps-transform-custom-code",
+            "language": "javascript",
+            "lines": [
+                "var order = workflowContext.actions.Parse_Order.outputs.body;",
+                "var trigger = workflowContext.trigger.outputs.body;",
+                "var lines = (order.lines || []).map(function (l) { return { sku: String(l.sku).trim().toUpperCase(), qty: Number(l.qty) || 0 }; });",
+                "return { lines: lines, count: lines.length };"
+            ]
+        }
+    ],
+    "rules": [
+        {
+            "id": "CODE-01",
+            "level": "must",
+            "text": "Code is the last resort: record why Select/Liquid/XSLT were not enough as an ADR (with the date docs were checked)."
+        },
+        {
+            "id": "CODE-02",
+            "level": "must",
+            "text": "Local function attribute is [Function(\"<Name>\")] (not [FunctionName]); the first parameter carries [WorkflowActionTrigger]; return a dictionary/simple types; parameters primitives (objects as string(...), binaries as base64)."
+        },
+        {
+            "id": "CODE-03",
+            "level": "must",
+            "text": "The per-invocation DI container (SDK 1.3.0) does not inject ILogger: use NullLogger and return diagnostics in the result."
+        },
+        {
+            "id": "CODE-04",
+            "level": "must",
+            "text": "Local run settings: FUNCTIONS_WORKER_RUNTIME=dotnet, FUNCTIONS_INPROC_NET8_ENABLED=1, AzureWebJobsFeatureFlags=EnableMultiLanguageWorker, APP_KIND=workflowApp; CI builds the functions project before packaging."
+        },
+        {
+            "id": "CODE-05",
+            "level": "must",
+            "text": "Contract: explicit inputs, one JSON output with a stable shape documented in the Design Brief."
+        },
+        {
+            "id": "CODE-06",
+            "level": "mustNot",
+            "text": "Do side effects (network, state) in transform code; side effects belong to connector actions."
+        },
+        {
+            "id": "CODE-07",
+            "level": "mustNot",
+            "text": "Log payloads/PII from code; return errors as exceptions with short messages, no data."
+        },
+        {
+            "id": "CODE-08",
+            "level": "must",
+            "text": "Idempotent and deterministic (inject utcNow() from the workflow; instantiate stateful helpers per call)."
+        },
+        {
+            "id": "CODE-09",
+            "level": "should",
+            "text": "Name the action with Transform/Validate/Parse so bad-data failures are non-recoverable; mark transient failures that should dead-letter."
+        },
+        {
+            "id": "CODE-10",
+            "level": "must",
+            "text": "Unit tests with the mapping-spec fixtures (JS: node/jest or asserts; .NET: xUnit - none exists in the StarterKit functions project yet); CI runs them; state if not run."
+        },
+        {
+            "id": "CODE-11",
+            "level": "must",
+            "text": "Azure Function: managed identity or function key in Key Vault; set a timeout; 4xx non-recoverable, 5xx recoverable."
+        },
+        {
+            "id": "CODE-12",
+            "level": "info",
+            "text": "Inline JS/C#: pure functions on the provided context, no network/file access, no secrets, short execution time, limited code size - verify limits."
+        }
+    ],
+    "checklist": [
+        {
+            "id": "CODE-CL-1",
+            "text": "Why not Select/Liquid/XSLT? (written)"
+        },
+        {
+            "id": "CODE-CL-2",
+            "text": "Runtime/size within limits; no secrets in code"
+        },
+        {
+            "id": "CODE-CL-3",
+            "text": "Test fixtures cover normal/edge/invalid"
+        },
+        {
+            "id": "CODE-CL-4",
+            "text": "Ownership & deployment path defined"
+        }
+    ],
+    "next": [
+        "platform-cicd-deployment"
+    ],
+    "notes": [
+        {
+            "at": "Inline JavaScript",
+            "text": "Read result: `@body('Execute_JavaScript_Normalize_Lines')` (or `outputs(...)`). Rules: pure functions on the provided context, no network/file access, no secrets, deterministic; a thrown error fails the action. Typical limits: short execution time (seconds), limited code size, no external modules - verify."
+        },
+        {
+            "at": "Local .NET function (custom code)",
+            "text": "`InvokeFunction` is verified in the repo (`Generate_ADO_status_PPTX` in `wf-ado-ppt-generator`: `functionName`, `parameters`, `retryPolicy none`; name does not contain `Transform`, so a failure there is treated as recoverable - rename if bad input should be non-recoverable). Output via `body('Call_Local_Function_Normalize_Order')` (`body('Generate_ADO_status_PPTX')?['contentBase64']`). Build output is copied to the Logic App `lib/custom` folder by the project's tasks; CI must build it (`platform-cicd-deployment`). Function parameters/returns are simple types or JSON strings; keep them small."
+        }
+    ]
+}

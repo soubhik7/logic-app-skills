@@ -1,0 +1,89 @@
+{
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "$id": "orchestration-lld-build/assets/spec/capabilities.schema.json",
+    "title": "Capability vocabulary with required-facts gate (capabilities.json)",
+    "description": "Shape of orchestration-lld-build/assets/capabilities.json. Each capability may declare requiredFacts: the concrete facts an LLD must state (or the user must answer) before that capability can be built without guessing. Consumed by skills/design-lld-readiness/scripts/Test-LldReadiness.ps1 (B-105) to produce readiness.json / READINESS.md / questions.json before Gate A.",
+    "type": "object",
+    "required": ["kinds", "capabilities"],
+    "properties": {
+        "$schema": { "type": "string" },
+        "schemaVersion": { "type": "integer", "const": 1 },
+        "description": { "type": "string" },
+        "kinds": { "type": "array", "items": { "type": "string" } },
+        "capabilities": {
+            "type": "array",
+            "items": { "$ref": "#/definitions/capability" }
+        }
+    },
+    "definitions": {
+        "capability": {
+            "type": "object",
+            "required": ["id", "kind", "title"],
+            "properties": {
+                "id": { "type": "string", "description": "Stable id, e.g. artifact:apim-api, connector:sftp, pattern:oauth-token-cache. Never rename." },
+                "kind": { "type": "string" },
+                "title": { "type": "string" },
+                "intake": {
+                    "type": "array",
+                    "items": { "type": "string" },
+                    "description": "Legacy free-text gap-intake questions (standards-shared-assets). Kept for capabilities that are asset-shaped (an existing/new shared asset answers them). requiredFacts is the structured, severity-scored replacement used by the readiness gate; a capability may have both during the migration."
+                },
+                "requiredFacts": {
+                    "type": "array",
+                    "description": "Facts the readiness gate checks for before Gate A. Order is the order facts are asked in questions.json when more than one is missing.",
+                    "items": { "$ref": "#/definitions/requiredFact" }
+                }
+            }
+        },
+        "requiredFact": {
+            "type": "object",
+            "required": ["id", "description", "severity", "lldSectionHint", "questionTemplate", "assumedDefaultAllowed"],
+            "properties": {
+                "id": {
+                    "type": "string",
+                    "pattern": "^fact:[A-Za-z0-9-]+(:[A-Za-z0-9-]+)+:[A-Za-z0-9-]+$",
+                    "description": "fact:<capability-kind>:<capability-name>:<short-fact-name>, e.g. fact:connector:sftp:host-setting, fact:trigger:serviceBusQueue:queue-name (capability-name segment keeps the capability id's own casing). Stable; never rename (readiness history keys on this id)."
+                },
+                "description": {
+                    "type": "string",
+                    "description": "What the fact is and why the build needs it, in one sentence."
+                },
+                "severity": {
+                    "$ref": "#/definitions/severity"
+                },
+                "lldSectionHint": {
+                    "type": "string",
+                    "description": "Where this fact is normally stated in an LLD (section name/number), e.g. 'Connectivity details per environment', 'Integration component table'. Used to point the reader at the right page, not a hard requirement that the section exists."
+                },
+                "questionTemplate": {
+                    "type": "string",
+                    "description": "Question to ask the user when the fact is MISSING or AMBIGUOUS. May contain {{placeholders}} (e.g. {{entity}}, {{env}}) filled in from the solution/workflow spec when the question is rendered into questions.json."
+                },
+                "options": {
+                    "type": "array",
+                    "items": { "type": "string" },
+                    "description": "Optional fixed-choice answers offered alongside free text (questions.schema.json options field, B-201)."
+                },
+                "assumedDefaultAllowed": {
+                    "type": "boolean",
+                    "description": "Whether a MISSING fact may be accepted as ASSUMED-DEFAULT instead of blocking. Must be false when severity is BLOCKER (enforced below)."
+                },
+                "assumedDefault": {
+                    "type": "string",
+                    "description": "The default value/text used when assumedDefaultAllowed is true and the user signs off on the assumption (approvals.json, B-203). Omit when assumedDefaultAllowed is false."
+                }
+            },
+            "if": {
+                "properties": { "severity": { "const": "BLOCKER" } }
+            },
+            "then": {
+                "properties": { "assumedDefaultAllowed": { "const": false } }
+            }
+        },
+        "severity": {
+            "type": "string",
+            "enum": ["BLOCKER", "MAJOR", "MINOR"],
+            "description": "BLOCKER: Gate A cannot be presented while missing (readiness exit 3). MAJOR: Gate A may proceed but the gap is called out and needs an explicit user decision (open question), no silent default. MINOR: may be accepted as ASSUMED-DEFAULT with owner/user sign-off (approvals.json)."
+        }
+    }
+}

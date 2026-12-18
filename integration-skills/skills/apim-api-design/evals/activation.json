@@ -1,0 +1,146 @@
+{
+  "schemaVersion": 1,
+  "skill": "apim-api-design",
+  "reviewStatus": "draft",
+  "note": "Generated from whenToUse / description / decision tables (should) and notFor / nearest skills / off-domain (should_not). A skill owner reviews, edits and sets reviewStatus to reviewed.",
+  "thresholds": {
+    "shouldPickRate": 0.8,
+    "shouldNotPickRate": 0.2
+  },
+  "should": [
+    {
+      "id": "S01",
+      "prompt": "Help me with this: the LLD exposes an API to a consumer through APIM (an APIM row in the integration component table, an API URL in the connectivity section)."
+    },
+    {
+      "id": "S02",
+      "prompt": "Help me with this: a solution spec contains an artifact of type apim-api (called from orchestration-lld-build)."
+    },
+    {
+      "id": "S03",
+      "prompt": "Help me with this: an existing Logic App with a Request trigger needs a new APIM front door."
+    },
+    {
+      "id": "S04",
+      "prompt": "Help me with this: the LLD or HLD exposes an API through APIM (artifact:apim-api)."
+    },
+    {
+      "id": "S05",
+      "prompt": "Help me with this: create mode only."
+    },
+    {
+      "id": "S06",
+      "prompt": "Help me decide: Operation shape -> guard and policy - for my APIM API (front door for a Logic App: Swagger, operation policies, named values, pipeline config) work."
+    },
+    {
+      "id": "S07",
+      "prompt": "Help me decide: Named values per API - for my APIM API (front door for a Logic App: Swagger, operation policies, named values, pipeline config) work."
+    },
+    {
+      "id": "S08",
+      "prompt": "Help me decide: Consistency check before Gate B - for my APIM API (front door for a Logic App: Swagger, operation policies, named values, pipeline config) work."
+    },
+    {
+      "id": "S09",
+      "prompt": "Draft the Swagger 2.0 skeleton (one file per environment, only host differs) for this integration."
+    },
+    {
+      "id": "S10",
+      "prompt": "Draft the APIM_Operations.json and APIM_Config.json per environment for this integration."
+    },
+    {
+      "id": "S11",
+      "prompt": "Build the apim api artifact for this integration."
+    },
+    {
+      "id": "S12",
+      "prompt": "What does the project standard say here: Write a secret value into any APIM file: no trigger sig, subscription key, client secret, password or token?"
+    }
+  ],
+  "should_not": [
+    {
+      "id": "N01",
+      "prompt": "I am changing an API that already exists in APIM (update mode is not available; report EXISTS and raise a skill proposal) - what do I need to do?",
+      "source": "notFor",
+      "belongsTo": null
+    },
+    {
+      "id": "N02",
+      "prompt": "Help me with this: policy XML details only: apim-policies.",
+      "source": "notFor",
+      "belongsTo": "apim-policies"
+    },
+    {
+      "id": "N03",
+      "prompt": "I am calling an existing APIM API from a workflow (HTTP action to a shared asset): standards-shared-assets - what do I need to do?",
+      "source": "notFor",
+      "belongsTo": "standards-shared-assets"
+    },
+    {
+      "id": "N04",
+      "prompt": "I am deploying APIM (az apim, ARM, release pipeline execution): platform-cicd-deployment - what do I need to do?",
+      "source": "notFor",
+      "belongsTo": "platform-cicd-deployment"
+    },
+    {
+      "id": "N05",
+      "prompt": "I am writing the API-level or per-operation policy XML for an APIM API in front of a Logic App - what do I need to do?",
+      "source": "near-miss",
+      "belongsTo": "apim-policies"
+    },
+    {
+      "id": "N06",
+      "prompt": "Help me with this: a solution spec contains an artifact of type infra-bicep.",
+      "source": "near-miss",
+      "belongsTo": "platform-infra-bicep"
+    },
+    {
+      "id": "N07",
+      "prompt": "Help me with this: the artifact decision table (orchestration-lld-build LBO-DT-artifact) selects a Function App for a step.",
+      "source": "near-miss",
+      "belongsTo": "functions-app"
+    },
+    {
+      "id": "N08",
+      "prompt": "Help me with this: the user has an HLD/requirements but no LLD.",
+      "source": "near-miss",
+      "belongsTo": "design-lld-authoring"
+    },
+    {
+      "id": "N09",
+      "prompt": "Help me with this: a workflow is triggered by an HTTP request (API, child workflow, orchestrator) rather than a queue.",
+      "source": "near-miss",
+      "belongsTo": "logicapps-http-api"
+    },
+    {
+      "id": "N10",
+      "prompt": "I am adding any app setting, secret, connection, queue or route - what do I need to do?",
+      "source": "near-miss",
+      "belongsTo": "logicapps-settings-connections"
+    },
+    {
+      "id": "N11",
+      "prompt": "Explain how Kubernetes horizontal pod autoscaling decides the replica count.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N12",
+      "prompt": "Fix the state update bug in this React component that renders twice.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N13",
+      "prompt": "Write a SQL window function that ranks salespeople by monthly revenue.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N14",
+      "prompt": "Summarise the meeting notes from yesterday into three bullet points.",
+      "source": "off-domain",
+      "belongsTo": null
+    }
+  ]
+}

@@ -1,0 +1,110 @@
+{
+  "schemaVersion": 1,
+  "skill": "standards-logging-datadog",
+  "reviewStatus": "draft",
+  "note": "Generated from whenToUse / description / decision tables (should) and notFor / nearest skills / off-domain (should_not). A skill owner reviews, edits and sets reviewStatus to reviewed.",
+  "thresholds": {
+    "shouldPickRate": 0.8,
+    "shouldNotPickRate": 0.2
+  },
+  "should": [
+    {
+      "id": "S01",
+      "prompt": "Help me with this: the LLD/description says errors are logged in Datadog (or any non-Common-Logger sink)."
+    },
+    {
+      "id": "S02",
+      "prompt": "Help me with this: the LLD or description says errors are logged in Datadog (or any non-Common-Logger sink)."
+    },
+    {
+      "id": "S03",
+      "prompt": "Build the logging datadog pattern for this integration."
+    },
+    {
+      "id": "S04",
+      "prompt": "What does the project standard say here: Which sink applies is decided by the approved Design Brief (default Common Logger)?"
+    },
+    {
+      "id": "S05",
+      "prompt": "What does the project standard say here: Same log points (Received, Delivered, Error where required?"
+    },
+    {
+      "id": "S06",
+      "prompt": "What does the project standard say here: A logging failure never fails the business flow: isolate with Handle_Datadog_Error-<Stage> Compose 'Terminator' (runAfter FAILED/TIMEDOUT)?"
+    },
+    {
+      "id": "S07",
+      "prompt": "What does the project standard say here: Verify the intake URL for your Datadog site (https://http-intake.logs.<site>/api/v2/logs) and the field names against Datadog docs?"
+    },
+    {
+      "id": "S08",
+      "prompt": "What does the project standard say here: status info / warn / error?"
+    },
+    {
+      "id": "S09",
+      "prompt": "I need the Logging to Datadog (sink override) rules for this Logic Apps / Azure integration task: Send workflow log/error events to Datadog (Logs HTTP intake or via APIM) instead of the Common Logger, keeping Try/Catch, correlation ids, severity and failure "
+    }
+  ],
+  "should_not": [
+    {
+      "id": "N01",
+      "prompt": "I am adding or changing a Logger call or the variables feeding it - what do I need to do?",
+      "source": "near-miss",
+      "belongsTo": "standards-logging"
+    },
+    {
+      "id": "N02",
+      "prompt": "Help me with this: any new workflow.",
+      "source": "near-miss",
+      "belongsTo": "logicapps-error-handling"
+    },
+    {
+      "id": "N03",
+      "prompt": "I am designing observability - what do I need to do?",
+      "source": "near-miss",
+      "belongsTo": "platform-monitoring-operations"
+    },
+    {
+      "id": "N04",
+      "prompt": "Help me with this: before merge.",
+      "source": "near-miss",
+      "belongsTo": "quality-code-review"
+    },
+    {
+      "id": "N05",
+      "prompt": "Help me with this: any non-trivial or complex workflow request.",
+      "source": "near-miss",
+      "belongsTo": "design-intake"
+    },
+    {
+      "id": "N06",
+      "prompt": "Help me with this: asked to create a new workflow or integration flow (Phase 4 of the orchestrator).",
+      "source": "near-miss",
+      "belongsTo": "logicapps-workflow-new"
+    },
+    {
+      "id": "N07",
+      "prompt": "Explain how Kubernetes horizontal pod autoscaling decides the replica count.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N08",
+      "prompt": "Fix the state update bug in this React component that renders twice.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N09",
+      "prompt": "Write a SQL window function that ranks salespeople by monthly revenue.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N10",
+      "prompt": "Summarise the meeting notes from yesterday into three bullet points.",
+      "source": "off-domain",
+      "belongsTo": null
+    }
+  ]
+}

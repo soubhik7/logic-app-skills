@@ -1,0 +1,167 @@
+{
+    "$schema": "../../logicapps-catalog/assets/schema/rules.schema.json",
+    "schemaVersion": 1,
+    "name": "design-lld-authoring",
+    "legacyName": "logicapp-lld-authoring",
+    "group": "design",
+    "title": "LLD Authoring (HLD -> workflow-level design)",
+    "description": "Write a Low-Level Design for each Logic Apps Standard workflow from an approved HLD - mermaid flowchart, step-by-step action plan with Logic Apps action types, decision and loop specs, error matrix and config list - in a form that feeds design-intake directly. Use when the user has an HLD/requirements but no LLD, or an LLD that is too vague to build from.",
+    "status": "approved",
+    "since": "1.0.0",
+    "phase": "lld",
+    "profiles": [
+        "A",
+        "B"
+    ],
+    "summary": "Write a Low-Level Design per workflow from an approved HLD: mermaid flowchart, step-by-step action plan with Logic Apps action types, decisions, loops, error matrix and config list - feeding design-intake.",
+    "whenToUse": [
+        "The user has an HLD/requirements but no LLD",
+        "The LLD is too vague to build from"
+    ],
+    "notFor": [
+        "An existing usable LLD - go to design-intake and use this skill only to fill gaps"
+    ],
+    "loadFirst": [
+        "standards-project"
+    ],
+    "related": [
+        "design-hld-architecture",
+        "design-intake",
+        "design-mapping-spec",
+        "design-integration-patterns",
+        "design-decomposition",
+        "logicapps-catalog"
+    ],
+    "inputs": [
+        "approved HLD component (HLD-Cnn)",
+        "requirements"
+    ],
+    "outputs": [
+        {
+            "artifact": "LLD (= Design Brief sections 3-8)",
+            "location": "docs/design/<wf>.md"
+        }
+    ],
+    "procedure": [
+        {
+            "step": 1,
+            "title": "Pick one HLD component = one workflow (or parent+children per design-decomposition)"
+        },
+        {
+            "step": 2,
+            "title": "Draw the flow as mermaid flowchart TD: boxes = business steps, diamonds = decisions, edges labelled, failure edges dashed"
+        },
+        {
+            "step": 3,
+            "title": "Convert each node to an action: trigger -> triggers; HTTP/Compose/Parse -> builtin-actions; SB/SFTP/Blob/SQL/Cosmos/ADO -> connector-actions; mapping -> transforms; branching -> conditions; iteration -> loops; non-linear -> complex-patterns (P-number). Exact shapes: logicapps-catalog"
+        },
+        {
+            "step": 4,
+            "title": "Add the mandatory frame: Initialize_variables, Try/Catch (B: Scope-Try/Scope-Catch), logging start/success/error"
+        },
+        {
+            "step": 5,
+            "title": "Name every action now (Verb_Noun_With_Underscores, <= 80 chars, unique)"
+        },
+        {
+            "step": 6,
+            "title": "Fill the LLD template; copy into docs/design/<wf>.md as Design Brief sections 3-8"
+        }
+    ],
+    "examples": [
+        {
+            "id": "LLD-EX-mermaid",
+            "title": "Flowchart (Profile A queue -> SFTP)",
+            "source": "skill:design-lld-authoring",
+            "language": "mermaid",
+            "lines": [
+                "flowchart TD",
+                "  T[/Trigger: SB queue sbq-...-entity/] --> V{Mandatory fields present?}",
+                "  V -- no --> E1[Complete msg + Logger Error + Terminate 400]",
+                "  V -- yes --> R[HTTP: Smart Router]",
+                "  R --> X[Xslt: map to partner XML]",
+                "  X --> D[SFTP upload]",
+                "  D --> C[Complete msg]",
+                "  C --> L[Logger Delivered]",
+                "  D -. 5xx/timeout .-> DL[Dead-letter + Logger Error]"
+            ]
+        }
+    ],
+    "templates": [
+        {
+            "id": "LLD-T-lld",
+            "title": "LLD template (per workflow)",
+            "path": "docs/design/<wf>.md",
+            "language": "markdown",
+            "lines": [
+                "# LLD: wf-<Source>to<Target>-<Entity>     (HLD-Cnn, REQ-...)",
+                "## 1. Purpose & trigger contract (queue/endpoint, message schema, user properties, who sends)",
+                "## 2. Flowchart (mermaid)",
+                "## 3. Variables (name, type, purpose)",
+                "## 4. Action plan",
+                "| # | REQ | Step | Action name | Type | runAfter | Input | Output | Retry | On failure |",
+                "## 5. Decisions (id, rule in business terms, expression, true, false)",
+                "## 6. Loops (collection, per-item scope, concurrency, partial-failure policy)",
+                "## 7. Error matrix (step, error, recoverable?, disposition, log marker, run status)",
+                "## 8. Logging fields (business key, markers, additionalProperties)",
+                "## 9. Configuration (app settings x5 envs, secrets, connections, queues, routing rows)",
+                "## 10. Mapping spec reference (docs/design/<wf>-mapping.md - see design-mapping-spec)",
+                "## 11. Test scenarios (T-ids tied to REQ-ids)"
+            ]
+        }
+    ],
+    "rules": [
+        {
+            "id": "LLD-01",
+            "level": "must",
+            "text": "Each REQ-id appears in >= 1 action row; each action row cites >= 1 REQ-id (or 'frame')."
+        },
+        {
+            "id": "LLD-02",
+            "level": "must",
+            "text": "Every If/Switch has both/all branches and a default; every branch ends in a defined disposition (complete / dead-letter / respond / terminate)."
+        },
+        {
+            "id": "LLD-03",
+            "level": "must",
+            "text": "Every external call has timeout, retry policy, and 4xx vs 5xx classification."
+        },
+        {
+            "id": "LLD-04",
+            "level": "must",
+            "text": "No step relies on implicit order; runAfter is stated."
+        },
+        {
+            "id": "LLD-05",
+            "level": "should",
+            "text": "More than ~40 actions or more than 2 independent stages -> split (design-decomposition)."
+        },
+        {
+            "id": "LLD-06",
+            "level": "mustNot",
+            "text": "Invent endpoints, field names or secrets; unknown = open question."
+        }
+    ],
+    "checklist": [
+        {
+            "id": "LLD-CL-1",
+            "text": "Flowchart covers every box/arrow incl. failure edges"
+        },
+        {
+            "id": "LLD-CL-2",
+            "text": "Action plan rows with type, runAfter, retry, on-failure"
+        },
+        {
+            "id": "LLD-CL-3",
+            "text": "Decisions, loops, error matrix, logging fields, configuration filled"
+        },
+        {
+            "id": "LLD-CL-4",
+            "text": "Quality bar LLD-01..06 met"
+        }
+    ],
+    "next": [
+        "design-mapping-spec",
+        "design-intake (gate G3)"
+    ]
+}

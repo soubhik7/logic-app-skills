@@ -1,0 +1,14 @@
+{
+    "description": "Http action with a literal endpoint, a literal Authorization header and no retry policy produces one ERROR per violation",
+    "settings": [],
+    "expect": {
+        "exitCode": 1,
+        "errorCount": 3,
+        "warningCount": 0,
+        "errors": [
+            "Http 'HTTP_Post_Invoice' missing retryPolicy",
+            "Http 'HTTP_Post_Invoice' uri is hard-coded",
+            "Http 'HTTP_Post_Invoice' header 'Authorization' is a literal"
+        ]
+    }
+}

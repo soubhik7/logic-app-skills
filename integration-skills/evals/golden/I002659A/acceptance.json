@@ -1,0 +1,9 @@
+{
+    "schemaVersion": 1,
+    "case": "I002659A",
+    "reviewStatus": "draft",
+    "reviewedBy": null,
+    "reviewedOn": null,
+    "note": "Product-judge key. A person writes one row per LLD requirement (step 8); until then this case is a no-regression check only.",
+    "requirements": []
+}

@@ -1,0 +1,134 @@
+{
+  "schemaVersion": 1,
+  "skill": "design-lld-readiness",
+  "reviewStatus": "draft",
+  "note": "Generated from whenToUse / description / decision tables (should) and notFor / nearest skills / off-domain (should_not). A skill owner reviews, edits and sets reviewStatus to reviewed.",
+  "thresholds": {
+    "shouldPickRate": 0.8,
+    "shouldNotPickRate": 0.2
+  },
+  "should": [
+    {
+      "id": "S01",
+      "prompt": "Help me with this: before the LLD build orchestrator extracts a solution/workflow spec (step 0 of orchestration-lld-build)."
+    },
+    {
+      "id": "S02",
+      "prompt": "Help me with this: after the user answers open questions, to confirm no BLOCKER remains before Gate A."
+    },
+    {
+      "id": "S03",
+      "prompt": "Help me with this: a reviewer wants a one-page view of what the LLD does and does not state, per workflow."
+    },
+    {
+      "id": "S04",
+      "prompt": "Help me with this: design-intake / orchestration-lld-build extracts a solution spec, and again after every answer round."
+    },
+    {
+      "id": "S05",
+      "prompt": "Help me decide: LLD signal -> integration pattern -> mandatory capabilities (classify per workflow, not per LLD) - for my LLD Readiness Gate (classify pattern, check required facts, ask only what is missing) work."
+    },
+    {
+      "id": "S06",
+      "prompt": "Help me decide: Fact search result -> status -> action - for my LLD Readiness Gate (classify pattern, check required facts, ask only what is missing) work."
+    },
+    {
+      "id": "S07",
+      "prompt": "Help me decide: Readiness result -> tool exit code - for my LLD Readiness Gate (classify pattern, check required facts, ask only what is missing) work."
+    },
+    {
+      "id": "S08",
+      "prompt": "Draft the READINESS.md section per workflow for this integration."
+    },
+    {
+      "id": "S09",
+      "prompt": "Draft the questions.json row (rendered into READINESS.md 'Open questions') for this integration."
+    },
+    {
+      "id": "S10",
+      "prompt": "Build the lld readiness check for this integration."
+    },
+    {
+      "id": "S11",
+      "prompt": "What does the project standard say here: Classify every workflow in the LLD with LLDR-DT-pattern before checking facts?"
+    },
+    {
+      "id": "S12",
+      "prompt": "What does the project standard say here: Every requiredFact with severity BLOCKER that is MISSING or AMBIGUOUS and not yet answered/assumed stops Gate A (exit 3)?"
+    }
+  ],
+  "should_not": [
+    {
+      "id": "N01",
+      "prompt": "I am deciding the Azure artifact for a step (orchestration-lld-build LBO-DT-build) - readiness only gates facts, it does not route artifacts - what do I need to do?",
+      "source": "notFor",
+      "belongsTo": "orchestration-lld-build"
+    },
+    {
+      "id": "N02",
+      "prompt": "Help me with this: answers capture and sign-off bookkeeping beyond questions.json/approvals.json (that is standards-shared-assets / Gate A of the orchestrator).",
+      "source": "notFor",
+      "belongsTo": "standards-shared-assets"
+    },
+    {
+      "id": "N03",
+      "prompt": "Help me with this: the user hands over an LLD (or LLD-level design) and asks to build, implement or generate the integration.",
+      "source": "near-miss",
+      "belongsTo": "orchestration-lld-build"
+    },
+    {
+      "id": "N04",
+      "prompt": "Help me with this: any non-trivial or complex workflow request.",
+      "source": "near-miss",
+      "belongsTo": "design-intake"
+    },
+    {
+      "id": "N05",
+      "prompt": "Help me with this: a solution spec contains an artifact of type sql-script.",
+      "source": "near-miss",
+      "belongsTo": "platform-sql-script"
+    },
+    {
+      "id": "N06",
+      "prompt": "Help me with this: asked to create a new workflow or integration flow (Phase 4 of the orchestrator).",
+      "source": "near-miss",
+      "belongsTo": "logicapps-workflow-new"
+    },
+    {
+      "id": "N07",
+      "prompt": "I am recording a design choice, default, assumption, deviation from the LLD, open question / GAP, or Gate A / Gate B - what do I need to do?",
+      "source": "near-miss",
+      "belongsTo": "governance-decision-log"
+    },
+    {
+      "id": "N08",
+      "prompt": "Help me with this: need the exact JSON shape, designer settings, operationId, parameters or expression signature.",
+      "source": "near-miss",
+      "belongsTo": "logicapps-catalog"
+    },
+    {
+      "id": "N09",
+      "prompt": "Explain how Kubernetes horizontal pod autoscaling decides the replica count.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N10",
+      "prompt": "Fix the state update bug in this React component that renders twice.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N11",
+      "prompt": "Write a SQL window function that ranks salespeople by monthly revenue.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N12",
+      "prompt": "Summarise the meeting notes from yesterday into three bullet points.",
+      "source": "off-domain",
+      "belongsTo": null
+    }
+  ]
+}

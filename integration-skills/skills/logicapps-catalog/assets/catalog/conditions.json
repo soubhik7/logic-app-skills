@@ -1,0 +1,125 @@
+{
+    "$schema": "../schema/catalog.schema.json",
+    "catalog": "conditions",
+    "schemaVersion": 1,
+    "skillsVersion": "1.3.0",
+    "description": "Condition operators (leaves/combinators of an If expression tree) and reusable condition patterns, including the recoverable-error decision. If/Switch action shapes are in actions.json.",
+    "conventions": {
+        "ifExpressionShape": { "and": [ { "<operator>": ["<left>", "<right>"] } ] },
+        "operands": "Expressions (\"@...\") or JSON literals. Literal JSON types are kept: 0 (number) != \"0\" (string).",
+        "usageCountsInRepoB": { "and": 43, "equals": 41, "not": 11, "startsWith": 8, "greater": 2, "contains": 2 }
+    },
+    "entries": [
+        { "id": "cond.op.and", "kind": "conditionOperator", "title": "and", "summary": "True when every child node is true. Designer default root even for one leaf.", "tags": ["condition", "and", "combinator"], "profiles": ["A", "B"], "verification": { "tier": "verifiedInRepo", "evidence": ["B:43 If expressions"] }, "skills": ["logicapps-conditions"], "codeView": { "and": [ { "equals": ["@variables('counter')", 1] } ] }, "standards": ["Keep the designer's one-element and in generated JSON."] },
+        { "id": "cond.op.or", "kind": "conditionOperator", "title": "or", "summary": "True when any child node is true.", "tags": ["condition", "or", "combinator"], "profiles": ["A", "B"], "verification": { "tier": "coreWdl", "evidence": ["skill:logicapps-conditions"] }, "skills": ["logicapps-conditions"], "codeView": { "or": [ { "equals": ["@variables('a')", "x"] }, { "equals": ["@variables('a')", "y"] } ] } },
+        { "id": "cond.op.not", "kind": "conditionOperator", "title": "not", "summary": "Negates exactly one child node.", "tags": ["condition", "not", "negation"], "profiles": ["A", "B"], "verification": { "tier": "verifiedInRepo", "evidence": ["B:wf-ado-ir-fetch#Resolve_epic_children", "B:wf-approved-ir-api#Is_valid_operation"] }, "skills": ["logicapps-conditions"], "codeView": { "not": { "equals": ["@coalesce(triggerOutputs()?['queries']?['op'], '')", ""] } } },
+        { "id": "cond.op.equals", "kind": "conditionOperator", "title": "equals", "summary": "Type-sensitive equality of two operands.", "tags": ["condition", "equals", "comparison"], "profiles": ["A", "B"], "verification": { "tier": "verifiedInRepo", "evidence": ["B:41 uses"] }, "skills": ["logicapps-conditions"], "codeView": { "equals": ["@outputs('Call_fetch')?['statusCode']", 200] }, "pitfalls": ["equals('1', 1) is false - cast with string()/int().", "Compare booleans to typed true, not 'true'."] },
+        { "id": "cond.op.greater", "kind": "conditionOperator", "title": "greater / greaterOrEquals", "summary": "Numeric (or string/date-string) comparison: left > right (or >=).", "tags": ["condition", "greater", "comparison"], "profiles": ["A", "B"], "verification": { "tier": "verifiedInRepo", "evidence": ["B:wf-ado-ir-fetch#Has_work_items", "B:wf-ado-status-master#Check_has_spec"] }, "skills": ["logicapps-conditions"], "codeView": { "greater": ["@length(variables('ids'))", 0] } },
+        { "id": "cond.op.less", "kind": "conditionOperator", "title": "less / lessOrEquals", "summary": "left < right (or <=).", "tags": ["condition", "less", "comparison", "range"], "profiles": ["A", "B"], "verification": { "tier": "coreWdl", "evidence": ["skill:logicapps-conditions"] }, "skills": ["logicapps-conditions"], "codeView": { "and": [ { "greaterOrEquals": ["@int(<x>)", 1] }, { "less": ["@int(<x>)", 100] } ] } },
+        { "id": "cond.op.contains", "kind": "conditionOperator", "title": "contains", "summary": "Haystack (string/array/object keys) contains the needle. Haystack is the FIRST operand.", "tags": ["condition", "contains", "set", "membership"], "profiles": ["A", "B"], "verification": { "tier": "verifiedInRepo", "evidence": ["B:wf-approved-ir-api#Is_valid_operation", "B:wf-ado-ir-fetch#Is_expected_type"] }, "skills": ["logicapps-conditions"], "codeView": { "contains": ["|LIST|GET|", "@concat('|', toUpper(coalesce(triggerOutputs()?['queries']?['op'], '')), '|')"] }, "pitfalls": ["Without delimiters 'GE' would match 'GET' - wrap both sides with a delimiter."] },
+        { "id": "cond.op.startsWith", "kind": "conditionOperator", "title": "startsWith / endsWith", "summary": "String prefix/suffix test.", "tags": ["condition", "startsWith", "endsWith", "string"], "profiles": ["A", "B"], "verification": { "tier": "verifiedInRepo", "evidence": ["B:wf-leanix-sync-*-paging#Condition_nothing_filtered_out_and_next_link_present"] }, "skills": ["logicapps-conditions"], "codeView": { "startsWith": ["@variables('nextPageUrl')", "https"] } },
+        {
+            "id": "cond.pattern.isEmpty", "kind": "conditionPattern", "title": "Value is empty or null", "summary": "Null-safe emptiness test for strings.", "tags": ["condition", "empty", "null", "validation"], "profiles": ["A", "B"],
+            "verification": { "tier": "skillGuidance", "evidence": ["skill:logicapps-conditions"] }, "skills": ["logicapps-conditions"], "related": ["expr.fn.empty", "expr.fn.coalesce"],
+            "codeView": { "equals": ["@empty(coalesce(<x>, ''))", true] }
+        },
+        {
+            "id": "cond.pattern.isPresent", "kind": "conditionPattern", "title": "Value present", "summary": "Negated emptiness test.", "tags": ["condition", "present", "validation"], "profiles": ["A", "B"],
+            "verification": { "tier": "skillGuidance", "evidence": ["skill:logicapps-conditions"] }, "skills": ["logicapps-conditions"],
+            "codeView": { "not": { "equals": ["@empty(coalesce(<x>, ''))", true] } }
+        },
+        {
+            "id": "cond.pattern.arrayHasItems", "kind": "conditionPattern", "title": "Array has items", "summary": "length of a coalesced array > 0.", "tags": ["condition", "array", "length"], "profiles": ["A", "B"],
+            "verification": { "tier": "verifiedInRepo", "evidence": ["A:CheckIfReceiversExist", "B:wf-ado-status-master#Check_has_spec"] }, "skills": ["logicapps-conditions"],
+            "codeView": { "greater": ["@length(coalesce(body('Invoke_Smart_Router_API')?['receivers'], json('[]')))", 0] }
+        },
+        {
+            "id": "cond.pattern.stringContains", "kind": "conditionPattern", "title": "String contains (case-insensitive)", "summary": "Lower-case the haystack first.", "tags": ["condition", "string", "contains"], "profiles": ["A", "B"],
+            "verification": { "tier": "skillGuidance", "evidence": ["skill:logicapps-conditions"] }, "skills": ["logicapps-conditions"],
+            "codeView": { "contains": ["@toLower(coalesce(<s>, ''))", "badrequest"] }
+        },
+        {
+            "id": "cond.pattern.statusCodeCheck", "kind": "conditionPattern", "title": "HTTP status code check (string-safe)", "summary": "Compare the status code as a string with a fallback.", "tags": ["condition", "http", "status-code"], "profiles": ["A", "B"],
+            "verification": { "tier": "skillGuidance", "evidence": ["skill:logicapps-conditions"] }, "skills": ["logicapps-conditions"],
+            "codeView": { "equals": ["@string(coalesce(outputs('A')?['statusCode'], ''))", "400"] }
+        },
+        {
+            "id": "cond.pattern.numericRange", "kind": "conditionPattern", "title": "Numeric range", "summary": "and of greaterOrEquals and less on int() values.", "tags": ["condition", "range", "number"], "profiles": ["A", "B"],
+            "verification": { "tier": "skillGuidance", "evidence": ["skill:logicapps-conditions"] }, "skills": ["logicapps-conditions"],
+            "codeView": { "and": [ { "greaterOrEquals": ["@int(<x>)", 1] }, { "less": ["@int(<x>)", 100] } ] }
+        },
+        {
+            "id": "cond.pattern.childWorkflowSucceeded", "kind": "conditionPattern", "title": "Child workflow / call succeeded", "summary": "Let the If run after the call's Succeeded/Failed/TimedOut, then branch on statusCode 200; else append an error.", "tags": ["condition", "child-workflow", "status-code", "orchestrator"], "profiles": ["B"],
+            "verification": { "tier": "verifiedInRepo", "evidence": ["B:wf-ado-status-master#Check_fetch, #Check_transform, #Check_ppt"] }, "skills": ["logicapps-conditions", "logicapps-http-api"], "related": ["action.workflow", "pattern.P16"],
+            "codeView": { "Check_fetch": { "type": "If", "expression": { "and": [ { "equals": ["@outputs('Call_fetch')?['statusCode']", 200] } ] }, "actions": {}, "else": { "actions": { "Append_error_fetch": { "type": "AppendToArrayVariable", "inputs": { "name": "errors", "value": { "epicId": "@items('For_each_epic')?['epicId']", "stage": "fetch", "details": "@body('Call_fetch')" } }, "runAfter": {} } } }, "runAfter": { "Call_fetch": ["Succeeded", "Failed", "TimedOut"] } } }
+        },
+        {
+            "id": "cond.pattern.optionalInputSupplied", "kind": "conditionPattern", "title": "Optional input supplied (typed null literal)", "summary": "Compare against @null to test for an absent/null input.", "tags": ["condition", "null", "optional-input"], "profiles": ["B"],
+            "verification": { "tier": "verifiedInRepo", "evidence": ["B:wf-ado-ir-fetch#Resolve_epic_children"] }, "skills": ["logicapps-conditions"],
+            "codeView": { "and": [ { "not": { "equals": ["@triggerBody()?['epicId']", "@null"] } } ] }
+        },
+        {
+            "id": "cond.pattern.booleanFlag", "kind": "conditionPattern", "title": "Boolean flag", "summary": "Compare to typed true; a missing flag (null) is false.", "tags": ["condition", "boolean", "flag", "preview"], "profiles": ["B"],
+            "verification": { "tier": "verifiedInRepo", "evidence": ["B:wf-ado-status-master#Preview_only"] }, "skills": ["logicapps-conditions"], "related": ["pattern.P18"],
+            "codeView": { "equals": ["@triggerBody()?['previewOnly']", true] }
+        },
+        {
+            "id": "cond.pattern.valueInSet", "kind": "conditionPattern", "title": "Value is one of a fixed set (delimiter-wrapped contains)", "summary": "Allow-list or exclusion-list test without a Switch.", "tags": ["condition", "allow-list", "set", "membership", "validation"], "profiles": ["B"],
+            "verification": { "tier": "verifiedInRepo", "evidence": ["B:wf-approved-ir-api#Is_valid_operation", "B:wf-ado-ir-fetch#Is_expected_type"] }, "skills": ["logicapps-conditions", "logicapps-http-api"], "related": ["cond.op.contains", "action.switch"],
+            "codeView": { "and": [ { "contains": ["|LIST|GET|", "@concat('|', toUpper(coalesce(triggerOutputs()?['queries']?['op'], '')), '|')"] }, { "not": { "equals": ["@coalesce(triggerOutputs()?['queries']?['op'], '')", ""] } } ] },
+            "examples": [ { "id": "cond.pattern.valueInSet.ex.exclude", "title": "Exclusion list (state not closed)", "profile": "B", "source": "B:wf-ado-ir-fetch#Is_expected_type", "language": "json", "code": { "not": { "contains": ["|done|closed|cancelled|canceled|removed|completed|resolved|", "@concat('|', toLower(coalesce(body('Get_work_item_details_(V2)')?['fields']?['System_State'], '')), '|')"] } } } ],
+            "standards": ["Haystack first; both sides delimiter-wrapped; normalise case on the needle."]
+        },
+        {
+            "id": "cond.pattern.actionOutcome", "kind": "conditionPattern", "title": "Previous action outcome", "summary": "Branch on another action's status (Succeeded/Failed/Skipped) - the action must be allowed to fail.", "tags": ["condition", "action-status", "optional-step"], "profiles": ["B"],
+            "verification": { "tier": "verifiedInRepo", "evidence": ["B:wf-ado-ppt-generator#Archive_previous_deck_if_present"] }, "skills": ["logicapps-conditions"], "related": ["expr.fn.actions", "op.azureBlob.readBlob", "pattern.P5"],
+            "codeView": { "and": [ { "equals": ["@actions('Read_previous_PPTX')?['status']", "Succeeded"] } ] },
+            "standards": ["Status text is Succeeded/Failed/Skipped/TimedOut (title case).", "The consumer of the optional action has runAfter [Succeeded, Failed]."]
+        },
+        {
+            "id": "cond.pattern.nothingFilteredOut", "kind": "conditionPattern", "title": "Nothing was filtered out (paging stop test)", "summary": "Compare page length with filtered length; with a next link present -> continue paging.", "tags": ["condition", "paging", "watermark"], "profiles": ["B"],
+            "verification": { "tier": "verifiedInRepo", "evidence": ["B:wf-leanix-sync-*-paging#Condition_nothing_filtered_out_and_next_link_present"] }, "skills": ["logicapps-conditions", "logicapps-watermark-paging"], "related": ["loop.until.paging"],
+            "codeView": { "and": [ { "equals": ["@length(body('Parse_JSON_next_page')?['value'])", "@length(body('Filter_next_page_array_by_watermark'))"] }, { "startsWith": ["@variables('nextPageUrl')", "https"] } ] }
+        },
+        {
+            "id": "cond.pattern.rowNotExists", "kind": "conditionPattern", "title": "Row does not exist yet (insert vs update)", "summary": "length of the first result set = 0 -> insert, else update.", "tags": ["condition", "sql", "upsert"], "profiles": ["B"],
+            "verification": { "tier": "verifiedInRepo", "evidence": ["B:wf-leanix-sync-*-paging#Condition"] }, "skills": ["logicapps-conditions", "logicapps-watermark-paging"], "related": ["op.sql.executeQuery", "op.sql.insertRow", "op.sql.updateRows"],
+            "codeView": { "and": [ { "equals": ["@length(coalesce(first(body('Execute_a_SQL_query_-_Get_items')), json('[]')))", 0] } ] }
+        },
+        {
+            "id": "cond.pattern.typeAndStateFilter", "kind": "conditionPattern", "title": "Expected type and active state", "summary": "equals on normalised type AND not-in exclusion set for state.", "tags": ["condition", "filter", "ado"], "profiles": ["B"],
+            "verification": { "tier": "verifiedInRepo", "evidence": ["B:wf-ado-ir-fetch#Is_expected_type"] }, "skills": ["logicapps-conditions", "logicapps-ado-connector"],
+            "codeView": { "and": [ { "equals": ["@toLower(coalesce(body('Get_work_item_details_(V2)')?['fields']?['System_WorkItemType'], ''))", "@toLower(coalesce(triggerBody()?['workItemType'], 'Integration Request'))"] }, { "not": { "contains": ["|done|closed|cancelled|canceled|removed|completed|resolved|", "@concat('|', toLower(coalesce(body('Get_work_item_details_(V2)')?['fields']?['System_State'], '')), '|')"] } } ] }
+        },
+        {
+            "id": "cond.pattern.complexBooleanAsExpression", "kind": "conditionPattern", "title": "Complex boolean computed in one expression", "summary": "Compute the boolean with and/or/not functions and compare to true.", "tags": ["condition", "expression", "boolean"], "profiles": ["A"],
+            "verification": { "tier": "verifiedInRepo", "evidence": ["A:Condition-Check_Recoverable_Error (per skills)"] }, "skills": ["logicapps-conditions"],
+            "codeView": { "equals": ["@not(or(equals(a,b), contains(c,d)))", true] }
+        },
+        {
+            "id": "cond.pattern.recoverableError", "kind": "conditionPattern", "title": "Recoverable vs non-recoverable error (Profile A Catch decision)", "summary": "Recoverable = root-cause statusCode in 401, 429, 500, 502, 503, 504 -> Dead-letter + Error log + Terminate mapped code. Everything else (other 4xx, transform/schema/expression failures without statusCode, no receiver) -> Complete + Error log + Terminate 400 (company standard).", "tags": ["condition", "error-handling", "dead-letter", "complete", "catch"], "profiles": ["A"],
+            "verification": { "tier": "verifiedInRepo", "evidence": ["A:Condition-Check_Recoverable_Error (copy from the reference workflow)", "A:wf-SBtoSolaceSourcing-Publish#Condition_Mark_message_complete, A:wf-SendPOtoBiztalk#Condition_Mark_message_complete, A:wf-Solace2Salesforce-Account-Process#Check_if_Reprocessing_Required (company reference builds, 2026-12-01)"] }, "skills": ["logicapps-conditions", "logicapps-error-handling"], "related": ["pattern.sbDisposition", "op.serviceBus.completeQueueMessageV2", "op.serviceBus.deadLetterQueueMessageV2"],
+            "decisionTable": [
+                { "signal": "root-cause statusCode 401, 429, 500, 502, 503 or 504", "class": "recoverable", "disposition": "Dead-letter (reason + description <= 3700 chars)", "runStatus": "Terminate Failed mapped code" },
+                { "signal": "any other statusCode (400, 403, 404, 405, 409, 422 ...)", "class": "non-recoverable", "disposition": "Complete", "runStatus": "Terminate Failed 400" },
+                { "signal": "no statusCode (transform / schema / expression / validation failure)", "class": "non-recoverable", "disposition": "Complete", "runStatus": "Terminate Failed 400" },
+                { "signal": "no receiver (business error)", "class": "non-recoverable", "disposition": "Complete", "runStatus": "Terminate Failed 400" }
+            ],
+            "standards": ["Copy the block from the reference workflow rather than rewriting it.", "Profile B equivalent: decide by the HTTP status the child/connector returned (cond.pattern.httpProfileDecision)."]
+        },
+        {
+            "id": "cond.pattern.httpProfileDecision", "kind": "conditionPattern", "title": "HTTP profile failure classification (Profile B)", "summary": "Caller error 4xx -> respond 400/422; 5xx/timeout -> 500/502; partial failure of items -> 502 with results + errors.", "tags": ["condition", "error-handling", "http", "status-code"], "profiles": ["B"],
+            "verification": { "tier": "verifiedInRepo", "evidence": ["B:wf-approved-ir-api", "B:wf-ado-ir-fetch", "B:wf-ado-status-master"] }, "skills": ["logicapps-conditions", "logicapps-http-api"], "related": ["pattern.statusCodes", "pattern.errorHandling.httpProfile"]
+        },
+        {
+            "id": "cond.pattern.expressionLevelBranching", "kind": "conditionPattern", "title": "Expression-level branching (no If action)", "summary": "if()/coalesce() inside an expression for value selection; use an If action only when branches contain actions.", "tags": ["condition", "if-function", "coalesce", "value-selection"], "profiles": ["A", "B"],
+            "verification": { "tier": "verifiedInRepo", "evidence": ["B:wf-ado-status-master#Compose_spec", "skill:logicapps-conditions"] }, "skills": ["logicapps-conditions", "logicapps-expressions"], "related": ["expr.fn.if", "expr.fn.coalesce", "expr.pattern.setPropertyChain"],
+            "examples": [ { "id": "cond.pattern.expressionLevelBranching.ex", "title": "Typical forms", "source": "skill:logicapps-conditions + B:wf-ado-status-master", "language": "text", "lines": ["@if(equals(variables('X'), 'a'), 'one', 'two')", "@coalesce(<first>, <second>, 'default')", "@if(empty(body('A')), null, base64(string(body('A'))))", "@if(empty(triggerBody()?['deckName']), outputs('Compose_spec_base'), setProperty(outputs('Compose_spec_base'), 'deck_name', triggerBody()?['deckName']))"] } ]
+        },
+        {
+            "id": "cond.pattern.runAfterBranching", "kind": "conditionPattern", "title": "Status-based branching with runAfter", "summary": "A handler that runs only when its predecessor FAILED/TIMEDOUT. For error paths, not business decisions.", "tags": ["condition", "runAfter", "error-handling"], "profiles": ["A", "B"],
+            "verification": { "tier": "verifiedInRepo", "evidence": ["A:Handle_Logger_Function_Error-*", "B:wf-ado-ir-fetch#Record_skipped_item"] }, "skills": ["logicapps-conditions", "logicapps-error-handling"], "related": ["setting.runAfter"],
+            "codeView": { "Handle_Error": { "type": "Compose", "inputs": "x", "runAfter": { "Do_Thing": ["FAILED", "TIMEDOUT"] } } }
+        }
+    ]
+}

@@ -1,0 +1,417 @@
+{
+    "definition":  {
+                       "$schema":  "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+                       "contentVersion":  "1.0.0.0",
+                       "actions":  {
+                                       "Initialize_variables":  {
+                                                                    "type":  "InitializeVariable",
+                                                                    "inputs":  {
+                                                                                   "variables":  [
+                                                                                                     {
+                                                                                                         "name":  "LoggingData",
+                                                                                                         "type":  "object"
+                                                                                                     },
+                                                                                                     {
+                                                                                                         "name":  "SourceData",
+                                                                                                         "type":  "object"
+                                                                                                     }
+                                                                                                 ]
+                                                                               },
+                                                                    "runAfter":  {
+
+                                                                                 }
+                                                                },
+                                       "Try":  {
+                                                   "type":  "Scope",
+                                                   "actions":  {
+                                                                   "Set_SourceData":  {
+                                                                                          "type":  "SetVariable",
+                                                                                          "inputs":  {
+                                                                                                         "name":  "SourceData",
+                                                                                                         "value":  {
+                                                                                                                       "businessId":  "@{coalesce(triggerOutputs()?[\u0027headers\u0027]?[\u0027x-file-name\u0027], concat(\u0027Teta-Payroll-\u0027, utcNow(\u0027yyyyMMddHHmmss\u0027)))}",
+                                                                                                                       "messageId":  "@{triggerBody()?[\u0027messageId\u0027]}"
+                                                                                                                   }
+                                                                                                     },
+                                                                                          "runAfter":  {
+
+                                                                                                       }
+                                                                                      },
+                                                                   "Set_LoggingData":  {
+                                                                                           "type":  "SetVariable",
+                                                                                           "inputs":  {
+                                                                                                          "name":  "LoggingData",
+                                                                                                          "value":  {
+                                                                                                                        "correlationId":  "@{coalesce(triggerBody()?[\u0027correlationId\u0027], triggerBody()?[\u0027userProperties\u0027]?[\u0027x-correlation-id\u0027], guid())}",
+                                                                                                                        "businessId":  "@{variables(\u0027SourceData\u0027).businessId}",
+                                                                                                                        "messageId":  "@{variables(\u0027SourceData\u0027).messageId}",
+                                                                                                                        "runId":  "@{workflow()?[\u0027run\u0027]?[\u0027name\u0027]}",
+                                                                                                                        "prevTransactionId":  "@{triggerBody()?[\u0027userProperties\u0027]?[\u0027x-correlation-id\u0027]}",
+                                                                                                                        "logicAppName":  "@{appsetting(\u0027LogicAppName\u0027)}",
+                                                                                                                        "workflowName":  "@{workflow()[\u0027name\u0027]}",
+                                                                                                                        "messageSchema":  "Payroll",
+                                                                                                                        "mediaType":  "@{appsetting(\u0027Teta-MediaType\u0027)}",
+                                                                                                                        "severityInfo":  "@{appsetting(\u0027severityInfo\u0027)}",
+                                                                                                                        "severityError":  "@{appsetting(\u0027severityError\u0027)}",
+                                                                                                                        "environment":  "@{appsetting(\u0027environment\u0027)}",
+                                                                                                                        "currentBusinessAppName":  "@{appsetting(\u0027Teta-currentBusinessAppName\u0027)}",
+                                                                                                                        "prevBusinessAppName":  "@{appsetting(\u0027Teta-PrevBusinessAppName\u0027)}",
+                                                                                                                        "prevTechAppName":  "@{appsetting(\u0027Teta-PrevTechAppName\u0027)}",
+                                                                                                                        "region":  "@{appsetting(\u0027Teta-Region\u0027)}",
+                                                                                                                        "serverName":  "@{appsetting(\u0027Teta-ServerName\u0027)}",
+                                                                                                                        "source":  "TetaPayroll",
+                                                                                                                        "destination":  "Azure Service Bus",
+                                                                                                                        "applicationTimestamp":  "@{utcNow()}"
+                                                                                                                    }
+                                                                                                      },
+                                                                                           "runAfter":  {
+                                                                                                            "Set_SourceData":  [
+                                                                                                                                   "SUCCEEDED"
+                                                                                                                               ]
+                                                                                                        }
+                                                                                       },
+                                                                   "Calling_Logger_Function_-_Message_Received":  {
+                                                                                                                      "type":  "Http",
+                                                                                                                      "inputs":  {
+                                                                                                                                     "method":  "POST",
+                                                                                                                                     "uri":  "@appsetting(\u0027loggerApimURL\u0027)",
+                                                                                                                                     "headers":  {
+                                                                                                                                                     "Ocp-Apim-Subscription-Key":  "@{appsetting(\u0027loggerApim_subscriptionKey\u0027)}",
+                                                                                                                                                     "Content-Type":  "application/json"
+                                                                                                                                                 },
+                                                                                                                                     "body":  {
+                                                                                                                                                  "correlations.correlationId":  "@{variables(\u0027LoggingData\u0027).correlationId}",
+                                                                                                                                                  "correlations.businessId":  "@{variables(\u0027LoggingData\u0027).businessId}",
+                                                                                                                                                  "correlations.messageId":  "@{variables(\u0027LoggingData\u0027).messageId}",
+                                                                                                                                                  "transactionId.current":  "@{variables(\u0027LoggingData\u0027).runId}",
+                                                                                                                                                  "technicalApplicationName.current":  "@{variables(\u0027LoggingData\u0027).logicAppName}",
+                                                                                                                                                  "applicationTimestamp":  "@{variables(\u0027LoggingData\u0027).applicationTimestamp}",
+                                                                                                                                                  "businessMarker":  "Payroll Data retrieved from Teta",
+                                                                                                                                                  "environment":  "@{variables(\u0027LoggingData\u0027).environment}",
+                                                                                                                                                  "message":  "@{base64(string(triggerBody()))}",
+                                                                                                                                                  "messageSchemaName":  "@{variables(\u0027LoggingData\u0027).messageSchema}",
+                                                                                                                                                  "messageSize":  "@{concat(formatNumber(div(length(string(triggerBody())), 1024.0), \u00270.00\u0027), \u0027 KB\u0027)}",
+                                                                                                                                                  "mediaType":  "@{variables(\u0027LoggingData\u0027).mediaType}",
+                                                                                                                                                  "serverName":  "@{variables(\u0027LoggingData\u0027).serverName}",
+                                                                                                                                                  "severity":  "@{variables(\u0027LoggingData\u0027).severityInfo}",
+                                                                                                                                                  "severityDescription":  "@{variables(\u0027LoggingData\u0027).severityInfo}",
+                                                                                                                                                  "technicalMarker":  "@{variables(\u0027LoggingData\u0027).workflowName}",
+                                                                                                                                                  "businessApplicationName.current":  "@{variables(\u0027LoggingData\u0027).currentBusinessAppName}",
+                                                                                                                                                  "additionalProperties.TerminalState":  "InProgress",
+                                                                                                                                                  "additionalProperties.ProcessingState":  "InProgress",
+                                                                                                                                                  "additionalProperties.DeliveryStatus":  "Received"
+                                                                                                                                              },
+                                                                                                                                     "retryPolicy":  {
+                                                                                                                                                         "type":  "none"
+                                                                                                                                                     }
+                                                                                                                                 },
+                                                                                                                      "runtimeConfiguration":  {
+                                                                                                                                                   "contentTransfer":  {
+                                                                                                                                                                           "transferMode":  "Chunked"
+                                                                                                                                                                       }
+                                                                                                                                               },
+                                                                                                                      "runAfter":  {
+                                                                                                                                       "Set_LoggingData":  [
+                                                                                                                                                               "SUCCEEDED"
+                                                                                                                                                           ]
+                                                                                                                                   }
+                                                                                                                  },
+                                                                   "Handle_Logger_Function_Error-Start":  {
+                                                                                                              "type":  "Compose",
+                                                                                                              "inputs":  "Terminator",
+                                                                                                              "runAfter":  {
+                                                                                                                               "Calling_Logger_Function_-_Message_Received":  [
+                                                                                                                                                                                  "FAILED",
+                                                                                                                                                                                  "TIMEDOUT"
+                                                                                                                                                                              ]
+                                                                                                                           }
+                                                                                                          },
+                                                                   "Select_Document_Numbers":  {
+                                                                                                   "type":  "Select",
+                                                                                                   "inputs":  {
+                                                                                                                  "from":  "@triggerBody()",
+                                                                                                                  "select":  "@item()?[\u0027DOCUMENT_NO\u0027]"
+                                                                                                              },
+                                                                                                   "runAfter":  {
+                                                                                                                    "Set_LoggingData":  [
+                                                                                                                                            "SUCCEEDED"
+                                                                                                                                        ]
+                                                                                                                }
+                                                                                               },
+                                                                   "Compose_Identifiers":  {
+                                                                                               "type":  "Compose",
+                                                                                               "inputs":  {
+                                                                                                              "fileName":  "@{coalesce(triggerOutputs()?[\u0027headers\u0027]?[\u0027x-file-name\u0027], concat(\u0027Teta-Payroll-\u0027, utcNow(\u0027yyyyMMddHHmmss\u0027)))}",
+                                                                                                              "bulkBusinessId":  "@{join(union(body(\u0027Select_Document_Numbers\u0027), body(\u0027Select_Document_Numbers\u0027)), \u0027,\u0027)}",
+                                                                                                              "companyCode":  "@{first(triggerBody())?[\u0027COMPANY_CODE\u0027]}",
+                                                                                                              "correlationId":  "@{variables(\u0027LoggingData\u0027)?[\u0027correlationId\u0027]}"
+                                                                                                          },
+                                                                                               "runAfter":  {
+                                                                                                                "Select_Document_Numbers":  [
+                                                                                                                                                "SUCCEEDED"
+                                                                                                                                            ]
+                                                                                                            }
+                                                                                           },
+                                                                   "Send_Payroll_To_Queue":  {
+                                                                                                 "type":  "ServiceProvider",
+                                                                                                 "inputs":  {
+                                                                                                                "parameters":  {
+                                                                                                                                   "entityName":  "@appsetting(\u0027Teta-TargetQueue\u0027)",
+                                                                                                                                   "message":  {
+                                                                                                                                                   "contentData":  "@triggerBody()",
+                                                                                                                                                   "contentType":  "application/json",
+                                                                                                                                                   "messageId":  "@{guid()}",
+                                                                                                                                                   "correlationId":  "@{outputs(\u0027Compose_Identifiers\u0027)?[\u0027correlationId\u0027]}",
+                                                                                                                                                   "userProperties":  {
+                                                                                                                                                                          "Message":  "Payroll",
+                                                                                                                                                                          "fileName":  "@{outputs(\u0027Compose_Identifiers\u0027)?[\u0027fileName\u0027]}",
+                                                                                                                                                                          "bulkBusinessId":  "@{slice(outputs(\u0027Compose_Identifiers\u0027)?[\u0027bulkBusinessId\u0027], 0, 1000)}",
+                                                                                                                                                                          "companyCode":  "@{outputs(\u0027Compose_Identifiers\u0027)?[\u0027companyCode\u0027]}"
+                                                                                                                                                                      }
+                                                                                                                                               }
+                                                                                                                               },
+                                                                                                                "serviceProviderConfiguration":  {
+                                                                                                                                                     "connectionName":  "serviceBus",
+                                                                                                                                                     "operationId":  "sendMessage",
+                                                                                                                                                     "serviceProviderId":  "/serviceProviders/serviceBus"
+                                                                                                                                                 }
+                                                                                                            },
+                                                                                                 "runAfter":  {
+                                                                                                                  "Compose_Identifiers":  [
+                                                                                                                                              "SUCCEEDED"
+                                                                                                                                          ]
+                                                                                                              }
+                                                                                             },
+                                                                   "Response_Accepted":  {
+                                                                                             "type":  "Response",
+                                                                                             "kind":  "Http",
+                                                                                             "inputs":  {
+                                                                                                            "statusCode":  202,
+                                                                                                            "headers":  {
+                                                                                                                            "Content-Type":  "application/json"
+                                                                                                                        },
+                                                                                                            "body":  {
+                                                                                                                         "status":  "accepted",
+                                                                                                                         "correlationId":  "@{outputs(\u0027Compose_Identifiers\u0027)?[\u0027correlationId\u0027]}",
+                                                                                                                         "runId":  "@{workflow()?[\u0027run\u0027]?[\u0027name\u0027]}"
+                                                                                                                     }
+                                                                                                        },
+                                                                                             "runAfter":  {
+                                                                                                              "Send_Payroll_To_Queue":  [
+                                                                                                                                            "SUCCEEDED"
+                                                                                                                                        ]
+                                                                                                          }
+                                                                                         },
+                                                                   "Calling_Logger_Function_-_Message_Delivered_Success":  {
+                                                                                                                               "type":  "Http",
+                                                                                                                               "inputs":  {
+                                                                                                                                              "method":  "POST",
+                                                                                                                                              "uri":  "@appsetting(\u0027loggerApimURL\u0027)",
+                                                                                                                                              "headers":  {
+                                                                                                                                                              "Ocp-Apim-Subscription-Key":  "@{appsetting(\u0027loggerApim_subscriptionKey\u0027)}",
+                                                                                                                                                              "Content-Type":  "application/json"
+                                                                                                                                                          },
+                                                                                                                                              "body":  {
+                                                                                                                                                           "correlations.correlationId":  "@{variables(\u0027LoggingData\u0027).correlationId}",
+                                                                                                                                                           "correlations.businessId":  "@{variables(\u0027LoggingData\u0027).businessId}",
+                                                                                                                                                           "correlations.messageId":  "@{variables(\u0027LoggingData\u0027).messageId}",
+                                                                                                                                                           "transactionId.current":  "@{variables(\u0027LoggingData\u0027).runId}",
+                                                                                                                                                           "technicalApplicationName.current":  "@{variables(\u0027LoggingData\u0027).logicAppName}",
+                                                                                                                                                           "businessMarker":  "Payroll Data queued to Service Bus",
+                                                                                                                                                           "environment":  "@{variables(\u0027LoggingData\u0027).environment}",
+                                                                                                                                                           "message":  "@{base64(string(triggerBody()))}",
+                                                                                                                                                           "messageSchemaName":  "@{variables(\u0027LoggingData\u0027).messageSchema}",
+                                                                                                                                                           "messageSize":  "@{concat(formatNumber(div(length(string(triggerBody())), 1024.0), \u00270.00\u0027), \u0027 KB\u0027)}",
+                                                                                                                                                           "mediaType":  "@{variables(\u0027LoggingData\u0027).mediaType}",
+                                                                                                                                                           "serverName":  "@{variables(\u0027LoggingData\u0027).serverName}",
+                                                                                                                                                           "severity":  "@{variables(\u0027LoggingData\u0027).severityInfo}",
+                                                                                                                                                           "severityDescription":  "@{variables(\u0027LoggingData\u0027).severityInfo}",
+                                                                                                                                                           "technicalMarker":  "@{variables(\u0027LoggingData\u0027).workflowName}",
+                                                                                                                                                           "additionalProperties.TerminalState":  "Completed",
+                                                                                                                                                           "additionalProperties.ProcessingState":  "Completed",
+                                                                                                                                                           "additionalProperties.DeliveryStatus":  "Delivered"
+                                                                                                                                                       },
+                                                                                                                                              "retryPolicy":  {
+                                                                                                                                                                  "type":  "none"
+                                                                                                                                                              }
+                                                                                                                                          },
+                                                                                                                               "runtimeConfiguration":  {
+                                                                                                                                                            "contentTransfer":  {
+                                                                                                                                                                                    "transferMode":  "Chunked"
+                                                                                                                                                                                }
+                                                                                                                                                        },
+                                                                                                                               "runAfter":  {
+                                                                                                                                                "Response_Accepted":  [
+                                                                                                                                                                          "SUCCEEDED"
+                                                                                                                                                                      ]
+                                                                                                                                            }
+                                                                                                                           },
+                                                                   "Handle_Logger_Function_Error-Success":  {
+                                                                                                                "type":  "Compose",
+                                                                                                                "inputs":  "Terminator",
+                                                                                                                "runAfter":  {
+                                                                                                                                 "Calling_Logger_Function_-_Message_Delivered_Success":  [
+                                                                                                                                                                                             "FAILED",
+                                                                                                                                                                                             "TIMEDOUT"
+                                                                                                                                                                                         ]
+                                                                                                                             }
+                                                                                                            }
+                                                               },
+                                                   "runAfter":  {
+                                                                    "Initialize_variables":  [
+                                                                                                 "SUCCEEDED"
+                                                                                             ]
+                                                                }
+                                               },
+                                       "Catch":  {
+                                                     "type":  "Scope",
+                                                     "actions":  {
+                                                                     "Filter_Try_Scope_Errors":  {
+                                                                                                     "type":  "Query",
+                                                                                                     "inputs":  {
+                                                                                                                    "from":  "@result(\u0027Try\u0027)",
+                                                                                                                    "where":  "@and(equals(item()?[\u0027status\u0027], \u0027Failed\u0027), not(contains(item()?[\u0027name\u0027], \u0027Calling_Logger_Function\u0027)), not(contains(coalesce(item()?[\u0027error\u0027]?[\u0027message\u0027],\u0027\u0027),\u0027No dependent actions succeeded\u0027)))"
+                                                                                                                },
+                                                                                                     "runAfter":  {
+
+                                                                                                                  }
+                                                                                                 },
+                                                                     "Format_Error_Message":  {
+                                                                                                  "type":  "Select",
+                                                                                                  "inputs":  {
+                                                                                                                 "from":  "@body(\u0027Filter_Try_Scope_Errors\u0027)",
+                                                                                                                 "select":  {
+                                                                                                                                "action":  "@item()?[\u0027name\u0027]",
+                                                                                                                                "errorResult":  "@item()"
+                                                                                                                            }
+                                                                                                             },
+                                                                                                  "runAfter":  {
+                                                                                                                   "Filter_Try_Scope_Errors":  [
+                                                                                                                                                   "SUCCEEDED"
+                                                                                                                                               ]
+                                                                                                               }
+                                                                                              },
+                                                                     "Calling_Logger_Function_-_Error2":  {
+                                                                                                              "type":  "Http",
+                                                                                                              "inputs":  {
+                                                                                                                             "method":  "POST",
+                                                                                                                             "uri":  "@appsetting(\u0027loggerApimURL\u0027)",
+                                                                                                                             "headers":  {
+                                                                                                                                             "Ocp-Apim-Subscription-Key":  "@{appsetting(\u0027loggerApim_subscriptionKey\u0027)}",
+                                                                                                                                             "Content-Type":  "application/json"
+                                                                                                                                         },
+                                                                                                                             "body":  {
+                                                                                                                                          "correlations.correlationId":  "@{variables(\u0027LoggingData\u0027).correlationId}",
+                                                                                                                                          "correlations.businessId":  "@{variables(\u0027LoggingData\u0027).businessId}",
+                                                                                                                                          "correlations.messageId":  "@{variables(\u0027LoggingData\u0027).messageId}",
+                                                                                                                                          "transactionId.current":  "@{variables(\u0027LoggingData\u0027).runId}",
+                                                                                                                                          "technicalApplicationName.current":  "@{variables(\u0027LoggingData\u0027).logicAppName}",
+                                                                                                                                          "businessMarker":  "Teta payroll publish to Service Bus failed",
+                                                                                                                                          "environment":  "@{variables(\u0027LoggingData\u0027).environment}",
+                                                                                                                                          "message":  "@{base64(string(triggerBody()))}",
+                                                                                                                                          "messageSchemaName":  "@{variables(\u0027LoggingData\u0027).messageSchema}",
+                                                                                                                                          "mediaType":  "@{variables(\u0027LoggingData\u0027).mediaType}",
+                                                                                                                                          "serverName":  "@{variables(\u0027LoggingData\u0027).serverName}",
+                                                                                                                                          "severity":  "@{variables(\u0027LoggingData\u0027).severityError}",
+                                                                                                                                          "severityDescription":  "@{variables(\u0027LoggingData\u0027).severityError}",
+                                                                                                                                          "technicalMarker":  "@{variables(\u0027LoggingData\u0027).workflowName}",
+                                                                                                                                          "additionalProperties.TerminalState":  "Error",
+                                                                                                                                          "additionalProperties.ProcessingState":  "Error",
+                                                                                                                                          "additionalProperties.DeliveryStatus":  "Failed",
+                                                                                                                                          "additionalProperties.error.action":  "@{coalesce(body(\u0027Format_Error_Message\u0027)?[0]?[\u0027action\u0027], \u0027unknown\u0027)}",
+                                                                                                                                          "additionalProperties.error.message":  "@{coalesce(body(\u0027Format_Error_Message\u0027)?[0]?[\u0027errorResult\u0027]?[\u0027error\u0027]?[\u0027message\u0027], \u0027unknown\u0027)}"
+                                                                                                                                      },
+                                                                                                                             "retryPolicy":  {
+                                                                                                                                                 "type":  "none"
+                                                                                                                                             }
+                                                                                                                         },
+                                                                                                              "runtimeConfiguration":  {
+                                                                                                                                           "contentTransfer":  {
+                                                                                                                                                                   "transferMode":  "Chunked"
+                                                                                                                                                               }
+                                                                                                                                       },
+                                                                                                              "runAfter":  {
+                                                                                                                               "Format_Error_Message":  [
+                                                                                                                                                            "SUCCEEDED"
+                                                                                                                                                        ]
+                                                                                                                           }
+                                                                                                          },
+                                                                     "Handle_Logger_Function_Error-Error":  {
+                                                                                                                "type":  "Compose",
+                                                                                                                "inputs":  "Terminator",
+                                                                                                                "runAfter":  {
+                                                                                                                                 "Calling_Logger_Function_-_Error2":  [
+                                                                                                                                                                          "FAILED",
+                                                                                                                                                                          "TIMEDOUT"
+                                                                                                                                                                      ]
+                                                                                                                             }
+                                                                                                            },
+                                                                     "Terminate":  {
+                                                                                       "type":  "Terminate",
+                                                                                       "inputs":  {
+                                                                                                      "runStatus":  "Failed",
+                                                                                                      "runError":  {
+                                                                                                                       "code":  "@coalesce(body(\u0027Format_Error_Message\u0027)?[0]?[\u0027errorResult\u0027]?[\u0027outputs\u0027]?[\u0027statusCode\u0027], 500)",
+                                                                                                                       "message":  "@{concat(\u0027{errType:\u0027, coalesce(body(\u0027Format_Error_Message\u0027)?[0]?[\u0027action\u0027],\u0027unknown\u0027), \u0027 desc:\u0027, coalesce(body(\u0027Format_Error_Message\u0027)?[0]?[\u0027errorResult\u0027]?[\u0027error\u0027]?[\u0027message\u0027],\u0027unknown\u0027), \u0027}\u0027)}"
+                                                                                                                   }
+                                                                                                  },
+                                                                                       "runAfter":  {
+                                                                                                        "Response_-_Error":  [
+                                                                                                                                 "SUCCEEDED",
+                                                                                                                                 "FAILED",
+                                                                                                                                 "TIMEDOUT"
+                                                                                                                             ]
+                                                                                                    }
+                                                                                   },
+                                                                     "Response_-_Error":  {
+                                                                                              "type":  "Response",
+                                                                                              "kind":  "Http",
+                                                                                              "inputs":  {
+                                                                                                             "statusCode":  500,
+                                                                                                             "headers":  {
+                                                                                                                             "Content-Type":  "application/json"
+                                                                                                                         },
+                                                                                                             "body":  {
+                                                                                                                          "status":  "error",
+                                                                                                                          "message":  "The payroll could not be queued. Resend the payload.",
+                                                                                                                          "runId":  "@{workflow()?[\u0027run\u0027]?[\u0027name\u0027]}"
+                                                                                                                      }
+                                                                                                         },
+                                                                                              "runAfter":  {
+                                                                                                               "Calling_Logger_Function_-_Error2":  [
+                                                                                                                                                        "SUCCEEDED",
+                                                                                                                                                        "FAILED",
+                                                                                                                                                        "TIMEDOUT"
+                                                                                                                                                    ]
+                                                                                                           }
+                                                                                          }
+                                                                 },
+                                                     "runAfter":  {
+                                                                      "Try":  [
+                                                                                  "FAILED",
+                                                                                  "TIMEDOUT"
+                                                                              ]
+                                                                  }
+                                                 }
+                                   },
+                       "outputs":  {
+
+                                   },
+                       "triggers":  {
+                                        "When_a_HTTP_request_is_received":  {
+                                                                                "type":  "Request",
+                                                                                "kind":  "Http",
+                                                                                "inputs":  {
+                                                                                               "schema":  {
+                                                                                                              "type":  "array",
+                                                                                                              "items":  {
+                                                                                                                            "type":  "object"
+                                                                                                                        }
+                                                                                                          },
+                                                                                               "method":  "POST"
+                                                                                           }
+                                                                            }
+                                    }
+                   },
+    "kind":  "stateful"
+}

@@ -1,0 +1,15 @@
+{
+  "serviceProviderConnections": {
+    "serviceBus": {
+      "displayName": "serviceBus",
+      "parameterSetName": "connectionString",
+      "parameterValues": {
+        "connectionString": "@appsetting('serviceBus_connectionString')"
+      },
+      "serviceProvider": {
+        "id": "/serviceProviders/serviceBus"
+      }
+    }
+  },
+  "managedApiConnections": {}
+}

@@ -1,0 +1,140 @@
+{
+  "schemaVersion": 1,
+  "skill": "apim-policies",
+  "reviewStatus": "draft",
+  "note": "Generated from whenToUse / description / decision tables (should) and notFor / nearest skills / off-domain (should_not). A skill owner reviews, edits and sets reviewStatus to reviewed.",
+  "thresholds": {
+    "shouldPickRate": 0.8,
+    "shouldNotPickRate": 0.2
+  },
+  "should": [
+    {
+      "id": "S01",
+      "prompt": "I am writing the API-level or per-operation policy XML for an APIM API in front of a Logic App - what do I need to do?"
+    },
+    {
+      "id": "S02",
+      "prompt": "I am reviewing an APIM policy for missing validation, token forwarding or hard-coded values - what do I need to do?"
+    },
+    {
+      "id": "S03",
+      "prompt": "Help me with this: called from apim-api-design while building artifact:apim-api."
+    },
+    {
+      "id": "S04",
+      "prompt": "I am writing or reviewing any APIM policy file for an AIS integration - what do I need to do?"
+    },
+    {
+      "id": "S05",
+      "prompt": "Help me with this: the API files themselves (Swagger, operations, named values) are built by apim-api-design."
+    },
+    {
+      "id": "S06",
+      "prompt": "Help me decide: Inbound policy order (operation scope) - for my APIM Policy Library (inbound guards, JWT/scope, rate limit, rewrite to Logic App trigger) work."
+    },
+    {
+      "id": "S07",
+      "prompt": "Help me decide: Which guard for which operation - for my APIM Policy Library (inbound guards, JWT/scope, rate limit, rewrite to Logic App trigger) work."
+    },
+    {
+      "id": "S08",
+      "prompt": "Draft the API-level policy (commonPolicyFile.xml): size limit and rate limit for this integration."
+    },
+    {
+      "id": "S09",
+      "prompt": "Draft the validate-jwt and scope check for this integration."
+    },
+    {
+      "id": "S10",
+      "prompt": "Draft the Body guard for POST/PUT/PATCH with JSON for this integration."
+    },
+    {
+      "id": "S11",
+      "prompt": "Draft the Query guard (condensed): required / optional / unexpected parameters, case-insensitive for this integration."
+    },
+    {
+      "id": "S12",
+      "prompt": "Draft the Backend: Logic App trigger invoke URL for this integration."
+    }
+  ],
+  "should_not": [
+    {
+      "id": "N01",
+      "prompt": "Help me with this: swagger, APIM_Operations.json, named-value lists and pipeline config: apim-api-design.",
+      "source": "notFor",
+      "belongsTo": "apim-api-design"
+    },
+    {
+      "id": "N02",
+      "prompt": "Help me with this: the Logic App workflow behind the API: logicapps-http-api / logicapps-sync-proxy.",
+      "source": "notFor",
+      "belongsTo": "logicapps-http-api"
+    },
+    {
+      "id": "N03",
+      "prompt": "Help me with this: outbound OAuth token caching from a workflow to a backend: logicapps-oauth-token-caching.",
+      "source": "notFor",
+      "belongsTo": "logicapps-oauth-token-caching"
+    },
+    {
+      "id": "N04",
+      "prompt": "Help me with this: the LLD exposes an API to a consumer through APIM (an APIM row in the integration component table, an API URL in the connectivity section).",
+      "source": "near-miss",
+      "belongsTo": "apim-api-design"
+    },
+    {
+      "id": "N05",
+      "prompt": "Help me with this: a workflow is triggered by an HTTP request (API, child workflow, orchestrator) rather than a queue.",
+      "source": "near-miss",
+      "belongsTo": "logicapps-http-api"
+    },
+    {
+      "id": "N06",
+      "prompt": "Help me with this: request/response integrations such as sales-order recalculation or material-availability lookups.",
+      "source": "near-miss",
+      "belongsTo": "logicapps-sync-proxy"
+    },
+    {
+      "id": "N07",
+      "prompt": "Help me with this: a design has more than ~40 actions, reusable sub-flows or independent stages.",
+      "source": "near-miss",
+      "belongsTo": "design-decomposition"
+    },
+    {
+      "id": "N08",
+      "prompt": "I am creating or changing a workflow trigger - what do I need to do?",
+      "source": "near-miss",
+      "belongsTo": "logicapps-triggers"
+    },
+    {
+      "id": "N09",
+      "prompt": "I am adding or editing any built-in action - what do I need to do?",
+      "source": "near-miss",
+      "belongsTo": "logicapps-actions-builtin"
+    },
+    {
+      "id": "N10",
+      "prompt": "Explain how Kubernetes horizontal pod autoscaling decides the replica count.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N11",
+      "prompt": "Fix the state update bug in this React component that renders twice.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N12",
+      "prompt": "Write a SQL window function that ranks salespeople by monthly revenue.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N13",
+      "prompt": "Summarise the meeting notes from yesterday into three bullet points.",
+      "source": "off-domain",
+      "belongsTo": null
+    }
+  ]
+}

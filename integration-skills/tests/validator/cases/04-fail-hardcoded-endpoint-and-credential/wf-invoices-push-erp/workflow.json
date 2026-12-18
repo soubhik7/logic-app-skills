@@ -1,0 +1,41 @@
+{
+  "definition": {
+    "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+    "contentVersion": "1.0.0.0",
+    "triggers": {
+      "Recurrence_Every_1_Day": {
+        "type": "Recurrence",
+        "recurrence": { "frequency": "Day", "interval": 1, "timeZone": "UTC" },
+        "runtimeConfiguration": { "concurrency": { "runs": 1 } }
+      }
+    },
+    "actions": {
+      "Try": {
+        "type": "Scope",
+        "actions": {
+          "HTTP_Post_Invoice": {
+            "type": "Http",
+            "inputs": {
+              "method": "POST",
+              "uri": "https://erp.example.invalid/api/invoices",
+              "headers": { "Authorization": "Bearer synthetic-not-a-token" },
+              "body": { "invoiceId": "SYNTHETIC-001" }
+            }
+          }
+        }
+      },
+      "Catch": {
+        "type": "Scope",
+        "runAfter": { "Try": [ "FAILED", "TIMEDOUT" ] },
+        "actions": {
+          "Terminate_Failed": {
+            "type": "Terminate",
+            "inputs": { "runStatus": "Failed", "runError": { "code": "500", "message": "Invoice push failed." } }
+          }
+        }
+      }
+    },
+    "outputs": {}
+  },
+  "kind": "Stateful"
+}

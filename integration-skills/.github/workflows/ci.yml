@@ -1,0 +1,50 @@
+# Central integration-skills repo gate. Make "ci" a required status check on main (ruleset) and require CODEOWNERS review.
+# Order: skills-ref validate -> lint (incl. SKILL.md render check) -> security (+ self-test) -> hook tests -> validator fixtures
+#        -> manifest current -> integrity -> golden evals (regression vs evals/baseline.json).
+# Skill evals (activation / product / nfr / uplift / stability) and judges are added in steps 6 and 8.
+# Hardening: actions are pinned to a full commit SHA (release tag in the comment) - a moved tag cannot change what runs.
+name: ci
+on:
+  pull_request:
+    branches: [ main ]
+  push:
+    branches: [ main ]
+permissions:
+  contents: read
+jobs:
+  spec:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: '3.12'
+      - name: Agent Skills spec (skills-ref validate)
+        run: |
+          pip install --quiet skills-ref
+          failed=0
+          for d in skills/*/; do skills-ref validate "$d" || failed=1; done
+          exit $failed
+      - name: SKILL.md is a current render of assets/rules.json
+        run: python3 tools/governance/convert_skill_md.py skills --check
+
+  gates:
+    needs: spec
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+      - name: Lint, security, hooks, validator fixtures, manifest, integrity, golden evals
+        shell: pwsh
+        run: |
+          $failed = 0
+          & ./tools/governance/Test-SkillsLint.ps1;               if ($LASTEXITCODE -ne 0) { $failed++ }
+          & ./tools/governance/Test-SkillsSecurity.ps1;           if ($LASTEXITCODE -ne 0) { $failed++ }
+          & ./tools/governance/Test-SkillsSecurity.ps1 -SelfTest; if ($LASTEXITCODE -ne 0) { $failed++ }
+          & ./tests/hooks/Test-Hooks.ps1;                         if ($LASTEXITCODE -ne 0) { $failed++ }
+          & ./tools/eval/Test-ValidatorFixtures.ps1;              if ($LASTEXITCODE -ne 0) { $failed++ }
+          & ./tools/build/New-SkillsManifest.ps1 -Check;          if ($LASTEXITCODE -ne 0) { $failed++ }
+          & ./skills/governance-skills/scripts/Test-SkillsIntegrity.ps1 -Root .; if ($LASTEXITCODE -ne 0) { $failed++ }
+          & ./tools/eval/Invoke-SkillsEval.ps1;                   if ($LASTEXITCODE -ne 0) { $failed++ }   # regression vs evals/baseline.json
+          if ($failed) { Write-Error "$failed gate(s) failed"; exit 1 }

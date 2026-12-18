@@ -1,0 +1,9 @@
+{
+    "schemaVersion": 1,
+    "lld": "lld.md",
+    "version": "<x.y>",
+    "sha256": "<sha256 of lld.md>",
+    "original": "original/<file>",
+    "lockedBy": "@<person>",
+    "lockedOn": "<yyyy-mm-dd>"
+}

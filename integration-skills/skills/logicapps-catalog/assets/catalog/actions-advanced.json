@@ -1,0 +1,222 @@
+{
+    "$schema": "../schema/catalog.schema.json",
+    "catalog": "actions-advanced",
+    "schemaVersion": 1,
+    "skillsVersion": "1.3.0",
+    "description": "Child workflow calls, Azure Functions, local custom-code functions, inline code and transform/validation actions (XSLT, Liquid, flat file, XML validation).",
+    "entries": [
+        {
+            "id": "action.workflow",
+            "kind": "action",
+            "title": "Invoke a workflow in this workflow app (Workflow)",
+            "summary": "Calls a child workflow (Request trigger + Response) in the same Logic App synchronously and waits for the whole child run; returns the child's status code and body. For a synchronous parent whose child logs, use action.http.childWorkflow instead (DEC-11).",
+            "tags": ["child-workflow", "decomposition", "orchestration", "fan-out"],
+            "profiles": ["A", "B"],
+            "verification": { "tier": "verifiedInRepo", "evidence": ["B:wf-ado-status-master#Call_fetch, #Call_transform, #Call_ppt", "B:wf-leanix-syncall-recurring#Call_workflow_* (no body)"] },
+            "skills": ["logicapps-actions-builtin", "design-decomposition", "logicapps-http-api", "logicapps-oauth-token-caching"],
+            "related": ["trigger.request", "action.response", "action.http.childWorkflow", "pattern.decomposition.childWorkflow", "pattern.P14", "pattern.P16", "cond.pattern.childWorkflowSucceeded"],
+            "about": { "designerName": "Invoke a workflow in this workflow app", "designerGroup": "Workflow Operations", "connectorType": "In-app", "type": "Workflow", "labelsVerified": false },
+            "parameters": [
+                { "name": "host.workflow.id", "path": "inputs.host.workflow.id", "type": "string", "required": true, "description": "child workflow FOLDER name (validator errors when the folder does not exist)", "example": "wf-ado-ir-fetch" },
+                { "name": "body", "path": "inputs.body", "type": "any", "required": false, "description": "must satisfy the child's trigger schema" },
+                { "name": "headers", "path": "inputs.headers", "type": "object", "required": false }
+            ],
+            "settings": { "applicable": ["setting.runAfter", "setting.secureData", "setting.timeout"], "projectDefaults": { "runAfter (next action)": "[Succeeded, Failed, TimedOut] when the parent must continue and branch on statusCode" } },
+            "codeViewNote": "Abridged body: the repo also passes workItemType.", "codeView": { "Call_fetch": { "type": "Workflow", "inputs": { "host": { "workflow": { "id": "wf-ado-ir-fetch" } }, "body": { "organization": "@triggerBody()?['organization']", "project": "@triggerBody()?['project']", "workItemIds": "@triggerBody()?['workItemIds']", "epicId": "@items('For_each_epic')?['epicId']" } }, "runAfter": {} } },
+            "examples": [
+                { "id": "action.workflow.ex.noBody", "title": "Fan-out without payload, staggered by a Wait", "profile": "B", "source": "B:wf-leanix-syncall-recurring", "language": "json", "code": { "Call_workflow_leanix-sync-bc-level2-paging": { "type": "Workflow", "inputs": { "host": { "workflow": { "id": "wf-leanix-sync-bc-level2-paging" } } }, "runAfter": { "Delay_15sec": ["SUCCEEDED"] } } } },
+                { "id": "action.workflow.ex.contextContract", "title": "Child call with correlation context (Profile A contract)", "profile": "A", "source": "skill:design-decomposition", "language": "json", "code": { "Call_Child_SendToPartner": { "type": "Workflow", "inputs": { "host": { "workflow": { "id": "wf-Child-SendToPartner" } }, "body": { "correlationId": "@{variables('LoggingData').correlationId}", "businessId": "@{variables('LoggingData').businessId}", "parentRunId": "@{variables('LoggingData').runId}", "payload": "@variables('SourceData')" } }, "runAfter": {} } } },
+                { "id": "action.workflow.ex.token", "title": "Token child with secured inputs/outputs", "profile": "A", "source": "skill:logicapps-oauth-token-caching", "language": "json", "code": { "Get_Access_Token": { "type": "Workflow", "inputs": { "host": { "workflow": { "id": "wf-token-caching" } }, "body": { "audience": "@appsetting('Okta-Audience')" } }, "runAfter": {}, "runtimeConfiguration": { "secureData": { "properties": ["inputs", "outputs"] } } } } }
+            ],
+            "outputs": [ { "expression": "@outputs('Call_fetch')?['statusCode']", "description": "child Response status" }, { "expression": "@body('Call_fetch')", "description": "child Response body" } ],
+            "standards": ["Company standard Non-Blocking Child Workflow Calls (design-decomposition DEC-11): the parent waits for the WHOLE child run, logging included. Use this action only when the parent needs full end-to-end completion and the child's logging is lightweight and guaranteed; a synchronous parent whose child logs calls it with action.http.childWorkflow.", "Child = Request trigger with schema + own Try/Catch + Response on every path.", "A non-2xx child response fails the Workflow action: let the next action runAfter Failed/TimedOut and branch on statusCode when partial success is allowed.", "Only the parent settles a Service Bus message (Profile A).", "Pass correlationId/parentRunId once a logging sink exists (Profile B gap).", "Profile A: Workflows.<child>.FlowState setting in all env files."],
+            "pitfalls": ["A child without a Response in its failure path makes the parent wait until timeout.", "Renaming a child folder breaks every caller (validator now errors on missing child).", "Slow or failing logger calls in the child delay the parent (the reason for DEC-11)."]
+        },
+        {
+            "id": "action.http.childWorkflow",
+            "kind": "action",
+            "title": "Call a child workflow over HTTP (app-setting URL, non-blocking)",
+            "summary": "Company standard for a synchronous parent whose child logs: an Http action to the child's trigger URL read from an app setting whose sig is the ##replace-signature## placeholder; the release pipeline injects the real signature. The child answers early, so its logging never delays the parent.",
+            "tags": ["child-workflow", "decomposition", "http", "non-blocking", "signature"],
+            "profiles": ["A", "B"],
+            "verification": { "tier": "skillGuidance", "evidence": ["doc:Non-Blocking Child Workflow Calls (company standard, 2026-01-20)", "skill:design-decomposition DEC-11", "skill:logicapps-settings-connections CFG-14"], "notes": "Pattern rule; the Http action itself is verifiedInRepo (action.http)." },
+            "skills": ["design-decomposition", "logicapps-shared-workflow", "logicapps-settings-connections", "logicapps-actions-builtin"],
+            "related": ["action.http", "action.workflow", "trigger.request", "action.response", "pattern.decomposition.childWorkflow", "setting.retryPolicy", "setting.secureData"],
+            "about": { "designerName": "HTTP", "designerGroup": "HTTP", "connector": "HTTP", "connectorType": "In-app", "type": "Http", "labelsVerified": false },
+            "parameters": [
+                { "name": "uri", "path": "inputs.uri", "type": "string", "required": true, "projectStandard": "@appsetting('<interfaceId>-<ChildName>-Url') - the setting holds the full trigger callback URL, its signature written as the ##replace-signature## token that the pipeline replaces (CFG-14); never a literal URL" },
+                { "name": "body", "path": "inputs.body", "type": "any", "required": false, "description": "must satisfy the child's trigger schema; Profile A passes the correlation context (DEC-03)" },
+                { "name": "retryPolicy", "path": "inputs.retryPolicy", "type": "object", "required": true, "projectStandard": "explicit (STD-10); none unless the child is idempotent" }
+            ],
+            "settings": { "applicable": ["setting.runAfter", "setting.retryPolicy", "setting.secureData", "setting.timeout"], "projectDefaults": { "secureData": "inputs - keeps the signed URL out of run history" } },
+            "codeView": { "Call_Child_SendToPartner": { "type": "Http", "inputs": { "method": "POST", "uri": "@appsetting('<interfaceId>-SendToPartner-Url')", "headers": { "Content-Type": "application/json" }, "body": { "correlationId": "@{variables('LoggingData').correlationId}", "businessId": "@{variables('LoggingData').businessId}", "parentRunId": "@{variables('LoggingData').runId}", "payload": "@variables('SourceData')" }, "retryPolicy": { "type": "none" } }, "runAfter": {}, "runtimeConfiguration": { "secureData": { "properties": ["inputs"] } } } },
+            "outputs": [ { "expression": "@outputs('Call_Child_SendToPartner')?['statusCode']", "description": "child Response status" }, { "expression": "@body('Call_Child_SendToPartner')", "description": "child Response body ({status, errorKind, message})" } ],
+            "standards": ["Mandatory when the parent runs synchronously, the child calls the logger (or other telemetry), and logging must not delay the parent.", "The child places its Response as soon as the business result is known, before its own Delivered/Error logger calls (early response).", "App setting per environment (all five files): <interfaceId>-<ChildName>-Url = the child's trigger callback URL with the sig value replaced by ##replace-signature##; the central pipeline reads the settings, fetches the current trigger signature and replaces the placeholder at deploy (CFG-14).", "Never a literal URL or a real signature in workflow.json, settings files or the repo.", "Same child contract and status-code mapping as action.workflow (DEC-02, DEC-04)."],
+            "pitfalls": ["Redeploying the child changes its signature: the pipeline step must run in every release that deploys the child.", "Without secureData on inputs the signed URL is visible in the parent's run history."]
+        },
+        {
+            "id": "action.function",
+            "kind": "action",
+            "title": "Call an Azure function (Function)",
+            "summary": "Calls a function in a separate Function App through a function connection.",
+            "tags": ["azure-functions", "custom-code", "external"],
+            "profiles": ["A", "B"],
+            "verification": { "tier": "coreWdl", "evidence": ["skill:logicapps-actions-builtin", "skill:logicapps-transform-custom-code"], "verifyBeforeUse": true, "notes": "Not used in either repo; get the shape from a designer export (connection wiring differs)." },
+            "skills": ["logicapps-transform-custom-code", "logicapps-actions-builtin"],
+            "related": ["action.invokeFunction", "action.http"],
+            "about": { "designerName": "Call an Azure function", "designerGroup": "Azure Functions", "connectorType": "In-app", "type": "Function", "labelsVerified": false },
+            "codeView": { "Call_Function": { "type": "Function", "inputs": { "function": { "connectionName": "azureFunctionOperation" }, "method": "POST", "body": {} }, "runAfter": {} } },
+            "standards": ["Authenticate with managed identity or a function key held in Key Vault.", "Set a timeout; 4xx = non-recoverable, 5xx = recoverable.", "Prefer Http via APIM for shared platform services."]
+        },
+        {
+            "id": "action.invokeFunction",
+            "kind": "action",
+            "title": "Call a local function in this logic app (InvokeFunction / custom code)",
+            "summary": "Runs a .NET 8 custom-code function compiled into the Logic App package (functions/ project, [Function] + [WorkflowActionTrigger]).",
+            "tags": ["custom-code", "dotnet", "local-function", "pptx", "binary"],
+            "profiles": ["B"],
+            "verification": { "tier": "verifiedInRepo", "evidence": ["B:wf-ado-ppt-generator#Generate_ADO_status_PPTX", "B:functions/Functions/GenerateAdoStatusPptFunction.cs", "B:functions/Program.cs", "B:functions/starterkit.csproj"] },
+            "skills": ["logicapps-transform-custom-code", "logicapps-ado-connector"],
+            "related": ["config.functionsProject", "config.localSettings", "op.azureBlob.uploadBlob"],
+            "about": { "designerName": "Call a local function in this logic app", "designerGroup": "Local Function Operations", "connectorType": "In-app", "type": "InvokeFunction", "labelsVerified": false },
+            "parameters": [
+                { "name": "functionName", "path": "inputs.functionName", "type": "string", "required": true, "description": "value of [Function(\"<Name>\")]", "example": "GenerateAdoStatusPptFunction" },
+                { "name": "parameters", "path": "inputs.parameters", "type": "object", "required": true, "description": "one key per method parameter; primitives only (pass objects as string(...), binaries as base64)" },
+                { "name": "retryPolicy", "path": "inputs.retryPolicy", "type": "object", "required": false, "projectStandard": "{\"type\":\"none\"} (deterministic CPU work)" }
+            ],
+            "settings": { "applicable": ["setting.runAfter", "setting.retryPolicy", "setting.secureData"] },
+            "codeView": { "Generate_ADO_status_PPTX": { "type": "InvokeFunction", "inputs": { "functionName": "GenerateAdoStatusPptFunction", "parameters": { "specJson": "@string(triggerBody())", "existingPptxBase64": "@if(equals(actions('Read_existing_PPTX')?['status'], 'Succeeded'), coalesce(body('Read_existing_PPTX')?['content']?['$content'], ''), if(equals(actions('Read_previous_PPTX')?['status'], 'Succeeded'), coalesce(body('Read_previous_PPTX')?['content']?['$content'], ''), ''))" }, "retryPolicy": { "type": "none" } }, "runAfter": { "Read_existing_PPTX": ["Succeeded", "Failed"], "Read_previous_PPTX": ["Succeeded", "Failed"] } } },
+            "examples": [
+                { "id": "action.invokeFunction.ex.csharp", "title": "Function signature (custom-code worker, SDK 1.3.0)", "profile": "B", "source": "B:functions/Functions/GenerateAdoStatusPptFunction.cs", "language": "csharp", "lines": ["public class GenerateAdoStatusPptFunction", "{", "    private readonly ILogger<GenerateAdoStatusPptFunction> _logger = NullLogger<GenerateAdoStatusPptFunction>.Instance;", "", "    [Function(\"GenerateAdoStatusPptFunction\")]", "    public IDictionary<string, object> Run([WorkflowActionTrigger] string specJson, string existingPptxBase64)", "    {", "        // pure logic; returns { fileName, contentBase64, slideAction }", "    }", "}"] },
+                { "id": "action.invokeFunction.ex.program", "title": "Worker host entry point", "profile": "B", "source": "B:functions/Program.cs", "language": "csharp", "lines": ["var host = new HostBuilder()", "    .ConfigureFunctionsWebApplication()", "    .ConfigureServices(services => { services.AddApplicationInsightsTelemetryWorkerService(); })", "    .Build();", "host.Run();"] }
+            ],
+            "outputs": [ { "expression": "@body('Generate_ADO_status_PPTX')?['contentBase64']", "description": "values of the returned dictionary" } ],
+            "standards": ["Attribute is [Function(\"<Name>\")] (not [FunctionName]); first parameter carries [WorkflowActionTrigger].", "No ILogger injection in the per-invocation DI container (SDK 1.3.0): use NullLogger and return diagnostics in the result.", "Pure, deterministic, no network/secrets; side effects stay in connector actions.", "Unit-test project is mandatory (missing today).", "Name the action with Transform/Validate/Parse if bad input must be non-recoverable (Profile A Catch rule)."],
+            "required": { "files": ["functions/starterkit.csproj (net8, LogicAppFolderToPublish -> ../logicapp)", "functions/Program.cs"], "appSettings": ["FUNCTIONS_WORKER_RUNTIME=dotnet", "FUNCTIONS_INPROC_NET8_ENABLED=1", "AzureWebJobsFeatureFlags=EnableMultiLanguageWorker", "APP_KIND=workflowApp"], "appSettingsNote": "Local run (local.settings.json) only. In Azure FUNCTIONS_WORKER_RUNTIME and APP_KIND are platform-managed and never deployed (CFG-13); ask the Platform Team for the custom-code runtime when the Logic App is created.", "build": ["CI must build the functions project before packaging the Logic App"] },
+            "pitfalls": ["Large inputs/outputs (a deck as base64) are the practical ceiling.", "Renderer classes holding state must be instantiated per call."]
+        },
+        {
+            "id": "action.javaScriptCode",
+            "kind": "action",
+            "title": "Execute JavaScript Code (inline code)",
+            "summary": "Small synchronous JavaScript snippet with access to workflowContext; returns a value.",
+            "tags": ["inline-code", "javascript", "custom-code"],
+            "profiles": ["A", "B"],
+            "verification": { "tier": "documentedUnverified", "evidence": ["skill:logicapps-transform-custom-code (inputs.CodeFile)", "example:src/LogicApp/wf-Comprehensive-OrderProcessing#Inline_JavaScript_Tax_Calculation (inputs.code, authored example)"], "verifyBeforeUse": true, "notes": "CONFLICT: the skill shows inputs.CodeFile (file next to workflow.json) while the authored example uses inline inputs.code. Get a designer export before use and raise an SP with the result." },
+            "skills": ["logicapps-transform-custom-code"],
+            "related": ["action.invokeFunction"],
+            "about": { "designerName": "Execute JavaScript Code", "designerGroup": "Inline Code", "connectorType": "In-app", "type": "JavaScriptCode", "labelsVerified": false },
+            "examples": [
+                { "id": "action.javaScriptCode.ex.codeFile", "title": "Per skill (code in a .js file)", "profile": "A", "source": "skill:logicapps-transform-custom-code", "language": "json", "code": { "Execute_JavaScript_Normalize_Lines": { "type": "JavaScriptCode", "inputs": { "CodeFile": "Execute_JavaScript_Normalize_Lines.js" }, "runAfter": { "Parse_Order": ["SUCCEEDED"] } } } },
+                { "id": "action.javaScriptCode.ex.inline", "title": "Per authored example (inline code)", "profile": "A", "source": "example:src/LogicApp/wf-Comprehensive-OrderProcessing", "language": "json", "code": { "Inline_JavaScript_Tax_Calculation": { "type": "JavaScriptCode", "inputs": { "code": "var items = workflowContext.actions.Select_Simplified_Item_List.outputs.body;\nvar subtotal = 0;\nfor (var i = 0; i < items.length; i++) { subtotal += items[i].LineTotal; }\nreturn { subtotal: subtotal };" }, "runAfter": {} } } },
+                { "id": "action.javaScriptCode.ex.body", "title": "Script body", "profile": "A", "source": "skill:logicapps-transform-custom-code", "language": "javascript", "lines": ["var order = workflowContext.actions.Parse_Order.outputs.body;", "var trigger = workflowContext.trigger.outputs.body;", "var lines = (order.lines || []).map(function (l) {", "  return { sku: String(l.sku).trim().toUpperCase(), qty: Number(l.qty) || 0 };", "});", "return { lines: lines, count: lines.length };"] }
+            ],
+            "outputs": [ { "expression": "@body('Execute_JavaScript_Normalize_Lines')", "description": "returned value" } ],
+            "standards": ["< ~50 lines, pure, deterministic, no network/secrets/npm modules.", "ADR required (code is the last resort)."]
+        },
+        {
+            "id": "action.cSharpScriptCode",
+            "kind": "action",
+            "title": "Execute CSharp Script Code (.csx)",
+            "summary": "Small C# script stored next to workflow.json.",
+            "tags": ["inline-code", "csharp", "custom-code", "preview"],
+            "profiles": ["A", "B"],
+            "verification": { "tier": "documentedUnverified", "evidence": ["skill:logicapps-transform-custom-code"], "verifyBeforeUse": true, "notes": "Treat as preview-quality unless docs say GA." },
+            "skills": ["logicapps-transform-custom-code"],
+            "about": { "designerName": "Execute CSharp Script Code", "designerGroup": "Inline Code", "connectorType": "In-app", "type": "CSharpScriptCode", "labelsVerified": false },
+            "codeView": { "Execute_CSharp_Script_Parse_Fixed_Width": { "type": "CSharpScriptCode", "inputs": { "CodeFile": "Execute_CSharp_Script_Parse_Fixed_Width.csx" }, "runAfter": {} } },
+            "examples": [ { "id": "action.cSharpScriptCode.ex.body", "title": "Script body", "profile": "A", "source": "skill:logicapps-transform-custom-code", "language": "csharp", "lines": ["using System;", "using System.Threading.Tasks;", "using Microsoft.Azure.Workflows.Scripting;", "public static async Task<Results> Run(WorkflowContext context, ILogger log)", "{", "    var trigger = (await context.GetTriggerResults().ConfigureAwait(false)).Outputs;", "    string line = trigger[\"body\"]?.ToString() ?? \"\";", "    return new Results { Result = line.Substring(0, 10).Trim() };", "}", "public class Results { public string Result { get; set; } }"] } ]
+        },
+        {
+            "id": "action.xslt",
+            "kind": "action",
+            "title": "Transform XML (Xslt)",
+            "summary": "Applies an XSLT 1.0/2.0/3.0 map from Artifacts/Maps to XML content; project standard for JSON->XML via xml(json(...)) with a single root.",
+            "tags": ["transform", "xslt", "xml", "json-to-xml", "mapping"],
+            "profiles": ["A"],
+            "verification": { "tier": "verifiedInRepo", "evidence": ["A:wf-SolacetoMarsSFTP-BillingDocument#Transform_JSON_To_XML_Using_XSLT (S4-Zoocent-BillingDocument.xslt)"] },
+            "skills": ["logicapps-transforms", "logicapps-transform-xslt", "design-mapping-spec"],
+            "related": ["expr.pattern.xmlWrapRoot", "cond.pattern.recoverableError"],
+            "about": { "designerName": "Transform XML", "designerGroup": "XML Operations", "connectorType": "In-app", "type": "Xslt", "labelsVerified": false },
+            "parameters": [
+                { "name": "content", "path": "inputs.content", "type": "XML string", "required": true, "projectStandard": "@xml(json(concat('{\"Root\":', string(coalesce(<json>, json('{}'))), '}')))" },
+                { "name": "map.source", "path": "inputs.map.source", "type": "string", "required": true, "allowed": ["LogicApp"] },
+                { "name": "map.name", "path": "inputs.map.name", "type": "string", "required": true, "description": "file name in Artifacts/Maps incl. .xslt (validator checks it exists)" },
+                { "name": "parameters", "path": "inputs.parameters", "type": "object", "required": false, "description": "xsl:param values (strings)" }
+            ],
+            "settings": { "applicable": ["setting.runAfter"] },
+            "codeView": { "Transform_JSON_To_XML_Using_XSLT": { "type": "Xslt", "inputs": { "content": "@xml(json(concat('{\"BillingDocument\":', string(coalesce(triggerBody()?['contentData'], json('{}'))), '}')))", "map": { "source": "LogicApp", "name": "S4-Zoocent-BillingDocument.xslt" } }, "runAfter": {} } },
+            "examples": [ { "id": "action.xslt.ex.params", "title": "XML -> XML with a parameter", "profile": "A", "source": "skill:logicapps-transform-xslt", "language": "json", "code": { "Transform_XML_To_XML": { "type": "Xslt", "inputs": { "content": "@body('Get_Source_File')", "map": { "source": "LogicApp", "name": "Src-Tgt-Entity.xslt" }, "parameters": { "CorrelationId": "@{variables('LoggingData').correlationId}" } }, "runAfter": { "Get_Source_File": ["SUCCEEDED"] } } } } ],
+            "outputs": [ { "expression": "@body('Transform_JSON_To_XML_Using_XSLT')", "description": "string output (XML/text/JSON per xsl:output)" } ],
+            "standards": ["Action name contains Transform (Catch treats failures as non-recoverable).", "Wrap JSON in one named root before xml(json()); handle 1..n repeats (single-item arrays become one element).", "JSON keys must be valid XML names.", "Map file <Source>-<Target>-<Entity>.xslt in Artifacts/Maps; no document()/network access.", "Declare version 3.0 only when using 3.0 features; test on a deployed run."],
+            "limits": [ { "item": "content size", "value": "about 50 MB stateful (practical safe limit lower; verify)", "source": "skill:logicapps-transforms" } ]
+        },
+        {
+            "id": "action.liquid",
+            "kind": "action",
+            "title": "Liquid transform (JsonToJson / JsonToText / XmlToJson / XmlToText)",
+            "summary": "Renders a DotLiquid template from Artifacts/Maps against 'content'.",
+            "tags": ["transform", "liquid", "json-to-json", "template", "mapping"],
+            "profiles": ["A", "B"],
+            "verification": { "tier": "verifiedInRepo", "evidence": ["A:Transform_JSON_To_XML_Using_Liquid (kind JsonToText, S4-LIMS-InspectionLotReq.liquid)", "B:wf-ado-spec-transform#Transform_to_status_spec (kind JsonToJson, ado-status-spec.liquid)"], "notes": "XmlToJson / XmlToText remain documentedUnverified." },
+            "skills": ["logicapps-transform-liquid", "logicapps-transforms", "logicapps-ado-connector"],
+            "related": ["pattern.adoStatusPipeline"],
+            "about": { "designerName": "Transform JSON to JSON / JSON to TEXT / XML to JSON / XML to TEXT", "designerGroup": "Liquid Operations", "connectorType": "In-app", "type": "Liquid", "labelsVerified": false },
+            "parameters": [
+                { "name": "kind", "path": "kind", "type": "string", "required": true, "allowed": ["JsonToJson", "JsonToText", "XmlToJson", "XmlToText"] },
+                { "name": "content", "path": "inputs.content", "type": "JSON/XML", "required": true, "description": "available in the template as 'content'" },
+                { "name": "map.source", "path": "inputs.map.source", "type": "string", "required": true, "allowed": ["LogicApp"] },
+                { "name": "map.name", "path": "inputs.map.name", "type": "string", "required": true }
+            ],
+            "settings": { "applicable": ["setting.runAfter"] },
+            "codeView": { "Transform_to_status_spec": { "type": "Liquid", "kind": "JsonToJson", "inputs": { "content": "@triggerBody()", "map": { "source": "LogicApp", "name": "ado-status-spec.liquid" } }, "runAfter": {} } },
+            "examples": [
+                { "id": "action.liquid.ex.template", "title": "JSON template basics", "profile": "A", "source": "skill:logicapps-transform-liquid", "language": "liquid", "lines": ["{%- assign order = content.order -%}", "{", "  \"id\": \"{{ order.id }}\",", "  \"total\": {{ order.total | Default: 0 }},", "  \"lines\": [", "  {%- for line in order.lines -%}", "    { \"sku\": \"{{ line.sku }}\", \"qty\": {{ line.qty }} }{% unless forloop.last %},{% endunless %}", "  {%- endfor -%}", "  ]", "}"] },
+                { "id": "action.liquid.ex.jsonEscape", "title": "JSON-escape free text (no JSON filter exists)", "profile": "B", "source": "B:Artifacts/Maps/ado-status-spec.liquid", "language": "liquid", "lines": ["\"program\": \"{{ program | Replace: '\\\\', '\\\\' | Replace: '\"', '\\\"' | StripNewlines }}\""], "notes": "The backslash step is a no-op in the current map (finding.F-017)." },
+                { "id": "action.liquid.ex.warnings", "title": "Warnings accumulator", "profile": "B", "source": "B:Artifacts/Maps/ado-status-spec.liquid", "language": "liquid", "lines": ["{% assign warns = warns | Append: 'raid_log: ...|~|' %}", "{% assign warnList = warns | Split: '|~|' %}", "{% for w in warnList %}{% if w != '' %}\"{{ w }}\"{% if forloop.last == false %},{% endif %}{% endif %}{% endfor %}"] }
+            ],
+            "outputs": [ { "expression": "@body('Transform_to_status_spec')", "description": "JSON object for ...ToJson, string for ...ToText" } ],
+            "standards": ["Map in Artifacts/Maps (validator checks), source LogicApp, action name contains Transform.", "Use C#-style filter names (Append, Replace, StripNewlines, Default, Downcase, Date...) as in the working StarterKit map; test any other filter in a run first.", "Emit commas yourself; result must parse as JSON for ...ToJson.", "No access to workflow variables inside the template: pass everything in content."],
+            "pitfalls": ["Unescaped quotes/newlines/backslashes in data corrupt JSON output.", "Unquoted numbers must not be empty (use Default)."]
+        },
+        {
+            "id": "action.flatFileDecoding",
+            "kind": "action",
+            "title": "Flat File Decoding",
+            "summary": "Converts a delimited/positional flat file to XML using an annotated XSD schema.",
+            "tags": ["flat-file", "fixed-width", "decode", "xsd"],
+            "profiles": ["A", "B"],
+            "verification": { "tier": "documentedUnverified", "evidence": ["skill:logicapps-transform-csv-flatfile (schema.source + name)", "example:src/LogicApp/wf-Comprehensive-OrderProcessing#Flat_File_Decoding_Step (schema.name only)"], "verifyBeforeUse": true, "notes": "CONFLICT on schema.source presence; property names are version-specific - copy from a designer export." },
+            "skills": ["logicapps-transform-csv-flatfile"],
+            "related": ["action.flatFileEncoding"],
+            "about": { "designerName": "Flat File Decoding", "designerGroup": "Flat File", "connectorType": "In-app", "type": "FlatFileDecoding", "labelsVerified": false },
+            "codeView": { "Flat_File_Decoding_Inventory": { "type": "FlatFileDecoding", "inputs": { "content": "@body('Get_File_Content')", "schema": { "source": "LogicApp", "name": "Inventory.xsd" } }, "runAfter": { "Get_File_Content": ["SUCCEEDED"] } } },
+            "standards": ["Schema in Artifacts/Schemas with flat-file annotations (b: namespace).", "Validate trailer counts/control totals; mismatch = non-recoverable."]
+        },
+        {
+            "id": "action.flatFileEncoding",
+            "kind": "action",
+            "title": "Flat File Encoding",
+            "summary": "Converts XML to a flat file using an annotated XSD schema.",
+            "tags": ["flat-file", "encode", "xsd"],
+            "profiles": ["A", "B"],
+            "verification": { "tier": "documentedUnverified", "evidence": ["skill:logicapps-transform-csv-flatfile", "example:src/LogicApp/wf-Comprehensive-OrderProcessing#Flat_File_Encoding_Step"], "verifyBeforeUse": true },
+            "skills": ["logicapps-transform-csv-flatfile"],
+            "related": ["action.flatFileDecoding"],
+            "about": { "designerName": "Flat File Encoding", "designerGroup": "Flat File", "connectorType": "In-app", "type": "FlatFileEncoding", "labelsVerified": false },
+            "codeView": { "Flat_File_Encoding_Step": { "type": "FlatFileEncoding", "inputs": { "content": "@body('Flat_File_Decoding_Step')", "schema": { "name": "FlatFileOrderSchema.xsd" } }, "runAfter": { "Flat_File_Decoding_Step": ["SUCCEEDED"] } } }
+        },
+        {
+            "id": "action.xmlValidation",
+            "kind": "action",
+            "title": "XML Validation",
+            "summary": "Validates XML content against an XSD from Artifacts/Schemas before transforming.",
+            "tags": ["xml", "validation", "xsd"],
+            "profiles": ["A", "B"],
+            "verification": { "tier": "documentedUnverified", "evidence": ["skill:logicapps-transforms (Validation actions)"], "verifyBeforeUse": true, "notes": "No shape recorded anywhere in the skills or repos - UNKNOWN until a designer export exists. Do not guess the property names." },
+            "skills": ["logicapps-transforms", "logicapps-transform-edi-idoc"],
+            "about": { "designerName": "XML Validation", "designerGroup": "XML Operations", "connectorType": "In-app", "type": "XmlValidation", "labelsVerified": false },
+            "standards": ["Name it with Validate so the Profile A Catch classifies failures as bad data (non-recoverable).", "Schema file in Artifacts/Schemas."]
+        }
+    ]
+}

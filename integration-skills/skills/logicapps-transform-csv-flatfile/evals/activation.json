@@ -1,0 +1,110 @@
+{
+  "schemaVersion": 1,
+  "skill": "logicapps-transform-csv-flatfile",
+  "reviewStatus": "draft",
+  "note": "Generated from whenToUse / description / decision tables (should) and notFor / nearest skills / off-domain (should_not). A skill owner reviews, edits and sets reviewStatus to reviewed.",
+  "thresholds": {
+    "shouldPickRate": 0.8,
+    "shouldNotPickRate": 0.2
+  },
+  "should": [
+    {
+      "id": "S01",
+      "prompt": "Help me with this: any file-based tabular or positional format conversion."
+    },
+    {
+      "id": "S02",
+      "prompt": "Help me decide: Decide - for my CSV & Flat Files work."
+    },
+    {
+      "id": "S03",
+      "prompt": "Build the csv flatfile transform for this integration."
+    },
+    {
+      "id": "S04",
+      "prompt": "What does the project standard say here: Strip BOM and \\r first?"
+    },
+    {
+      "id": "S05",
+      "prompt": "What does the project standard say here: Header-driven mapping: read the header row once, validate column order/names (different = non-recoverable), then index by position?"
+    },
+    {
+      "id": "S06",
+      "prompt": "What does the project standard say here: Typed conversion with null-safety: if(empty(x), null, int(x))?"
+    },
+    {
+      "id": "S07",
+      "prompt": "What does the project standard say here: Use split for quoted fields - switch to a code parser?"
+    },
+    {
+      "id": "S08",
+      "prompt": "What does the project standard say here: Flat-file schemas in Artifacts/Schemas/<Layout>.xsd with b: annotations (record_delimiter, field_delimiter, pos_length, child_order, tag_nam?"
+    },
+    {
+      "id": "S09",
+      "prompt": "I need the CSV & Flat Files rules for this Logic Apps / Azure integration task: CSV to JSON, JSON to CSV (Create CSV table), Flat File Decoding/Encoding with XSD schemas, fixed-width/positional files, encoding/BOM/line endings, headers/trai"
+    }
+  ],
+  "should_not": [
+    {
+      "id": "N01",
+      "prompt": "Help me with this: any conversion or mapping question - then load the technique skill it points to.",
+      "source": "near-miss",
+      "belongsTo": "logicapps-transforms"
+    },
+    {
+      "id": "N02",
+      "prompt": "Help me with this: a mapping is more than a flat rename.",
+      "source": "near-miss",
+      "belongsTo": "logicapps-transform-xslt"
+    },
+    {
+      "id": "N03",
+      "prompt": "Help me with this: a requirement transforms or enriches messages between formats or systems.",
+      "source": "near-miss",
+      "belongsTo": "design-mapping-spec"
+    },
+    {
+      "id": "N04",
+      "prompt": "Help me with this: a JSON->JSON, JSON->text or XML->JSON/text mapping should be template-driven and readable.",
+      "source": "near-miss",
+      "belongsTo": "logicapps-transform-liquid"
+    },
+    {
+      "id": "N05",
+      "prompt": "I am adding or changing a Logger call or the variables feeding it - what do I need to do?",
+      "source": "near-miss",
+      "belongsTo": "standards-logging"
+    },
+    {
+      "id": "N06",
+      "prompt": "Help me with this: the source or target is IDoc, EDI, HL7 or another B2B/industry standard.",
+      "source": "near-miss",
+      "belongsTo": "logicapps-transform-edi-idoc"
+    },
+    {
+      "id": "N07",
+      "prompt": "Explain how Kubernetes horizontal pod autoscaling decides the replica count.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N08",
+      "prompt": "Fix the state update bug in this React component that renders twice.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N09",
+      "prompt": "Write a SQL window function that ranks salespeople by monthly revenue.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N10",
+      "prompt": "Summarise the meeting notes from yesterday into three bullet points.",
+      "source": "off-domain",
+      "belongsTo": null
+    }
+  ]
+}

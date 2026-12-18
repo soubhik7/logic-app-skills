@@ -1,0 +1,204 @@
+{
+    "$schema": "../../logicapps-catalog/assets/schema/rules.schema.json",
+    "schemaVersion": 1,
+    "name": "platform-monitoring-operations",
+    "legacyName": "logicapp-monitoring-operations",
+    "group": "platform",
+    "title": "Monitoring & Operations",
+    "description": "Run-time operations for Logic Apps Standard integrations - Application Insights / Log Analytics KQL queries for runs, failures and correlation, alert rules (failed runs, DLQ depth, trigger lag, Logger errors), dashboards, dead-letter inspection and resubmission, run-history resubmit, runbook template, and handover checklist. Use when designing observability, writing alerts or KQL, handling a production incident, or reprocessing failed messages.",
+    "status": "approved",
+    "since": "1.0.0",
+    "phase": "operate",
+    "profiles": [
+        "A",
+        "B"
+    ],
+    "summary": "Run-time operations: telemetry sources, starter KQL, alert rules, dashboards, dead-letter inspection and resubmission, run-history resubmit, runbook template and handover checklist.",
+    "whenToUse": [
+        "Designing observability",
+        "Writing alerts or KQL",
+        "Handling a production incident",
+        "Reprocessing failed messages"
+    ],
+    "loadFirst": [
+        "standards-project",
+        "standards-logging"
+    ],
+    "related": [
+        "logicapps-troubleshooting",
+        "platform-cicd-deployment",
+        "quality-documentation",
+        "logicapps-catalog"
+    ],
+    "catalogRefs": [
+        "setting.trackedProperties",
+        "setting.clientTrackingId",
+        "config.flowState"
+    ],
+    "decisionTables": [
+        {
+            "id": "MON-DT-sources",
+            "title": "Telemetry sources",
+            "rows": [
+                {
+                    "source": "Common Azure Logger store (via APIM)",
+                    "use": "business view: Received/Delivered/Error per business key + correlation id (Profile A)"
+                },
+                {
+                    "source": "Logic App run history",
+                    "use": "action-level inputs/outputs (unless secureData)"
+                },
+                {
+                    "source": "Application Insights / Log Analytics",
+                    "use": "technical view, alerts"
+                },
+                {
+                    "source": "Service Bus metrics",
+                    "use": "active/DLQ counts, oldest message age (Profile A)"
+                }
+            ]
+        },
+        {
+            "id": "MON-DT-alerts",
+            "title": "Alert rules (Prod/DR page on-call, lower envs email)",
+            "rows": [
+                {
+                    "alert": "Workflow failures",
+                    "signal": "failed runs count",
+                    "threshold": ">= 1 in 5 min (Prod), tune"
+                },
+                {
+                    "alert": "DLQ not empty",
+                    "signal": "DeadletteredMessages per queue",
+                    "threshold": "> 0 for 15 min"
+                },
+                {
+                    "alert": "Backlog / lag",
+                    "signal": "ActiveMessages or oldest message age",
+                    "threshold": "above SLA"
+                },
+                {
+                    "alert": "Trigger not firing",
+                    "signal": "no successful run in the expected window",
+                    "threshold": "per frequency (Profile B: sync parent Recurrence)"
+                },
+                {
+                    "alert": "Logger/APIM errors",
+                    "signal": "Handle_Logger_Function_Error events",
+                    "threshold": "> 5 / 15 min"
+                },
+                {
+                    "alert": "Throttling",
+                    "signal": "HTTP 429 from downstream",
+                    "threshold": "> 0 sustained"
+                }
+            ]
+        }
+    ],
+    "examples": [
+        {
+            "id": "MON-EX-kql",
+            "title": "Starter KQL (verify table names in the workspace)",
+            "source": "skill:platform-monitoring-operations",
+            "language": "kusto",
+            "lines": [
+                "// Failed runs last 24h per workflow",
+                "requests",
+                "| where timestamp > ago(24h) and success == false",
+                "| summarize failures = count() by workflow = tostring(customDimensions[\"Category\"]), bin(timestamp, 1h)",
+                "",
+                "// Trace one business transaction by correlation id",
+                "union traces, customEvents",
+                "| where timestamp > ago(7d)",
+                "| where tostring(customDimensions) has \"<correlationId or business key>\"",
+                "| order by timestamp asc",
+                "",
+                "// Exceptions grouped by message",
+                "exceptions | where timestamp > ago(24h) | summarize count() by outerMessage | top 20 by count_"
+            ]
+        }
+    ],
+    "procedure": [
+        {
+            "step": "DLQ-1",
+            "title": "Peek the DLQ; read DeadLetterReason, DeadLetterErrorDescription, user properties"
+        },
+        {
+            "step": "DLQ-2",
+            "title": "Classify: transient -> resubmit as-is; data defect -> fix at source or patch then resubmit; bug -> fix, release, resubmit"
+        },
+        {
+            "step": "DLQ-3",
+            "title": "Resubmit by sending a copy to the source queue (new MessageId normally; rely on idempotency); record who/when/why"
+        },
+        {
+            "step": "DLQ-4",
+            "title": "Never bulk-resubmit before the cause is fixed (poison loop; MaxDeliveryCount)"
+        },
+        {
+            "step": "DLQ-5",
+            "title": "Purge only with business sign-off; log the decision"
+        },
+        {
+            "step": "RESUBMIT",
+            "title": "Run-history resubmit re-runs with the same trigger payload; peek-lock messages are already settled and HTTP callers get no response - confirm the target is idempotent first"
+        }
+    ],
+    "templates": [
+        {
+            "id": "MON-T-runbook",
+            "title": "Runbook template (per workflow)",
+            "language": "text",
+            "lines": [
+                "Purpose / business owner / support group",
+                "Trigger & schedule; expected volume; SLA",
+                "Dependencies (systems, secrets, queues, connections) and health checks",
+                "Normal signals (healthy day in logs/metrics)",
+                "Alerts -> likely causes -> actions",
+                "Known errors table (error text -> cause -> fix)",
+                "Reprocessing steps; Stop/start steps (FlowState); DR behaviour",
+                "Escalation contacts"
+            ]
+        }
+    ],
+    "rules": [
+        {
+            "id": "MON-01",
+            "level": "must",
+            "text": "Query by the business key / correlation id fields defined in standards-logging; Profile B has no business log yet - use run history + App Insights and track the gap."
+        },
+        {
+            "id": "MON-02",
+            "level": "must",
+            "text": "Each alert has an owner and a runbook link."
+        }
+    ],
+    "checklist": [
+        {
+            "id": "MON-CL-1",
+            "text": "Alerts live in Prod/DR, tested once by forcing a failure in QA"
+        },
+        {
+            "id": "MON-CL-2",
+            "text": "Runbook reviewed by support; DLQ owner named"
+        },
+        {
+            "id": "MON-CL-3",
+            "text": "Dashboards: runs, failures, DLQ, latency, logger error rate"
+        },
+        {
+            "id": "MON-CL-4",
+            "text": "Retention for logs/run history meets NFRs"
+        }
+    ],
+    "next": [
+        "logicapps-troubleshooting",
+        "platform-cicd-deployment"
+    ],
+    "notes": [
+        {
+            "at": "Monitoring & Operations",
+            "text": "Load `standards-project`, `standards-logging` (the Logger payload is the primary business telemetry). Output: runbook section in `README.md`/`docs/runbook/<wf>.md`, alert list in the release notes."
+        }
+    ]
+}

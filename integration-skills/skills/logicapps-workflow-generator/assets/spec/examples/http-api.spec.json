@@ -1,0 +1,33 @@
+{
+    "schemaVersion": 1,
+    "project": {
+        "name": "orders-http-api",
+        "profile": "B",
+        "lldRef": "docs/design/wf-orders-get-status.md",
+        "logicAppName": "la-orders-demo",
+        "settingDefaults": { "OrdersApiBaseUrl": "https://orders.example.invalid" },
+        "secretSettings": []
+    },
+    "connections": [],
+    "workflows": [
+        {
+            "name": "wf-orders-get-status",
+            "title": "Get order status (HTTP API)",
+            "reqIds": ["REQ-001"],
+            "trigger": {
+                "type": "request",
+                "method": "POST",
+                "schema": { "type": "object", "properties": { "orderId": { "type": "string" } }, "required": ["orderId"] }
+            },
+            "steps": [
+                {
+                    "id": "S1", "name": "HTTP_Get_Order_Status", "kind": "http", "reqIds": ["REQ-001"],
+                    "method": "GET",
+                    "setting": { "uriSetting": "OrdersApiBaseUrl" },
+                    "inputs": { "path": "/orders/@{triggerBody()?['orderId']}/status" }
+                }
+            ],
+            "response": { "successStatus": 200, "successBody": "@body('HTTP_Get_Order_Status')", "errorMessage": "Failed to read the order status." }
+        }
+    ]
+}

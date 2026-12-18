@@ -1,0 +1,122 @@
+{
+  "schemaVersion": 1,
+  "skill": "logicapps-watermark-paging",
+  "reviewStatus": "draft",
+  "note": "Generated from whenToUse / description / decision tables (should) and notFor / nearest skills / off-domain (should_not). A skill owner reviews, edits and sets reviewStatus to reviewed.",
+  "thresholds": {
+    "shouldPickRate": 0.8,
+    "shouldNotPickRate": 0.2
+  },
+  "should": [
+    {
+      "id": "S01",
+      "prompt": "I am syncing an external system (LeanIX, ERP, SaaS API) into a database on a schedule - what do I need to do?"
+    },
+    {
+      "id": "S02",
+      "prompt": "I am reviewing or cloning one of the wf-leanix-sync-* workflows - what do I need to do?"
+    },
+    {
+      "id": "S03",
+      "prompt": "I am syncing an external system (LeanIX, ERP, SaaS API) into a database on a schedule, or reviewing/cloning one of the wf-leanix-sync-* workflows - what do I need to do?"
+    },
+    {
+      "id": "S04",
+      "prompt": "Help me with this: initialize_variables: watermarkName, nextPageUrl (first-page app setting), collection[], tmpCollection[], counter=1, newWatermark, stopLooping=false, watermark."
+    },
+    {
+      "id": "S05",
+      "prompt": "Help me with this: get_items-Watermarks: Cosmos QueryDocuments by id = watermarkName (body()?['items'], empty on first run)."
+    },
+    {
+      "id": "S06",
+      "prompt": "Help me with this: set_variable_watermark: addSeconds(epoch, lastWatermark) -> ISO string, else the bootstrap default (move to an app setting)."
+    },
+    {
+      "id": "S07",
+      "prompt": "Build the watermark paging pattern for this integration."
+    },
+    {
+      "id": "S08",
+      "prompt": "What does the project standard say here: Store lastWatermark as Unix epoch seconds: div(sub(ticks(newWatermark), ticks('1970-01-01T00:00:00Z')), 10000000)?"
+    },
+    {
+      "id": "S09",
+      "prompt": "What does the project standard say here: One watermark document per entity, id = the <src><Entity>WatermarkName setting?"
+    },
+    {
+      "id": "S10",
+      "prompt": "What does the project standard say here: Update the watermark after the record loop succeeded, never before (idempotent upserts make re-runs safe)?"
+    },
+    {
+      "id": "S11",
+      "prompt": "What does the project standard say here: A SetVariable cannot reference its own variable: merge pages through tmpCollection?"
+    },
+    {
+      "id": "S12",
+      "prompt": "What does the project standard say here: Detect an Until limit exit after the loop (stopLooping still false) and fail/log without advancing the watermark?"
+    }
+  ],
+  "should_not": [
+    {
+      "id": "N01",
+      "prompt": "I am iterating over arrays - what do I need to do?",
+      "source": "near-miss",
+      "belongsTo": "logicapps-loops"
+    },
+    {
+      "id": "N02",
+      "prompt": "Help me with this: a solution spec contains an artifact of type sql-script.",
+      "source": "near-miss",
+      "belongsTo": "platform-sql-script"
+    },
+    {
+      "id": "N03",
+      "prompt": "Help me with this: request/response integrations such as sales-order recalculation or material-availability lookups.",
+      "source": "near-miss",
+      "belongsTo": "logicapps-sync-proxy"
+    },
+    {
+      "id": "N04",
+      "prompt": "Help me with this: before the LLD build orchestrator extracts a solution/workflow spec (step 0 of orchestration-lld-build).",
+      "source": "near-miss",
+      "belongsTo": "design-lld-readiness"
+    },
+    {
+      "id": "N05",
+      "prompt": "Help me with this: the LLD exposes an API to a consumer through APIM (an APIM row in the integration component table, an API URL in the connectivity section).",
+      "source": "near-miss",
+      "belongsTo": "apim-api-design"
+    },
+    {
+      "id": "N06",
+      "prompt": "Help me with this: a requirement transforms or enriches messages between formats or systems.",
+      "source": "near-miss",
+      "belongsTo": "design-mapping-spec"
+    },
+    {
+      "id": "N07",
+      "prompt": "Explain how Kubernetes horizontal pod autoscaling decides the replica count.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N08",
+      "prompt": "Fix the state update bug in this React component that renders twice.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N09",
+      "prompt": "Write a SQL window function that ranks salespeople by monthly revenue.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N10",
+      "prompt": "Summarise the meeting notes from yesterday into three bullet points.",
+      "source": "off-domain",
+      "belongsTo": null
+    }
+  ]
+}

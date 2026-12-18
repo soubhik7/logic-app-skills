@@ -1,0 +1,307 @@
+{
+    "schemaVersion": 1,
+    "description": "Owner and lifecycle status of every skill. Status: approved | proposed | deprecated. Changes only via owner-reviewed PR. Replace @your-org/* with real groups (no personal names). Keys are the 3.0.0 skill names (skills/<name>/); legacy names are in each assets/rules.json legacyName.",
+    "defaultOwner": "@your-org/skill-owners",
+    "statusValues": [
+        "approved",
+        "proposed",
+        "deprecated"
+    ],
+    "skills": {
+        "apim-api-design": {
+            "owner": "@your-org/skill-owners",
+            "status": "proposed",
+            "since": "2.1.0"
+        },
+        "apim-policies": {
+            "owner": "@your-org/skill-owners",
+            "status": "proposed",
+            "since": "2.1.0"
+        },
+        "design-decomposition": {
+            "owner": "@your-org/skill-owners",
+            "status": "approved",
+            "since": "1.0.0"
+        },
+        "design-hld-architecture": {
+            "owner": "@your-org/skill-owners",
+            "status": "approved",
+            "since": "1.0.0"
+        },
+        "design-intake": {
+            "owner": "@your-org/skill-owners",
+            "status": "approved",
+            "since": "1.0.0"
+        },
+        "design-integration-patterns": {
+            "owner": "@your-org/skill-owners",
+            "status": "approved",
+            "since": "1.0.0"
+        },
+        "design-lld-authoring": {
+            "owner": "@your-org/skill-owners",
+            "status": "approved",
+            "since": "1.0.0"
+        },
+        "design-lld-readiness": {
+            "owner": "@your-org/skill-owners",
+            "status": "proposed",
+            "since": "2.2.0"
+        },
+        "design-mapping-spec": {
+            "owner": "@your-org/skill-owners",
+            "status": "approved",
+            "since": "1.0.0"
+        },
+        "design-migration": {
+            "owner": "@your-org/skill-owners",
+            "status": "approved",
+            "since": "1.0.0"
+        },
+        "design-requirements-analysis": {
+            "owner": "@your-org/skill-owners",
+            "status": "approved",
+            "since": "1.0.0"
+        },
+        "functions-app": {
+            "owner": "@your-org/skill-owners",
+            "status": "proposed",
+            "since": "2.1.0"
+        },
+        "governance-decision-log": {
+            "owner": "@your-org/skill-owners",
+            "status": "proposed",
+            "since": "3.0.0"
+        },
+        "governance-grounding": {
+            "owner": "@your-org/skill-owners",
+            "status": "approved",
+            "since": "1.0.0"
+        },
+        "governance-skill-learning": {
+            "owner": "@your-org/skill-owners",
+            "status": "proposed",
+            "since": "2.0.0"
+        },
+        "governance-skills": {
+            "owner": "@your-org/skill-owners",
+            "status": "approved",
+            "since": "1.0.0"
+        },
+        "logicapps-actions-builtin": {
+            "owner": "@your-org/skill-owners",
+            "status": "approved",
+            "since": "1.0.0"
+        },
+        "logicapps-actions-connector": {
+            "owner": "@your-org/skill-owners",
+            "status": "approved",
+            "since": "1.0.0"
+        },
+        "logicapps-ado-connector": {
+            "owner": "@your-org/skill-owners",
+            "status": "proposed",
+            "since": "1.2.0"
+        },
+        "logicapps-catalog": {
+            "owner": "@your-org/skill-owners",
+            "status": "proposed",
+            "since": "1.3.0"
+        },
+        "logicapps-conditions": {
+            "owner": "@your-org/skill-owners",
+            "status": "approved",
+            "since": "1.0.0"
+        },
+        "logicapps-error-handling": {
+            "owner": "@your-org/skill-owners",
+            "status": "approved",
+            "since": "1.0.0"
+        },
+        "logicapps-expressions": {
+            "owner": "@your-org/skill-owners",
+            "status": "approved",
+            "since": "1.0.0"
+        },
+        "logicapps-http-api": {
+            "owner": "@your-org/skill-owners",
+            "status": "proposed",
+            "since": "1.2.0"
+        },
+        "logicapps-loops": {
+            "owner": "@your-org/skill-owners",
+            "status": "approved",
+            "since": "1.0.0"
+        },
+        "logicapps-oauth-token-caching": {
+            "owner": "@your-org/skill-owners",
+            "status": "approved",
+            "since": "1.0.0"
+        },
+        "logicapps-settings-connections": {
+            "owner": "@your-org/skill-owners",
+            "status": "approved",
+            "since": "1.0.0"
+        },
+        "logicapps-shared-workflow": {
+            "owner": "@your-org/skill-owners",
+            "status": "proposed",
+            "since": "2.1.0"
+        },
+        "logicapps-sync-proxy": {
+            "owner": "@your-org/skill-owners",
+            "status": "approved",
+            "since": "1.0.0"
+        },
+        "logicapps-transform-csv-flatfile": {
+            "owner": "@your-org/skill-owners",
+            "status": "approved",
+            "since": "1.0.0"
+        },
+        "logicapps-transform-custom-code": {
+            "owner": "@your-org/skill-owners",
+            "status": "approved",
+            "since": "1.0.0"
+        },
+        "logicapps-transform-edi-idoc": {
+            "owner": "@your-org/skill-owners",
+            "status": "approved",
+            "since": "1.0.0"
+        },
+        "logicapps-transform-liquid": {
+            "owner": "@your-org/skill-owners",
+            "status": "approved",
+            "since": "1.0.0"
+        },
+        "logicapps-transform-xslt": {
+            "owner": "@your-org/skill-owners",
+            "status": "approved",
+            "since": "1.0.0"
+        },
+        "logicapps-transforms": {
+            "owner": "@your-org/skill-owners",
+            "status": "approved",
+            "since": "1.0.0"
+        },
+        "logicapps-triggers": {
+            "owner": "@your-org/skill-owners",
+            "status": "approved",
+            "since": "1.0.0"
+        },
+        "logicapps-troubleshooting": {
+            "owner": "@your-org/skill-owners",
+            "status": "approved",
+            "since": "1.0.0"
+        },
+        "logicapps-unit-testing": {
+            "owner": "@your-org/skill-owners",
+            "status": "proposed",
+            "since": "2.1.0"
+        },
+        "logicapps-validate": {
+            "owner": "@your-org/skill-owners",
+            "status": "approved",
+            "since": "1.0.0"
+        },
+        "logicapps-watermark-paging": {
+            "owner": "@your-org/skill-owners",
+            "status": "proposed",
+            "since": "1.2.0"
+        },
+        "logicapps-workflow-generator": {
+            "owner": "@your-org/skill-owners",
+            "status": "proposed",
+            "since": "2.0.0"
+        },
+        "logicapps-workflow-new": {
+            "owner": "@your-org/skill-owners",
+            "status": "approved",
+            "since": "1.0.0"
+        },
+        "orchestration-lld-build": {
+            "owner": "@your-org/skill-owners",
+            "status": "proposed",
+            "since": "2.1.0"
+        },
+        "orchestration-sdlc": {
+            "owner": "@your-org/skill-owners",
+            "status": "approved",
+            "since": "1.0.0"
+        },
+        "platform-cicd-deployment": {
+            "owner": "@your-org/skill-owners",
+            "status": "approved",
+            "since": "1.0.0"
+        },
+        "platform-infra-bicep": {
+            "owner": "@your-org/skill-owners",
+            "status": "proposed",
+            "since": "2.1.0"
+        },
+        "platform-monitoring-operations": {
+            "owner": "@your-org/skill-owners",
+            "status": "approved",
+            "since": "1.0.0"
+        },
+        "platform-sql-script": {
+            "owner": "@your-org/skill-owners",
+            "status": "proposed",
+            "since": "2.1.0"
+        },
+        "quality-code-review": {
+            "owner": "@your-org/skill-owners",
+            "status": "approved",
+            "since": "1.0.0"
+        },
+        "quality-documentation": {
+            "owner": "@your-org/skill-owners",
+            "status": "approved",
+            "since": "1.0.0"
+        },
+        "quality-gates": {
+            "owner": "@your-org/skill-owners",
+            "status": "proposed",
+            "since": "1.1.0"
+        },
+        "quality-judging": {
+            "owner": "@your-org/skill-owners",
+            "status": "proposed",
+            "since": "3.0.0"
+        },
+        "quality-performance-limits": {
+            "owner": "@your-org/skill-owners",
+            "status": "approved",
+            "since": "1.0.0"
+        },
+        "quality-security-review": {
+            "owner": "@your-org/skill-owners",
+            "status": "approved",
+            "since": "1.0.0"
+        },
+        "quality-traceability-testing": {
+            "owner": "@your-org/skill-owners",
+            "status": "approved",
+            "since": "1.0.0"
+        },
+        "standards-logging": {
+            "owner": "@your-org/skill-owners",
+            "status": "approved",
+            "since": "1.0.0"
+        },
+        "standards-logging-datadog": {
+            "owner": "@your-org/skill-owners",
+            "status": "approved",
+            "since": "1.0.0"
+        },
+        "standards-project": {
+            "owner": "@your-org/skill-owners",
+            "status": "approved",
+            "since": "1.0.0"
+        },
+        "standards-shared-assets": {
+            "owner": "@your-org/skill-owners",
+            "status": "proposed",
+            "since": "2.1.0"
+        }
+    }
+}

@@ -1,0 +1,304 @@
+{
+    "$schema": "../../logicapps-catalog/assets/schema/rules.schema.json",
+    "schemaVersion": 1,
+    "name": "logicapps-error-handling",
+    "legacyName": "logicapp-error-handling",
+    "group": "logicapps",
+    "title": "Error Handling",
+    "description": "The project's mandatory Try/Catch error-handling architecture for Logic Apps Standard - runAfter statuses, Catch scope with Filter/Select/Logger/Terminate, retry policies, recoverable (dead-letter) vs non-recoverable (complete) Service Bus handling, logger-failure isolation, and message-lock rules. Use for any new workflow or whenever failure paths are touched.",
+    "status": "approved",
+    "since": "1.0.0",
+    "phase": "build",
+    "profiles": [
+        "A",
+        "B"
+    ],
+    "summary": "Mandatory Try/Catch architecture: runAfter statuses, Catch with Filter/Select/Logger/Terminate, retry policies, recoverable (dead-letter) vs non-recoverable (complete) Service Bus handling, logger-failure isolation; the HTTP profile (Response-based Catch, orchestrator 502, Catch must listen for FAILED).",
+    "whenToUse": [
+        "Any new workflow",
+        "Whenever failure paths are touched"
+    ],
+    "loadFirst": [
+        "standards-project"
+    ],
+    "contract": {
+        "provides": [
+            "pattern:try-catch"
+        ],
+        "modes": [
+            "create"
+        ]
+    },
+    "related": [
+        "logicapps-conditions",
+        "standards-logging",
+        "logicapps-actions-connector",
+        "logicapps-http-api",
+        "logicapps-catalog"
+    ],
+    "catalogRefs": [
+        "pattern.errorHandling.profileA",
+        "pattern.errorHandling.httpProfile",
+        "pattern.catchErrorFilter",
+        "pattern.terminateInCatch",
+        "pattern.sbDisposition",
+        "pattern.loggerIsolation",
+        "pattern.businessErrorEarlyExit",
+        "setting.retryPolicy",
+        "setting.runAfter",
+        "cond.pattern.recoverableError"
+    ],
+    "findingRefs": [
+        "finding.F-002",
+        "finding.F-003",
+        "finding.F-004",
+        "finding.F-005",
+        "finding.F-014",
+        "finding.F-024"
+    ],
+    "decisionTables": [
+        {
+            "id": "ERR-DT-retry",
+            "title": "Retry policy per action",
+            "rows": [
+                {
+                    "action": "Business HTTP (APIM) - Profile A",
+                    "policy": "{\"type\":\"fixed\",\"count\":5,\"interval\":\"PT10S\",\"httpStatusCodes\":[429,500,502,503,504,408]} (httpStatusCodes UNVERIFIED property) - company standard: API connectivity failures retried 5 times, 10 s apart (P2F LLD s.19)"
+                },
+                {
+                    "action": "Logger HTTP",
+                    "policy": "{\"type\":\"none\"}"
+                },
+                {
+                    "action": "ServiceProvider (SB/SFTP) - Profile A",
+                    "policy": "default (exponential, 4 retries) - do not override without reason"
+                },
+                {
+                    "action": "Xslt / Compose / Variables",
+                    "policy": "no retry (deterministic)"
+                },
+                {
+                    "action": "Profile B Http GET, ApiConnection reads, sql/Cosmos reads",
+                    "policy": "currently none; idempotent reads should use fixed 3 x PT10S; writes may stay none if the run is re-runnable (D-n)"
+                },
+                {
+                    "action": "InvokeFunction",
+                    "policy": "none"
+                },
+                {
+                    "action": "Workflow (child call)",
+                    "policy": "no retry property; branch on statusCode in the parent"
+                }
+            ]
+        },
+        {
+            "id": "ERR-DT-runAfter",
+            "title": "runAfter semantics",
+            "rows": [
+                {
+                    "shape": "{\"A\": [\"SUCCEEDED\"]}",
+                    "meaning": "default"
+                },
+                {
+                    "shape": "{\"A\": [\"FAILED\",\"TIMEDOUT\"]}",
+                    "meaning": "error handler"
+                },
+                {
+                    "shape": "{\"A\": [\"SUCCEEDED\",\"FAILED\",\"TIMEDOUT\",\"SKIPPED\"]}",
+                    "meaning": "always run (cleanup/terminate)"
+                },
+                {
+                    "shape": "multiple keys",
+                    "meaning": "AND - all predecessors must reach one of their listed states"
+                }
+            ]
+        }
+    ],
+    "rules": [
+        {
+            "id": "ERR-01",
+            "level": "must",
+            "text": "Architecture (A): Initialize_variables -> Try (logger start, business, Complete, logger success) -> Catch runAfter Try [FAILED, TIMEDOUT] (Filter_Try_Scope_Errors, Format_Errors, error logger, Condition-Check_Recoverable_Error, Terminate Failed). Copy from the reference workflow.",
+            "profiles": [
+                "A"
+            ]
+        },
+        {
+            "id": "ERR-02",
+            "level": "must",
+            "text": "Include SKIPPED when a predecessor may be skipped; Catch steps that must run even when a previous Catch step failed list all four statuses."
+        },
+        {
+            "id": "ERR-03",
+            "level": "must",
+            "text": "Catch filter excludes logger failures and 'No dependent actions succeeded' cascades; body('Format_Errors')?[0] is the root cause; result('Try') lists only direct children."
+        },
+        {
+            "id": "ERR-04",
+            "level": "must",
+            "text": "Service Bus disposition on EVERY path: success Complete; non-recoverable Complete + Terminate 400; recoverable Dead-letter (reason + description <= 3700) + Terminate mapped code. MaxDeliveryCount is 2 - be explicit. Session queues settle with completeMessageInSession / deadLetterMessageInSession (catalog op.serviceBus.completeMessageInSession).",
+            "profiles": [
+                "A"
+            ]
+        },
+        {
+            "id": "ERR-05",
+            "level": "must",
+            "text": "Recoverable detection (company standard): the root-cause failure's outputs.statusCode is one of 401, 429, 500, 502, 503, 504 -> recoverable (Dead-letter). Everything else is non-recoverable (Complete): 400/403/404/405 and other 4xx, failures without a statusCode (transform, schema, expression, validation) and business errors such as no receiver. Compare as strings: contains(createArray('401','429','500','502','503','504'), string(coalesce(body('Format_Errors')?[0]?['errorResult']?['outputs']?['statusCode'], ''))). 408 (request timeout) is not in the list (decision 2026-12-01). Never compare the numeric statusCode with a quoted string: equals(500, '500') is false, so a condition written that way never dead-letters.",
+            "profiles": [
+                "A"
+            ]
+        },
+        {
+            "id": "ERR-06",
+            "level": "must",
+            "text": "Terminate in Catch waits for the error logger [SUCCEEDED, FAILED, TIMEDOUT] and the condition [all four]; code = coalesce(statusCode, 500); message = errorDetails JSON.",
+            "profiles": [
+                "A"
+            ]
+        },
+        {
+            "id": "ERR-07",
+            "level": "must",
+            "text": "Each logger call is followed by Handle_Logger_Function_Error-<Stage> (Compose 'Terminator', runAfter logger [FAILED, TIMEDOUT]); business actions runAfter the previous business action, never the logger.",
+            "profiles": [
+                "A"
+            ]
+        },
+        {
+            "id": "ERR-08",
+            "level": "must",
+            "text": "Business-error early exit inside Try: Complete -> Logger(Error) -> Terminate, each downstream runAfter all statuses.",
+            "profiles": [
+                "A"
+            ]
+        },
+        {
+            "id": "ERR-09",
+            "level": "must",
+            "text": "HTTP profile: the Catch answers the caller (Response 500 {error, runId}) or fails the run visibly; listen for [FAILED, TIMEDOUT].",
+            "profiles": [
+                "B"
+            ]
+        },
+        {
+            "id": "ERR-10",
+            "level": "mustNot",
+            "text": "Return result('Scope-Try') to external callers (acceptable only between internal child -> parent calls).",
+            "profiles": [
+                "B"
+            ]
+        },
+        {
+            "id": "ERR-11",
+            "level": "must",
+            "text": "Orchestrators do not fail on the first child error: runAfter [Succeeded, Failed, TimedOut], branch on statusCode, append {id, stage, details} to errors, answer 502 with results + errors.",
+            "profiles": [
+                "B"
+            ]
+        },
+        {
+            "id": "ERR-12",
+            "level": "must",
+            "text": "Fire-and-forget/scheduled workers end the Catch with Terminate Failed or Response 500 (LeanIX Catch does neither today).",
+            "profiles": [
+                "B"
+            ]
+        },
+        {
+            "id": "ERR-13",
+            "level": "must",
+            "text": "A Catch must listen for failure: review every Catch runAfter (wf-leanix-syncall-recurring listens on SUCCEEDED).",
+            "profiles": [
+                "B"
+            ]
+        }
+    ],
+    "antiPatterns": [
+        {
+            "id": "ERR-AP-1",
+            "text": "Catch scope that ends Succeeded (hides failures)",
+            "fix": "Terminate Failed / Response 500"
+        },
+        {
+            "id": "ERR-AP-2",
+            "text": "Skipping Complete on non-recoverable errors (infinite redelivery noise)",
+            "fix": "Complete + Error log + Terminate 400"
+        },
+        {
+            "id": "ERR-AP-3",
+            "text": "Dead-lettering without reason/description",
+            "fix": "reason + truncated description"
+        },
+        {
+            "id": "ERR-AP-4",
+            "text": "Logger action in the runAfter chain of business logic",
+            "fix": "chain from business predecessors"
+        },
+        {
+            "id": "ERR-AP-5",
+            "text": "Hard-coded status codes without fallback 500",
+            "fix": "coalesce(..., 500)"
+        },
+        {
+            "id": "ERR-AP-6",
+            "text": "Catching errors by runAfter on every single action instead of one Try/Catch",
+            "fix": "one Try/Catch"
+        }
+    ],
+    "checklist": [
+        {
+            "id": "ERR-CL-1",
+            "text": "Try/Catch named exactly (A: Try/Catch, B: Scope-Try/Scope-Catch); Catch runAfter [FAILED, TIMEDOUT]"
+        },
+        {
+            "id": "ERR-CL-2",
+            "text": "Filter excludes logger + cascade errors"
+        },
+        {
+            "id": "ERR-CL-3",
+            "text": "Recoverable/non-recoverable condition present (A) / status-code classification (B)"
+        },
+        {
+            "id": "ERR-CL-4",
+            "text": "Every path resolves the SB lock (A) / responds (B)"
+        },
+        {
+            "id": "ERR-CL-5",
+            "text": "Catch ends with Terminate Failed (errorDetails) or a Response"
+        }
+    ],
+    "next": [
+        "standards-logging"
+    ],
+    "notes": [
+        {
+            "at": "Error Handling",
+            "text": "Load `standards-project` first. Reference: `Try`, `Catch`, `Handle_Logger_Function_Error-*`, `Terminate-Missing_Receivers_Details` in `wf-SolacetoMarsSFTP-BillingDocument/workflow.json` - copy, don't reinvent."
+        },
+        {
+            "at": "Catch: filter the real error",
+            "text": "> `result('Try')` lists only direct children of `Try`. A failure inside a nested `If`/`Foreach` shows as that container failing; the real error is in the nested entry. Keep error-prone actions at `Try` top level when you need precise root cause, or add a `Filter` for nested containers (`result('Nested_Scope')`)."
+        },
+        {
+            "at": "HTTP profile (StarterKit; `logicapps-http-api`)",
+            "text": "- Orchestrators do not fail on the first child error: call the child (`Workflow`) with `runAfter [Succeeded, Failed, TimedOut]`, test `outputs('Call')?['statusCode']`, append `{ id, stage, details }` to an `errors` array, answer `502` with `results` + `errors` when any item failed (`wf-ado-status-master`)."
+        },
+        {
+            "at": "HTTP profile (StarterKit; `logicapps-http-api`)",
+            "text": "- A Catch must listen for failure. `wf-leanix-syncall-recurring` has `Scope-Catch` with `runAfter Scope-Try: [SUCCEEDED]`, i.e. it runs only when everything worked. Review every Catch `runAfter`."
+        },
+        {
+            "at": "Retry policy",
+            "text": "| Profile B `Http` GET (LeanIX), `ApiConnection` (ADO reads), `sql`/Cosmos reads | currently `{\"type\":\"none\"}` everywhere; idempotent reads should use `fixed` 3 x `PT10S` with `httpStatusCodes`; writes (insert/update/upload) may stay `none` if the whole run is re-runnable (D-n) |"
+        },
+        {
+            "at": "Service Bus message disposition matrix (EVERY path)",
+            "text": "Recoverable detection (copy from `Condition-Check_Recoverable_Error`; company standard): the root-cause failure's outputs.statusCode is one of 401, 429, 500, 502, 503, 504 -> recoverable (Dead-letter). Everything else is non-recoverable (Complete): 400/403/404/405 and other 4xx, failures without a statusCode (transform, schema, expression, validation) and business errors such as no receiver. Compare as strings: contains(createArray('401','429','500','502','503','504'), string(coalesce(body('Format_Errors')?[0]?['errorResult']?['outputs']?['statusCode'], '')))."
+        },
+        {
+            "at": "Company reference builds",
+            "text": "Evidence for the Format_Errors name, the recoverable status list and 5 x PT10S business retry: reference builds P2F (LLD AIS I004405A/I004406A/I004408A/I004409A/I005381A/I005383A) and SF (LLD AIS MST 101 Customer Account), company-inputs/reference-builds, reviewed 2026-12-01. Deviations seen in those builds that must NOT be copied: client_secret written into an Http body, an empty Ocp-Apim-Subscription-Key, a workflow without Catch, logger calls without a Handle_Logger_Function_Error-* isolation step."
+        }
+    ]
+}

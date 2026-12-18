@@ -1,0 +1,110 @@
+{
+  "schemaVersion": 1,
+  "skill": "logicapps-transforms",
+  "reviewStatus": "draft",
+  "note": "Generated from whenToUse / description / decision tables (should) and notFor / nearest skills / off-domain (should_not). A skill owner reviews, edits and sets reviewStatus to reviewed.",
+  "thresholds": {
+    "shouldPickRate": 0.8,
+    "shouldNotPickRate": 0.2
+  },
+  "should": [
+    {
+      "id": "S01",
+      "prompt": "Help me with this: any conversion or mapping question - then load the technique skill it points to."
+    },
+    {
+      "id": "S02",
+      "prompt": "Help me decide: Pick the technique - for my Transforms (decision hub) work."
+    },
+    {
+      "id": "S03",
+      "prompt": "Help me decide: Where artifacts live (Standard) - for my Transforms (decision hub) work."
+    },
+    {
+      "id": "S04",
+      "prompt": "What does the project standard say here: Fewest moving parts wins: expression/Select < Liquid < XSLT < inline code < local function < external Function?"
+    },
+    {
+      "id": "S05",
+      "prompt": "What does the project standard say here: XML output with namespaces, grouping or repeats -> XSLT, not string concatenation?"
+    },
+    {
+      "id": "S06",
+      "prompt": "What does the project standard say here: Anything the business must review/maintain as a map -> XSLT or Liquid file in Artifacts/Maps (versioned, validated, testable offline)?"
+    },
+    {
+      "id": "S07",
+      "prompt": "What does the project standard say here: Record the choice and reason as an ADR line in the Design Brief?"
+    },
+    {
+      "id": "S08",
+      "prompt": "What does the project standard say here: Every transform gets sample in/out fixtures, a non-recoverable failure path (bad data -> Complete, not DLQ) and a README note?"
+    },
+    {
+      "id": "S09",
+      "prompt": "I need the Transforms (decision hub) rules for this Logic Apps / Azure integration task: Which transformation technique for every format pair (XSLT, Liquid, Select/Compose, Parse JSON/XML, inline code, local function, Azure Function, flat file/CSV, "
+    }
+  ],
+  "should_not": [
+    {
+      "id": "N01",
+      "prompt": "Help me with this: the source or target is IDoc, EDI, HL7 or another B2B/industry standard.",
+      "source": "near-miss",
+      "belongsTo": "logicapps-transform-edi-idoc"
+    },
+    {
+      "id": "N02",
+      "prompt": "Help me with this: expressions, Select, Liquid or XSLT cannot express the logic (regex, crypto, binary/Excel/zip/PPTX, complex parsing, heavy calculation, reusable libraries).",
+      "source": "near-miss",
+      "belongsTo": "logicapps-transform-custom-code"
+    },
+    {
+      "id": "N03",
+      "prompt": "Help me with this: a mapping is more than a flat rename.",
+      "source": "near-miss",
+      "belongsTo": "logicapps-transform-xslt"
+    },
+    {
+      "id": "N04",
+      "prompt": "Help me with this: a JSON->JSON, JSON->text or XML->JSON/text mapping should be template-driven and readable.",
+      "source": "near-miss",
+      "belongsTo": "logicapps-transform-liquid"
+    },
+    {
+      "id": "N05",
+      "prompt": "Help me with this: any file-based tabular or positional format conversion.",
+      "source": "near-miss",
+      "belongsTo": "logicapps-transform-csv-flatfile"
+    },
+    {
+      "id": "N06",
+      "prompt": "Help me with this: before creating or editing any workflow, settings, connection, map, test or doc.",
+      "source": "near-miss",
+      "belongsTo": "standards-project"
+    },
+    {
+      "id": "N07",
+      "prompt": "Explain how Kubernetes horizontal pod autoscaling decides the replica count.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N08",
+      "prompt": "Fix the state update bug in this React component that renders twice.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N09",
+      "prompt": "Write a SQL window function that ranks salespeople by monthly revenue.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N10",
+      "prompt": "Summarise the meeting notes from yesterday into three bullet points.",
+      "source": "off-domain",
+      "belongsTo": null
+    }
+  ]
+}

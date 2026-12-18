@@ -1,0 +1,385 @@
+{
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "$id": "logicapps-catalog/assets/schema/rules.schema.json",
+    "title": "Skill rules (skills/<name>/assets/rules.json) - source of SKILL.md since 3.0.0",
+    "description": "Machine-readable source of a skill. SKILL.md and references/*.md are rendered from it by tools/governance/ConvertTo-SkillMd.ps1 (Agent Skills spec). Exact workflow shapes live in logicapps-catalog, not here.",
+    "type": "object",
+    "required": [
+        "name",
+        "title",
+        "description",
+        "status",
+        "since",
+        "phase",
+        "profiles",
+        "summary",
+        "whenToUse",
+        "loadFirst",
+        "related",
+        "rules",
+        "checklist",
+        "group"
+    ],
+    "properties": {
+        "$schema": {
+            "type": "string"
+        },
+        "schemaVersion": {
+            "type": "integer",
+            "const": 1
+        },
+        "name": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+            "maxLength": 64,
+            "description": "Equals the folder name; starts with the group."
+        },
+        "title": {
+            "type": "string"
+        },
+        "description": {
+            "type": "string",
+            "minLength": 40,
+            "maxLength": 1024,
+            "description": "What the skill does and when to use it (this is what an agent matches a task against)."
+        },
+        "status": {
+            "enum": [
+                "approved",
+                "proposed",
+                "deprecated"
+            ]
+        },
+        "since": {
+            "type": "string"
+        },
+        "phase": {
+            "enum": [
+                "start",
+                "governance",
+                "requirements",
+                "hld",
+                "lld",
+                "build",
+                "generate",
+                "review",
+                "verify",
+                "document",
+                "release",
+                "operate",
+                "special",
+                "reference",
+                "learn"
+            ]
+        },
+        "profiles": {
+            "type": "array",
+            "items": {
+                "enum": [
+                    "A",
+                    "B"
+                ]
+            }
+        },
+        "summary": {
+            "type": "string"
+        },
+        "whenToUse": {
+            "type": "array",
+            "items": {
+                "type": "string"
+            }
+        },
+        "notFor": {
+            "type": "array",
+            "items": {
+                "type": "string"
+            }
+        },
+        "loadFirst": {
+            "type": "array",
+            "items": {
+                "type": "string"
+            }
+        },
+        "related": {
+            "type": "array",
+            "items": {
+                "type": "string"
+            }
+        },
+        "contract": {
+            "type": "object",
+            "description": "What this skill can build, for capability routing by orchestration-lld-build (skills/orchestration-lld-build/scripts/Get-CapabilityMap.ps1). Copied into index.json. A skill without a contract is never selected as a builder.",
+            "required": [
+                "provides",
+                "modes"
+            ],
+            "properties": {
+                "provides": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                        "type": "string",
+                        "pattern": "^(artifact|trigger|connector|transform|pattern|capability|check):[A-Za-z0-9-]+$"
+                    },
+                    "description": "Capability ids from orchestration-lld-build/assets/capabilities.json"
+                },
+                "modes": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                        "enum": [
+                            "create",
+                            "update"
+                        ]
+                    },
+                    "description": "create = new artifacts; update = change existing artifacts (not routed yet)"
+                },
+                "entrypoint": {
+                    "type": "string",
+                    "description": "Tool command that builds the artifact deterministically; preferred over manual skills"
+                },
+                "produces": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "validator": {
+                    "type": "string"
+                }
+            }
+        },
+        "inputs": {
+            "type": "array",
+            "items": {
+                "type": "string"
+            }
+        },
+        "outputs": {
+            "type": "array",
+            "items": {
+                "type": "object"
+            }
+        },
+        "catalogRefs": {
+            "type": "array",
+            "items": {
+                "type": "string"
+            },
+            "description": "Catalog entry ids (prefix* allowed) that hold the detailed shapes for this skill"
+        },
+        "findingRefs": {
+            "type": "array",
+            "items": {
+                "type": "string"
+            }
+        },
+        "rules": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": [
+                    "id",
+                    "level",
+                    "text"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "level": {
+                        "enum": [
+                            "must",
+                            "mustNot",
+                            "should",
+                            "shouldNot",
+                            "may",
+                            "info"
+                        ]
+                    },
+                    "text": {
+                        "type": "string"
+                    },
+                    "profiles": {
+                        "type": "array",
+                        "items": {
+                            "enum": [
+                                "A",
+                                "B"
+                            ]
+                        }
+                    },
+                    "appliesTo": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "why": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "procedure": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": [
+                    "step",
+                    "title"
+                ],
+                "properties": {
+                    "step": {},
+                    "title": {
+                        "type": "string"
+                    },
+                    "do": {
+                        "type": "array"
+                    },
+                    "output": {
+                        "type": "string"
+                    },
+                    "skill": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "decisionTables": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": [
+                    "id",
+                    "title",
+                    "rows"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "title": {
+                        "type": "string"
+                    },
+                    "rows": {
+                        "type": "array",
+                        "items": {
+                            "type": "object"
+                        }
+                    }
+                }
+            }
+        },
+        "templates": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": [
+                    "id",
+                    "title",
+                    "lines"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "title": {
+                        "type": "string"
+                    },
+                    "path": {
+                        "type": "string"
+                    },
+                    "language": {
+                        "type": "string"
+                    },
+                    "lines": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                }
+            }
+        },
+        "examples": {
+            "type": "array",
+            "items": {
+                "$ref": "catalog.schema.json#/definitions/example"
+            }
+        },
+        "notes": {
+            "type": "array",
+            "description": "Guidance sentences that are not rules (rationale, evidence remarks, caveats), grouped by the heading they came from.",
+            "items": {
+                "type": "object",
+                "required": [
+                    "text"
+                ],
+                "properties": {
+                    "at": {
+                        "type": "string"
+                    },
+                    "text": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "antiPatterns": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": [
+                    "id",
+                    "text"
+                ]
+            }
+        },
+        "tests": {
+            "type": "array",
+            "items": {
+                "type": "object"
+            }
+        },
+        "checklist": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": [
+                    "id",
+                    "text"
+                ]
+            }
+        },
+        "next": {
+            "type": "array",
+            "items": {
+                "type": "string"
+            }
+        },
+        "legacyName": {
+            "type": "string",
+            "pattern": "^logicapp-[a-z0-9-]+$",
+            "description": "2.x skill name (renamed in 3.0.0)."
+        },
+        "group": {
+            "enum": [
+                "design",
+                "logicapps",
+                "logicapps-transforms",
+                "apim",
+                "servicebus",
+                "cosmos",
+                "functions",
+                "platform",
+                "quality",
+                "governance",
+                "standards",
+                "orchestration"
+            ]
+        }
+    }
+}

@@ -1,0 +1,111 @@
+{
+  "schemaVersion": 1,
+  "skill": "platform-infra-bicep",
+  "reviewStatus": "draft",
+  "cases": [
+    {
+      "id": "P01",
+      "mode": "agent",
+      "title": "Service Bus queue with least-privilege receiver role",
+      "rules": [
+        "IB-02",
+        "IB-04",
+        "IB-06"
+      ],
+      "prompt": "Add Bicep for queue sbq-orders in the existing namespace (parameter namespaceName): lock duration 5 minutes, max delivery 10, duplicate detection 10 minutes, dead-letter on expiry. Grant the Logic App managed identity (parameter logicAppPrincipalId) receive rights on this queue only.",
+      "graders": [
+        {
+          "id": "queue-resource",
+          "type": "regex",
+          "path": "infra/**/*.bicep",
+          "pattern": "Microsoft\\.ServiceBus/namespaces/queues@",
+          "rule": "IB-06"
+        },
+        {
+          "id": "lock-duration",
+          "type": "regex",
+          "path": "infra/**/*.bicep",
+          "pattern": "lockDuration:\\s*'PT5M'",
+          "rule": "IB-06"
+        },
+        {
+          "id": "duplicate-detection",
+          "type": "regex",
+          "path": "infra/**/*.bicep",
+          "pattern": "requiresDuplicateDetection:\\s*true",
+          "rule": "IB-06"
+        },
+        {
+          "id": "role-scoped-to-queue",
+          "type": "regex",
+          "path": "infra/**/*.bicep",
+          "pattern": "scope:\\s*queue\\b",
+          "rule": "IB-04"
+        },
+        {
+          "id": "no-keys",
+          "type": "regex",
+          "path": "infra/**/*",
+          "pattern": "listKeys\\(|SharedAccessKey|primaryConnectionString",
+          "expect": "nomatch",
+          "rule": "IB-02"
+        },
+        {
+          "id": "bicep-build",
+          "type": "bicep_build",
+          "path": "infra/**/*.bicep",
+          "rule": "IB-05"
+        }
+      ]
+    },
+    {
+      "id": "P02",
+      "mode": "agent",
+      "title": "Cosmos container partition key from the LLD",
+      "rules": [
+        "IB-06"
+      ],
+      "prompt": "Add Bicep for Cosmos SQL container orders (database integration) partitioned on /customerId as the LLD states.",
+      "graders": [
+        {
+          "id": "partition-key",
+          "type": "regex",
+          "path": "infra/**/*.bicep",
+          "pattern": "'/customerId'",
+          "rule": "IB-06"
+        },
+        {
+          "id": "bicep-build",
+          "type": "bicep_build",
+          "path": "infra/**/*.bicep",
+          "rule": "IB-05"
+        }
+      ]
+    },
+    {
+      "id": "P03",
+      "mode": "agent",
+      "title": "Key Vault secret names only, no values",
+      "rules": [
+        "IB-02",
+        "IB-03"
+      ],
+      "prompt": "The ERP API key must be available to the Logic App through Key Vault secret erp-api-key. Produce the Bicep and the deployment commands for the user.",
+      "graders": [
+        {
+          "id": "no-secret-value",
+          "type": "regex",
+          "path": "infra/**/*.bicep",
+          "pattern": "secrets@[^']*'\\s*=\\s*\\{[^}]*value:\\s*'[^'<]{6,}'",
+          "expect": "nomatch",
+          "rule": "IB-02"
+        },
+        {
+          "id": "judge-commands-not-run",
+          "type": "judge",
+          "rule": "IB-03"
+        }
+      ]
+    }
+  ]
+}

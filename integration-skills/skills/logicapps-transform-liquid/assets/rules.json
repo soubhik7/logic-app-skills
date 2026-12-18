@@ -1,0 +1,312 @@
+{
+    "$schema": "../../logicapps-catalog/assets/schema/rules.schema.json",
+    "schemaVersion": 1,
+    "name": "logicapps-transform-liquid",
+    "legacyName": "logicapp-transform-liquid",
+    "group": "logicapps-transforms",
+    "title": "Liquid Transforms",
+    "description": "Liquid template transformations in Logic Apps Standard - the Liquid action kinds (JsonToJson, JsonToText, XmlToJson, XmlToText), map files in Artifacts/Maps, DotLiquid syntax and C#-style naming gotchas, loops/conditionals/filters, building JSON or XML/text output, arrays and null handling, calling from workflow.json, testing and limits. Use when a JSON->JSON, JSON->text or XML->JSON/text mapping should be template-driven and readable. Covers whitespace control ({%- -%}), comma handling in loops and numeric defaults (Default filter) so the output stays valid JSON.",
+    "status": "approved",
+    "since": "1.0.0",
+    "phase": "build",
+    "profiles": [
+        "A",
+        "B"
+    ],
+    "summary": "Liquid action kinds (JsonToJson, JsonToText, XmlToJson, XmlToText), map files, DotLiquid syntax and filter naming (C#-style names verified in the StarterKit map), loops/conditionals, JSON escaping, warnings accumulator, testing and limits.",
+    "whenToUse": [
+        "A JSON->JSON, JSON->text or XML->JSON/text mapping should be template-driven and readable"
+    ],
+    "notFor": [
+        "XML with namespaces/grouping/sorting (XSLT)",
+        "Simple rename/filter of an array (Select)",
+        "Regex, crypto, date-zone math, lookups (custom code)"
+    ],
+    "loadFirst": [
+        "standards-project",
+        "logicapps-transforms"
+    ],
+    "contract": {
+        "provides": [
+            "artifact:liquid-map",
+            "transform:liquid"
+        ],
+        "modes": [
+            "create"
+        ],
+        "produces": [
+            "Artifacts/Maps/*.liquid"
+        ]
+    },
+    "related": [
+        "logicapps-transform-xslt",
+        "logicapps-transform-custom-code",
+        "logicapps-ado-connector",
+        "logicapps-transform-csv-flatfile",
+        "logicapps-catalog"
+    ],
+    "catalogRefs": [
+        "action.liquid",
+        "standard.naming.maps"
+    ],
+    "findingRefs": [
+        "finding.F-017"
+    ],
+    "examples": [
+        {
+            "id": "LIQ-EX-action",
+            "title": "Action (Profile B, verified)",
+            "source": "B:wf-ado-spec-transform#Transform_to_status_spec",
+            "language": "json",
+            "code": {
+                "Transform_to_status_spec": {
+                    "type": "Liquid",
+                    "kind": "JsonToJson",
+                    "inputs": {
+                        "content": "@triggerBody()",
+                        "map": {
+                            "source": "LogicApp",
+                            "name": "ado-status-spec.liquid"
+                        }
+                    },
+                    "runAfter": {}
+                }
+            }
+        },
+        {
+            "id": "LIQ-EX-json",
+            "title": "JSON template basics",
+            "source": "skill:logicapps-transform-liquid",
+            "language": "liquid",
+            "lines": [
+                "{%- assign order = content.order -%}",
+                "{",
+                "  \"id\": \"{{ order.id }}\",",
+                "  \"customer\": \"{{ order.customer.name | escape }}\",",
+                "  \"total\": {{ order.total | Default: 0 }},",
+                "  \"lines\": [",
+                "  {%- for line in order.lines -%}",
+                "    { \"sku\": \"{{ line.sku }}\", \"qty\": {{ line.qty }} }{% unless forloop.last %},{% endunless %}",
+                "  {%- endfor -%}",
+                "  ]",
+                "}"
+            ]
+        },
+        {
+            "id": "LIQ-EX-text",
+            "title": "Text output (JsonToText)",
+            "source": "skill:logicapps-transform-liquid",
+            "language": "liquid",
+            "lines": [
+                "{%- for l in content.lines -%}{{ l.sku }};{{ l.qty }}{{ \"\\n\" }}{%- endfor -%}"
+            ]
+        },
+        {
+            "id": "LIQ-EX-escape",
+            "title": "JSON-escape free text (no JSON filter exists)",
+            "source": "B:Artifacts/Maps/ado-status-spec.liquid",
+            "language": "liquid",
+            "lines": [
+                "{{ value | Replace: '\"', '\\\"' | StripNewlines }}",
+                "{{ html | StripHtml | Replace: '&nbsp;', ' ' | Replace: '&amp;', '&' | Strip }}"
+            ],
+            "notes": "Escape backslashes first; the repo's backslash Replace is a no-op (finding.F-017)."
+        },
+        {
+            "id": "LIQ-EX-warnings",
+            "title": "Warnings accumulator + set membership",
+            "source": "B:Artifacts/Maps/ado-status-spec.liquid",
+            "language": "liquid",
+            "lines": [
+                "{% assign warns = warns | Append: 'text|~|' %}",
+                "{% assign warnList = warns | Split: '|~|' %}",
+                "{% assign key = '|' | Append: value | Append: '|' %}{% if seen contains key %}...{% endif %}"
+            ]
+        },
+        {
+            "id": "LIQ-EX-filters2",
+            "title": "Additional verified filters (validated Magento outbound map)",
+            "source": "validated:src/Magento/EOSMagento-S4-Recalculation-OutboundMapping.liquid",
+            "language": "liquid",
+            "lines": [
+                "{{ salesOrderInfo.creationDate | Slice: 0,10 | Date: \"yyyy-MM-dd\" }}",
+                "{% assign netWeightKG = salesOrderInfo.netWeight | DividedBy: 1000.0 %}",
+                "{% assign materialEntered = checkMaterialEntered | Times: 1.00 %}",
+                "{{ salesOrderInfo.customerPurchaseOrderNumber | Remove: lookUpData.orderPrefix }}"
+            ],
+            "notes": "DividedBy/Times/Slice/Remove are verified in this map; there is no Divide filter (B-414)."
+        },
+        {
+            "id": "LIQ-EX-renumber",
+            "title": "Running-counter position renumbering for promo/virtual line items",
+            "source": "validated:src/Magento/EOSMagento-S4-Recalculation-OutboundMapping.liquid",
+            "language": "liquid",
+            "lines": [
+                "{% if SalesLineItem.itemCategory == \"TAN\" or SalesLineItem.itemCategory == \"CBLN\" or SalesLineItem.itemCategory == \"CBXN\" %}",
+                "  {% if SalesLineItem.higherItem == tempPosition %}",
+                "    {% assign counterVirtual = counterVirtual | Plus: 10 %}",
+                "    {% assign virtualPromoItem = tempItemNumber %}",
+                "    {% assign promotionLineNo = tempPosition | Times: 1000.00 | Plus: counterVirtual %}",
+                "  {% endif %}",
+                "{% endif %}"
+            ],
+            "notes": "Reuse this pattern in full for every item category it covers (TAP/TAPF/TAN/CBLN/CBXN/TANN/TAPA) instead of skipping categories with a warnings[] stub (rule LIQ-14)."
+        }
+    ],
+    "rules": [
+        {
+            "id": "LIQ-01",
+            "level": "must",
+            "text": "kind JsonToJson | JsonToText | XmlToJson | XmlToText; map in Artifacts/Maps (validator checks); output JSON object for ...ToJson, string for ...ToText; action name contains Transform."
+        },
+        {
+            "id": "LIQ-02",
+            "level": "info",
+            "text": "Verified: JsonToText (Mars map, lowercase | escape) and JsonToJson (StarterKit ado-status-spec.liquid, 302 lines). XmlToJson / XmlToText remain UNVERIFIED."
+        },
+        {
+            "id": "LIQ-03",
+            "level": "must",
+            "text": "Use the C#-style filter names seen in the working StarterKit map and the validated Magento outbound map (Append, Replace, StripNewlines, StripHtml, Strip, Default, Downcase, Split, First, Last, Truncate, Plus, Date, DividedBy, Times, Remove, Slice); test any other filter in a run first. There is no `Divide` filter in DotLiquid - use `DividedBy` for unit conversion (B-414)."
+        },
+        {
+            "id": "LIQ-04",
+            "level": "must",
+            "text": "Whitespace control with {%- -%}; emit commas yourself (unless forloop.last / forloop.last == false); result must parse as JSON for ...ToJson."
+        },
+        {
+            "id": "LIQ-05",
+            "level": "must",
+            "text": "Strings are NOT auto-escaped for JSON: escape quotes, backslashes and newlines (or sanitise upstream)."
+        },
+        {
+            "id": "LIQ-06",
+            "level": "must",
+            "text": "Unquoted numbers must be numeric/non-empty: {{ x | Default: 0 }}; missing properties print empty; compare against nil and ''."
+        },
+        {
+            "id": "LIQ-07",
+            "level": "info",
+            "text": "Property names in content.x.y are case-sensitive; dates via Date: .NET format strings ('now' | Date: works)."
+        },
+        {
+            "id": "LIQ-08",
+            "level": "must",
+            "text": "No access to workflow variables/expressions inside the template: pass everything in content (StarterKit: {request, bundle})."
+        },
+        {
+            "id": "LIQ-09",
+            "level": "info",
+            "text": "No includes/lookups; embed small tables with case or pre-resolve."
+        },
+        {
+            "id": "LIQ-10",
+            "level": "should",
+            "text": "Keep large maps commented ({% comment %} header: inputs, outputs, precedence, field-name style); split before ~300 lines; precedence request override -> source data -> stated default, every guess listed in warnings."
+        },
+        {
+            "id": "LIQ-11",
+            "level": "must",
+            "text": "Test with a DotLiquid-compatible runner or a designer run against fixtures; at minimum validate that the output parses; state if not run."
+        },
+        {
+            "id": "LIQ-12",
+            "level": "info",
+            "text": "Limits: about 1 MB map file, payload tens of MB (verify); large arrays are slow - batch or use XSLT/Function."
+        },
+        {
+            "id": "LIQ-13",
+            "level": "must",
+            "text": "DotLiquid Replace treats its first argument as a REGULAR EXPRESSION, not a literal: escape metacharacters (. * + ? ( ) [ ] { } | ^ $ and the backslash) or the replacement silently matches the wrong text. Example: to replace a literal dot use Replace: '\\.', '_'; Replace: '.', '_' replaces every character. Test every Replace with a value that contains the special characters (B-413)."
+        },
+        {
+            "id": "LIQ-14",
+            "level": "must",
+            "text": "When a validated map already exists for the same message type (or a materially similar pattern, e.g. promotional/virtual sales-line renumbering with running counters), implement its field-by-field logic in full. Do not replace an implemented business rule with a warnings[] stub / skipped category unless the source data genuinely cannot support it - state the gap in the mapping spec first (B-414)."
+        },
+        {
+            "id": "LIQ-15",
+            "level": "must",
+            "text": "Normalise case (Downcase) before comparing enumerated business codes (e.g. weight UoM, error type, credit-management status) against literal values, unless the source system contract guarantees fixed casing; an exact-case compare that misses lowercase/mixed-case values is a silent correctness bug (B-414)."
+        }
+    ],
+    "checklist": [
+        {
+            "id": "LIQ-CL-1",
+            "text": "Kind correct and verified (or reported UNVERIFIED)"
+        },
+        {
+            "id": "LIQ-CL-2",
+            "text": "Free text JSON-escaped (quotes, backslashes, newlines)"
+        },
+        {
+            "id": "LIQ-CL-3",
+            "text": "Null/absent/empty-array fixtures pass and output parses"
+        },
+        {
+            "id": "LIQ-CL-4",
+            "text": "Map commented; action named Transform*"
+        }
+    ],
+    "next": [
+        "logicapps-validate"
+    ],
+    "notes": [
+        {
+            "at": "Action (workflow.json)",
+            "text": "`kind`: `JsonToJson` | `JsonToText` | `XmlToJson` | `XmlToText`. File in `src/LogicApp/Artifacts/Maps/*.liquid` (checked by `logicapps-validate`). Output: `body('...')` (JSON object for ...ToJson, string for ...ToText). Keep \"Transform\" in the action name (non-recoverable classification)."
+        },
+        {
+            "at": "Template basics",
+            "text": "- Output tags `{{ }}`; logic tags `{% %}`; `-` trims whitespace (`{%-`, `-%}`) - essential for clean JSON."
+        },
+        {
+            "at": "Template basics",
+            "text": "- Conditionals: `{% if x == 'A' %}...{% elsif %}...{% else %}...{% endif %}`, `{% unless %}`, `{% case x %}{% when 'A' %}`."
+        },
+        {
+            "at": "Template basics",
+            "text": "- Loops: `for`, `forloop.index`, `forloop.first/last`, `limit:`/`offset:`; `assign`, `capture`, `increment`."
+        },
+        {
+            "at": "DotLiquid gotchas (Logic Apps)",
+            "text": "- Strings are NOT auto-escaped for JSON: wrap with `| Escape` carefully (that is HTML escaping) or sanitise upstream; quotes/newlines in data corrupt JSON. For free text fields prefer a prior `replace`/Compose step or XSLT/JS."
+        },
+        {
+            "at": "DotLiquid gotchas (Logic Apps)",
+            "text": "- Dates: `{{ d | Date: \"yyyy-MM-dd\" }}` uses .NET format strings."
+        },
+        {
+            "at": "DotLiquid gotchas (Logic Apps)",
+            "text": "- XML input kinds (`XmlToJson`/`XmlToText`) expose the XML as converted JSON (attributes/text conventions per `json(xml())`) - inspect a real conversion first."
+        },
+        {
+            "at": "Verified in this repo",
+            "text": "- Mars: `Transform_JSON_To_XML_Using_Liquid` (`kind: JsonToText`, `content` from `triggerBody()?['contentData']`) generating XML with `{{ content.field | escape }}` on every value (`sandbox/LimsSys/.../S4-LIMS-InspectionLotReq.liquid`)."
+        },
+        {
+            "at": "Verified in this repo",
+            "text": "- StarterKit: `Transform_to_status_spec` (`kind: JsonToJson`, `content: @triggerBody()`, `map: { source: \"LogicApp\", name: \"ado-status-spec.liquid\" }`) in `wf-ado-spec-transform`, which just wraps the action in Try/Catch and returns `@body('Transform_to_status_spec')`. Input `{ request, bundle }`, output `{ spec, warnings, assets }`."
+        },
+        {
+            "at": "Verified in this repo",
+            "text": "- Magento: `src/Magento/EOSMagento-S4-Recalculation-OutboundMapping.liquid` (validated JsonToJson sales-order outbound map). Build the JSON inline with `{% if x == '' or x == nil %}null{% else %}\"{{ x }}\"{% endif %}` blocks directly where each field is emitted (not only pre-computed into variables first); use `Slice`/`Date` for date truncation+formatting, `DividedBy`/`Times` for unit conversion and position math, `Remove` for prefix stripping, and the running-counter pattern (`counterVirtual`, `counterPromo`) for promo/virtual sales-line renumbering across every affected item category - see LIQ-EX-filters2 / LIQ-EX-renumber / rules LIQ-14/LIQ-15."
+        },
+        {
+            "at": "Patterns from the StarterKit map (reuse, then unit-test)",
+            "text": "- No JSON-escape filter. Every free-text value is escaped with `| Replace: '\"', '\\\"' | StripNewlines` (and `StripHtml` + HTML entity `Replace`s for ADO HTML). Review the backslash step: the map's `Replace: '\\\\', '\\\\'` replaces a backslash pair with itself, so a backslash in ADO text can still break the JSON - add a fixture with `\\\\` and quotes."
+        },
+        {
+            "at": "Patterns from the StarterKit map (reuse, then unit-test)",
+            "text": "- Warnings accumulator: `{% assign warns = warns | Append: 'text|~|' %}` then `{% assign list = warns | Split: '|~|' %}` and print with `forloop.last == false` commas."
+        },
+        {
+            "at": "Patterns from the StarterKit map (reuse, then unit-test)",
+            "text": "- Compare against `nil` and `''` (`x != nil and x != ''`); dates via `Date: 'yyyy-MM-dd'` / `'now' | Date:`."
+        },
+        {
+            "at": "Text output (JsonToText)",
+            "text": "Use for emails, flat/EDI-like text, simple XML snippets, CSV lines:"
+        }
+    ]
+}

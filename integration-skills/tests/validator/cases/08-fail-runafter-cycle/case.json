@@ -1,0 +1,10 @@
+{
+    "description": "Two actions that runAfter each other form a cycle and can never run (B-406) - ERROR naming the action",
+    "settings": [],
+    "expect": {
+        "exitCode": 1,
+        "errorCount": 1,
+        "warningCount": 0,
+        "errors": [ "runAfter cycle involving" ]
+    }
+}

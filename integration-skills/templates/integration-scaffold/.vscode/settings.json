@@ -1,0 +1,9 @@
+{
+    "files.readonlyInclude": {
+        "**/.github/skills/**": true,
+        "**/.github/hooks/**": true,
+        "**/.github/agents/**": true,
+        "**/docs/integrations/*/lld/**": true
+    },
+    "files.readonlyFromPermissions": true
+}

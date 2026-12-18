@@ -1,0 +1,17 @@
+{
+    "managedApiConnections":  {
+
+                              },
+    "serviceProviderConnections":  {
+                                       "serviceBus":  {
+                                                          "displayName":  "sb-marsis-\u003cenv\u003e-eu2-01",
+                                                          "parameterSetName":  "connectionString",
+                                                          "parameterValues":  {
+                                                                                  "connectionString":  "@appsetting(\u0027serviceBus_connectionString\u0027)"
+                                                                              },
+                                                          "serviceProvider":  {
+                                                                                  "id":  "/serviceProviders/serviceBus"
+                                                                              }
+                                                      }
+                                   }
+}

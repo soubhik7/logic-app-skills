@@ -1,0 +1,253 @@
+{
+    "$schema": "../../logicapps-catalog/assets/schema/rules.schema.json",
+    "schemaVersion": 1,
+    "name": "quality-traceability-testing",
+    "legacyName": "logicapp-traceability-and-testing",
+    "group": "quality",
+    "title": "Traceability & Testing",
+    "description": "Prove a built Logic Apps workflow matches its approved design - requirement-to-action traceability check, branch/error-path coverage matrix, SpecFlow integration test authoring using the repo's TestFramework, sample payload sets, and the final completeness review. Use after building a workflow and before declaring it done, especially for complex designs.",
+    "status": "approved",
+    "since": "1.0.0",
+    "phase": "verify",
+    "profiles": [
+        "A",
+        "B"
+    ],
+    "summary": "Prove a built workflow matches its approved design: requirement-to-action traceability, branch/error-path coverage matrix, SpecFlow tests with the repo's TestFramework, sample payloads, and the completion report.",
+    "whenToUse": [
+        "After building a workflow and before declaring it done, especially for complex designs"
+    ],
+    "loadFirst": [
+        "standards-project"
+    ],
+    "contract": {
+        "provides": [
+            "artifact:integration-tests"
+        ],
+        "modes": [
+            "create"
+        ],
+        "produces": [
+            "Src/test/"
+        ]
+    },
+    "related": [
+        "logicapps-unit-testing",
+        "design-intake",
+        "logicapps-validate",
+        "quality-gates",
+        "governance-grounding"
+    ],
+    "inputs": [
+        "approved Design Brief (docs/design/<wf>.md)",
+        "built workflow.json"
+    ],
+    "procedure": [
+        {
+            "step": 1,
+            "title": "Traceability audit for every Design Brief row (sections 4-7)",
+            "do": [
+                "named action exists with the stated type",
+                "runAfter order matches the diagram arrows",
+                "each decision has both branches and a defined disposition",
+                "each mapped field appears in Set_SourceData / map / body",
+                "each error-matrix row has handler, log, disposition, run status",
+                "each config item exists in all settings files / queue.json / routing",
+                "evidence register covers every operationId/parameter/function/header; UNVERIFIED items listed",
+                "reverse check: actions not in the brief -> justify or remove"
+            ]
+        },
+        {
+            "step": 2,
+            "title": "Static checks: logicapps-validate (0 errors) + manual checklist; diagram arrows vs runAfter edges"
+        },
+        {
+            "step": 3,
+            "title": "Scenario matrix (TST-DT-matrix) with input file, user properties/headers, expected queue state / Response, target effect, log fields"
+        },
+        {
+            "step": 4,
+            "title": "SpecFlow tests (src/Test/Integration): follow SampleProcess.feature and TestFramework helpers (ServiceBusHelper, AzureFileShareHelper, WorkflowRunHelper, LogicAppTestManager)"
+        },
+        {
+            "step": 5,
+            "title": "Completion report (TST-T-report)"
+        }
+    ],
+    "decisionTables": [
+        {
+            "id": "TST-DT-matrix",
+            "title": "Minimum scenario matrix",
+            "rows": [
+                {
+                    "id": "T1",
+                    "scenario": "Happy path",
+                    "expected": "delivered, message completed (A) / Response 200 (B), success log, run Succeeded"
+                },
+                {
+                    "id": "T2",
+                    "scenario": "Each decision false-branch",
+                    "expected": "defined disposition"
+                },
+                {
+                    "id": "T3",
+                    "scenario": "Missing/empty mandatory field",
+                    "expected": "non-recoverable: Complete + Error log + Failed 400 (A) / Response 400/422 (B)"
+                },
+                {
+                    "id": "T4",
+                    "scenario": "Downstream 4xx (400)",
+                    "expected": "non-recoverable path"
+                },
+                {
+                    "id": "T5",
+                    "scenario": "Downstream 5xx / timeout",
+                    "expected": "retries, then Dead-letter + Error log + Failed (A) / Response 500/502 (B)"
+                },
+                {
+                    "id": "T6",
+                    "scenario": "Transform failure (bad data)",
+                    "expected": "non-recoverable"
+                },
+                {
+                    "id": "T7",
+                    "scenario": "Logger failure",
+                    "expected": "business flow still completes"
+                },
+                {
+                    "id": "T8",
+                    "scenario": "Duplicate message / re-run",
+                    "expected": "per idempotency rule"
+                },
+                {
+                    "id": "T9",
+                    "scenario": "Large/maximal payload",
+                    "expected": "within limits"
+                },
+                {
+                    "id": "T10",
+                    "scenario": "Each loop: empty array, 1 item, many, one item failing; paging limit reached",
+                    "expected": "per partial-failure policy"
+                },
+                {
+                    "id": "T11",
+                    "scenario": "Each parallel branch / child workflow failing",
+                    "expected": "error reported, other branch outcome defined (B: 502 with errors)"
+                }
+            ]
+        }
+    ],
+    "examples": [
+        {
+            "id": "TST-EX-feature",
+            "title": "SpecFlow feature skeleton (Profile A)",
+            "source": "skill:quality-traceability-testing",
+            "language": "gherkin",
+            "lines": [
+                "Feature: wf-<Name>",
+                "",
+                "Background: Ensure that logic app is enabled",
+                "   Given that logic app is enabled",
+                "    | ResourceGroupName | LogicAppName | Workflowname | ServiceBusQueueName |",
+                "    | <real rg dev>     | <real app>   | wf-<Name>    | sbq-petcenrichscxwhmprc-<entity>-dev |",
+                "",
+                "@<Tag> @CleanTheSystem",
+                "Scenario: <T1 happy path>",
+                "    Given I have a request to send the file",
+                "    \"\"\" { ...sample... } \"\"\"",
+                "    And the logic app test manager setup",
+                "    When I send the message to the service bus",
+                "    And I wait a short period of time for the logic app to complete",
+                "    Then the logic app will complete successfully"
+            ]
+        }
+    ],
+    "templates": [
+        {
+            "id": "TST-T-trace",
+            "title": "Traceability table",
+            "language": "markdown",
+            "lines": [
+                "| Brief ref | Expected | Found in workflow.json | Status (OK/MISSING/DEVIATION) |",
+                "|---|---|---|---|"
+            ]
+        },
+        {
+            "id": "TST-T-report",
+            "title": "Completion report",
+            "language": "text",
+            "lines": [
+                "Design Brief status and ASSUMED-DEFAULT items",
+                "Traceability summary (OK/MISSING/DEVIATION counts)",
+                "Validator result",
+                "Tests written / built / run (honest)",
+                "Provisioning needed: Key Vault secrets, queues, routing rows, SFTP folders, APIM subscriptions, connections",
+                "Known limitations"
+            ]
+        }
+    ],
+    "rules": [
+        {
+            "id": "TST-01",
+            "level": "must",
+            "text": "Any MISSING/DEVIATION is fixed or explicitly accepted by the user."
+        },
+        {
+            "id": "TST-02",
+            "level": "must",
+            "text": "One feature file per workflow; one scenario per matrix row; reuse step definitions before adding."
+        },
+        {
+            "id": "TST-03",
+            "level": "mustNot",
+            "text": "Leave REPLACE_WITH_* placeholders; real resource names come from manifest.yml/settings or are asked."
+        },
+        {
+            "id": "TST-04",
+            "level": "must",
+            "text": "Samples in Features/Samples/<wf>/ are synthetic (no real partner/customer data)."
+        },
+        {
+            "id": "TST-05",
+            "level": "must",
+            "text": "Without Azure access: build the tests (dotnet build src/Test/Integration/Integration.sln) and state clearly that execution was not performed."
+        },
+        {
+            "id": "TST-06",
+            "level": "mustNot",
+            "text": "Claim '100% complete' unless the audit shows zero MISSING and the user approved the brief; say what was not verified."
+        }
+    ],
+    "checklist": [
+        {
+            "id": "TST-CL-1",
+            "text": "Traceability table delivered (both directions)"
+        },
+        {
+            "id": "TST-CL-2",
+            "text": "Scenario matrix T1-T11 mapped to tests"
+        },
+        {
+            "id": "TST-CL-3",
+            "text": "Tests built; run status stated"
+        },
+        {
+            "id": "TST-CL-4",
+            "text": "Completion report delivered"
+        }
+    ],
+    "next": [
+        "quality-gates",
+        "quality-documentation"
+    ],
+    "notes": [
+        {
+            "at": "1. Traceability audit (mandatory for complex flows)",
+            "text": "7. Confirm the evidence register (Design Brief section 13) covers every operationId/parameter/function/header used and that all `[UNVERIFIED]` items are listed in the completion report."
+        },
+        {
+            "at": "4. SpecFlow tests (src/Test/Integration)",
+            "text": "- One feature file per workflow; one scenario per matrix row; step definitions in `StepDefinitions/` (reuse before adding)."
+        }
+    ]
+}

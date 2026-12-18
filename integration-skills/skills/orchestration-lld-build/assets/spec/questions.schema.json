@@ -1,0 +1,46 @@
+{
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "$id": "orchestration-lld-build/assets/spec/questions.schema.json",
+    "title": "Open-questions file (questions.json)",
+    "description": "Shape of docs/integrations/<solution.id>/questions.json, written by skills/design-lld-readiness/scripts/Test-LldReadiness.ps1 (B-105) for every MISSING/AMBIGUOUS requiredFact, and updated by the user/agent during the clarification loop (B-201/B-202). One row per fact per artifact instance; the same factId can repeat for different artifacts/entities. Once a row reaches status answered/assumed it is grounded evidence (governance-grounding GRD-11): solution/workflow spec literals cite it by id (e.g. an artifact's lldRefs entry 'Q12', tag [ANSWER Q12] in the Design Brief evidence register).",
+    "type": "object",
+    "required": ["schemaVersion", "solutionId", "questions"],
+    "properties": {
+        "$schema": { "type": "string" },
+        "schemaVersion": { "type": "integer", "const": 1 },
+        "solutionId": { "type": "string" },
+        "generatedFrom": { "type": "string", "description": "readiness.json this file was generated from (path), for traceability" },
+        "questions": {
+            "type": "array",
+            "items": { "$ref": "#/definitions/question" }
+        }
+    },
+    "definitions": {
+        "question": {
+            "type": "object",
+            "required": ["id", "capability", "factId", "severity", "question", "status"],
+            "properties": {
+                "id": { "type": "string", "pattern": "^Q[0-9]+$", "description": "Stable within this file; referenced by spec literals as a provenance citation (B-202)." },
+                "workflow": { "type": "string", "description": "Workflow id the fact applies to (readiness-input.schema.json workflows[].id). The same factId can repeat for different workflows; workflow+capability+factId is the stable dedup key across re-runs." },
+                "lldRef": { "type": "string", "description": "LLD section/page this fact is expected in (copied from the capability's requiredFacts[].lldSectionHint, or the actual section found ambiguous)." },
+                "capability": { "type": "string", "description": "Capability id the fact belongs to, e.g. connector:sftp." },
+                "factId": { "type": "string", "description": "requiredFacts[].id this question was generated from, e.g. fact:connector:sftp:host-setting." },
+                "severity": { "type": "string", "enum": ["BLOCKER", "MAJOR", "MINOR"] },
+                "question": { "type": "string", "description": "Rendered questionTemplate with placeholders filled in." },
+                "options": { "type": "array", "items": { "type": "string" } },
+                "proposedDefault": { "type": "string", "description": "Only present when the fact's assumedDefaultAllowed is true." },
+                "answer": { "type": "string" },
+                "answeredBy": { "type": "string", "description": "User/role who answered. For status 'assumed', the approver recorded by skills/orchestration-lld-build/scripts/Approve-AssumedDefaults.ps1 (B-203) - not a literal 'ASSUMED-DEFAULT' placeholder, so the approvals.json entry and this field always agree on who signed off." },
+                "answeredOn": { "type": "string", "description": "ISO 8601 date/time." },
+                "approvalId": { "type": "string", "description": "id of the matching row in docs/integrations/<id>/approvals.json, set when status is 'assumed' (B-203). Omitted for status 'answered' (the answer itself is the evidence, tag [ANSWER Qn])." },
+                "status": {
+                    "type": "string",
+                    "enum": ["open", "answered", "assumed", "out-of-scope"],
+                    "description": "open: not yet answered (blocks Gate A if severity BLOCKER). answered: user supplied answer (answer/answeredBy/answeredOn set). assumed: MINOR fact accepted as ASSUMED-DEFAULT (requires approvals.json entry, B-203). out-of-scope: fact does not apply to this LLD (e.g. capability not used by this solution)."
+                }
+            },
+            "if": { "properties": { "status": { "const": "answered" } } },
+            "then": { "required": ["answer", "answeredBy", "answeredOn"] }
+        }
+    }
+}

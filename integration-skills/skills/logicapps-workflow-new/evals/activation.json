@@ -1,0 +1,118 @@
+{
+  "schemaVersion": 1,
+  "skill": "logicapps-workflow-new",
+  "reviewStatus": "draft",
+  "note": "Generated from whenToUse / description / decision tables (should) and notFor / nearest skills / off-domain (should_not). A skill owner reviews, edits and sets reviewStatus to reviewed.",
+  "thresholds": {
+    "shouldPickRate": 0.8,
+    "shouldNotPickRate": 0.2
+  },
+  "should": [
+    {
+      "id": "S01",
+      "prompt": "Help me with this: asked to create a new workflow or integration flow (Phase 4 of the orchestrator)."
+    },
+    {
+      "id": "S02",
+      "prompt": "Help me with this: asked to create a new workflow or a new integration flow."
+    },
+    {
+      "id": "S03",
+      "prompt": "Help me decide: Template: queue -> transform -> SFTP (copy wf-SolacetoMarsSFTP-BillingDocument and replace) - for my Create a New Workflow (build orchestrator) work."
+    },
+    {
+      "id": "S04",
+      "prompt": "Help me decide: Template variants - for my Create a New Workflow (build orchestrator) work."
+    },
+    {
+      "id": "S05",
+      "prompt": "Help me with this: gather requirements (ask only what is missing)."
+    },
+    {
+      "id": "S06",
+      "prompt": "Help me with this: scaffold the folder and workflow.json from the profile skeleton; never rename an existing folder."
+    },
+    {
+      "id": "S07",
+      "prompt": "Build the logicapp project artifact for this integration."
+    },
+    {
+      "id": "S08",
+      "prompt": "What does the project standard say here: Jump straight to scaffolding for complex/design-driven requests?"
+    },
+    {
+      "id": "S09",
+      "prompt": "What does the project standard say here: Business actions runAfter the previous business action, never a logger call?"
+    },
+    {
+      "id": "S10",
+      "prompt": "What does the project standard say here: Profile B definition of done adds: folder name == child host.workflow.id, connections.json entry for every connector used, Response on every?"
+    },
+    {
+      "id": "S11",
+      "prompt": "I need the Create a New Workflow (build orchestrator) rules for this Logic Apps / Azure integration task: Step-by-step recipe to build a complete new workflow (queue-to-SFTP, queue-to-API, HTTP-to-queue, scheduled; Profile B: fan-out parent, incremental sync worker,"
+    }
+  ],
+  "should_not": [
+    {
+      "id": "N01",
+      "prompt": "Help me with this: the user hands over a BRD, HLD, LLD, meeting notes or diagram.",
+      "source": "near-miss",
+      "belongsTo": "orchestration-sdlc"
+    },
+    {
+      "id": "N02",
+      "prompt": "I am adding any app setting, secret, connection, queue or route - what do I need to do?",
+      "source": "near-miss",
+      "belongsTo": "logicapps-settings-connections"
+    },
+    {
+      "id": "N03",
+      "prompt": "I am creating or changing a workflow trigger - what do I need to do?",
+      "source": "near-miss",
+      "belongsTo": "logicapps-triggers"
+    },
+    {
+      "id": "N04",
+      "prompt": "Help me with this: after building or changing a workflow.",
+      "source": "near-miss",
+      "belongsTo": "quality-documentation"
+    },
+    {
+      "id": "N05",
+      "prompt": "Help me with this: a workflow is triggered by an HTTP request (API, child workflow, orchestrator) rather than a queue.",
+      "source": "near-miss",
+      "belongsTo": "logicapps-http-api"
+    },
+    {
+      "id": "N06",
+      "prompt": "Help me with this: the design has more than a linear receive-transform-deliver flow.",
+      "source": "near-miss",
+      "belongsTo": "design-integration-patterns"
+    },
+    {
+      "id": "N07",
+      "prompt": "Explain how Kubernetes horizontal pod autoscaling decides the replica count.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N08",
+      "prompt": "Fix the state update bug in this React component that renders twice.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N09",
+      "prompt": "Write a SQL window function that ranks salespeople by monthly revenue.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N10",
+      "prompt": "Summarise the meeting notes from yesterday into three bullet points.",
+      "source": "off-domain",
+      "belongsTo": null
+    }
+  ]
+}

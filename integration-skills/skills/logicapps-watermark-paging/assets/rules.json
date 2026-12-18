@@ -1,0 +1,234 @@
+{
+    "$schema": "../../logicapps-catalog/assets/schema/rules.schema.json",
+    "schemaVersion": 1,
+    "name": "logicapps-watermark-paging",
+    "legacyName": "logicapp-watermark-paging-sync",
+    "group": "logicapps",
+    "title": "Watermark paging sync (Source API -> Cosmos watermark -> Azure SQL)",
+    "description": "Incremental pull-sync pattern for Logic Apps Standard - page through a REST/OData source with Until + nextLink, keep a \"last watermark\" document in Cosmos DB, filter each page by that watermark, merge pages into one collection, then upsert each record into Azure SQL (select-then-insert-or-update) and persist the new watermark. Use when syncing an external system (LeanIX, ERP, SaaS API) into a database on a schedule, or reviewing/cloning one of the wf-leanix-sync-* workflows.",
+    "status": "proposed",
+    "since": "1.2.0",
+    "phase": "build",
+    "profiles": [
+        "B"
+    ],
+    "summary": "Incremental pull-sync: page a REST/OData source with Until + nextLink, keep a last-watermark document in Cosmos DB, filter pages by the watermark, merge, upsert each record into Azure SQL (select-then-insert-or-update) and persist the new watermark last.",
+    "whenToUse": [
+        "Syncing an external system (LeanIX, ERP, SaaS API) into a database on a schedule",
+        "Reviewing or cloning one of the wf-leanix-sync-* workflows"
+    ],
+    "loadFirst": [
+        "standards-project",
+        "logicapps-loops",
+        "logicapps-actions-connector"
+    ],
+    "contract": {
+        "provides": [
+            "pattern:watermark-paging"
+        ],
+        "modes": [
+            "create"
+        ]
+    },
+    "related": [
+        "design-integration-patterns",
+        "logicapps-error-handling",
+        "logicapps-settings-connections",
+        "logicapps-catalog"
+    ],
+    "catalogRefs": [
+        "pattern.P15",
+        "loop.until.paging",
+        "op.azureCosmosDB.QueryDocuments",
+        "op.azureCosmosDB.CreateOrUpdateDocument",
+        "op.sql.executeQuery",
+        "op.sql.insertRow",
+        "op.sql.updateRows",
+        "endpoint.leanixOData",
+        "expr.pattern.epochSeconds",
+        "cond.pattern.nothingFilteredOut",
+        "cond.pattern.rowNotExists",
+        "appsetting.leanixFamily",
+        "appsetting.leanixCosmosDatabaseId",
+        "appsetting.leanixApiAuthToken"
+    ],
+    "findingRefs": [
+        "finding.F-003",
+        "finding.F-006",
+        "finding.F-011",
+        "finding.F-012",
+        "finding.F-013",
+        "finding.F-019",
+        "finding.F-020",
+        "finding.F-022"
+    ],
+    "procedure": [
+        {
+            "step": 1,
+            "title": "Initialize_variables: watermarkName, nextPageUrl (first-page app setting), collection[], tmpCollection[], counter=1, newWatermark, stopLooping=false, watermark"
+        },
+        {
+            "step": 2,
+            "title": "Get_items-Watermarks: Cosmos QueryDocuments by id = watermarkName (body()?['items'], empty on first run)"
+        },
+        {
+            "step": 3,
+            "title": "Set_variable_watermark: addSeconds(epoch, lastWatermark) -> ISO string, else the bootstrap default (move to an app setting)"
+        },
+        {
+            "step": 4,
+            "title": "Until stopLooping (limit 30 / PT1H): GET page (Chunked, Basic auth from Key Vault setting) -> ParseJson (@@odata keys, nullable columns) -> counter=1: newWatermark = updatedAt of first item (source ordered desc - inferred, confirm $orderby) -> set nextPageUrl -> Query updatedAt > watermark -> tmpCollection = collection; collection = union(tmpCollection, filtered) -> continue only if nothing filtered out AND startsWith(nextPageUrl,'https') -> counter++"
+        },
+        {
+            "step": 5,
+            "title": "For_each record (repetitions 5): executeQuery by business key -> length(first(result)) = 0 ? insertRow : inner Foreach (repetitions 1) updateRows(primaryKey); table names from settings; constants only in the column map; secondary writes (Cosmos EAH, E2E tables) each in their own If"
+        },
+        {
+            "step": 6,
+            "title": "Persist the watermark (CreateOrUpdateDocument, isUpsert true, lastWatermark = epoch seconds) only after all records were written"
+        },
+        {
+            "step": 7,
+            "title": "Response-Success 200; Scope-Catch must respond/terminate (today it does not)"
+        }
+    ],
+    "rules": [
+        {
+            "id": "WMK-01",
+            "level": "must",
+            "text": "Store lastWatermark as Unix epoch seconds: div(sub(ticks(newWatermark), ticks('1970-01-01T00:00:00Z')), 10000000); read back with addSeconds('1970-01-01T00:00:00Z', int(lastWatermark))."
+        },
+        {
+            "id": "WMK-02",
+            "level": "must",
+            "text": "One watermark document per entity, id = the <src><Entity>WatermarkName setting; define the partition key explicitly on first create."
+        },
+        {
+            "id": "WMK-03",
+            "level": "must",
+            "text": "Update the watermark after the record loop succeeded, never before (idempotent upserts make re-runs safe)."
+        },
+        {
+            "id": "WMK-04",
+            "level": "must",
+            "text": "A SetVariable cannot reference its own variable: merge pages through tmpCollection."
+        },
+        {
+            "id": "WMK-05",
+            "level": "must",
+            "text": "Detect an Until limit exit after the loop (stopLooping still false) and fail/log without advancing the watermark."
+        },
+        {
+            "id": "WMK-06",
+            "level": "mustNot",
+            "text": "Interpolate API values into SQL query text; use parameters (UNVERIFIED name) or a procedure."
+        },
+        {
+            "id": "WMK-07",
+            "level": "must",
+            "text": "Settings per entity: <src>...WatermarkName, ...NextPageUrl (incl. $filter/$orderby/$top), ...SqlTableName; shared ...CosmosDatabaseId, ...CosmosContainerId, ...ApiAuthToken (Key Vault ref)."
+        },
+        {
+            "id": "WMK-08",
+            "level": "should",
+            "text": "Collapse Condition_watermark_exists into one upsert; move the literal bootstrap watermark to a setting; use ?[] in column maps."
+        },
+        {
+            "id": "WMK-09",
+            "level": "info",
+            "text": "Whole-collection merge holds all pages in a variable; fine for thousands of rows, move to batched windows (P3) when approaching variable size limits."
+        }
+    ],
+    "checklist": [
+        {
+            "id": "WMK-CL-1",
+            "text": "Until has count + timeout and a post-loop limit check"
+        },
+        {
+            "id": "WMK-CL-2",
+            "text": "Watermark written only after the record loop succeeded"
+        },
+        {
+            "id": "WMK-CL-3",
+            "text": "partitionKey defined on first run"
+        },
+        {
+            "id": "WMK-CL-4",
+            "text": "SQL values parameterised (or flagged UNVERIFIED)"
+        },
+        {
+            "id": "WMK-CL-5",
+            "text": "API token is a Key Vault reference; no literal watermark/URLs"
+        },
+        {
+            "id": "WMK-CL-6",
+            "text": "Catch surfaces the failure to the caller"
+        }
+    ],
+    "next": [
+        "design-integration-patterns (P14 parent)",
+        "logicapps-error-handling"
+    ],
+    "notes": [
+        {
+            "at": "1. Watermark store (Cosmos DB, `connectionName: AzureCosmosDB`)",
+            "text": "`operationId: QueryDocuments`; result is `body(...)?['items']` (array; empty on first run). Persist with `operationId: CreateOrUpdateDocument`, `\"isUpsert\": true`, `item` = JSON string `{ id, partitionKey, lastWatermark }`."
+        },
+        {
+            "at": "2. Paging loop (Until)",
+            "text": "1. `Http` GET `@variables('nextPageUrl')`, `retryPolicy`, `contentTransfer: Chunked`, auth header from an app setting (`Authorization: Basic @{appsetting('...')}` - the setting must be a Key Vault reference)."
+        },
+        {
+            "at": "2. Paging loop (Until)",
+            "text": "2. `ParseJson` of the page. OData keys need the `@@` escape in the schema: `\"@@odata.nextLink\"`; read it with `?['@odata.nextLink']`. Nullable columns: `\"type\": [\"string\",\"null\"]`."
+        },
+        {
+            "at": "2. Paging loop (Until)",
+            "text": "3. `If counter = 1` -> `newWatermark` = `updatedAt` of `first(page.value)` (the logic assumes the source URL orders by `updatedAt` descending - inferred from the stop test, confirm the `$orderby` in the `…NextPageUrl` setting - so page 1 item 1 is the new high-water mark)."
+        },
+        {
+            "at": "2. Paging loop (Until)",
+            "text": "4. `Set nextPageUrl` from `@odata.nextLink`."
+        },
+        {
+            "at": "2. Paging loop (Until)",
+            "text": "5. `Query` page `where greater(item()?['<Entity>_updatedAt'], variables('watermark'))` (ISO-8601 strings compare lexicographically)."
+        },
+        {
+            "at": "2. Paging loop (Until)",
+            "text": "6. Merge: `Set tmpCollection = collection`, then `Set collection = union(tmpCollection, filteredPage)`. A SetVariable cannot reference its own variable, hence the temp variable."
+        },
+        {
+            "at": "2. Paging loop (Until)",
+            "text": "7. Stop test (`If`): continue only when *nothing was filtered out* (`length(page.value) = length(filtered)`) and `startsWith(nextPageUrl,'https')`; otherwise `stopLooping = true`."
+        },
+        {
+            "at": "2. Paging loop (Until)",
+            "text": "8. `IncrementVariable counter`."
+        },
+        {
+            "at": "3. Upsert into SQL (`connectionName: sql`)",
+            "text": "`For_each` over `collection` (`concurrency.repetitions: 5`): `executeQuery` (`SELECT * FROM <table> WHERE [key] = '<id>'`) -> `If length(first(result)) = 0` -> `insertRow` (`tableName`, `setColumns`) else inner `Foreach` over the found row(s) (`repetitions: 1`) -> `updateRows` (`primaryKey`)."
+        },
+        {
+            "at": "3. Upsert into SQL (`connectionName: sql`)",
+            "text": "- Table names come from `@appsetting('<src><Entity>SqlTableName')`."
+        },
+        {
+            "at": "3. Upsert into SQL (`connectionName: sql`)",
+            "text": "- Hard-wire constants (`app_type: \"Mars App\"`) only in the column map."
+        },
+        {
+            "at": "3. Upsert into SQL (`connectionName: sql`)",
+            "text": "- Dataobject/interface variants add per-record secondary writes (Cosmos EAH documents, E2E tables); keep each in its own `If` so one target failing is visible in `result()`."
+        },
+        {
+            "at": "Settings (per entity)",
+            "text": "`<src>…WatermarkName`, `…NextPageUrl` (first-page URL incl. `$filter/$orderby/$top`), `…SqlTableName`, shared `…CosmosDatabaseId`, `…CosmosContainerId`, `…ApiAuthToken` (secret). All five env files (`logicapps-settings-connections`)."
+        },
+        {
+            "at": "Findings in the current workflows (fix when touching them; raise an AMEND/CORRECTION if recurring)",
+            "text": "1. `executeQuery` builds SQL by string interpolation of an API value (`'@{items('For_each')?['…_id']}'`) -> injection/escaping risk; use query parameters (UNVERIFIED parameter name: `queryParameters`, confirm via designer export)."
+        }
+    ]
+}

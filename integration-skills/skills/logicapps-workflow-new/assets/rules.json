@@ -1,0 +1,281 @@
+{
+    "$schema": "../../logicapps-catalog/assets/schema/rules.schema.json",
+    "schemaVersion": 1,
+    "name": "logicapps-workflow-new",
+    "legacyName": "logicapp-new-workflow",
+    "group": "logicapps",
+    "title": "Create a New Workflow (build orchestrator)",
+    "description": "Step-by-step recipe to hand-build a complete new Logic App Standard workflow in this repo without a spec file (queue-to-SFTP, queue-to-API, HTTP-to-queue, scheduled) following project standards end to end - gather requirements, choose the template variant, scaffold the wf- folder and workflow.json from the profile skeleton, wire trigger/logging/business steps/Try-Catch (business actions run after business actions, never after a logger call), settings, queue, routing, README, tests, validation and the definition of done. Use when asked to create a new workflow, Logic App project or integration flow by hand.",
+    "status": "approved",
+    "since": "1.0.0",
+    "phase": "build",
+    "profiles": [
+        "A",
+        "B"
+    ],
+    "summary": "Step-by-step recipe to build a complete new workflow (queue-to-SFTP, queue-to-API, HTTP-to-queue, scheduled; Profile B: fan-out parent, incremental sync worker, HTTP orchestrator, read API, transform child) following standards end to end.",
+    "whenToUse": [
+        "Asked to create a new workflow or integration flow (Phase 4 of the orchestrator)"
+    ],
+    "loadFirst": [
+        "standards-project"
+    ],
+    "contract": {
+        "provides": [
+            "artifact:logicapp-project"
+        ],
+        "modes": [
+            "create"
+        ],
+        "produces": [
+            "src/LogicApp/wf-*/workflow.json"
+        ],
+        "validator": "logicapps-validate/scripts/validate-logicapp.ps1"
+    },
+    "related": [
+        "orchestration-sdlc",
+        "logicapps-workflow-generator",
+        "design-intake",
+        "design-integration-patterns",
+        "design-decomposition",
+        "logicapps-triggers",
+        "standards-logging",
+        "logicapps-actions-builtin",
+        "logicapps-conditions",
+        "logicapps-transforms",
+        "logicapps-actions-connector",
+        "logicapps-error-handling",
+        "logicapps-settings-connections",
+        "logicapps-validate",
+        "quality-traceability-testing",
+        "logicapps-http-api",
+        "logicapps-watermark-paging",
+        "logicapps-catalog"
+    ],
+    "catalogRefs": [
+        "standard.skeleton.profileA",
+        "standard.skeleton.profileB.http",
+        "pattern.P14",
+        "pattern.P15",
+        "pattern.P16",
+        "pattern.apimFrontedReadApi"
+    ],
+    "procedure": [
+        {
+            "step": "pre",
+            "title": "BRD/HLD/'end to end' -> orchestration-sdlc; complex/design-driven -> design-intake (approval), complex-patterns (P-ids), decomposition, then build, then traceability. When a spec JSON (workflow-spec.schema.json) already exists from the LLD phase, prefer logicapps-workflow-generator + skills/logicapps-workflow-generator/scripts/New-LogicAppFromSpec.ps1 over manual scaffolding."
+        },
+        {
+            "step": 0,
+            "title": "Gather requirements (ask only what is missing)",
+            "do": [
+                "source (queue/topic/HTTP/schedule/SFTP), target (SFTP/API/queue/DB/blob), entity, payload format, transform, routing, business key for logs, recoverable/non-recoverable rules, environments",
+                "Profile A defaults: SB peek-lock trigger, Try/Catch, Logger start+success+error, complete on non-recoverable, dead-letter on recoverable"
+            ]
+        },
+        {
+            "step": 1,
+            "title": "Scaffold the folder and workflow.json from the profile skeleton; never rename an existing folder"
+        },
+        {
+            "step": 2,
+            "title": "Trigger",
+            "skill": "logicapps-triggers"
+        },
+        {
+            "step": 3,
+            "title": "Variables in one Initialize_variables (A: LoggingData, SourceData + business ones)"
+        },
+        {
+            "step": 4,
+            "title": "Try content in order (Profile A)",
+            "do": [
+                "Set_SourceData (runAfter {})",
+                "Set_LoggingData",
+                "Calling_Logger_Function_-_Message_Received + Handle_Logger_Function_Error-Start",
+                "enrichment/routing HTTP (runAfter Set_LoggingData, NOT the logger)",
+                "validation If; else = Complete + Logger(Error) + Terminate 400",
+                "transform",
+                "deliver",
+                "Complete SB message after delivery",
+                "Logger success + handler"
+            ]
+        },
+        {
+            "step": 5,
+            "title": "Catch",
+            "skill": "logicapps-error-handling"
+        },
+        {
+            "step": 6,
+            "title": "Configuration",
+            "skill": "logicapps-settings-connections",
+            "do": [
+                "settings in all env files",
+                "connections.json entry for every connector used",
+                "queue.json (A)",
+                "routing rows (A)",
+                "Workflows.<wf>.FlowState Disabled in Dev until tested"
+            ]
+        },
+        {
+            "step": 7,
+            "title": "Docs & tests",
+            "do": [
+                "README section in the reference style",
+                "SpecFlow feature: happy + non-recoverable + recoverable; no REPLACE_WITH_* left"
+            ]
+        },
+        {
+            "step": 8,
+            "title": "Validate (0 errors), then security, code review, traceability, documentation, cicd, monitoring"
+        }
+    ],
+    "decisionTables": [
+        {
+            "id": "NEW-DT-templateA",
+            "title": "Template: queue -> transform -> SFTP (copy wf-SolacetoMarsSFTP-BillingDocument and replace)",
+            "rows": [
+                {
+                    "replace": "BillingDoc- setting prefix",
+                    "with": "<Entity>-"
+                },
+                {
+                    "replace": "S4-Zoocent-BillingDocument.xslt",
+                    "with": "new map file"
+                },
+                {
+                    "replace": "SALES_INVOICE_",
+                    "with": "new doc-type prefix"
+                },
+                {
+                    "replace": "SourceData fields",
+                    "with": "new business keys"
+                },
+                {
+                    "replace": "Smart Router fields (sellerGln, billToGln)",
+                    "with": "new routing keys, or delete router + CheckIfReceiversExist and set PartnerSftpPath from an app setting"
+                },
+                {
+                    "replace": "log markers & additionalProperties.*",
+                    "with": "entity-specific text"
+                }
+            ]
+        },
+        {
+            "id": "NEW-DT-variants",
+            "title": "Template variants",
+            "rows": [
+                {
+                    "variant": "HTTP -> queue (A)",
+                    "shape": "Request; Try = Parse JSON -> Logger -> SB sendMessage -> Response 202; Catch = Logger(Error) -> Response 400/500 -> Terminate"
+                },
+                {
+                    "variant": "Scheduled poll (A)",
+                    "shape": "Recurrence; Try = list -> Foreach (sequential) with per-item Scope; Catch standard (no SB lock)"
+                },
+                {
+                    "variant": "Queue -> API (A)",
+                    "shape": "replace SFTP with Http (retry 3x fixed); 4xx non-recoverable, 5xx recoverable"
+                },
+                {
+                    "variant": "Scheduled fan-out parent (B)",
+                    "shape": "Recurrence (check name vs cadence) -> Workflow per child with Wait stagger -> Catch on [FAILED, TIMEDOUT] ending Terminate Failed (P14)"
+                },
+                {
+                    "variant": "Incremental sync worker (B)",
+                    "shape": "HTTP trigger, Initialize_variables, Scope-Try (watermark -> Until paging -> upsert -> watermark), Scope-Catch; clone wf-leanix-sync-businessapp-paging after reading the watermark findings"
+                },
+                {
+                    "variant": "HTTP orchestrator (B)",
+                    "shape": "schema'd Request, init arrays, Scope-Try with per-item Scope + child Workflow calls, 200/502 Response, Catch Response"
+                },
+                {
+                    "variant": "Read API behind APIM (B)",
+                    "shape": "Request without body, query-parameter whitelist, stored procedure, Response from procedure output; APIM operation + policy"
+                },
+                {
+                    "variant": "Transform child (B)",
+                    "shape": "Request with {request, bundle} schema -> Liquid JsonToJson -> Response; map in Artifacts/Maps"
+                }
+            ]
+        }
+    ],
+    "rules": [
+        {
+            "id": "NEW-01",
+            "level": "mustNot",
+            "text": "Jump straight to scaffolding for complex/design-driven requests; run the gated sequence first and never claim completeness without the traceability audit."
+        },
+        {
+            "id": "NEW-02",
+            "level": "must",
+            "text": "Business actions runAfter the previous business action, never a logger call."
+        },
+        {
+            "id": "NEW-03",
+            "level": "must",
+            "text": "Profile B definition of done adds: folder name == child host.workflow.id, connections.json entry for every connector used, Response on every path, README workflow table updated."
+        }
+    ],
+    "checklist": [
+        {
+            "id": "NEW-CL-1",
+            "text": "logicapps-validate passes"
+        },
+        {
+            "id": "NEW-CL-2",
+            "text": "No hard-coded env values / secrets"
+        },
+        {
+            "id": "NEW-CL-3",
+            "text": "All paths resolve the SB lock (A) / return a Response (B HTTP)"
+        },
+        {
+            "id": "NEW-CL-4",
+            "text": "README + tests + env settings + queue/routing updated"
+        },
+        {
+            "id": "NEW-CL-5",
+            "text": "Summary tells the user what to provision (Key Vault secrets, queues, routing rows, connections)"
+        }
+    ],
+    "next": [
+        "quality-security-review",
+        "quality-code-review",
+        "quality-traceability-testing",
+        "quality-documentation",
+        "platform-cicd-deployment",
+        "platform-monitoring-operations"
+    ],
+    "notes": [
+        {
+            "at": "Complex / design-driven requests (LLD diagram, discussion notes, docs, >1 system, branches, loops, parallel steps)",
+            "text": "1. `design-intake` -> Design Brief in `docs/design/<wf>.md`; wait for user approval."
+        },
+        {
+            "at": "1. Scaffold",
+            "text": "- Folder `src/LogicApp/wf-<Source>to<Target>-<Entity>/workflow.json` using the skeleton in `standards-project`."
+        },
+        {
+            "at": "4. Try scope content, in this order",
+            "text": "5. Validation `If` (data/receiver present?) -> `logicapps-conditions`; `else` = Complete + Logger(Error) + Terminate 400"
+        },
+        {
+            "at": "4. Try scope content, in this order",
+            "text": "9. `Calling_Logger_Function_-_Message_Delivered_Success` + `Handle_Logger_Function_Error-...`"
+        },
+        {
+            "at": "6. Configuration -> `logicapps-settings-connections`",
+            "text": "- `Workflows.<wf-name>.FlowState` = `Disabled` in Dev settings until tested (matches repo practice)"
+        },
+        {
+            "at": "7. Docs & tests",
+            "text": "- Add SpecFlow feature in `src/Test/Integration/SpecFlowProject.Test/Features/` (happy path + non-recoverable + recoverable). Replace scaffold TODOs, never leave `REPLACE_WITH_*` for the workflow you add."
+        },
+        {
+            "at": "Template: queue -> transform -> SFTP (most common)",
+            "text": "Copy `wf-SolacetoMarsSFTP-BillingDocument/workflow.json` and replace:"
+        }
+    ]
+}

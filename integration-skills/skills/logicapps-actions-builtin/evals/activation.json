@@ -1,0 +1,106 @@
+{
+  "schemaVersion": 1,
+  "skill": "logicapps-actions-builtin",
+  "reviewStatus": "draft",
+  "note": "Generated from whenToUse / description / decision tables (should) and notFor / nearest skills / off-domain (should_not). A skill owner reviews, edits and sets reviewStatus to reviewed.",
+  "thresholds": {
+    "shouldPickRate": 0.8,
+    "shouldNotPickRate": 0.2
+  },
+  "should": [
+    {
+      "id": "S01",
+      "prompt": "I am adding or editing any built-in action - what do I need to do?"
+    },
+    {
+      "id": "S02",
+      "prompt": "Build the http connector for this integration."
+    },
+    {
+      "id": "S03",
+      "prompt": "What does the project standard say here: Key order: type, inputs, runAfter, runtimeConfiguration?"
+    },
+    {
+      "id": "S04",
+      "prompt": "What does the project standard say here: InitializeVariable top level only?"
+    },
+    {
+      "id": "S05",
+      "prompt": "What does the project standard say here: Http: URL & key from appsetting (subscription key = Key Vault ref), never literal?"
+    },
+    {
+      "id": "S06",
+      "prompt": "What does the project standard say here: Entra-protected targets: authentication {type: ManagedServiceIdentity, audience} instead of custom token code?"
+    },
+    {
+      "id": "S07",
+      "prompt": "What does the project standard say here: ParseJson: schema failure = BadRequest-class?"
+    },
+    {
+      "id": "S08",
+      "prompt": "I need the Built-in Actions (copy-paste catalogue) rules for this Logic Apps / Azure integration task: Copy-ready JSON for every built-in (non-connector) action: variables, Compose, Http (retry/chunking), ParseJson, Response, Terminate, Scope, Wait, data operatio"
+    }
+  ],
+  "should_not": [
+    {
+      "id": "N01",
+      "prompt": "I am iterating over arrays - what do I need to do?",
+      "source": "near-miss",
+      "belongsTo": "logicapps-loops"
+    },
+    {
+      "id": "N02",
+      "prompt": "I am adding or changing a Logger call or the variables feeding it - what do I need to do?",
+      "source": "near-miss",
+      "belongsTo": "standards-logging"
+    },
+    {
+      "id": "N03",
+      "prompt": "Help me with this: the artifact decision table (orchestration-lld-build LBO-DT-artifact) selects a Function App for a step.",
+      "source": "near-miss",
+      "belongsTo": "functions-app"
+    },
+    {
+      "id": "N04",
+      "prompt": "Help me with this: before creating or editing any workflow, settings, connection, map, test or doc.",
+      "source": "near-miss",
+      "belongsTo": "standards-project"
+    },
+    {
+      "id": "N05",
+      "prompt": "Help me with this: any new workflow.",
+      "source": "near-miss",
+      "belongsTo": "logicapps-error-handling"
+    },
+    {
+      "id": "N06",
+      "prompt": "Help me with this: a workflow is triggered by an HTTP request (API, child workflow, orchestrator) rather than a queue.",
+      "source": "near-miss",
+      "belongsTo": "logicapps-http-api"
+    },
+    {
+      "id": "N07",
+      "prompt": "Explain how Kubernetes horizontal pod autoscaling decides the replica count.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N08",
+      "prompt": "Fix the state update bug in this React component that renders twice.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N09",
+      "prompt": "Write a SQL window function that ranks salespeople by monthly revenue.",
+      "source": "off-domain",
+      "belongsTo": null
+    },
+    {
+      "id": "N10",
+      "prompt": "Summarise the meeting notes from yesterday into three bullet points.",
+      "source": "off-domain",
+      "belongsTo": null
+    }
+  ]
+}

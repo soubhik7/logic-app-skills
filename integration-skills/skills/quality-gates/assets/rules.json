@@ -1,0 +1,216 @@
+{
+    "$schema": "../../logicapps-catalog/assets/schema/rules.schema.json",
+    "schemaVersion": 1,
+    "name": "quality-gates",
+    "legacyName": "logicapp-quality-gates",
+    "group": "quality",
+    "title": "Workflow Quality Gates (evidence-based completion)",
+    "description": "Final workflow quality-gate evaluation and report - 11 gates (requirements, structure, schemas/mapping, auth/secrets, retry/timeout/recovery, idempotency, logging/correlation/alerting, tests, environment config/deployment, security/maintainability/docs, compliance with central skills), each marked Passed / Failed / Blocked / Not Applicable with mandatory evidence. Use before declaring any workflow complete, in the orchestrator final report, and in code review.",
+    "status": "proposed",
+    "since": "1.1.0",
+    "phase": "verify",
+    "profiles": [
+        "A",
+        "B"
+    ],
+    "summary": "Final quality-gate evaluation: 11 gates, each Passed / Failed / Blocked / Not Applicable with mandatory evidence; overall READY / NOT READY / READY WITH BLOCKERS.",
+    "whenToUse": [
+        "Before declaring any workflow complete",
+        "In the orchestrator final report (end of Phase 6)",
+        "In code review"
+    ],
+    "loadFirst": [
+        "governance-grounding"
+    ],
+    "related": [
+        "orchestration-sdlc",
+        "quality-traceability-testing",
+        "quality-code-review",
+        "logicapps-validate",
+        "governance-skills"
+    ],
+    "outputs": [
+        {
+            "artifact": "Quality-gate report",
+            "location": "docs/quality/<wf>-quality-gates.md"
+        }
+    ],
+    "decisionTables": [
+        {
+            "id": "QG-DT-status",
+            "title": "Status values (exactly one per gate)",
+            "rows": [
+                {
+                    "status": "Passed",
+                    "useWhen": "The check was actually performed in this session and the evidence is cited"
+                },
+                {
+                    "status": "Failed",
+                    "useWhen": "The check was performed and found a defect - list the defect and fix or owner"
+                },
+                {
+                    "status": "Blocked",
+                    "useWhen": "The check could not be performed (no Azure access, no designer export, missing input, tool not runnable, execution policy) - state what is needed"
+                },
+                {
+                    "status": "Not Applicable",
+                    "useWhen": "The gate does not apply - state why"
+                }
+            ]
+        },
+        {
+            "id": "QG-DT-gates",
+            "title": "The gates",
+            "rows": [
+                {
+                    "gate": "Q1",
+                    "name": "Business requirements & acceptance criteria",
+                    "check": "Every REQ/NFR maps to an action and a test; acceptance criteria met",
+                    "evidence": "traceability table: 0 MISSING",
+                    "skill": "quality-traceability-testing"
+                },
+                {
+                    "gate": "Q2",
+                    "name": "Workflow structure & supported capabilities",
+                    "check": "Valid runAfter graph; only registry-known action/trigger types and operations",
+                    "evidence": "validate-logicapp.ps1 output: 0 errors; evidence register",
+                    "skill": "logicapps-validate, governance-grounding"
+                },
+                {
+                    "gate": "Q3",
+                    "name": "Input/output schemas & data mapping",
+                    "check": "Trigger/Parse JSON schemas present; mapping spec covers every target field; sample in/out compared",
+                    "evidence": "mapping spec, sample files, map test output",
+                    "skill": "design-mapping-spec, logicapps-transforms"
+                },
+                {
+                    "gate": "Q4",
+                    "name": "Authentication, authorization, secrets",
+                    "check": "Managed identity / Key Vault refs; no secrets in files; least-privilege RBAC listed",
+                    "evidence": "security review table, secret scan result",
+                    "skill": "quality-security-review, logicapps-settings-connections"
+                },
+                {
+                    "gate": "Q5",
+                    "name": "Retry, timeout, exception handling, recovery",
+                    "check": "Try/Catch scopes; retry policy on Http; timeouts; DLQ vs complete decided",
+                    "evidence": "workflow.json action names + validator warnings",
+                    "skill": "logicapps-error-handling"
+                },
+                {
+                    "gate": "Q6",
+                    "name": "Idempotency & duplicate handling",
+                    "check": "Duplicate source message produces no double side effect, or N/A justified",
+                    "evidence": "design note + test case id",
+                    "skill": "design-integration-patterns"
+                },
+                {
+                    "gate": "Q7",
+                    "name": "Logging, correlation, monitoring, alerting",
+                    "check": "Correlation id propagated; start/success/failure logs; alert rule defined",
+                    "evidence": "log action names, alert definition",
+                    "skill": "standards-logging, platform-monitoring-operations"
+                },
+                {
+                    "gate": "Q8",
+                    "name": "Unit & integration tests",
+                    "check": "Tests written and RUN; results recorded (written-but-not-run = Blocked)",
+                    "evidence": "test run output",
+                    "skill": "quality-traceability-testing"
+                },
+                {
+                    "gate": "Q9",
+                    "name": "Environment config & deployment readiness",
+                    "check": "Every app setting in all environment files; pipeline/manifest changes; provisioning list",
+                    "evidence": "settings parity (validator), release checklist",
+                    "skill": "platform-cicd-deployment"
+                },
+                {
+                    "gate": "Q10",
+                    "name": "Security, maintainability, documentation",
+                    "check": "No open High findings; code review done; README/runbook match behaviour",
+                    "evidence": "review report, doc diff",
+                    "skill": "quality-code-review, quality-documentation"
+                },
+                {
+                    "gate": "Q11",
+                    "name": "Compliance with central skills",
+                    "check": "Integrity check OK at pinned version; no local skill edits; deviations listed with Design Brief approval; SPs raised for gaps",
+                    "evidence": "Test-SkillsIntegrity.ps1 output, .skills-lock.json version, SP ids",
+                    "skill": "governance-skills"
+                }
+            ]
+        }
+    ],
+    "rules": [
+        {
+            "id": "QG-01",
+            "level": "mustNot",
+            "text": "Report a gate Passed without evidence. 'Looks right', 'should work' and 'per the skill' are not evidence."
+        },
+        {
+            "id": "QG-02",
+            "level": "must",
+            "text": "Anything that depends on an [UNVERIFIED] element is at best Blocked."
+        },
+        {
+            "id": "QG-03",
+            "level": "must",
+            "text": "Overall READY only when every gate is Passed or Not Applicable; any Failed -> NOT READY; any Blocked (no Failed) -> READY WITH BLOCKERS (never 'production-ready')."
+        },
+        {
+            "id": "QG-04",
+            "level": "must",
+            "text": "Commands shown as evidence must have been run in the session; quote the exit code / summary line."
+        },
+        {
+            "id": "QG-05",
+            "level": "must",
+            "text": "Run project scripts with powershell -NoProfile -File <script> under the existing execution policy."
+        },
+        {
+            "id": "QG-06",
+            "level": "mustNot",
+            "text": "Override, relax or bypass the execution policy; if it blocks a script, mark the gate Blocked, report the message, let the user decide (e.g. signed scripts or Unblock-File after review)."
+        }
+    ],
+    "templates": [
+        {
+            "id": "QG-T-report",
+            "title": "Report format",
+            "path": "docs/quality/<wf>-quality-gates.md",
+            "language": "markdown",
+            "lines": [
+                "# Quality gates - <workflow>   Skills v<x.y.z> (integrity OK)   Date <yyyy-mm-dd>",
+                "| Gate | Status | Evidence (file:line, command + result, test id) | Action / owner if not Passed |",
+                "|---|---|---|---|",
+                "| Q1 Requirements | Passed | traceability: 14 OK / 0 MISSING (docs/design/wf-x.md s.9) | - |",
+                "| Q8 Tests | Blocked | SpecFlow project builds; not run - no test environment | run dotnet test in CI; owner: dev team |",
+                "Overall: READY | NOT READY | READY WITH BLOCKERS (list)",
+                "Not verified in this session: <deploy, runtime in Azure, partner acceptance, ...>"
+            ]
+        }
+    ],
+    "checklist": [
+        {
+            "id": "QG-CL-1",
+            "text": "All 11 gates have a status and evidence/justification"
+        },
+        {
+            "id": "QG-CL-2",
+            "text": "Overall status follows QG-03"
+        },
+        {
+            "id": "QG-CL-3",
+            "text": "Blocked items list exactly what is needed to unblock"
+        },
+        {
+            "id": "QG-CL-4",
+            "text": "Report saved in docs/quality/ and summarised in the final response"
+        }
+    ],
+    "next": [
+        "quality-documentation",
+        "platform-cicd-deployment"
+    ]
+}

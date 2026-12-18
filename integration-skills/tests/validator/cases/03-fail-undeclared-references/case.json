@@ -1,0 +1,13 @@
+{
+    "description": "Expressions that reference a non-existent action or an undeclared variable are ERRORs; valid references to declared ones are not",
+    "settings": [],
+    "expect": {
+        "exitCode": 1,
+        "errorCount": 2,
+        "warningCount": 0,
+        "errors": [
+            "expression references unknown action 'Get_Customer_Profile'",
+            "references undeclared variable 'retryCount'"
+        ]
+    }
+}
