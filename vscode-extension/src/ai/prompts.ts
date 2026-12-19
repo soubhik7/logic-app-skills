@@ -606,6 +606,8 @@ export interface RecommendContext {
      * The caller asks again with the full prompt when the answer does not fit.
      */
     slim?: boolean;
+    /** Values that are LLD facts are answered as {{F12}} references, filled in by the tool (build.factReferences). */
+    factRefs?: boolean;
 }
 
 export interface ComponentSample { component: string; name: string; text: string }
@@ -776,11 +778,13 @@ function stepEntries(c: RecommendContext): Array<Record<string, unknown>> {
 }
 
 /** Verified facts of the next outline item, as one line for NEXT PENDING OUTLINE ITEM. */
-function nextStepFacts(facts: LldFact[] | undefined, workflow: string, step: string | undefined): string {
+function nextStepFacts(facts: LldFact[] | undefined, workflow: string, step: string | undefined, withIds = false): string {
     if (!facts?.length || !step) { return ''; }
     const mine = facts.filter(f => f.verified && f.step === step && (f.scope === 'global' || f.scope.toLowerCase() === workflow.toLowerCase()));
-    return mine.length ? `\nLLD facts for this item (checked against the documents): ${mine.slice(0, 12).map(f => `${f.param ?? f.key} = ${f.value}`).join('; ')}` : '';
+    return mine.length ? `\nLLD facts for this item (checked against the documents): ${mine.slice(0, 12).map(f => `${f.param ?? f.key} = ${withIds ? `{{${f.id}}} (${f.value})` : f.value}`).join('; ')}` : '';
 }
+
+const FACT_REF_RULE = `- FACT REFERENCES: every LLD FACT has an id [F…]. Where a value is, or contains, a fact, write its reference {{F12}} instead of the text — "entityName": "{{F3}}", "@appsetting('{{F7}}')", "Orders-{{F2}}" — and the tool puts in the value read from the documents. Never retype a fact's text; write text only for what no fact holds (expressions, @appsetting names from the PROJECT CONVENTIONS, <TODO:…>), and numbers or true/false as plain values.`;
 
 const SLOT_RULES = `- CATALOG ENTRIES marked "answerWith": "parameters" are built by the tool from the catalog. For one of them give "parameters" (parameter name → value; a list as an array of objects with its itemFields), "settings" (setting path, id or short name → one of its "shapes" names or a value; null leaves the setting out) and "connection" (a connection key) — and NO "definition". The tool adds the type, the operation identity and the connection, applies a setting's "appliedWhenOmitted" shape when you do not mention it, and writes <TODO:…> for a required value you do not give. Mention every setting the step needs, in particular those with "usedByReference": true. Values follow the same rules as everywhere: LLD values, @appsetting('<Name>') for environment values, <TODO:…> when unknown.
 - Give a full "definition" instead only when the step needs a property the parameters cannot hold (say which in "notes"), for an entry without "answerWith" or marked "answerWith": "definition" (a pattern, for example: copy its codeView, replace the "<...>" placeholders, and give NO "parameters"), and always for mode "update".`;
@@ -876,7 +880,7 @@ ${section('GUIDELINE MAP — every section of the team pages (more are quoted pe
 ${c.slim ? '' : section('CATALOG IDS you may cite (id | title | tier)', lib.compactIndex(['trigger', 'action', 'connectorOperation'], c.profile))}
 ${section('PROFILE', profileText(lib, c.profile))}
 ${section('PROJECT CONVENTIONS — names that already exist in the engineer\'s Logic App project (reuse them for the same resource; never invent a second name for it)', c.conventions ?? '')}
-${section(`LLD FACTS for ${c.workflowName} — values the analysis read from the documents (quotes checked by the tool; use them as values)`, factsText(c.facts, c.workflowName))}
+${section(`LLD FACTS for ${c.workflowName} — values the analysis read from the documents (quotes checked by the tool; use them as values)`, factsText(c.facts, c.workflowName, !!c.factRefs))}
 === TASK ===
 You recommend the next single step of ${c.workflowName}, one step per request; the engineer decides each one. The current state of the build and the step to work on follow after the documents.
 ${ONE_RECOMMENDATION_RULE}
@@ -885,7 +889,7 @@ ${ONE_RECOMMENDATION_RULE}
 ${needsPlacement ? PLACEMENT_RULES : PLACEMENT_SHORT}
 ${needsLogger ? LOGGER_RULE + '\n' : ''}- Give runAfter only to run on FAILED/TIMEDOUT/SKIPPED.
 ${c.slim ? SLIM_CATALOG_RULE + '\n' : ''}- Copy the codeView shape of the chosen catalog entry (CATALOG ENTRIES below); fill values from the LLD and answers; <TODO:...> for the rest. Apply project defaults and standards of the entry (retryPolicy, Chunked, splitOn, concurrency, secureData…). The codeView values come from a reference project: keep its structure, never its names, queues, URLs or field names.
-${c.slotMode ? `${SLOT_RULES}\n` : ''}${NONE_FITS_RULE}
+${c.slotMode ? `${SLOT_RULES}\n` : ''}${c.factRefs && c.facts?.length ? `${FACT_REF_RULE}\n` : ''}${NONE_FITS_RULE}
 - For Scope / If / Foreach / Until / Switch give an empty "actions": {} (and "else": {"actions": {}} for If) — the children come as later steps.
 - To change an existing action (e.g. add a variable to Initialize_variables) use "mode": "update" with "targetAction" and the full new definition.
 - Names: Verb_Noun_With_Underscores, unique, at most 80 characters, no . ' " (standard.naming.actions).
@@ -910,9 +914,9 @@ ${lldMode === 'relevant' ? '- The LLD is quoted per step: LLD SECTIONS FOR THIS 
     const decisions = c.decisions.slice(-DECISIONS_IN_PROMPT).map(d => `- ${d.action.toUpperCase()} ${d.subject}${d.detail ? ` — ${d.detail}` : ''}`).join('\n');
     const plan = c.planSteps?.length ? c.planSteps : undefined;
     const nextText = plan
-        ? plan.map(s => `${s.id}: ${s.title}${s.lldRef ? ` (${s.lldRef})` : ''}${s.container ? ` — container ${s.container}` : ''}${s.notes ? ` — ${s.notes}` : ''}${s.candidates.length ? ` — candidates: ${s.candidates.join(', ')}` : ''}${nextStepFacts(c.facts, c.workflowName, s.id)}`).join('\n')
+        ? plan.map(s => `${s.id}: ${s.title}${s.lldRef ? ` (${s.lldRef})` : ''}${s.container ? ` — container ${s.container}` : ''}${s.notes ? ` — ${s.notes}` : ''}${s.candidates.length ? ` — candidates: ${s.candidates.join(', ')}` : ''}${nextStepFacts(c.facts, c.workflowName, s.id, !!c.factRefs)}`).join('\n')
         : next
-            ? `${next.kind === 'trigger' ? 'TRIGGER' : next.id}: ${next.title}${next.lldRef ? ` (${next.lldRef})` : ''}${next.container ? ` — container ${next.container}` : ''}${next.notes ? ` — ${next.notes}` : ''}${hint ? `\nPlacement: ${hint.text}.` : ''}${nextStepFacts(c.facts, c.workflowName, next.kind === 'trigger' ? 'TRIGGER' : next.id)}`
+            ? `${next.kind === 'trigger' ? 'TRIGGER' : next.id}: ${next.title}${next.lldRef ? ` (${next.lldRef})` : ''}${next.container ? ` — container ${next.container}` : ''}${next.notes ? ` — ${next.notes}` : ''}${hint ? `\nPlacement: ${hint.text}.` : ''}${nextStepFacts(c.facts, c.workflowName, next.kind === 'trigger' ? 'TRIGGER' : next.id, !!c.factRefs)}`
             : (c.outline ? 'All outline items are done or skipped — only error handling / completeness gaps remain, or the workflow is done.' : '');
 
     const stepQuery = [...(plan ? plan.flatMap(s => [s.title, s.notes, s.container]) : [next?.title, next?.notes, next?.container, next?.kind === 'trigger' ? 'trigger' : '']), entries.map(e => String((e as Record<string, unknown>).title ?? '')).join(' '), c.cursor, c.feedback].filter(Boolean).join(' ');

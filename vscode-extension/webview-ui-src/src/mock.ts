@@ -231,6 +231,7 @@ function base(): SessionView {
             ],
         },
         prefs: { theme: (new URLSearchParams(location.search).get('theme') as ThemeId) || 'auto', accent: new URLSearchParams(location.search).get('accent') || 'indigo', language: (new URLSearchParams(location.search).get('lang') as LanguageCode) || 'en' },
+        buildControls: { slimPrompt: true, repairFindings: true, ruleSteps: true, chooseEntryByRule: true, factReferences: false, strictValues: false },
         vscodeLanguage: 'en',
         extensionVersion: '0.2.0',
         settings: { profile: 'auto', projectName: 'LogicApp', workflowName: 'wf-SolacetoPartner-Invoice', useSkeleton: true, autoAdvance: true, modelId: 'claude-opus-5-5' },
@@ -503,6 +504,7 @@ export function createMockHost(push: (s: SessionView) => void): (method: string,
         }
         if (method === 'updateSettings') { s = { ...s, settings: { ...s.settings, ...(params as object) } }; }
         if (method === 'setPrefs') { s = { ...s, prefs: { ...s.prefs, ...(params as object) } }; }
+        if (method === 'buildSetting') { const p = params as { key: string; value: boolean }; s = { ...s, buildControls: { ...s.buildControls, [p.key]: p.value === true } }; }
         if (method === 'readClipboard') { return { text: '' }; }
         if (method === 'editNode') {
             const r = mockEditNode(s, params);

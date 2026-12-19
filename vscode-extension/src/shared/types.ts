@@ -685,6 +685,16 @@ export interface BusyView {
     startedAt: number;
 }
 
+/** The build and token switches shown in Settings → Build controls (VS Code settings logicAppBuilder.*). */
+export interface BuildControlsView {
+    slimPrompt: boolean;
+    repairFindings: boolean;
+    ruleSteps: boolean;
+    chooseEntryByRule: boolean;
+    factReferences: boolean;
+    strictValues: boolean;
+}
+
 export interface SessionView {
     sessionId: string;
     phase: Phase;
@@ -698,6 +708,7 @@ export interface SessionView {
     tokenUsage: TokenUsageView;
     guidelines: GuidelinesView;
     prefs: UiPrefs;
+    buildControls: BuildControlsView;
     /** VS Code display language (for language 'auto'). */
     vscodeLanguage: string;
     extensionVersion: string;

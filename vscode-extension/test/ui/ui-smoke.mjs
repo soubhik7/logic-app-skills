@@ -618,11 +618,21 @@ try {
     scenario = 'settings';
     await open('#build', '?theme=dark');
     expect(await click('button[title="Settings"]'), 'gear opens settings');
-    for (const tab of ['Appearance', 'AI engine', 'Project guidelines', 'Learning', 'Language', 'About']) {
+    for (const tab of ['Appearance', 'AI engine', 'Build controls', 'Project guidelines', 'Learning', 'Language', 'About']) {
         expect(await click('.settings-nav .nav-item', tab), `settings tab ${tab} clickable`);
         expect(await js(`document.querySelector('.settings-nav .nav-item.on')?.textContent.includes(${JSON.stringify(tab)})`), `settings tab ${tab} active`);
         await layoutChecks();
     }
+    // Build controls: six switches; a click flips strict values on
+    await click('.settings-nav .nav-item', 'Build controls');
+    expect(await js(`document.querySelectorAll('.settings-body [role=switch]').length`) === 6, 'build controls: six switches');
+    expect((await text()).includes('Strict values') && (await text()).includes('Values by fact reference'), 'build controls: strict and fact-reference switches shown');
+    const strictOn = () => js(`[...document.querySelectorAll('.settings-body .toggle')].find(l => l.textContent.includes('Strict values'))?.querySelector('[role=switch]')?.getAttribute('aria-checked')`);
+    expect(await strictOn() === 'false', 'strict values starts off');
+    expect(await click('.settings-body .toggle', 'Strict values'), 'strict values switch clickable');
+    await new Promise(r => setTimeout(r, 120));
+    expect(await strictOn() === 'true', 'strict values switch turns on');
+    await shot('settings-build-controls');
     // Project guidelines: pages with kind and status, credentials form per host
     await click('.settings-nav .nav-item', 'Project guidelines');
     const gl = await text();

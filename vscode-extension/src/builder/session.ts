@@ -3,7 +3,10 @@
  * time. Pure logic (no vscode import) so it can be unit tested; the controller adds Copilot calls,
  * dialogs, persistence and file output on top.
  */
-import { checkStepDefinition } from './stepCheck';
+import { checkStepDefinition, todoFindings } from './stepCheck';
+import { factIndex, newFactUse, resolveFactRefs, todoLiterals } from './valueControl';
+import { chooseCandidate, type CandidateChoice } from './candidateChoice';
+import { stepFacts } from '../ai/facts';
 import { createHash, randomBytes } from 'crypto';
 import type { SkillsLibrary } from '../skills/skillsLibrary';
 import type {
@@ -166,6 +169,20 @@ export interface NormalizeExtras {
     checkLiterals?: boolean;
     /** Collects why a recommendation was left out (catalog values that could not be built). */
     dropped?: string[];
+    /** Fact references ({{F12}}) in the answer are replaced by the fact sheet's values (build.factReferences). */
+    factRefs?: boolean;
+    /**
+     * Strict values (build.strictValues): values no source has and unverified facts become <TODO:…>, and so
+     * do expressions with findings — unless `strictReferencesLater` (the caller runs a repair call first and
+     * then `applyStrictReferences`).
+     */
+    strict?: boolean;
+    strictReferencesLater?: boolean;
+}
+
+/** The warning for a value strict mode replaced (also read by plan-first as "does not fit"). */
+export function strictNote(what: string): string {
+    return `Strict values: ${what} — replaced by a TODO`;
 }
 
 /** True for {} and for objects that hold only empty objects ({ "actions": {} }). */
@@ -661,7 +678,24 @@ export class BuilderSession {
     // ── Recommendations ────────────────────────────────────────────────────
 
     /** Catalog entries to put in the recommend prompt (exact shapes the model copies). */
-    public candidateIds(lib: SkillsLibrary, feedback?: string): string[] {
+    /**
+     * The tool's choice between the next outline item's candidates (build.chooseEntryByRule), or undefined
+     * when the evidence does not clearly point to one (see candidateChoice). Never when refining.
+     */
+    public chosenCandidate(lib: SkillsLibrary, feedback?: string): CandidateChoice | undefined {
+        const o = this.outline;
+        if (!o || feedback) { return undefined; }
+        const trigger = !triggerName(this.data.workflow) && o.trigger.status === 'pending';
+        const next = trigger ? undefined : o.steps.find(s => s.status === 'pending');
+        const item = trigger ? { id: 'TRIGGER', title: o.trigger.title, notes: '', candidates: o.trigger.candidates } : next && { id: next.id, title: next.title, notes: next.notes ?? '', candidates: next.candidates };
+        if (!item) { return undefined; }
+        return chooseCandidate({ lib, candidates: item.candidates, text: `${item.title} ${item.notes}`, facts: stepFacts(this.data.analysis?.facts, o.name, item.id) });
+    }
+
+    /** `choose`: when the tool can choose one candidate, only that one (the AI can still say none fits). */
+    public candidateIds(lib: SkillsLibrary, feedback?: string, choose = false): string[] {
+        const chosen = choose ? this.chosenCandidate(lib, feedback) : undefined;
+        if (chosen) { return [chosen.id]; }
         const ids: string[] = [];
         const add = (id?: string) => { if (id && lib.getEntry(id) && !ids.includes(id)) { ids.push(id); } };
         const profile = this.effectiveProfile();
@@ -741,9 +775,19 @@ export class BuilderSession {
         const currentTrigger = triggerName(this.data.workflow);
         let corpus: string | undefined;
         const out: Recommendation[] = [];
-        raw.forEach((r, i) => {
+        const facts = extra.factRefs ? factIndex(this.data.analysis?.facts, this.data.settings.workflowName) : undefined;
+        raw.forEach((r0, i) => {
             const warnings: string[] = [];
-            const assumptions = [...r.assumptions];
+            const assumptions = [...r0.assumptions];
+            // Fact references: the model named a fact, the tool puts in the value the analysis read.
+            let r = r0;
+            if (facts) {
+                const use = newFactUse();
+                r = { ...r0, ...(r0.slots ? { slots: resolveFactRefs(r0.slots, facts, use, extra.strict) } : {}), ...(r0.definition ? { definition: resolveFactRefs(r0.definition, facts, use, extra.strict) } : {}) };
+                if (use.used.length) { assumptions.push(`Values from the LLD fact sheet: ${use.used.join(', ')}`); }
+                if (use.unknown.length) { warnings.push(`Fact reference ${use.unknown.join(', ')} is not in the fact sheet — written as a TODO`); }
+                if (use.unverified.length) { warnings.push(`Fact ${use.unverified.join(', ')} is UNVERIFIED (its quote was not found in the LLD)${extra.strict ? ' — written as a TODO' : ' — confirm the value'}`); }
+            }
             let builtBy: Recommendation['builtBy'] = 'model';
             let definition: JsonObject;
             let plan: AssemblyPlan | undefined;
@@ -791,13 +835,22 @@ export class BuilderSession {
                 }
             }
             // Expressions that cannot parse, references to actions or variables that do not exist (A-3).
-            for (const f of checkStepDefinition(definition, this.data.workflow, lib?.registry, { name: r.mode === 'update' && r.targetAction ? r.targetAction : r.name })) {
+            const own = { name: r.mode === 'update' && r.targetAction ? r.targetAction : r.name };
+            if (extra.strict && !extra.strictReferencesLater) {
+                for (const m of todoFindings(definition, this.data.workflow, lib?.registry, own)) { warnings.push(strictNote(m)); }
+            }
+            for (const f of checkStepDefinition(definition, this.data.workflow, lib?.registry, own)) {
                 if (!warnings.includes(f.message)) { warnings.push(f.message); }
             }
             if (extra.checkLiterals !== false) {
                 corpus ??= this.sourceCorpus(extra.corpus);
-                for (const v of unsupportedLiterals(definition, corpus)) {
-                    warnings.push(`"${v.slice(0, 80)}" is not in the LLD, the answers, the facts or the catalog — check that it is not invented (governance-grounding)`);
+                const literals = unsupportedLiterals(definition, corpus);
+                if (extra.strict) {
+                    for (const v of todoLiterals(definition, literals)) { warnings.push(strictNote(`"${v.slice(0, 80)}" — no source has this value (not in the LLD, the answers, the facts or the catalog)`)); }
+                } else {
+                    for (const v of literals) {
+                        warnings.push(`"${v.slice(0, 80)}" is not in the LLD, the answers, the facts or the catalog — check that it is not invented (governance-grounding)`);
+                    }
                 }
             }
             const text = JSON.stringify(definition);
@@ -920,6 +973,21 @@ export class BuilderSession {
             });
         });
         return out;
+    }
+
+    /**
+     * Strict values, after the repair call: expressions that still have findings become <TODO:fix …>; their
+     * warnings say so and the TODOs join the recommendation's list.
+     */
+    public applyStrictReferences(lib: SkillsLibrary | undefined, recs: Recommendation[]): void {
+        for (const r of recs) {
+            const def = r.definition as JsonObject;
+            const own = { name: r.mode === 'update' && r.targetAction ? r.targetAction : r.name };
+            const replaced = todoFindings(def, this.data.workflow, lib?.registry, own);
+            if (!replaced.length) { continue; }
+            r.warnings = [...r.warnings.filter(w => !replaced.includes(w)), ...replaced.map(strictNote)];
+            r.todos = unique([...findTodos(def), ...r.todos]);
+        }
     }
 
     public setPending(p: PendingRecommendation | undefined): void {

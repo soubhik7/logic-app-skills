@@ -47,9 +47,19 @@ import { normalizeTerms } from './security/vault';
 import { describeCounts, protectJson } from './security/protect';
 import { type PlaceholderVault, combine, restoreDeep, restoreText, termResolver } from './security/vault';
 import { buildJudgePrompt, parseVerdict, type JudgeKind } from './learning/judge';
-import type { BusyView, SessionView, SkillsView, DocRole, Recommendation, UiPrefs, ProviderId, ThemeId, LanguageCode, JudgeView, TokenCallKind, AutoRunView, OutlineWorkflow, OutlineStep, ProjectWorkflowView, Analysis, LldChangeView, CatalogDriftView } from './shared/types';
+import type { BuildControlsView, BusyView, SessionView, SkillsView, DocRole, Recommendation, UiPrefs, ProviderId, ThemeId, LanguageCode, JudgeView, TokenCallKind, AutoRunView, OutlineWorkflow, OutlineStep, ProjectWorkflowView, Analysis, LldChangeView, CatalogDriftView } from './shared/types';
 
 const STATE_KEY = 'logicAppBuilder.session.v1';
+/** Setting keys the Build controls toggles write, by field. */
+const BUILD_CONTROL_KEYS: Record<keyof BuildControlsView, string> = {
+    slimPrompt: 'tokens.slimPrompt',
+    repairFindings: 'build.repairFindings',
+    ruleSteps: 'build.ruleSteps',
+    chooseEntryByRule: 'build.chooseEntryByRule',
+    factReferences: 'build.factReferences',
+    strictValues: 'build.strictValues',
+};
+
 /** Workflows outlined at the same time in staged analysis (pass 2); small, to stay under provider rate limits. */
 const PASS2_PARALLEL = 3;
 /** Webview calls allowed while a full auto build runs (they read, stop it, or change appearance only). */
@@ -469,6 +479,7 @@ export class BuilderController implements vscode.Disposable {
             guidelines: this.guidelines.view(text => splitSections([{ name: 'g', role: 'supporting', text }]).length),
             tokenUsage,
             prefs: { ...this.prefs },
+            buildControls: this.buildControls(),
             vscodeLanguage: vscode.env.language || 'en',
             extensionVersion: String(this.context.extension?.packageJSON?.version ?? ''),
             settings: { ...d.settings, modelId: ai.model },
@@ -1374,7 +1385,7 @@ export class BuilderController implements vscode.Disposable {
     }
 
     /** Warnings that mean a planned item does not fit the workflow as it is now (it is then recommended on its own). */
-    private static readonly PLAN_MISFIT = /does not exist|is not in |No valid sibling|already exists|Replaces the current trigger|not in the skills catalog/;
+    private static readonly PLAN_MISFIT = /does not exist|is not in |No valid sibling|already exists|Replaces the current trigger|not in the skills catalog|replaced by a TODO|written as a TODO/;
 
     /**
      * The next planned item, checked against the workflow as it is now and accepted when it fits.
@@ -1522,7 +1533,7 @@ export class BuilderController implements vscode.Disposable {
                 if (!plan && !feedback && this.config().get<boolean>('build.ruleSteps', true)) {
                     const raw = this.usage.within(activity, () => ruleStep({
                         lib, outline: this.session.outline, facts: d.analysis?.facts, containers: this.session.containers(), cursor: d.cursor,
-                        actionStyle: conventions?.actionStyle, connectionKeys,
+                        actionStyle: conventions?.actionStyle, connectionKeys, choose: this.valueControl().choose,
                     }));
                     if (raw) {
                         const recs = this.usage.within(activity, () => this.session.normalizeRecommendations(lib, [raw], requestId, { connectionKeys, corpus: [...(privacy.sensitiveTerms ?? []), conventionsText(conventions)] }));
@@ -1547,13 +1558,15 @@ export class BuilderController implements vscode.Disposable {
                     ? summarizeWorkflow(wf.doc, this.fullActions(feedback, plan ? plan[0].id : next?.id))
                     : { json: wf.json, summarized: [] };
                 const slotMode = this.config().get<boolean>('build.catalogAssembly', true);
+                // Value control: fact references in the answer and strict values (both off unless switched on).
+                const valueControl = this.valueControl();
                 // Slim tier (T-1): a plain step is sent without the catalog id list and with the situational rules
                 // left out; when the answer does not stay within the candidates, the full prompt is sent instead.
                 const tier = tierPolicy(modelTier(client.modelId));
                 if (tier.hint && !this.tierHinted.has(client.modelId)) { this.tierHinted.add(client.modelId); this.output.appendLine(`[ai] ${client.label}: ${tier.hint}`); }
                 const slimWanted = tier.slim && this.config().get<boolean>('tokens.slimPrompt', true) && isPlainStep(lib, this.session.outline, { plan: !!plan, feedback });
-                const buildFor = (slim: boolean) => this.usage.within(activity, () => {
-                    const ids = plan ? this.session.planCandidateIds(lib, plan) : this.session.candidateIds(lib, feedback);
+                const buildFor = (slim: boolean, narrow = true) => this.usage.within(activity, () => {
+                    const ids = plan ? this.session.planCandidateIds(lib, plan) : this.session.candidateIds(lib, feedback, valueControl.choose && narrow);
                     const budget = Math.min(client.budgetChars, this.config().get<number>('maxDocumentChars', 120000) + 90000);
                     return {
                         candidateIds: ids,
@@ -1592,9 +1605,12 @@ export class BuilderController implements vscode.Disposable {
                             // step, so the skill rules are chosen per step instead of for the whole build.
                             perStepRules: !client.cachesPrefix,
                             planSteps: plan,
+                            factRefs: valueControl.factRefs,
                         }),
                     };
                 });
+                const chosen = !plan && valueControl.choose ? this.session.chosenCandidate(lib, feedback) : undefined;
+                if (chosen) { this.output.appendLine(`[recommend] ${label}: the tool chose ${chosen.id} — ${chosen.reason} (Refine shows every candidate)`); }
                 let slim = slimWanted;
                 let { prompt, candidateIds } = buildFor(slim);
                 let promptChars = promptText(prompt).length;
@@ -1619,7 +1635,7 @@ export class BuilderController implements vscode.Disposable {
                     if (first.noneFits || outside || (!first.items.length && !first.done)) {
                         this.output.appendLine(`[recommend] ${label}: the slim prompt did not give an answer within its candidates (${first.noneFits ? 'noneFits' : outside ? 'an entry outside the candidates' : 'no recommendation'}) — asking again with the full prompt`);
                         slim = false;
-                        ({ prompt, candidateIds } = buildFor(false));
+                        ({ prompt, candidateIds } = buildFor(false, false));
                         promptChars = promptText(prompt).length;
                         this.output.appendLine(`[recommend] ${label} — full prompt ${promptChars} chars (stable prefix ${prompt.stable.length}, per-step ${prompt.dynamic.length})`);
                         res = await ask();
@@ -1628,6 +1644,8 @@ export class BuilderController implements vscode.Disposable {
                 const parsed = this.restoreRecommendations(parseRecommendations(res.value, plan ? plan.length : 3), wf.vault, privacy.sensitiveTerms ?? []);
                 const extras = {
                     connectionKeys,
+                    factRefs: valueControl.factRefs,
+                    strict: valueControl.strict,
                     // Text a value may legitimately come from besides the documents, answers, facts and workflow.
                     corpus: [...(privacy.sensitiveTerms ?? []), conventionsText(conventions), ...this.catalogValues(lib, candidateIds), feedback ?? ''],
                 };
@@ -1639,13 +1657,14 @@ export class BuilderController implements vscode.Disposable {
                     return [];
                 }
                 const dropped: string[] = [];
-                const recs = this.usage.within(activity, () => this.session.normalizeRecommendations(lib, parsed.items, requestId, { ...extras, dropped }));
+                const recs = this.usage.within(activity, () => this.session.normalizeRecommendations(lib, parsed.items, requestId, { ...extras, dropped, strictReferencesLater: true }));
                 for (const r of recs) {
                     if (r.mode === 'update' && r.targetAction && shortened.summarized.includes(r.targetAction)) {
                         r.warnings.push(`"${r.targetAction}" was shown shortened to the AI — check that the update keeps everything (or Refine naming "${r.targetAction}" to show it in full)`);
                     }
                 }
                 await this.repairFindings(recs, routine ?? client, token, tier.repairCalls);
+                if (valueControl.strict) { this.session.applyStrictReferences(lib, recs); }
                 for (const x of dropped) { this.output.appendLine(`[recommend] left out: ${x}`); }
                 const gap = parsed.noneFits ? gapOf(parsed.noneFits.reason, parsed.noneFits.need) : undefined;
                 if (!recs.length && !parsed.done && !gap) {
@@ -1661,6 +1680,28 @@ export class BuilderController implements vscode.Disposable {
                 throw e;
             }
         });
+    }
+
+    /** Settings → Build controls: the switches as they are now (defaults as in package.json). */
+    private buildControls(): BuildControlsView {
+        const c = this.config();
+        return {
+            slimPrompt: c.get<boolean>('tokens.slimPrompt', true) !== false,
+            repairFindings: c.get<boolean>('build.repairFindings', true) !== false,
+            ruleSteps: c.get<boolean>('build.ruleSteps', true) !== false,
+            chooseEntryByRule: c.get<boolean>('build.chooseEntryByRule', true) !== false,
+            factReferences: c.get<boolean>('build.factReferences', false) === true,
+            strictValues: c.get<boolean>('build.strictValues', false) === true,
+        };
+    }
+
+    /** The two value-control switches (build.factReferences, build.strictValues). */
+    private valueControl(): { factRefs: boolean; strict: boolean; choose: boolean } {
+        return {
+            factRefs: this.config().get<boolean>('build.factReferences', false) === true,
+            strict: this.config().get<boolean>('build.strictValues', false) === true,
+            choose: this.config().get<boolean>('build.chooseEntryByRule', true) !== false,
+        };
     }
 
     /** Models whose tier hint was already logged (once per model). */
@@ -1822,7 +1863,7 @@ export class BuilderController implements vscode.Disposable {
         if (this.autoRunning) { return 'The builder is running a full auto build and takes every step itself. Do not propose steps; tell the user to press Stop in the panel first if they want to build step by step.'; }
         if (d.pending?.source === 'copilot-agent') { this.resolveAgent(d.pending.requestId, 'Superseded by a newer proposal.'); }
         const requestId = newId('a');
-        const recs = this.usage.run('tool', `Agent proposal: ${raw.name}`, () => this.session.normalizeRecommendations(this.lib, [raw], requestId));
+        const recs = this.usage.run('tool', `Agent proposal: ${raw.name}`, () => this.session.normalizeRecommendations(this.lib, [raw], requestId, { strict: this.valueControl().strict }));
         this.session.setPending({ requestId, recommendations: recs, done: false, source: 'copilot-agent', at: Date.now() });
         this.changed();
         this.revealPanel();
@@ -2500,6 +2541,12 @@ export class BuilderController implements vscode.Disposable {
             case 'learningOpenSettings': await vscode.commands.executeCommand('workbench.action.openSettings', 'logicAppBuilder.hub'); return { ok: true };
             case 'learningOpenPending': await this.learning.openPending(); return { ok: true };
             case 'learningOpenPolicy': await this.learning.openPolicy(); return { ok: true };
+            case 'buildSetting': {
+                const field = str('key') as keyof BuildControlsView;
+                if (!Object.prototype.hasOwnProperty.call(BUILD_CONTROL_KEYS, field)) { throw new Error('Unknown build setting'); }
+                await this.config().update(BUILD_CONTROL_KEYS[field], p.value === true, vscode.ConfigurationTarget.Global);
+                return this.view();
+            }
             case 'learningSetting': {
                 const key = str('key');
                 if (key !== 'learning.shareObservations' && key !== 'learning.judgeOnSave' && key !== 'learning.runAgent') { throw new Error('Unknown learning setting'); }

@@ -1,12 +1,12 @@
 import { Fragment, useEffect, useState } from 'react';
-import { Palette, Sparkles, Globe, Info, GraduationCap, BookMarked, ArrowLeft, Check, Eye, EyeOff, RefreshCw, Trash2, Plug, ExternalLink, Loader2, ShieldCheck, CheckCircle2, XCircle, FolderOpen, Keyboard, MessageSquare, TerminalSquare, Pipette } from 'lucide-react';
-import type { SessionView, ProviderId, ModelView, ThemeId } from '@shared/types';
+import { Palette, Sparkles, Globe, Info, GraduationCap, BookMarked, ArrowLeft, Check, Eye, EyeOff, RefreshCw, Trash2, Plug, ExternalLink, Loader2, ShieldCheck, CheckCircle2, XCircle, FolderOpen, Keyboard, MessageSquare, TerminalSquare, Pipette, SlidersHorizontal } from 'lucide-react';
+import type { SessionView, ProviderId, ModelView, ThemeId, BuildControlsView } from '@shared/types';
 import { act, call, toast } from '../api';
 import { cx } from '../util';
 import { useT, LANGUAGES, resolveLocale, type Key } from '../i18n';
 import { THEMES, ACCENTS, accentColors } from '../theme';
 import { useUi, setSettingsTab, closeSettings, type SettingsTab } from '../ui';
-import { ProviderMark, PROVIDER_META } from './common';
+import { ProviderMark, PROVIDER_META, Toggle } from './common';
 import { LearningSettings } from './Learning';
 import { GuidelinesSettings } from './GuidelinesSettings';
 
@@ -258,12 +258,34 @@ function About({ s }: { s: SessionView }) {
     );
 }
 
+function BuildControls({ s }: { s: SessionView }) {
+    const t = useT();
+    const b = s.buildControls;
+    const set = (key: keyof BuildControlsView) => (v: boolean) => void act('buildSetting', { key, value: v });
+    return (
+        <div>
+            <h3>{t('build.title')}</h3>
+            <div className="muted small" style={{ marginBottom: 16 }}>{t('build.desc')}</div>
+            <div className="label">{t('build.groupTool')}</div>
+            <Toggle on={b.ruleSteps} onChange={set('ruleSteps')} title={t('build.ruleSteps')} desc={t('build.ruleStepsDesc')} />
+            <Toggle on={b.chooseEntryByRule} onChange={set('chooseEntryByRule')} title={t('build.chooseEntry')} desc={t('build.chooseEntryDesc')} />
+            <div className="label" style={{ marginTop: 20 }}>{t('build.groupValues')}</div>
+            <Toggle on={b.factReferences} onChange={set('factReferences')} title={t('build.factRefs')} desc={t('build.factRefsDesc')} />
+            <Toggle on={b.strictValues} onChange={set('strictValues')} title={t('build.strict')} desc={t('build.strictDesc')} />
+            <div className="label" style={{ marginTop: 20 }}>{t('build.groupTokens')}</div>
+            <Toggle on={b.slimPrompt} onChange={set('slimPrompt')} title={t('build.slim')} desc={t('build.slimDesc')} />
+            <Toggle on={b.repairFindings} onChange={set('repairFindings')} title={t('build.repair')} desc={t('build.repairDesc')} />
+        </div>
+    );
+}
+
 export function SettingsView({ s }: { s: SessionView }) {
     const t = useT();
     const { settingsTab } = useUi();
     const tabs: Array<{ id: SettingsTab; icon: typeof Palette; label: string }> = [
         { id: 'appearance', icon: Palette, label: t('settings.appearance') },
         { id: 'ai', icon: Sparkles, label: t('settings.ai') },
+        { id: 'build', icon: SlidersHorizontal, label: t('settings.build') },
         { id: 'guidelines', icon: BookMarked, label: t('settings.guidelines') },
         { id: 'learning', icon: GraduationCap, label: t('settings.learning') },
         { id: 'language', icon: Globe, label: t('settings.language') },
@@ -288,6 +310,7 @@ export function SettingsView({ s }: { s: SessionView }) {
                 <div className="settings-body" key={settingsTab}>
                     {settingsTab === 'appearance' && <Appearance s={s} />}
                     {settingsTab === 'ai' && <AiEngine s={s} />}
+                    {settingsTab === 'build' && <BuildControls s={s} />}
                     {settingsTab === 'guidelines' && <GuidelinesSettings s={s} />}
                     {settingsTab === 'learning' && <LearningSettings s={s} />}
                     {settingsTab === 'language' && <Language s={s} />}

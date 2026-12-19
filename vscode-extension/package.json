@@ -379,6 +379,21 @@
           "default": true,
           "markdownDescription": "**Fix a recommendation's own mistakes once.** When a recommended step has an expression that cannot parse, or refers to an action or variable the workflow does not have, one small request (only that step and its findings, to the routine model when one is set) asks for a corrected definition. It is used only when it keeps the step's type and operation and has fewer findings; otherwise the findings stay as warnings. At most 2 such requests per recommendation request."
         },
+        "logicAppBuilder.build.chooseEntryByRule": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "**Let the tool choose the catalog entry.** When the analysis names several catalog entries for a step and the evidence clearly points to one — only one has the parameters the LLD facts give, or the step's words match only one entry's title, tags or decision-table row (e.g. *topic*, *batch*) — the tool chooses it: the AI is shown only that entry, and a plain step with verified facts is built without an AI call. When the evidence is not clear, or the two signs disagree, the AI chooses as before. Refine always shows every candidate."
+        },
+        "logicAppBuilder.build.factReferences": {
+          "type": "boolean",
+          "default": false,
+          "markdownDescription": "**Values by fact reference.** The AI sees the LLD fact sheet with ids (`[F12] orders.sourceQueue = Orders-In`) and writes `{{F12}}` where a value is a fact; the tool then puts in the value the analysis read from the documents (its quote checked in code). The AI chooses *which* fact, it never retypes the text, so a fact value cannot be misspelt or changed. A reference to an id the fact sheet does not have becomes a `<TODO:…>`. Off = the AI writes every value as text, as before."
+        },
+        "logicAppBuilder.build.strictValues": {
+          "type": "boolean",
+          "default": false,
+          "markdownDescription": "**Strict values.** A value no source has (not in the LLD, the answers, the facts, the catalog or the workflow), an unverified LLD fact, and an expression that still refers to an action or variable that does not exist after the automatic correction are replaced by `<TODO:…>` instead of being shown as a warning, so an invented value never reaches the workflow. Full auto build then recommends such a step on its own, for you to review. Off = these stay in the step, with a warning."
+        },
         "logicAppBuilder.build.ruleSteps": {
           "type": "boolean",
           "default": true,

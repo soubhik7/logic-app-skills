@@ -13,6 +13,7 @@
 import { type JsonObject, type WorkflowDoc, collectStrings, isObject, triggersOf, walkActions } from './workflowModel';
 import { checkExpression, expressionsIn } from './validate';
 import type { VerifiedRegistry } from '../skills/skillsLibrary';
+import { replaceLeaves } from './valueControl';
 
 export interface StepFinding {
     kind: 'expression' | 'reference' | 'variable';
@@ -39,11 +40,10 @@ export function knownNames(doc: WorkflowDoc): { actions: Set<string>; variables:
     return { actions, variables };
 }
 
-/** Findings for one recommended definition (`own` = its own name and the variables it declares are known too). */
-export function checkStepDefinition(definition: JsonObject, doc: WorkflowDoc, reg: VerifiedRegistry | undefined, own: { name: string }): StepFinding[] {
-    const out: StepFinding[] = [];
-    const seen = new Set<string>();
-    const add = (f: StepFinding) => { if (!seen.has(f.message)) { seen.add(f.message); out.push(f); } };
+type Known = { actions: Set<string>; variables: Set<string> };
+
+/** Names a definition may refer to: the workflow's, its own name, the variables and children it declares. */
+function knownFor(definition: JsonObject, doc: WorkflowDoc, own: { name: string }): Known {
     const known = knownNames(doc);
     known.actions.add(own.name.toLowerCase());
     if (String(definition.type ?? '').toLowerCase() === 'initializevariable' && isObject(definition.inputs) && Array.isArray(definition.inputs.variables)) {
@@ -52,22 +52,49 @@ export function checkStepDefinition(definition: JsonObject, doc: WorkflowDoc, re
     // Children of a container recommendation (the prompt asks for empty ones, but a model may add some).
     const inner: JsonObject = { actions: isObject(definition.actions) ? definition.actions : {} };
     walkActions(inner, n => known.actions.add(n.toLowerCase()));
-    const fns = reg?.expressionFunctions?.coreWdl ? new Set(reg.expressionFunctions.coreWdl.map(f => f.toLowerCase())) : undefined;
+    return known;
+}
 
-    for (const s of collectStrings(definition)) {
-        for (const e of expressionsIn(s)) {
-            for (const p of checkExpression(e, fns)) { add({ kind: 'expression', message: `Expression: ${p}` }); }
-            for (const m of e.matchAll(REFS)) {
-                const name = m[2].replace(/''/g, "'");
-                if (!known.actions.has(name.toLowerCase())) { add({ kind: 'reference', message: `${m[1]}('${name}') refers to an action that is not in the workflow` }); }
-            }
-            for (const m of e.matchAll(VARS)) {
-                const name = m[1].replace(/''/g, "'");
-                if (!known.variables.has(name.toLowerCase())) { add({ kind: 'variable', message: `variables('${name}') — no Initialize variable declares "${name}"` }); }
-            }
+const functionsOf = (reg: VerifiedRegistry | undefined) => reg?.expressionFunctions?.coreWdl ? new Set(reg.expressionFunctions.coreWdl.map(f => f.toLowerCase())) : undefined;
+
+/** Findings of one string value. */
+function stringFindings(s: string, known: Known, fns: Set<string> | undefined): StepFinding[] {
+    const out: StepFinding[] = [];
+    for (const e of expressionsIn(s)) {
+        for (const p of checkExpression(e, fns)) { out.push({ kind: 'expression', message: `Expression: ${p}` }); }
+        for (const m of e.matchAll(REFS)) {
+            const name = m[2].replace(/''/g, "'");
+            if (!known.actions.has(name.toLowerCase())) { out.push({ kind: 'reference', message: `${m[1]}('${name}') refers to an action that is not in the workflow` }); }
+        }
+        for (const m of e.matchAll(VARS)) {
+            const name = m[1].replace(/''/g, "'");
+            if (!known.variables.has(name.toLowerCase())) { out.push({ kind: 'variable', message: `variables('${name}') — no Initialize variable declares "${name}"` }); }
         }
     }
     return out;
+}
+
+/** Findings for one recommended definition (`own` = its own name and the variables it declares are known too). */
+export function checkStepDefinition(definition: JsonObject, doc: WorkflowDoc, reg: VerifiedRegistry | undefined, own: { name: string }): StepFinding[] {
+    const out: StepFinding[] = [];
+    const seen = new Set<string>();
+    const known = knownFor(definition, doc, own);
+    const fns = functionsOf(reg);
+    for (const s of collectStrings(definition)) {
+        for (const f of stringFindings(s, known, fns)) { if (!seen.has(f.message)) { seen.add(f.message); out.push(f); } }
+    }
+    return out;
+}
+
+/**
+ * Strict mode: every value whose expression has a finding (cannot parse, refers to an action or variable
+ * that does not exist) becomes <TODO:fix …>. Returns the findings replaced. Run after the repair call.
+ */
+export function todoFindings(definition: JsonObject, doc: WorkflowDoc, reg: VerifiedRegistry | undefined, own: { name: string }): string[] {
+    const known = knownFor(definition, doc, own);
+    const fns = functionsOf(reg);
+    return replaceLeaves(definition, s => { const f = stringFindings(s, known, fns)[0]; return f ? `fix: ${f.message}` : undefined; })
+        .map(r => r.replace(/^fix: /, ''));
 }
 
 /** What the repair call is told: the recommendation, the findings, and the only names it may use. */

@@ -1,7 +1,7 @@
 /** Local view state (not session state): which page / drawer is open. */
 import { useSyncExternalStore } from 'react';
 
-export type SettingsTab = 'appearance' | 'ai' | 'guidelines' | 'learning' | 'language' | 'about';
+export type SettingsTab = 'appearance' | 'ai' | 'build' | 'guidelines' | 'learning' | 'language' | 'about';
 interface Ui {
     settingsOpen: boolean; settingsTab: SettingsTab; skillsOpen: boolean; tokensOpen: boolean;
     /** A request to open the workflow.json editor (optionally with the clipboard pasted in). */
