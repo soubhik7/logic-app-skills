@@ -10,6 +10,9 @@
  *   selftest    graders still PASS on good fixtures and FAIL on bad ones (skill_evals.py selftest)
  *   activation  no skill gets picked worse by > 0.1 (offline TF-IDF proxy, CI rule)
  *   golden      the golden cases' expected workflows raise no new validator findings
+ *   golden-rebuild  every golden workflow is rebuilt through the catalog assembly with the candidate skills:
+ *               structure match, values reproduced, steps built from the catalog, invented literals, TODOs and
+ *               validator errors must not get worse than the same rebuild with the current skills (goldenRebuild.ts)
  *   scope       every edit targets what the observations are about
  *   replay      the observed signal is actually resolved by the change
  */
@@ -23,6 +26,7 @@ import { getAtPath } from './jsonSplice';
 import { validateWorkflow } from '../builder/validate';
 import type { VerifiedRegistry } from '../skills/skillsLibrary';
 import type { Cluster, GateCheck, GateResult, Operation } from './types';
+import { compareGoldenRebuild, measureGoldenRebuild, type GoldenRebuildReport } from './goldenRebuild';
 
 type Obj = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -33,6 +37,7 @@ export interface Measurement {
     selftest: string[];
     activation: ActivationReport;
     golden: string[];
+    goldenRebuild: GoldenRebuildReport;
 }
 
 export function goldenFindings(root: string): string[] {
@@ -53,14 +58,15 @@ export function goldenFindings(root: string): string[] {
 }
 
 /** Measures a skills repo in steps that let the event loop run in between (the extension host stays responsive). */
-export async function measureAsync(root: string): Promise<Measurement> {
+export async function measureAsync(root: string, opts: { evidenceRoot?: string } = {}): Promise<Measurement> {
     const lint = lintSkills(root); await tick();
     const security = securityScan(root); await tick();
     const evals = checkEvals(root); await tick();
     const st = selftest(root).filter(r => !r.ok).map(r => `${r.skill} ${r.caseId} ${r.kind}: ${r.pass} pass, ${r.fail} fail`); await tick();
     const act = activation(root); await tick();
     const golden = goldenFindings(root); await tick();
-    return { lint, security, evals, selftest: st, activation: act, golden };
+    const goldenRebuild = measureGoldenRebuild(root, opts); await tick();
+    return { lint, security, evals, selftest: st, activation: act, golden, goldenRebuild };
 }
 
 const newOnes = (base: string[], cand: string[]) => { const b = new Set(base); return cand.filter(x => !b.has(x)); };
@@ -128,10 +134,14 @@ export function replayCheck(candRoot: string, cluster: Cluster, ops: Operation[]
 }
 
 /** Runs every gate check of a candidate against a baseline measurement. */
-type GateOptions = { baseline: Measurement; candRoot: string; cluster?: Cluster; ops?: Operation[]; changedFiles: string[]; committedActivation?: { skills: Record<string, Obj> } };
+type GateOptions = {
+    baseline: Measurement; candRoot: string; cluster?: Cluster; ops?: Operation[]; changedFiles: string[]; committedActivation?: { skills: Record<string, Obj> };
+    /** Skills whose text counts as literal evidence in the golden rebuild (the baseline's): a candidate cannot ground its own invented value. */
+    evidenceRoot?: string;
+};
 
 export async function runGateAsync(opts: GateOptions): Promise<GateResult & { measurement?: Measurement }> {
-    return compareGate(opts, await measureAsync(opts.candRoot));
+    return compareGate(opts, await measureAsync(opts.candRoot, { evidenceRoot: opts.evidenceRoot }));
 }
 
 function compareGate(opts: GateOptions, cand: Measurement): GateResult & { measurement?: Measurement } {
@@ -147,9 +157,14 @@ function compareGate(opts: GateOptions, cand: Measurement): GateResult & { measu
         ], `${Object.values(cand.activation.skills).filter(r => r.pass).length}/${Object.keys(cand.activation.skills).length} skills pass`),
         check('golden', 'Golden cases: no new validator findings', newOnes(b.golden, cand.golden)),
     ];
+    const g = compareGoldenRebuild(b.goldenRebuild, cand.goldenRebuild);
+    checks.push({ ...check('golden-rebuild', 'Golden cases rebuilt with the candidate skills: no regression', g.regressions, g.summary), improvements: g.improvements.slice(0, 40) });
     if (opts.cluster && opts.ops) {
         checks.push(scopeCheck(opts.candRoot, opts.cluster, opts.ops));
         checks.push(replayCheck(opts.candRoot, opts.cluster, opts.ops));
     }
-    return { passed: checks.every(c => c.passed), checks, changedFiles: opts.changedFiles, measurement: cand };
+    return {
+        passed: checks.every(c => c.passed), checks, changedFiles: opts.changedFiles, measurement: cand,
+        golden: { before: g.before, after: g.after, summary: g.summary, improvements: g.improvements.length, regressions: g.regressions.length },
+    };
 }

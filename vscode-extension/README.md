@@ -52,6 +52,13 @@ Turn an LLD into an Azure Logic Apps Standard workflow, one step at a time. An A
 - A change that passes every eval is pushed with your Git login to a new `learning/…` branch of the skills hub. It is never merged automatically: open the pull request from the notification or the card. Everyone gets it once it has been reviewed and merged. Pushing needs write access to the hub repository.
 - With a folder hub, which has no branches, the change is kept as a proposal for the skill owners.
 
+**How the skills learn safely**
+- Before any learned change can reach anyone, every golden workflow (`evals/golden` in the hub) is built again through the catalog, once with the current skills and once with the change. The change is refused if fewer steps can be built from the catalog, if the rebuilt workflows reproduce less of the golden ones, or if invented values, TODOs or validator errors go up.
+- Each proposal and release shows those numbers as a before/after table, including what got better.
+- A learned change publishes itself only when enough golden cases have been signed off by a named person (`minReviewedGolden` in the hub's `learning/policy.json`, default 5). Until then a skill owner decides every change. A sign-off records a hash of what was reviewed, so a later edit to the case makes the review stale.
+- Judge findings feed learning only after the judge has been calibrated against human labels (rule JDG-06): at least 90% agreement on criteria that should pass and on criteria that should fail.
+- From the terminal: `npm run harness -- status` shows all of this for a skills repo. `golden review <id> --by "<name>"` signs a case off, `golden add` adds a case from a saved project, `golden compare --base <dir> --cand <dir>` compares two skills folders, and `calibration run` checks the judge. No AI call is made.
+
 **Parallel branches**
 - When the LLD says steps run at the same time, the builder suggests parallel branches and a step that joins them.
 - The canvas shows branches side by side, and each suggestion is labelled, for example "In parallel with Post_Invoice" or "Joins A + B".

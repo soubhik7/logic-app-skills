@@ -31,6 +31,19 @@ The baseline above measures the PowerShell build path. The extension's own accur
 
 The numbers mean accuracy only for cases whose `reviewStatus` is `reviewed` (a person confirmed the expected output); against an unreviewed case they show agreement with an earlier build.
 
+## Golden rebuild in the extension's learning gate
+
+The VS Code extension's learning agent cannot run PowerShell, so its gate has its own rebuild (`vscode-extension/src/learning/goldenRebuild.ts`). It sits alongside `Invoke-SkillsEval.ps1`, which CI keeps running.
+
+- Every `expected/<wf>/workflow.json` is rebuilt step by step through the extension's catalog assembly (`assemblyPlan` + `assemble`). This is done with the current skills and with the candidate change, using the values of the golden step, as a model that read the LLD perfectly would give them. Steps no catalog entry can build (scopes, steps without an entry) are copied as they are.
+- Measured per case: structure match (the `Compare-WorkflowStructure.ps1` formula), golden values reproduced per step built from the catalog, steps built from the catalog, invented literals (the strict categories of `Test-LiteralProvenance.ps1`, plus entity and URL values), TODOs and validator errors. Literal evidence is the LLD, `answers.json` and the **baseline** skills text, so a candidate cannot ground its own invented value.
+- The gate blocks any regression and reports improvements. The numbers go into the proposal (`## Before / after — golden rebuild`) and the release record.
+- What it does not measure: how well a model reads an LLD. The values are taken from the golden workflow. The rebuild isolates the effect of a skills change, which is what the learning agent changes.
+
+Sign-off from the extension folder: `npm run harness -- golden review <id> --by "<name>"`. This stores `reviewHash`, a hash of `expected/`, the LLD and `acceptance.json`. Any later edit makes the review **stale** until someone signs it off again. The hub policy's `minReviewedGolden` (default 5) is the number of signed-off cases a learned change needs before it may publish itself.
+
+`npm run harness -- golden add <id> --lld <file> --project <dir>` adds a case from a saved project (for example a workflow fixed and deployed by hand). It starts unreviewed. Use masked or synthetic data only.
+
 ## Not measured yet
 - **Extraction** (an agent turning real LLD text into readiness findings): needs an agent run; the mutation test covers the
   fact catalogue and question generation only.

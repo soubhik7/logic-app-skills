@@ -306,17 +306,92 @@ export function ancestorsOf(siblings: JsonObject, name: string): Set<string> {
     return seen;
 }
 
-/** Makes `name` unique across the workflow by suffixing _2, _3… */
+/**
+ * Makes `name` unique across the workflow by suffixing _2, _3… A name that already ends in counter
+ * suffixes is counted on, not suffixed again: "Scope-Catch_2" taken → "Scope-Catch_3", never
+ * "Scope-Catch_2_2" (a chain like "Scope-Catch_2_3" collapses to "Scope-Catch_4").
+ */
 export function uniqueName(def: JsonObject, name: string, ignore?: string): string {
     const taken = new Set(allActionNames(def).filter(n => n !== ignore));
     for (const t of Object.keys(triggersOf(def))) { if (t !== ignore) { taken.add(t); } }
     if (!taken.has(name)) { return name; }
-    for (let i = 2; i < 1000; i++) {
+    // Counters are 1-3 digits; a longer number (a year, an id) is part of the name.
+    const m = /^(.+?)((?:_\d{1,3})+)$/.exec(name);
+    const base = m ? m[1] : name;
+    const start = m ? Math.max(2, Number(m[2].slice(m[2].lastIndexOf('_') + 1)) + 1) : 2;
+    for (let i = start; i < start + 1000; i++) {
         const suffix = `_${i}`;
-        const candidate = name.slice(0, NAME_MAX - suffix.length) + suffix;
+        const candidate = base.slice(0, NAME_MAX - suffix.length) + suffix;
         if (!taken.has(candidate)) { return candidate; }
     }
-    return `${name.slice(0, NAME_MAX - 9)}_${Date.now().toString(36)}`;
+    return `${base.slice(0, NAME_MAX - 9)}_${Date.now().toString(36)}`;
+}
+
+const CATCH_NAMES = ['Catch', 'Scope-Catch', 'Scope_Catch'];
+
+/**
+ * Top-level scopes that handle a failure: a scope that runs after a sibling FAILED or TIMEDOUT,
+ * or one of the skeleton's catch names.
+ */
+export function catchScopes(def: JsonObject): string[] {
+    const top = actionsOf(def);
+    return Object.entries(top).filter(([n, a]) => {
+        if (!isObject(a) || String(a.type ?? '').toLowerCase() !== 'scope') { return false; }
+        if (CATCH_NAMES.includes(n)) { return true; }
+        return Object.entries(runAfterOf(a)).some(([p, st]) => p in top && (Array.isArray(st) ? st : []).some(s => /^(FAILED|TIMEDOUT)$/i.test(String(s))));
+    }).map(([n]) => n);
+}
+
+/** True when `containerId` is a catch scope or lies anywhere inside one. */
+export function isInsideCatch(def: JsonObject, containerId: string): boolean {
+    const catches = new Set(catchScopes(def));
+    let id = containerId;
+    for (let guard = 0; id && id !== ROOT && guard < 100; guard++) {
+        const owner = id.includes('#') ? id.slice(0, id.indexOf('#')) : id;
+        if (catches.has(owner)) { return true; }
+        const loc = findAction(def, owner);
+        if (!loc) { return false; }
+        id = loc.containerId;
+    }
+    return false;
+}
+
+/** Error handling is in place: the workflow has a catch scope and none of its catch scopes is empty. */
+export function errorHandlingComplete(def: JsonObject): boolean {
+    const top = actionsOf(def);
+    const catches = catchScopes(def);
+    return catches.length > 0 && catches.every(n => {
+        const a = top[n];
+        return isObject(a) && isObject(a.actions) && Object.keys(a.actions).length > 0;
+    });
+}
+
+/** Stable text of a value with object keys sorted (key order never makes two definitions differ). */
+function canonical(v: unknown): string {
+    if (Array.isArray(v)) { return `[${v.map(canonical).join(',')}]`; }
+    if (isObject(v)) { return `{${Object.keys(v).sort().map(k => `${JSON.stringify(k)}:${canonical(v[k])}`).join(',')}}`; }
+    return JSON.stringify(v ?? null);
+}
+
+/** What an action does, without where it sits: no runAfter, description or tracking metadata. */
+function configSignature(a: JsonObject): string {
+    const { runAfter: _r, description: _d, metadata: _m, trackedProperties: _t, ...rest } = a;
+    return canonical(rest);
+}
+
+/**
+ * The existing action with exactly the same configuration as `action` (type, inputs, settings —
+ * not its runAfter or description), or undefined. Containers are left out: an empty Scope / If
+ * has no configuration to compare. `ignore` = the action being updated.
+ */
+export function duplicateOf(def: JsonObject, action: JsonObject, ignore?: string): string | undefined {
+    if (isContainerType(String(action.type ?? '')) || isObject(action.actions)) { return undefined; }
+    const sig = configSignature(action);
+    let found: string | undefined;
+    walkActions(def, (n, a) => {
+        if (!found && n !== ignore && !isContainerType(String(a.type ?? '')) && configSignature(a) === sig) { found = n; }
+    });
+    return found;
 }
 
 function normalizeRunAfter(raw: unknown, siblings: JsonObject, self: string): RunAfter | undefined {

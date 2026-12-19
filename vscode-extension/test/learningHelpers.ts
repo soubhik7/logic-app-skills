@@ -20,7 +20,11 @@ export function versionPattern(v: string): string {
     return v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-/** A folder hub with the full central repo content (skills with evals, evals/, VERSION, CHANGELOG, AUDIT-LOG). */
+/**
+ * A folder hub with the full central repo content (skills with evals, evals/, VERSION, CHANGELOG, AUDIT-LOG).
+ * The repo's golden cases are not signed off yet, so test hubs set minReviewedGolden 0 to test publishing;
+ * the tests of the reviewed-golden rule set it themselves.
+ */
 export function makeHub(policy: Partial<LearningPolicy> = {}): string {
     const hub = fs.mkdtempSync(path.join(os.tmpdir(), 'skills-hub-'));
     copyTree(path.join(REPO_DIR, 'skills'), path.join(hub, 'skills'));
@@ -29,7 +33,7 @@ export function makeHub(policy: Partial<LearningPolicy> = {}): string {
     for (const f of ['VERSION', 'CHANGELOG.md', 'docs/governance/AUDIT-LOG.md']) {
         writeFileAtomic(path.join(hub, ...f.split('/')), fs.readFileSync(path.join(REPO_DIR, ...f.split('/'))));
     }
-    writeFileAtomic(path.join(hub, 'learning', 'policy.json'), JSON.stringify({ ...DEFAULT_POLICY, minMinutesBetweenRuns: 0, ...policy }, null, 2));
+    writeFileAtomic(path.join(hub, 'learning', 'policy.json'), JSON.stringify({ ...DEFAULT_POLICY, minMinutesBetweenRuns: 0, minReviewedGolden: 0, ...policy }, null, 2));
     writeManifest(hub);
     return hub;
 }

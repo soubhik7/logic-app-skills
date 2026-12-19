@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+**Self-improvement harness: the skills learn only what they can be measured to keep.**
+
+- **Golden rebuild gate.** The learning gate now rebuilds every golden workflow through the catalog assembly, with the current skills and with the candidate (`src/learning/goldenRebuild.ts`). The step values come from the golden workflow, so only the skills change. The change is blocked if structure match drops (a port of `Compare-WorkflowStructure.ps1`), if a step is no longer built from the catalog, if a step reproduces less of its golden values, or if invented literals (a port of `Test-LiteralProvenance.ps1`, with the baseline skills as evidence), TODOs or validator errors increase. Improvements are reported too.
+- **Before/after numbers** go with every proposal (`## Before / after — golden rebuild`), the pull request body and the release record (`learning/releases/<v>.json` → `golden`).
+- **Tamper-evident golden sign-off** (`src/learning/goldenCases.ts`). `reviewedBy`, `reviewedOn` and a `reviewHash` over `expected/`, the LLD and `acceptance.json`. A later edit makes the review *stale*. A case marked `reviewed` without a name does not count.
+- **Policy `minReviewedGolden`** (default 5). With fewer signed-off golden cases, a passing learned change waits for a skill owner instead of publishing itself. Test hubs and existing hub policies without the field get the default.
+- **Judge calibration enforced in the extension (JDG-06).** `judge-finding` clusters were turned into proposals without any calibration check. They are now ineligible unless `evals/judges/calibration/result.json` is calibrated (pass and fail agreement ≥ 0.9, a different model family than the builder) and current: its `inputsSha` matches, computed the same way as `Get-JudgeInputsSha` (`src/learning/calibration.ts`). The full hub checkout now includes `agents/outer-judge.agent.md` for that hash.
+- **`npm run harness`** (`src/learning/harnessCli.ts`): `status`, `golden status|rebuild|compare|baseline|check|review|revoke|add`, `calibration status|scaffold|run`. It is the same code as the gate, needs no PowerShell, and makes no AI call.
+
 **Designer commands, as in the Logic Apps designer.**
 
 - **Redo** next to Undo (Ctrl/⌘+Z, Ctrl+Y, Ctrl+Shift+Z). A new edit clears the redo stack.

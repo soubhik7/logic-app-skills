@@ -1433,14 +1433,14 @@ export class BuilderController implements vscode.Disposable {
 
     /** Warnings that mean a planned item does not fit the workflow as it is now (it is then recommended on its own). */
     private static readonly PLAN_MISFIT = /does not exist|is not in |No valid sibling|already exists|Replaces the current trigger|not in the skills catalog|replaced by a TODO|written as a TODO|\(REF-ORDER\)|\(FACT-CONFLICT\)/;
-    /** Check findings full auto asks the AI to correct once (build.autoFix): a read out of order, a value that contradicts an LLD fact. */
-    private static readonly AUTO_FIX = /\((?:REF-ORDER|FACT-CONFLICT)\)/;
+    /** Check findings full auto asks the AI to correct once (build.autoFix): a read out of order, a value that contradicts an LLD fact, a duplicate action. */
+    private static readonly AUTO_FIX = /\((?:REF-ORDER|FACT-CONFLICT|DUPLICATE)\)/;
 
     /** Why a recommendation should be looked at by a person before it is accepted (build.autoReview), or undefined. */
     private static reviewReason(r: Recommendation): string | undefined {
         if (!r.grounded) { return 'it is not built on a catalog entry'; }
         if (!r.tier || !VERIFIED.has(r.tier)) { return `it is built on a ${r.tier ?? 'not verified'} catalog entry (never seen in a real project)`; }
-        const f = r.warnings.find(w => BuilderController.AUTO_FIX.test(w));
+        const f = r.warnings.find(w => BuilderController.AUTO_FIX.test(w) || w.includes('(OUTLINE-EXTRA)'));
         return f ? f : undefined;
     }
 
@@ -1593,6 +1593,15 @@ export class BuilderController implements vscode.Disposable {
             const activity = this.usage.begin('recommend', `${plan ? 'Plan' : 'Recommend'} ${label}`);
             try {
                 const requestId = newId('r');
+                // Outline decided and error handling in place: the workflow is complete — no AI call that
+                // could only invent more (an engineer's Refine text still asks the AI).
+                const finished = !plan && !feedback ? this.session.outlineFinished() : undefined;
+                if (finished) {
+                    this.session.setPending({ requestId, recommendations: [], done: true, doneReason: finished, source: 'builder', at: Date.now(), noAi: true });
+                    this.output.appendLine(`[recommend] ${label}: workflow complete without an AI call — ${finished}`);
+                    this.usage.end(activity, 'done', 'workflow complete (no AI call)');
+                    return [];
+                }
                 await this.guidelines.ensureReady();
                 const ctx = this.session.buildContext(lib, { version: this.guidelines.version(), docs: this.guidelines.docs() });
                 const lldSetting = this.config().get<LldContextSetting>('tokens.lldContext', 'auto');
@@ -1760,6 +1769,11 @@ export class BuilderController implements vscode.Disposable {
                 if (valueControl.strict) { this.session.applyStrictReferences(lib, recs); }
                 for (const x of dropped) { this.output.appendLine(`[recommend] left out: ${x}`); }
                 const gap = parsed.noneFits ? gapOf(parsed.noneFits.reason, parsed.noneFits.need) : undefined;
+                // Every outline item decided and the only answers were extras the checks left out: complete.
+                if (!recs.length && !parsed.done && !gap && dropped.length && dropped.every(x => x.includes('(OUTLINE-EXTRA)'))) {
+                    parsed.done = true;
+                    parsed.doneReason = `Every outline item is decided; the only suggestion was left out — ${dropped[0]}`;
+                }
                 if (!recs.length && !parsed.done && !gap) {
                     throw new Error(`No usable recommendation came back${dropped.length ? ` (${dropped[0]})` : ''} — try "Refine" with a hint, or another model.`);
                 }
@@ -1958,7 +1972,9 @@ export class BuilderController implements vscode.Disposable {
         if (this.autoRunning) { return 'The builder is running a full auto build and takes every step itself. Do not propose steps; tell the user to press Stop in the panel first if they want to build step by step.'; }
         if (d.pending?.source === 'copilot-agent') { this.resolveAgent(d.pending.requestId, 'Superseded by a newer proposal.'); }
         const requestId = newId('a');
-        const recs = this.usage.run('tool', `Agent proposal: ${raw.name}`, () => this.session.normalizeRecommendations(this.lib, [raw], requestId, { strict: this.valueControl().strict }));
+        const dropped: string[] = [];
+        const recs = this.usage.run('tool', `Agent proposal: ${raw.name}`, () => this.session.normalizeRecommendations(this.lib, [raw], requestId, { strict: this.valueControl().strict, keepExtras: true, dropped }));
+        if (!recs.length) { return `The step was not shown: ${dropped[0] ?? 'it could not be built'}. Correct it and propose it again.`; }
         this.session.setPending({ requestId, recommendations: recs, done: false, source: 'copilot-agent', at: Date.now() });
         this.changed();
         this.revealPanel();

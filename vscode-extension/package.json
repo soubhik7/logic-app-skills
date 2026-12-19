@@ -760,6 +760,7 @@
     "obfuscate": "javascript-obfuscator out/extension.js --output out/extension.js --config .obfuscatorrc.json",
     "typecheck": "tsc -p ./ --noEmit",
     "test": "node test/run.js",
+    "harness": "node scripts/skills-harness.js",
     "package": "vsce package --allow-missing-repository",
     "test:ui": "npm run build-webview && node test/ui/ui-smoke.mjs",
     "test:vscode": "node esbuild.js && node test/vscode/run.js",

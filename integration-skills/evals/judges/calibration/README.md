@@ -30,6 +30,8 @@ result.json             written by tools/learn/Test-JudgeCalibration.ps1 -Write 
 
 `calibrated` needs `pass_agreement >= 0.9` and `fail_agreement >= 0.9` (a judge that passes everything must not calibrate), a different model family than the builder, and a set that meets the sizes above.
 
+Without PowerShell, the extension folder has the same calculation and staleness check: `npm run harness -- calibration run --verdicts <dir> --blind-map <file> --judge-model <id> --judge-family <f> --builder-family <f> --write` and `npm run harness -- calibration status`. `calibration scaffold <case>` writes a `labels.json` with `pass: null` for a person to fill in. Null labels are refused. The extension's learning agent uses `judge-finding` signals only while this result is calibrated and current.
+
 ## When the result goes stale
 `result.json` stores a hash of the judge agent, the verdict schema, the `quality-judging` references and this calibration set. Changing any of them, or running a different judge model, makes `Test-JudgeCalibration.ps1 -Check` and `Invoke-OuterJudge.ps1 -Mode Grade` refuse to count scores until the calibration is run again. Commit the new `result.json` in the PR that changes the judge.
 

@@ -19,6 +19,7 @@ node_modules/**
 # Tests
 test/**
 out-test/**
+out-harness/**
 
 # Webview source — only compiled dist ships
 webview-ui-src/**

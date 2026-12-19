@@ -28,7 +28,8 @@ function started(): BuilderSession {
 }
 
 function acceptCompose(s: BuilderSession, name: string): void {
-    const raw = parseRecommendations({ recommendations: [{ kind: 'action', name, definition: { type: 'Compose', inputs: 1 } }] });
+    // Distinct inputs: identical copies past the outline are left out as duplicates (OUTLINE-EXTRA).
+    const raw = parseRecommendations({ recommendations: [{ kind: 'action', name, definition: { type: 'Compose', inputs: name } }] });
     s.setPending({ requestId: `r-${name}`, recommendations: s.normalizeRecommendations(lib(), raw.items, `r-${name}`), done: false, source: 'builder', at: 0 });
     s.accept(0);
 }
@@ -217,7 +218,7 @@ test('a copied selection (JSON by name, no runAfter) pastes as new, correctly wi
     const s = started();
     acceptCompose(s, 'First');
     acceptCompose(s, 'Second');
-    const copied = JSON.stringify({ First: { type: 'Compose', inputs: 1 }, Second: { type: 'Compose', inputs: 1 } });
+    const copied = JSON.stringify({ First: { type: 'Compose', inputs: 'First' }, Second: { type: 'Compose', inputs: 'Second' } });
     s.addNodes('Try', copied);
     // Names stay unique: the clones are suffixed, and each runs after the previous step.
     assert.deepEqual(actionNames(s), ['First', 'Second', 'First_2', 'Second_2']);

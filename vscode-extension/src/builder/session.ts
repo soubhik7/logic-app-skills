@@ -27,6 +27,7 @@ import {
     setTrigger, removeTrigger, triggerName, findAction, defaultCursor, sanitizeName, uniqueName, isContainerType, isObject,
     findTodos, findAppSettings, findConnections, serializeWorkflow, ancestorsOf, writtenVariables,
     renameAction, parseWorkflowText, parseNodesText, duplicateNames, triggersOf, walkActions, orderKeys,
+    catchScopes, isInsideCatch, errorHandlingComplete, duplicateOf,
 } from './workflowModel';
 import { notesOf, DEFAULT_NOTE_COLOR, DEFAULT_NOTE_SIZE, type Note } from '../shared/notes';
 
@@ -171,8 +172,13 @@ export interface NormalizeExtras {
     corpus?: string[];
     /** False = skip the "value no source has" check (e.g. a proposal the engineer typed). */
     checkLiterals?: boolean;
-    /** Collects why a recommendation was left out (catalog values that could not be built). */
+    /** Collects why a recommendation was left out (catalog values that could not be built, an extra step). */
     dropped?: string[];
+    /**
+     * A step the user asked for (the Copilot agent's proposal): an extra step after the outline is
+     * decided is flagged (OUTLINE-EXTRA) instead of left out.
+     */
+    keepExtras?: boolean;
     /** Fact references ({{F12}}) in the answer are replaced by the fact sheet's values (build.factReferences). */
     factRefs?: boolean;
     /**
@@ -794,6 +800,17 @@ export class BuilderSession {
                 if (use.unknown.length) { warnings.push(`Fact reference ${use.unknown.join(', ')} is not in the fact sheet — written as a TODO`); }
                 if (use.unverified.length) { warnings.push(`Fact ${use.unverified.join(', ')} is UNVERIFIED (its quote was not found in the LLD)${extra.strict ? ' — written as a TODO' : ' — confirm the value'}`); }
             }
+            // A step id the outline does not have (the model invented "S3") is ignored, not shown as an outline step.
+            const o = this.outline;
+            const ref = r.stepRef;
+            if (o && ref && ref.toUpperCase() !== 'TRIGGER' && !o.steps.some(s => s.id.toLowerCase() === ref.toLowerCase())) {
+                warnings.push(`Step "${ref}" is not in the outline (${o.steps.map(s => s.id).join(', ') || 'it has no steps'}) — the reference was ignored (OUTLINE-REF)`);
+                r = { ...r, stepRef: undefined };
+            }
+            // An extra step: there is an outline and the step implements none of its open items.
+            const refStep = o && r.stepRef ? o.steps.find(s => s.id.toLowerCase() === r.stepRef!.toLowerCase()) : undefined;
+            const extraStep = !!o && r.stepRef?.toUpperCase() !== 'TRIGGER'
+                && (refStep ? refStep.status !== 'pending' : !o.steps.some(s => s.status === 'pending'));
             let builtBy: Recommendation['builtBy'] = 'model';
             let definition: JsonObject;
             let plan: AssemblyPlan | undefined;
@@ -908,6 +925,22 @@ export class BuilderSession {
                     else if (r.container && container !== r.container) { warnings.push(`Container "${r.container}" does not exist — placed in "${container}"`); }
                     const unique = uniqueName(def, name);
                     if (unique !== name) { warnings.push(`"${name}" already exists — will be named "${unique}"`); name = unique; }
+                    // The same action again: same type, inputs and settings as one already in the workflow.
+                    const dup = duplicateOf(def, definition);
+                    if (dup) { warnings.push(`Same configuration as the existing action "${dup}" — this adds a duplicate (DUPLICATE)`); }
+                    if (extraStep) {
+                        // Every outline item is decided: a repeat, or another container inside the error handling, is never what the LLD asks for.
+                        const isContainer = isContainerType(String(definition.type ?? ''));
+                        const why = dup ? `it repeats "${dup}"`
+                            : isContainer && isInsideCatch(def, container) ? `it would nest another ${String(definition.type)} inside the error handling (${container})`
+                            : undefined;
+                        if (why && extra.keepExtras) {
+                            warnings.push(`No open outline step asks for this and ${why} (OUTLINE-EXTRA)`);
+                        } else if (why) {
+                            extra.dropped?.push(`"${name}": no open outline step asks for it and ${why} (OUTLINE-EXTRA)`);
+                            return;
+                        } else if (isContainer) { warnings.push(`New ${String(definition.type)} "${name}" implements no open outline step — check that the LLD asks for it (OUTLINE-EXTRA)`); }
+                    }
                     if (!picked && isObject(r.runAfter)) {
                         const siblings = containers.find(c => c.id === container)?.actions ?? [];
                         const kept: Record<string, string[]> = {};
@@ -1073,12 +1106,14 @@ export class BuilderSession {
             ...(rec.builtBy ? { builtBy: rec.builtBy } : {}),
         };
         this.data.steps.push(step);
-        this.markOutline(rec.kind, rec.stepRef, 'done');
+        const implemented = this.markOutline(rec.kind, rec.stepRef, 'done');
         this.log('accepted', `${rec.kind === 'trigger' ? 'Trigger' : 'Action'} ${finalName}`,
             [index > 0 ? `alternative ${index}` : 'primary', rec.catalogId ? `catalog ${rec.catalogId}` : 'no catalog entry', isEdited ? 'edited before accepting' : '', ...notes].filter(Boolean).join('; '));
 
-        // Container steps (Scope / If / Foreach / Until / Switch): the next step usually goes inside.
-        if (rec.kind === 'action' && rec.mode === 'add' && isContainerType(step.type)) {
+        // Container steps (Scope / If / Foreach / Until / Switch): the next step usually goes inside —
+        // but only for a container an outline item asked for. An extra one (every item already decided)
+        // leaves the cursor where it is, so extra steps can never nest one inside the other.
+        if (rec.kind === 'action' && rec.mode === 'add' && isContainerType(step.type) && (implemented || !this.outline)) {
             this.data.cursor = finalName;
         }
         this.data.pending = undefined;
@@ -1458,22 +1493,43 @@ export class BuilderSession {
         if (this.data.history.length > MAX_HISTORY) { this.data.history.shift(); }
     }
 
-    private markOutline(kind: 'trigger' | 'action', stepRef: string | undefined, status: 'done' | 'skipped' | 'pending'): void {
+    /** Marks the outline item a step implements. True when an open (pending) item was decided by it. */
+    private markOutline(kind: 'trigger' | 'action', stepRef: string | undefined, status: 'done' | 'skipped' | 'pending'): boolean {
         const o = this.outline;
-        if (!o) { return; }
+        if (!o) { return false; }
         if (kind === 'trigger' || stepRef?.toUpperCase() === 'TRIGGER') {
+            const was = o.trigger.status;
             o.trigger.status = status;
             // Built again after an LLD change: the change marker has been dealt with.
             if (status !== 'pending' && o.stale?.endsWith('the trigger changed')) { delete o.stale; }
-            return;
+            return was === 'pending';
         }
         const s = stepRef ? o.steps.find(x => x.id.toLowerCase() === stepRef.toLowerCase()) : undefined;
-        if (s) { s.status = status; if (status !== 'pending') { delete s.stale; } return; }
+        if (s) {
+            const was = s.status;
+            s.status = status;
+            if (status !== 'pending') { delete s.stale; }
+            return was === 'pending';
+        }
         if (status !== 'pending') {
             // No (valid) stepRef: the step implements the next pending outline item.
             const next = o.steps.find(x => x.status === 'pending');
-            if (next) { next.status = status; }
+            if (next) { next.status = status; return true; }
         }
+        return false;
+    }
+
+    /**
+     * Why the workflow is complete without asking the AI, or undefined: there is an outline, the
+     * trigger is built, every outline item is decided and every catch scope holds its error handling.
+     */
+    public outlineFinished(): string | undefined {
+        const o = this.outline;
+        if (!o || o.trigger.status === 'pending' || !triggerName(this.data.workflow)) { return undefined; }
+        if (o.steps.some(s => s.status === 'pending')) { return undefined; }
+        const def = this.data.workflow.definition;
+        if (!errorHandlingComplete(def)) { return undefined; }
+        return `Every outline item is decided (${o.steps.length} step${o.steps.length === 1 ? '' : 's'}) and the error handling is in place (${catchScopes(def).join(', ')}) — nothing is left to add.`;
     }
 
     public log(action: DecisionEntry['action'], subject: string, detail?: string): void {

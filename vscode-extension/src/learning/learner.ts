@@ -5,12 +5,17 @@
  *   3. checks out the published skills + evals and finds clusters of repeated signals (analyzer)
  *   4. for each eligible cluster asks the model for the smallest skill edit (proposer)
  *   5. checks it against the policy and governance (operations), applies it to a copy and runs the
- *      eval gate against the current skills (gate) — only changes that pass every eval survive
+ *      eval gate against the current skills (gate) — only changes that pass every eval survive; the gate
+ *      rebuilds every golden workflow with the changed skills and refuses any measured regression
+ *      (goldenRebuild), and the before / after numbers travel with the proposal
  *   6. publishes passing changes as a new skills version (VERSION, CHANGELOG, AUDIT-LOG, proposal
  *      records, rollback record, index.json, skills-manifest.json) — or, in owner mode / above the
  *      risk limit, leaves them for the skill owners
  *   7. records the run and releases the lease
  * Nobody edits the skills by hand on this path: a user only contributes observations.
+ * What the loop may trust is explicit: judge findings count only after the judge is calibrated against
+ * human labels (JDG-06, calibration.ts), and a change publishes itself only when enough golden cases
+ * were signed off by a person (policy.minReviewedGolden, goldenCases.ts) — otherwise an owner decides.
  *
  * Directed run ("learn from this workflow", deps.directed): steps 3-5 on one engineer's own correction —
  * the actual workflow pasted over the generated one — and the result goes to a new review branch only.
@@ -27,6 +32,8 @@ import { getAtPath } from './jsonSplice';
 import { measureAsync, runGateAsync, type Measurement } from './gate';
 import { buildProposalPrompt, parseProposal } from './proposer';
 import { readReleases, type Hub } from './hub';
+import { calibrationState } from './calibration';
+import { goldenReadiness } from './goldenCases';
 import type { Cluster, LearnerState, LearningPolicy, LearningRunReport, ObservationBatch, ProposalRecord, ReleaseRecord } from './types';
 
 type Obj = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -125,9 +132,33 @@ export function proposalMarkdown(p: ProposalRecord): string {
         for (const c of p.gate.checks) { lines.push(`| ${c.title} | ${c.passed ? 'pass' : '**fail**'} | ${c.regressions.slice(0, 5).map(r => r.replace(/\|/g, '\\|')).join('<br>') || '-'} |`); }
         lines.push('');
         if (p.gate.changedFiles.length) { lines.push('Files: ' + p.gate.changedFiles.map(f => `\`${f}\``).join(', '), ''); }
+        lines.push(...goldenMarkdown(p.gate));
     }
     lines.push('Evidence is sanitised (LRN-03): no secrets, URLs, tenant ids or personal data leave the users\' machines.', '');
     return lines.join('\n');
+}
+
+/** The before / after numbers of the golden rebuild (current skills vs this change). */
+export function goldenMarkdown(gate: NonNullable<ProposalRecord['gate']>): string[] {
+    const g = gate.golden;
+    if (!g || !g.before.cases) { return []; }
+    const b = g.before;
+    const a = g.after;
+    const row = (label: string, x: string | number, y: string | number) => `| ${label} | ${x} | ${y} |${x === y ? '' : ' ◀'}`;
+    const improvements = gate.checks.find(c => c.id === 'golden-rebuild')?.improvements ?? [];
+    return [
+        '## Before / after — golden rebuild', '',
+        `Every golden workflow rebuilt through the catalog assembly, with the current skills (before) and with this change (after). ${b.cases} case(s), ${b.reviewed} signed off by a person${b.reviewed < b.cases ? ' — against unreviewed cases the numbers show agreement with an earlier build, not accuracy' : ''}.`, '',
+        '| Measure | Before | After |', '|---|---|---|',
+        row('Structure match %', b.structuralMatchPct, a.structuralMatchPct),
+        row('Golden values reproduced %', b.valueMatchPct, a.valueMatchPct),
+        row('Steps built from the catalog', `${b.assembled}/${b.nodes}`, `${a.assembled}/${a.nodes}`),
+        row('Invented literals', b.inventedLiterals, a.inventedLiterals),
+        row('TODOs', b.todos, a.todos),
+        row('Validator errors', b.validatorErrors, a.validatorErrors),
+        '',
+        ...(improvements.length ? ['Improvements:', '', ...improvements.slice(0, 10).map(x => `- ${x}`), ''] : []),
+    ];
 }
 
 function slimCluster(c: Cluster): ProposalRecord['cluster'] {
@@ -179,6 +210,9 @@ export async function runLearning(deps: LearnerDeps): Promise<LearningRunReport>
         const version = readVersion(base);
         report.skillsVersion = version;
         const releases: ReleaseRecord[] = readReleases(base);
+        const calibration = calibrationState(base);
+        const readiness = goldenReadiness(base);
+        report.harness = { goldenCases: readiness.cases, reviewedGolden: readiness.reviewed, staleGolden: readiness.stale, judgeCalibration: calibration.ok ? calibration.reason : `not calibrated — ${calibration.reason}` };
 
         const clusters = analyze(batches, {
             catalogHas: id => !!readCatalogEntry(base, id),
@@ -199,6 +233,8 @@ export async function runLearning(deps: LearnerDeps): Promise<LearningRunReport>
                 if (!DIRECTED_KINDS.has(c.kind)) { reason = 'learned from the shared observations only'; }
                 else if (c.target.skill && isProtectedSkill(policy, c.target.skill)) { reason = `${c.target.skill} is protected`; }
             }
+            // JDG-06: an uncalibrated judge's opinion never changes the skills, however often it repeats.
+            else if (c.kind === 'judge-finding' && !calibration.ok) { reason = `judge findings count only after the judge is calibrated against human labels (JDG-06): ${calibration.reason}`; }
             else if (c.support < policy.minSupport) { reason = `support ${c.support} < ${policy.minSupport}`; }
             else if (c.distinctUsers < policy.minDistinctUsers) { reason = `${c.distinctUsers} user(s) < ${policy.minDistinctUsers}`; }
             else if (c.rate < minRate(c.kind)) { reason = `rate ${Math.round(c.rate * 100)}% below ${Math.round(minRate(c.kind) * 100)}%`; }
@@ -251,19 +287,21 @@ export async function runLearning(deps: LearnerDeps): Promise<LearningRunReport>
                         regenerate(cand, changed);
                         const changedFiles = journal.changed();
                         await tick();
-                        const { measurement, ...gate } = await runGateAsync({ baseline: current, candRoot: cand, cluster, ops: draft.operations, changedFiles, committedActivation });
+                        const { measurement, ...gate } = await runGateAsync({ baseline: current, candRoot: cand, cluster, ops: draft.operations, changedFiles, committedActivation, evidenceRoot: base });
                         await tick();
                         record.gate = gate;
                         if (!gate.passed) {
                             record.status = 'rejected-by-gate';
                             record.statusReason = gate.checks.filter(c => !c.passed).map(c => `${c.id}: ${c.regressions[0] ?? 'failed'}`).join('; ').slice(0, 500);
-                        } else if (!directed && (policy.approval === 'owner' || riskRank(risk) > riskRank(policy.maxAutoRisk))) {
+                        } else if (!directed && (policy.approval === 'owner' || riskRank(risk) > riskRank(policy.maxAutoRisk) || readiness.reviewed < policy.minReviewedGolden)) {
                             // (A directed change always goes to a review branch: the owners decide there, whatever its risk.)
                             record.status = 'pending-owner';
-                            record.statusReason = policy.approval === 'owner' ? 'the hub policy requires owner approval' : `risk ${risk} is above the automatic limit ${policy.maxAutoRisk}`;
+                            record.statusReason = policy.approval === 'owner' ? 'the hub policy requires owner approval'
+                                : riskRank(risk) > riskRank(policy.maxAutoRisk) ? `risk ${risk} is above the automatic limit ${policy.maxAutoRisk}`
+                                    : `only ${readiness.reviewed} golden case(s) signed off by a person — the hub policy needs ${policy.minReviewedGolden} before a learned change publishes itself, so a skill owner decides (sign cases off: npm run harness -- golden review <id> --by "<name>")`;
                         } else {
                             record.status = 'applied';
-                            current = measurement ?? await measureAsync(cand);
+                            current = measurement ?? await measureAsync(cand, { evidenceRoot: base });
                             applied.push({ record, targets });
                             keep = true;
                         }
@@ -310,11 +348,17 @@ export async function runLearning(deps: LearnerDeps): Promise<LearningRunReport>
                 // Final cumulative gate against what is published now.
                 await tick();
                 const changedNow = journal0.changed();
-                const final = await runGateAsync({ baseline, candRoot: cand, changedFiles: changedNow, committedActivation });
+                const final = await runGateAsync({ baseline, candRoot: cand, changedFiles: changedNow, committedActivation, evidenceRoot: base });
                 if (!final.passed) {
                     for (const a of applied) { a.record.status = 'rejected-by-gate'; a.record.statusReason = 'the combined change failed the final gate'; a.record.release = undefined; }
                     applied = [];
                 } else {
+                    if (final.golden) {
+                        // The measured effect of the release, kept with its rollback record.
+                        release.golden = { before: final.golden.before, after: final.golden.after, summary: final.golden.summary };
+                        report.harness = { ...report.harness!, golden: final.golden.summary };
+                        writeFileAtomic(path.join(cand, 'learning', 'releases', `${newVersion}.json`), JSON.stringify(release, null, 2) + '\n');
+                    }
                     for (const a of applied) { writeFileAtomic(path.join(cand, 'learning', 'proposals', `${a.record.proposal}.json`), JSON.stringify(a.record, null, 2) + '\n'); writeFileAtomic(path.join(cand, 'learning', 'proposals', `${a.record.proposal}.md`), proposalMarkdown(a.record)); }
                     writeManifest(cand);
                     const files: Record<string, string | null> = {};

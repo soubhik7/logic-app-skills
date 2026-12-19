@@ -97,6 +97,12 @@ export interface LearningPolicy {
     rollbackOnRegression: boolean;
     /** Per-installation cap on batches counted per day (flood protection). */
     maxBatchesPerUserPerDay: number;
+    /**
+     * Golden cases a named person signed off (evals/golden, goldenCases.ts) before a learned change may
+     * publish itself. With fewer, every passing change waits for a skill owner: the gate can only prove
+     * "no regression" against unreviewed cases, not "better".
+     */
+    minReviewedGolden: number;
 }
 
 export const DEFAULT_POLICY: LearningPolicy = {
@@ -114,6 +120,7 @@ export const DEFAULT_POLICY: LearningPolicy = {
     observationRetentionDays: 180,
     rollbackOnRegression: true,
     maxBatchesPerUserPerDay: 20,
+    minReviewedGolden: 5,
 };
 
 // ── Clusters (deterministic analysis) ───────────────────────────────────────
@@ -174,12 +181,31 @@ export interface GateCheck {
     /** Findings the candidate introduced (absent in the baseline). */
     regressions: string[];
     detail?: string;
+    /** What the candidate made better (golden rebuild), shown next to the regressions. */
+    improvements?: string[];
+}
+
+/** Golden rebuild totals (goldenRebuild.ts CaseMetrics + case counts): the before / after numbers of a change. */
+export interface GoldenTotals {
+    cases: number;
+    reviewed: number;
+    nodes: number;
+    assembled: number;
+    assembledPct: number;
+    structuralMatchPct: number;
+    valueMatchPct: number;
+    inventedLiterals: number;
+    todos: number;
+    validatorErrors: number;
+    catalogFindings: number;
 }
 
 export interface GateResult {
     passed: boolean;
     checks: GateCheck[];
     changedFiles: string[];
+    /** Golden rebuild with the current skills (before) and the candidate (after). */
+    golden?: { before: GoldenTotals; after: GoldenTotals; summary: string; improvements: number; regressions: number };
 }
 
 export type ProposalStatus = 'applied' | 'pending-owner' | 'rejected-by-policy' | 'rejected-by-gate' | 'no-change' | 'error';
@@ -213,6 +239,8 @@ export interface ReleaseRecord {
     /** Catalog ids / skills the change touched — the regression watch compares outcomes on these. */
     targets: string[];
     revertOf?: string;
+    /** Golden rebuild before and after the release (the measured effect of the change). */
+    golden?: { before: GoldenTotals; after: GoldenTotals; summary: string };
 }
 
 // ── Learner run report ──────────────────────────────────────────────────────
@@ -237,6 +265,8 @@ export interface LearningRunReport {
     note?: string;
     /** Learned from one engineer's own workflow (not from the shared observations). */
     directed?: boolean;
+    /** What the run could trust: reviewed golden cases and the judge calibration (JDG-06). */
+    harness?: { goldenCases: number; reviewedGolden: number; staleGolden: number; judgeCalibration: string; golden?: string };
     error?: string;
 }
 

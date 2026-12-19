@@ -232,7 +232,12 @@ test('learning run: shared observations → eval-gated change → new version �
         assert.deepEqual(rel.targets, ['action.http']);
         const sp = JSON.parse(fs.readFileSync(path.join(hubDir, 'learning/proposals', `${r.proposals.find(p => p.status === 'applied')!.proposal}.json`), 'utf8'));
         assert.equal(sp.gate.passed, true);
-        assert.deepEqual(sp.gate.checks.map((c: any) => c.id), ['lint', 'security', 'evals', 'selftest', 'activation', 'golden', 'scope', 'replay']);
+        assert.deepEqual(sp.gate.checks.map((c: any) => c.id), ['lint', 'security', 'evals', 'selftest', 'activation', 'golden', 'golden-rebuild', 'scope', 'replay']);
+        // The golden cases were rebuilt with the learned skills; the before / after numbers travel with the change.
+        assert.ok(sp.gate.golden.before.cases >= 2 && sp.gate.golden.after.nodes === sp.gate.golden.before.nodes, JSON.stringify(sp.gate.golden));
+        assert.match(fs.readFileSync(path.join(hubDir, 'learning/proposals', `${sp.proposal}.md`), 'utf8'), /## Before \/ after — golden rebuild[\s\S]*\| Structure match % \|/);
+        assert.equal(rel.golden.before.cases, sp.gate.golden.before.cases);
+        assert.match(r.harness!.judgeCalibration, /not calibrated/);
         assert.ok(JSON.parse(fs.readFileSync(path.join(hubDir, 'skills/logicapps-actions-builtin/evals/activation.json'), 'utf8')).should.some((c: any) => c.source === sp.proposal));
         assert.deepEqual(staleSkillFiles(path.join(hubDir, 'skills/logicapps-actions-builtin')), []);
         // Only the changed lines of the catalog file differ from the original.
