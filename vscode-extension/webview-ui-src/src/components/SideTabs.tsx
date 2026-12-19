@@ -49,7 +49,7 @@ function Checks({ s, onOpen }: { s: SessionView; onOpen: (n: string) => void }) 
     const order = { error: 0, warning: 1, info: 2 } as const;
     return (
         <div>
-            <div className="small muted" style={{ marginBottom: 8 }}>{t('checks.desc')}</div>
+            <div className="small muted row" style={{ marginBottom: 8, gap: 5 }}>{t('tabs.checks')}<span className="info-tip" tabIndex={0} role="img" aria-label={t('checks.desc')} data-tip={t('checks.desc')}><Info size={12} /></span></div>
             {[...s.issues].sort((a, b) => order[a.severity] - order[b.severity]).map((i, k) => (
                 <div key={k} className={cx('issue', i.target && 'clickable')} role={i.target ? 'button' : undefined} tabIndex={i.target ? 0 : undefined}
                     onClick={() => i.target && onOpen(i.target)}

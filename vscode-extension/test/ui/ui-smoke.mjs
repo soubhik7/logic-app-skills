@@ -447,7 +447,7 @@ try {
 
     // 4 Skills tracker drawer: the header counts what the AI saw in this session, out of the library
     scenario = 'tracker';
-    expect(/\d+\/\d+ skills · \d+\/\d+ entries/.test(await js(`document.querySelector('.chip-btn').textContent`)), 'skills chip shows seen / total skills and entries');
+    expect(/^\s*\d+\/\d+\s*$/.test(await js(`document.querySelector('.chip-btn').textContent`)) && /\d+ of \d+ skills and \d+ of \d+ catalog entries/.test(await js(`document.querySelector('.chip-btn').title`)), 'skills chip shows seen / total skills; the hover text has skills and entries');
     expect(await click('.chip-btn'), 'skills chip opens the tracker');
     expect(await js(`!!document.querySelector('.drawer')`), 'tracker drawer open');
     expect((await text()).includes('Seen by the AI in this session'), 'tracker shows what the AI saw this session');

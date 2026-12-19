@@ -6,7 +6,7 @@ import { cx } from '../util';
 import { useT, LANGUAGES, resolveLocale, type Key } from '../i18n';
 import { THEMES, ACCENTS, accentColors } from '../theme';
 import { useUi, setSettingsTab, closeSettings, type SettingsTab } from '../ui';
-import { ProviderMark, PROVIDER_META, Toggle } from './common';
+import { ProviderMark, PROVIDER_META, Toggle, InfoTip } from './common';
 import { LearningSettings } from './Learning';
 import { GuidelinesSettings } from './GuidelinesSettings';
 
@@ -17,8 +17,7 @@ function Appearance({ s }: { s: SessionView }) {
     const custom = /^#/.test(s.prefs.accent) ? s.prefs.accent : '';
     return (
         <div>
-            <h3>{t('appearance.theme')}</h3>
-            <div className="muted small">{t('appearance.themeDesc')}</div>
+            <h3 className="h-info">{t('appearance.theme')}<InfoTip text={t('appearance.themeDesc')} size={14} /></h3>
             <div className="theme-grid">
                 {THEMES.map(th => {
                     const [bg, panel, fg] = th.swatch;
@@ -107,11 +106,10 @@ function AiEngine({ s }: { s: SessionView }) {
 
     return (
         <div>
-            <h3>{t('settings.ai')}</h3>
-            <div className="muted small">{t('ai.desc')}</div>
+            <h3 className="h-info">{t('settings.ai')}<InfoTip text={t('ai.desc')} size={14} /></h3>
             <div className="provider-grid">
                 {ai.providers.map(p => (
-                    <button key={p.id} className={cx('provider', sel === p.id && 'on')} onClick={() => setSel(p.id)}>
+                    <button key={p.id} className={cx('provider', sel === p.id && 'on')} onClick={() => setSel(p.id)} title={t(`ai.desc.${p.id}` as Key)}>
                         <span className="state">
                             {ai.provider === p.id ? <span className="pill accent">{t('ai.active')}</span>
                                 : p.configured ? <span className="pill ok"><CheckCircle2 size={11} />{t('ai.connected')}</span>
@@ -119,7 +117,6 @@ function AiEngine({ s }: { s: SessionView }) {
                         </span>
                         <ProviderMark id={p.id} size={30} />
                         <div className="strong" style={{ marginTop: 8 }}>{p.label}</div>
-                        <div className="small muted" style={{ marginTop: 2 }}>{t(`ai.desc.${p.id}` as Key)}</div>
                     </button>
                 ))}
             </div>
@@ -145,7 +142,7 @@ function AiEngine({ s }: { s: SessionView }) {
                                 <button className="btn icon" title={show ? t('ai.hide') : t('ai.show')} onClick={() => setShow(!show)}>{show ? <EyeOff size={15} /> : <Eye size={15} />}</button>
                             </div>
                             <div className="hint row" style={{ gap: 10 }}>
-                                {status.configured && <span>{t('ai.keyStored')}</span>}
+                                {status.configured && <span className="row" style={{ gap: 4 }}><CheckCircle2 size={12} style={{ color: 'var(--ok)' }} /><InfoTip text={t('ai.keyStored')} /></span>}
                                 {PROVIDER_META[sel].keyUrl && <a href={PROVIDER_META[sel].keyUrl} style={{ color: 'var(--accent-text)' }}>{t('ai.getKey')} <ExternalLink size={11} /></a>}
                             </div>
                         </div>
@@ -167,10 +164,9 @@ function AiEngine({ s }: { s: SessionView }) {
                             <>
                                 <div className="field">
                                     <label className="label" htmlFor="team">{t('ai.teamId')}</label>
-                                    <input id="team" className="input mono" value={teamId} autoComplete="off" spellCheck={false} onChange={e => setTeamId(e.target.value)} dir="ltr" />
-                                    <div className="hint">{t('ai.teamIdHint')}</div>
+                                    <input id="team" className="input mono" value={teamId} autoComplete="off" spellCheck={false} onChange={e => setTeamId(e.target.value)} dir="ltr" title={t('ai.teamIdHint')} />
                                 </div>
-                                <div className="banner info small" style={{ marginBottom: 12 }}><ShieldCheck size={15} /><div>{t('ai.bobSafety')}<div className="muted" style={{ marginTop: 4 }}>{t('ai.bobCli')}</div></div></div>
+                                <div className="privacy-note" style={{ marginTop: 0, marginBottom: 12 }} title={`${t('ai.bobSafety')}\n\n${t('ai.bobCli')}`}><ShieldCheck size={13} />{t('ai.bobShort')}</div>
                             </>
                         )}
                         <div className="row wrap" style={{ marginBottom: 12 }}>
@@ -178,7 +174,7 @@ function AiEngine({ s }: { s: SessionView }) {
                             <button className="btn primary" disabled={!!busy || (!key && !(extraFields && status.configured))} onClick={() => void save()}>{busy === 'save' ? <Loader2 size={14} className="spark" /> : <Check size={14} />}{t('common.save')}</button>
                             {status.configured && <button className="btn ghost danger" disabled={!!busy} onClick={() => void act('aiForgetKey', { provider: sel })}><Trash2 size={14} />{t('ai.forget')}</button>}
                         </div>
-                        {result && <div className={cx('banner small', result.ok ? 'ok' : 'err')} style={{ marginBottom: 12 }}>{result.ok ? <CheckCircle2 size={15} /> : <XCircle size={15} />}<div>{result.ok ? t('ai.valid') : t('ai.invalid', { e: result.error ?? '' })}{result.ok && result.note ? <div className="muted small" style={{ marginTop: 4 }}>{result.note}</div> : null}</div></div>}
+                        {result && <div className={cx('banner small', result.ok ? 'ok' : 'err')} style={{ marginBottom: 12 }}>{result.ok ? <CheckCircle2 size={15} /> : <XCircle size={15} />}<div>{result.ok ? t('ai.valid') : t('ai.invalid', { e: result.error ?? '' })}{result.ok && result.note ? <InfoTip text={result.note} /> : null}</div></div>}
                     </>
                 )}
 
@@ -191,13 +187,13 @@ function AiEngine({ s }: { s: SessionView }) {
                             {models.length > 0 && !models.some(m => m.id === chosen) && <option value={chosen}>{chosen || t('ai.defaultModel')}</option>}
                             {models.map(m => <option key={m.id} value={m.id}>{m.name}{m.maxInputTokens ? ` · ${Math.round(m.maxInputTokens / 1000)}k` : ''}</option>)}
                         </select>
-                        <button className="btn" disabled={!!busy || !status.configured} onClick={() => void loadModels()} title={t('ai.refreshModels')}>
-                            <RefreshCw size={14} className={busy === 'models' ? 'spark' : undefined} />{t('ai.refreshModels')}
+                        <button className="btn icon" disabled={!!busy || !status.configured} onClick={() => void loadModels()} title={t('ai.refreshModels')}>
+                            <RefreshCw size={14} className={busy === 'models' ? 'spark' : undefined} />
                         </button>
                     </div>
                 </div>
             </div>
-            <div className="banner info small" style={{ marginTop: 12 }}><ShieldCheck size={15} /><div>{t('ai.privacy')}</div></div>
+            <div className="privacy-note" title={t('ai.privacy')}><ShieldCheck size={13} />{t('setup.piiShort')}</div>
         </div>
     );
 }
@@ -207,8 +203,7 @@ function Language({ s }: { s: SessionView }) {
     const vs = LANGUAGES.find(l => l.code === resolveLocale(s.vscodeLanguage));
     return (
         <div>
-            <h3>{t('settings.language')}</h3>
-            <div className="muted small">{t('lang.desc')}</div>
+            <h3 className="h-info">{t('settings.language')}<InfoTip text={t('lang.desc')} size={14} /></h3>
             <div className="lang-grid">
                 <button className={cx('lang', s.prefs.language === 'auto' && 'on')} onClick={() => void act('setPrefs', { language: 'auto' })}>
                     <span className="strong">{t('lang.auto', { lang: vs?.native ?? s.vscodeLanguage })}</span>
@@ -234,7 +229,7 @@ function About({ s }: { s: SessionView }) {
             <div>
                 <h3>{t('brand.title')}</h3>
                 <div className="muted small">{t('about.version', { v: s.extensionVersion || '—' })}</div>
-                <p style={{ marginBottom: 0 }}>{t('about.desc')}</p>
+                <p className="clamp-3 small" style={{ marginBottom: 0 }} title={t('about.desc')}>{t('about.desc')}</p>
             </div>
             <div className="card" style={{ background: 'var(--bg)' }}>
                 <div className="row" style={{ marginBottom: 8 }}><FolderOpen size={15} /><span className="strong">{t('about.skills')}</span><div className="spacer" />{sk.source === 'managed' ? <span className="pill accent">{t('header.managed')}</span> : <button className="btn sm" onClick={() => void act('selectSkillsFolder')}>{t('skills.changeFolder')}</button>}</div>
@@ -250,8 +245,7 @@ function About({ s }: { s: SessionView }) {
                 <dl className="kv">{shortcuts.map(([k, label]) => <Fragment key={k}><dt><span className="kbd">{k}</span></dt><dd>{t(label)}</dd></Fragment>)}</dl>
             </div>
             <div className="card" style={{ background: 'var(--bg)' }}>
-                <div className="row" style={{ marginBottom: 6 }}><MessageSquare size={15} /><span className="strong">{t('about.chat')}</span></div>
-                <div className="small">{t('about.chatDesc')}</div>
+                <div className="row" style={{ gap: 6 }}><MessageSquare size={15} /><span className="strong">{t('about.chat')}</span><InfoTip text={t('about.chatDesc')} /></div>
             </div>
             <div><button className="btn" onClick={() => void act('showOutput')}><TerminalSquare size={14} />{t('about.output')}</button></div>
         </div>
@@ -264,8 +258,7 @@ function BuildControls({ s }: { s: SessionView }) {
     const set = (key: keyof BuildControlsView) => (v: boolean) => void act('buildSetting', { key, value: v });
     return (
         <div>
-            <h3>{t('build.title')}</h3>
-            <div className="muted small" style={{ marginBottom: 16 }}>{t('build.desc')}</div>
+            <h3 className="h-info">{t('build.title')}<InfoTip text={t('build.desc')} size={14} /></h3>
             <div className="label">{t('build.groupTool')}</div>
             <Toggle on={b.ruleSteps} onChange={set('ruleSteps')} title={t('build.ruleSteps')} desc={t('build.ruleStepsDesc')} />
             <Toggle on={b.chooseEntryByRule} onChange={set('chooseEntryByRule')} title={t('build.chooseEntry')} desc={t('build.chooseEntryDesc')} />

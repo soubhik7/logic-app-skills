@@ -12,6 +12,7 @@ import { BuildView } from './components/BuildView';
 import { SettingsView } from './components/SettingsView';
 import { SkillsTracker } from './components/SkillsTracker';
 import { TokenTracker } from './components/TokenTracker';
+import { Tooltips } from './components/Tooltips';
 
 export function App() {
     const { state: s, toasts } = useStore();
@@ -37,6 +38,7 @@ export function App() {
             </main>
             {ui.skillsOpen && <SkillsTracker s={s} />}
             {ui.tokensOpen && <TokenTracker s={s} />}
+            <Tooltips />
             <div className="toasts" aria-live="polite">
                 {toasts.map(t => (
                     <div key={t.id} className={`toast ${t.level}`}>

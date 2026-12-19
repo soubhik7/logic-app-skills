@@ -13,7 +13,7 @@ import type { SessionView, LearningProposalView, JudgeView } from '@shared/types
 import { act } from '../api';
 import { cx, safeHttps } from '../util';
 import { useT, type Key } from '../i18n';
-import { Toggle, Collapsible } from './common';
+import { Toggle, Collapsible, InfoTip } from './common';
 import { NodeEditor } from './NodeEditor';
 import { openWorkflowEditor } from '../ui';
 import { criterionTargets } from '@shared/judgeTargets';
@@ -78,8 +78,7 @@ export function LearningSettings({ s }: { s: SessionView }) {
     return (
         <div className="stack" style={{ gap: 16 }}>
             <div>
-                <h3>{t('settings.learning')}</h3>
-                <div className="muted small">{t('learn.desc')}</div>
+                <h3 className="h-info">{t('settings.learning')}<InfoTip text={t('learn.desc')} size={14} /></h3>
             </div>
 
             {/* Hub */}
@@ -93,7 +92,7 @@ export function LearningSettings({ s }: { s: SessionView }) {
                 </div>
                 {!l.hub.configured ? (
                     <div className="stack" style={{ gap: 10 }}>
-                        <div className="small">{t('learn.noHub')}</div>
+                        <div className="small clamp-2" title={t('learn.noHub')}>{t('learn.noHub')}</div>
                         <div className="row wrap">
                             <button className="btn primary sm" onClick={() => void act('learningCreateHub')}><FolderPlus size={13} />{t('learn.createHub')}</button>
                             <button className="btn sm" onClick={() => void act('learningOpenSettings')}><Github size={13} />{t('learn.useGitHub')}</button>
@@ -122,34 +121,35 @@ export function LearningSettings({ s }: { s: SessionView }) {
                         <dt>{t('learn.skillsVersion')}</dt><dd>{l.skills ? <><span className="mono">{l.skills.version}</span> <span className="muted small">· {t('learn.synced', { when: ago(l.skills.syncedAt, t) })}</span></> : '—'}</dd>
                     </dl>
                 )}
-                {l.hub.via === 'git' && <div className="banner info small" style={{ marginTop: 10 }}><Lock size={15} /><div>{t('learn.gitMode')}</div></div>}
-                {l.managed && <div className="banner info small" style={{ marginTop: 10 }}><Lock size={15} /><div>{t('learn.managed')}</div></div>}
+                {(l.hub.via === 'git' || l.managed) && <div className="privacy-note" title={[l.hub.via === 'git' && t('learn.gitMode'), l.managed && t('learn.managed')].filter(Boolean).join('\n\n')}><Lock size={13} />{t(l.managed ? 'learn.managedShort' : 'learn.gitShort')}</div>}
                 {l.skills?.restored?.length ? <div className="banner warn small" style={{ marginTop: 10 }}><AlertTriangle size={15} /><div>{t('learn.restored', { n: l.skills.restored.length })}<div className="tiny mono" dir="ltr">{l.skills.restored.slice(0, 3).join(' · ')}</div></div></div> : null}
                 {l.skills?.warnings.map(w => <div key={w} className="banner warn small" style={{ marginTop: 10 }}><AlertTriangle size={15} /><div dir="auto">{w}</div></div>)}
             </div>
 
             {/* What this machine contributes */}
             <div className="card" style={{ background: 'var(--bg)' }}>
-                <div className="row" style={{ marginBottom: 10 }}><Share2 size={15} /><span className="strong">{t('learn.contribution')}</span></div>
+                <div className="row" style={{ marginBottom: 10, gap: 6 }}><Share2 size={15} /><span className="strong">{t('learn.contribution')}</span><InfoTip text={t('learn.installId', { id: l.installId })} /></div>
                 <div className="stack" style={{ gap: 10 }}>
                     <Toggle on={l.sharing.enabled} onChange={v => void act('learningSetting', { key: 'learning.shareObservations', value: v })} title={t('learn.share')} desc={t('learn.shareDesc')} />
                     <Toggle on={l.judgeOnSave} onChange={v => void act('learningSetting', { key: 'learning.judgeOnSave', value: v })} title={t('learn.judgeOnSave')} desc={t('learn.judgeOnSaveDesc')} />
                     <Toggle on={l.agent.autoRun} onChange={v => void act('learningSetting', { key: 'learning.runAgent', value: v })} title={t('learn.runHere')} desc={t('learn.runHereDesc')} />
                 </div>
-                <div className="row wrap small" style={{ marginTop: 12, gap: 14 }}>
-                    <span>{t('learn.pending', { n: l.sharing.pendingEvents })}</span>
-                    <span>{t('learn.outbox', { n: l.sharing.outbox })}</span>
-                    <span>{t('learn.uploaded', { n: l.sharing.uploaded, when: ago(l.sharing.lastUploadAt, t) })}</span>
+                <div className="row wrap small" style={{ marginTop: 12, gap: 8 }}>
+                    <span className="pill" title={t('learn.pending', { n: l.sharing.pendingEvents })}>{l.sharing.pendingEvents} {t('learn.pendingShort')}</span>
+                    <span className="pill" title={t('learn.outbox', { n: l.sharing.outbox })}>{l.sharing.outbox} {t('learn.outboxShort')}</span>
+                    <span className="pill ok" title={t('learn.uploaded', { n: l.sharing.uploaded, when: ago(l.sharing.lastUploadAt, t) })}>{l.sharing.uploaded} {t('learn.uploadedShort')}</span>
+                    <div className="spacer" />
                     <button className="btn sm ghost" onClick={() => void act('learningOpenPending')}><Eye size={13} />{t('learn.whatShared')}</button>
                 </div>
                 {l.sharing.lastError && <div className="banner err small" style={{ marginTop: 8 }}><XCircle size={15} /><div dir="auto">{l.sharing.lastError}</div></div>}
-                <div className="tiny muted" style={{ marginTop: 8 }}>{t('learn.installId', { id: l.installId })}</div>
+
             </div>
 
             {/* Agent + policy */}
             <div className="card" style={{ background: 'var(--bg)' }}>
                 <div className="row" style={{ marginBottom: 8 }}>
                     <GraduationCap size={15} /><span className="strong">{t('learn.agent')}</span>
+                    <InfoTip text={[t('learn.agentDesc'), t('learn.agentPublish'), l.skills?.skillCount != null && l.skills.entryCount != null ? t('learn.agentScope', { skills: l.skills.skillCount, entries: l.skills.entryCount }) : ''].filter(Boolean).join('\n\n')} />
                     {l.agent.running && <span className="pill accent"><Loader2 size={11} className="spark" />{t('learn.running')}</span>}
                     <div className="spacer" />
                     {l.agent.running
@@ -157,11 +157,6 @@ export function LearningSettings({ s }: { s: SessionView }) {
                         : <button className="btn sm primary" disabled={!l.agent.canRun || !s.ai.ready} title={l.agent.reason} onClick={() => void act('learningRun')}><Play size={12} />{t('learn.runNow')}</button>}
                 </div>
                 {l.agent.progress && <div className="small" style={{ marginBottom: 8 }} dir="auto">{l.agent.progress}</div>}
-                <div className="small" style={{ marginBottom: 6 }}>{t('learn.agentDesc')}</div>
-                <div className="small" style={{ marginBottom: 10 }}>
-                    {t('learn.agentPublish')}
-                    {l.skills?.skillCount != null && l.skills.entryCount != null && <div className="muted" style={{ marginTop: 4 }}>{t('learn.agentScope', { skills: l.skills.skillCount, entries: l.skills.entryCount })}</div>}
-                </div>
                 {l.policy && (
                     <dl className="kv">
                         <dt>{t('learn.approval')}</dt><dd>{t(l.policy.approval === 'auto' ? 'learn.approvalAuto' : 'learn.approvalOwner', { risk: l.policy.maxAutoRisk })}</dd>
@@ -173,7 +168,7 @@ export function LearningSettings({ s }: { s: SessionView }) {
                 {l.hub.configured && (
                     <div className="row wrap" style={{ marginTop: 8, gap: 8 }}>
                         <button className="btn sm ghost" onClick={() => void act('learningOpenPolicy')}><FileCog size={13} />{t('learn.openPolicy')}</button>
-                        <span className="tiny muted">{t('learn.policyHint')}</span>
+                        <InfoTip text={t('learn.policyHint')} />
                     </div>
                 )}
                 {run && (
@@ -206,7 +201,7 @@ export function LearningSettings({ s }: { s: SessionView }) {
 
             {/* Proposals + learned releases */}
             <div className="card" style={{ background: 'var(--bg)' }}>
-                <div className="row" style={{ marginBottom: 8 }}><ShieldCheck size={15} /><span className="strong">{t('learn.proposals')}</span><span className="muted small">{t('learn.proposalsSub')}</span></div>
+                <div className="row" style={{ marginBottom: 8, gap: 6 }}><ShieldCheck size={15} /><span className="strong">{t('learn.proposals')}</span><InfoTip text={t('learn.proposalsSub')} /></div>
                 {l.proposals.length ? <div className="stack" style={{ gap: 6 }}>{l.proposals.map(p => <Proposal key={p.proposal} p={p} />)}</div> : <div className="small muted">{t('learn.noProposals')}</div>}
                 {l.releases.length > 0 && (
                     <>
@@ -216,7 +211,7 @@ export function LearningSettings({ s }: { s: SessionView }) {
                 )}
             </div>
 
-            <div className="banner info small"><HelpCircle size={15} /><div>{t('learn.how')}</div></div>
+            <div className="privacy-note" title={t('learn.how')}><HelpCircle size={13} />{t('learn.howShort')}</div>
         </div>
     );
 }
@@ -303,7 +298,7 @@ export function JudgesCard({ s, onFocusNode }: { s: SessionView; onFocusNode?: (
         ) : null;
     }
     return (
-        <Collapsible id="build.judges" card className="judges mb12"
+        <Collapsible id="build.judges" card className="judges mb12" sub={`${t('judge.advisory')} ${t('judge.clickHint')}`}
             title={<span className="row wrap" style={{ gap: 8 }}>
                 <Scale size={15} style={{ color: 'var(--accent-text)' }} />
                 <span className="strong">{t('judge.title')}</span>
@@ -314,7 +309,6 @@ export function JudgesCard({ s, onFocusNode }: { s: SessionView; onFocusNode?: (
                 {!l.judging && <button className="btn sm ghost" disabled={!!s.busy} onClick={() => openWorkflowEditor(true)}><ClipboardPaste size={12} />{t('judge.paste')}</button>}
                 {!l.judging && <button className={cx('btn sm', s.judgesStale ? 'primary' : 'ghost')} onClick={() => void act('judge')}><RefreshCw size={12} />{t('judge.again')}</button>}
             </>}>
-            <div className="tiny muted" style={{ marginBottom: 8 }}>{t('judge.advisory')} {t('judge.clickHint')}</div>
             <div className="stack" style={{ gap: 10 }}>{l.judges.map(j => <Verdict key={j.judge} s={s} j={j} onFocusNode={onFocusNode} />)}</div>
         </Collapsible>
     );

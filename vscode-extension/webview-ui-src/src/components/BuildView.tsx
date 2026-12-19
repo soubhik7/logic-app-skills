@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from 'react';
-import { Undo2, Save, CheckCircle2, FileText, ShieldCheck, Workflow as WfIcon, ListChecks, X, FilePlus2 } from 'lucide-react';
+import { Undo2, Save, CheckCircle2, FileText, ShieldCheck, Workflow as WfIcon, ListChecks, X, FilePlus2, Info } from 'lucide-react';
 import type { SessionView } from '@shared/types';
 import { act } from '../api';
 import { Canvas } from './Canvas';
@@ -119,9 +119,8 @@ export function BuildView({ s }: { s: SessionView }) {
             <div className="col">
                 <div className="col-head">
                     <WfIcon size={16} style={{ color: 'var(--accent-text)' }} />
-                    <div style={{ minWidth: 0 }}>
+                    <div style={{ minWidth: 0 }} title={t('build.meta', { project: s.settings.projectName, trigger: s.triggerName ? t('build.oneTrigger') : t('build.noTrigger'), actions: actionCount, accepted: s.steps.length })}>
                         <WorkflowSwitcher s={s} disabled={!!s.busy || auto || s.learning.judging} />
-                        <div className="tiny muted">{t('build.meta', { project: s.settings.projectName, trigger: s.triggerName ? t('build.oneTrigger') : t('build.noTrigger'), actions: actionCount, accepted: s.steps.length })}</div>
                     </div>
                     <div className="spacer" />
                     <button className="btn sm ghost" disabled={!s.canUndo || !!s.busy || auto} onClick={() => void act('undo')} title={t('build.undoTitle')}><Undo2 size={14} />{t('build.undo')}</button>
@@ -149,7 +148,7 @@ export function BuildView({ s }: { s: SessionView }) {
                         <div className="col-head">
                             <ListChecks size={16} style={{ color: 'var(--accent-text)' }} />
                             <span className="strong">{t('build.recommendation')}</span>
-                            <span className="small muted">{auto ? t('mode.autoDesc') : t('build.recommendationSub')}</span>
+                            <span className="info-tip" tabIndex={0} role="img" aria-label={auto ? t('mode.autoDesc') : t('build.recommendationSub')} data-tip={auto ? t('mode.autoDesc') : t('build.recommendationSub')}><Info size={13} /></span>
                             <div className="spacer" />
                             <SectionsToggle />
                         </div>

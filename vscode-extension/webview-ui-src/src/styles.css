@@ -894,3 +894,94 @@ button.judge-c:focus-visible { outline: 2px solid var(--focus); outline-offset: 
 .dialog { position: fixed; top: 12vh; inset-inline: 0; margin-inline: auto; width: min(640px, 94vw); max-height: 76vh; overflow: auto; background: var(--bg); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 18px 50px rgba(0, 0, 0, 0.35); padding: 14px 16px; z-index: 41; animation: rec-in 0.25s var(--ease); }
 .log-act.edited, .log-act.added { color: var(--accent-text); }
 .log-act.replaced { color: var(--warn); }
+
+/* ── Clean layout: detail lives in hover tips, screens stay quiet ──────────── */
+.info-tip { display: inline-grid; place-items: center; flex: none; color: var(--muted); opacity: 0.6; cursor: help; border-radius: 50%; line-height: 0; transition: opacity 0.15s, color 0.15s; }
+.info-tip:hover, .info-tip:focus-visible { opacity: 1; color: var(--accent-text); outline: none; }
+.info-tip:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.tip { position: fixed; z-index: 100; max-width: min(320px, calc(100vw - 24px)); padding: 7px 10px; transform: translateX(-50%); border-radius: 7px; border: 1px solid var(--border); background: var(--vscode-editorHoverWidget-background, var(--card-2)); color: var(--vscode-editorHoverWidget-foreground, var(--fg)); box-shadow: var(--shadow); font-size: 12px; line-height: 1.45; white-space: pre-line; overflow-wrap: anywhere; pointer-events: none; animation: tip-in 0.12s var(--ease); }
+.tip.above { transform: translate(-50%, -100%); }
+@keyframes tip-in { from { opacity: 0; } to { opacity: 1; } }
+[data-theme] .tip { background: var(--card-2); color: var(--fg); }
+
+.page { max-width: 1100px; padding: 22px 28px 48px; }
+.page-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 10px; margin-bottom: 18px; }
+.page-head h2 { margin: 0; font-size: 1.35em; font-weight: 650; letter-spacing: -0.01em; }
+.grid-2 { gap: 16px; align-items: start; }
+.clamp-2, .clamp-3 { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; }
+.clamp-2 { -webkit-line-clamp: 2; }
+.clamp-3 { -webkit-line-clamp: 3; }
+.warn-text { color: color-mix(in srgb, var(--warn) 80%, var(--fg)); }
+
+/* Cards: flatter, quieter */
+.card { padding: 14px 16px; }
+.card.elevated { box-shadow: none; }
+.card-title { font-weight: 600; font-size: 1em; }
+.badge-num { background: var(--accent-soft); color: var(--accent-text); }
+.coll-body { margin-top: 12px; }
+.coll .coll-head .info-tip { margin-inline-start: -2px; }
+
+/* The bar with the main action at the foot of a page */
+.action-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-top: 20px; position: sticky; bottom: 12px; z-index: 5; background: var(--card); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18); }
+.action-bar-text { flex: 1; min-width: 200px; display: flex; flex-direction: column; gap: 2px; }
+
+/* Choices: compact, label only (the description is the hover tip) */
+.segmented { grid-auto-flow: row; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); }
+.seg { padding: 7px 10px; text-align: center; }
+.seg .t { font-weight: 600; font-size: 0.95em; }
+.toggle-text { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.toggle { align-items: center; padding: 5px 0; }
+.switch { margin-top: 0; }
+.fields-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }
+.fields-2 .field { margin-bottom: 14px; }
+.label { text-transform: none; letter-spacing: 0; font-size: 0.85em; }
+
+/* Drop zone and privacy line */
+.drop { padding: 16px; }
+.drop .big { font-size: 0.98em; margin: 6px 0 0; }
+.privacy-note { display: flex; align-items: center; gap: 6px; margin-top: 12px; color: var(--muted); font-size: 0.82em; cursor: help; }
+.privacy-note svg { color: var(--ok); flex: none; }
+
+/* Header: calm — brand, three small chips, icon buttons */
+.header { padding: 8px 16px; gap: 10px; background: var(--bg); }
+.logo { width: 30px; height: 30px; border-radius: 8px; box-shadow: none; }
+.brand-title { font-weight: 650; }
+.chip-btn { background: transparent; }
+.ai-chip { background: transparent; }
+
+/* Stepper: slimmer */
+.stepper { padding: 6px 16px; gap: 2px; }
+.step { padding: 4px 10px 4px 5px; font-size: 0.92em; }
+.step .num { width: 20px; height: 20px; }
+.step-sep { width: 16px; }
+
+/* Recommendation card: summary first, details on demand */
+.rec { box-shadow: none; }
+.rec-top { background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.rec-why { margin: 10px 0 6px; font-size: 0.9em; }
+.more-toggle { display: inline-flex; align-items: center; gap: 4px; margin: 4px 0 0 -4px; padding: 3px 6px; border: 0; border-radius: 5px; background: transparent; color: var(--muted); font: inherit; font-size: 0.88em; cursor: pointer; }
+.more-toggle:hover { background: var(--hover); color: var(--fg); }
+.more-toggle:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.more-body { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; padding-top: 10px; border-top: 1px dashed var(--border); }
+.idle { padding: 18px 16px; }
+
+/* Buttons: solid accent, no glow */
+.btn.primary { background: var(--accent); box-shadow: none; }
+.btn.primary:hover:not(:disabled) { background: var(--accent); }
+.btn.success { box-shadow: none; }
+.col-head { padding: 8px 12px; min-height: 42px; }
+.tl-item { padding: 7px 12px; margin-bottom: 6px; }
+
+@media (max-width: 860px) { .fields-2 { grid-template-columns: 1fr; } .page { padding: 16px 14px 40px; } }
+
+/* Settings: a title with an (i) instead of a paragraph under it */
+.h-info { display: flex; align-items: center; gap: 8px; margin-bottom: 14px !important; }
+.settings-body h3 { font-size: 1.1em; font-weight: 650; }
+.settings-body .card { padding: 14px 16px; }
+.provider { padding: 12px 14px; }
+.provider-grid { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); }
+.lang { padding: 8px 12px; }
+.act-body .tiny { overflow: hidden; text-overflow: ellipsis; }
+.kv { font-size: 0.88em; }
+.timeline .tl-item .info-tip { margin-inline-start: 2px; }
+.privacy-note.warn-text { color: color-mix(in srgb, var(--warn) 80%, var(--fg)); }

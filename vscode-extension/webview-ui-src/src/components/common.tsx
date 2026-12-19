@@ -1,18 +1,24 @@
 import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
-import { Copy, Check, ChevronDown, ChevronRight, Github, Zap, Square, Loader2, CheckCircle2, AlertTriangle, FileText, Workflow as WfIcon, X, PanelsTopLeft as Workflow2, FileDiff, ShieldAlert, Boxes, Cpu, Sparkles } from 'lucide-react';
+import { Copy, Check, ChevronDown, ChevronRight, Github, Zap, Square, Loader2, CheckCircle2, AlertTriangle, FileText, Workflow as WfIcon, X, PanelsTopLeft as Workflow2, FileDiff, ShieldAlert, Boxes, Cpu, Sparkles, Info } from 'lucide-react';
 import type { Confidence, ProviderId, Recommendation, SessionView } from '@shared/types';
 import { act, call } from '../api';
 import { highlightJson, tierInfo, cx } from '../util';
 import { useT, type Key } from '../i18n';
+
+/** A quiet (i) that shows the detail on hover or keyboard focus — the way to keep a screen free of explanatory text. */
+export function InfoTip({ text, size = 13 }: { text?: ReactNode; size?: number }) {
+    if (!text || typeof text !== 'string') { return null; }
+    return <span className="info-tip" data-tip={text} tabIndex={0} role="img" aria-label={text}><Info size={size} /></span>;
+}
 
 export function Toggle({ on, onChange, title, desc }: { on: boolean; onChange: (v: boolean) => void; title: string; desc?: string }) {
     return (
         <label className="toggle" onClick={e => { e.preventDefault(); onChange(!on); }}>
             <span className={cx('switch', on && 'on')} role="switch" aria-checked={on} tabIndex={0}
                 onKeyDown={e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); onChange(!on); } }} />
-            <span>
-                <div className="strong">{title}</div>
-                {desc && <div className="hint" style={{ marginTop: 1 }}>{desc}</div>}
+            <span className="toggle-text">
+                <span className="strong">{title}</span>
+                <InfoTip text={desc} />
             </span>
         </label>
     );
@@ -116,10 +122,10 @@ export function Collapsible({ id, title, meta, sub, card, defaultOpen = true, cl
                     {open ? <ChevronDown size={15} className="chev" /> : <ChevronRight size={15} className="chev flip-rtl" />}
                     {title}
                 </button>
+                <InfoTip text={sub} />
                 {meta}
             </div>
             <div id={body} className="coll-body" hidden={!open}>
-                {sub && <div className="card-sub">{sub}</div>}
                 {children}
             </div>
         </div>
@@ -295,9 +301,10 @@ export function ResumeBuild({ s }: { s: SessionView }) {
     if (!s.canResumeBuild || s.phase === 'build') { return null; }
     return (
         <div className="banner info resume-build" style={{ marginBottom: 14, alignItems: 'center' }}>
-            <div style={{ flex: 1 }}>
-                <div className="strong mono" dir="ltr">{s.settings.workflowName || 'workflow'}</div>
-                <div className="small">{t('nav.resumeDesc', { n: s.steps.length })}{s.saved ? ` · ${t('nav.saved')}` : ''}</div>
+            <div style={{ flex: 1, minWidth: 0 }} className="row" title={`${t('nav.resumeDesc', { n: s.steps.length })}${s.saved ? ` · ${t('nav.saved')}` : ''}`}>
+                <span className="strong mono ellipsis" dir="ltr">{s.settings.workflowName || 'workflow'}</span>
+                <span className="pill">{s.steps.length}</span>
+                {s.saved && <span className="pill ok"><Check size={11} />{t('nav.saved')}</span>}
             </div>
             <button className="btn primary" onClick={() => void act('backToBuild')}>{t('nav.resume')}</button>
         </div>
