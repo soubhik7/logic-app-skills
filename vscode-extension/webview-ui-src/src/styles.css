@@ -696,6 +696,20 @@ html:not([data-theme]) body.vscode-light .np, html:not([data-theme]) body.vscode
 @keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
 @keyframes spin-slow { from { transform: rotate(0); } to { transform: rotate(360deg); } }
 @keyframes toast-in { from { opacity: 0; transform: translateX(16px); } to { opacity: 1; transform: none; } }
+@keyframes indeterminate-bar {
+  0% { transform: translateX(-100%); }
+  50% { transform: translateX(20%); }
+  100% { transform: translateX(100%); }
+}
+@keyframes pulse-ring {
+  0% { transform: scale(0.85); opacity: 0.7; }
+  50% { transform: scale(1.4); opacity: 0; }
+  100% { transform: scale(0.85); opacity: 0.7; }
+}
+@keyframes pulse-glow {
+  0%, 100% { transform: scale(1); opacity: 0.85; filter: drop-shadow(0 0 2px var(--accent)); }
+  50% { transform: scale(1.15); opacity: 1; filter: drop-shadow(0 0 7px var(--accent)); }
+}
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 
 /* ── Named themes (Liquid Template Debugger palettes). No data-theme = VS Code tokens. ── */
@@ -929,8 +943,17 @@ button.judge-c:focus-visible { outline: 2px solid var(--focus); outline-offset: 
 .coll .coll-head .info-tip { margin-inline-start: -2px; }
 
 /* The bar with the main action at the foot of a page */
-.action-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-top: 20px; position: sticky; bottom: 12px; z-index: 5; background: var(--card); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18); }
+.action-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-top: 20px; position: sticky; bottom: 12px; z-index: 5; background: var(--card); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18); border-radius: var(--radius); }
+.action-bar.analyzing { position: relative; overflow: hidden; border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
+.analyzing-card { position: relative; overflow: hidden; border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
 .action-bar-text { flex: 1; min-width: 200px; display: flex; flex-direction: column; gap: 2px; }
+
+/* Clean, modern analysis progress bar & loading indicator */
+.analysis-progress-track { position: absolute; top: 0; left: 0; right: 0; height: 3px; background: color-mix(in srgb, var(--accent) 15%, transparent); overflow: hidden; z-index: 2; }
+.analysis-progress-bar { width: 100%; height: 100%; background: linear-gradient(90deg, transparent 0%, var(--accent) 40%, var(--accent-2) 60%, transparent 100%); background-size: 200% 100%; animation: indeterminate-bar 1.8s cubic-bezier(0.4, 0, 0.2, 1) infinite; }
+.pulse-indicator { display: inline-flex; align-items: center; justify-content: center; position: relative; width: 30px; height: 30px; border-radius: 50%; background: var(--accent-soft); }
+.pulse-dot { position: absolute; width: 100%; height: 100%; border-radius: 50%; background: var(--accent); opacity: 0.3; animation: pulse-ring 1.8s cubic-bezier(0.2, 0.8, 0.2, 1) infinite; }
+.sparkle-pulse { color: var(--accent); animation: pulse-glow 2s ease-in-out infinite; }
 
 /* Choices: compact, label only (the description is the hover tip) */
 .segmented { grid-auto-flow: row; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); }

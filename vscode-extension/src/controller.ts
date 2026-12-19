@@ -52,7 +52,7 @@ import { normalizeTerms } from './security/vault';
 import { describeCounts, protectJson } from './security/protect';
 import { type PlaceholderVault, combine, restoreDeep, restoreText, termResolver } from './security/vault';
 import { buildJudgePrompt, parseVerdict, type JudgeKind } from './learning/judge';
-import type { BuildControlsView, BusyView, SessionView, SkillsView, DocRole, Recommendation, UiPrefs, ProviderId, ThemeId, LanguageCode, JudgeView, TokenCallKind, AutoRunView, OutlineWorkflow, OutlineStep, ProjectWorkflowView, Analysis, LldChangeView, CatalogDriftView } from './shared/types';
+import type { BuildControlsView, BusyView, SessionView, SkillsView, DocRole, Recommendation, UiPrefs, ProviderId, ThemeId, LanguageCode, JudgeView, TokenCallKind, AutoRunView, OutlineWorkflow, OutlineStep, ProjectWorkflowView, Analysis, LldChangeView, CatalogDriftView, TokenSessionView } from './shared/types';
 
 const STATE_KEY = 'logicAppBuilder.session.v1';
 /** Setting keys the Build controls toggles write, by field. */
@@ -470,6 +470,13 @@ export class BuilderController implements vscode.Disposable {
         this.tokenHistory.clear();
         void this.context.globalState.update(TOKEN_HISTORY_KEY, this.tokenHistory.snapshot());
         this.changeEmitter.fire();
+    }
+
+    public getHistorySessions(): TokenSessionView[] {
+        const skillUsage = this.usage.view();
+        const currentRecord = this.tokens.sessionRecord(this.sessionMeta(skillUsage.seen));
+        const view = this.tokenHistory.view(this.tokens.hasActivity ? currentRecord : undefined);
+        return view.sessions;
     }
 
     public view(): SessionView {

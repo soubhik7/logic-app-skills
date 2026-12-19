@@ -149,9 +149,38 @@
         "command": "logicAppBuilder.clearAiCache",
         "title": "Clear AI Response Cache (token saver)",
         "category": "Logic App Builder"
+      },
+      {
+        "command": "logicAppBuilder.clearHistory",
+        "title": "Clear History",
+        "category": "Logic App Builder",
+        "icon": "$(trash)"
+      },
+      {
+        "command": "logicAppBuilder.refreshHistory",
+        "title": "Refresh History",
+        "category": "Logic App Builder",
+        "icon": "$(refresh)"
       }
     ],
     "menus": {
+      "view/title": [
+        {
+          "command": "logicAppBuilder.refreshHistory",
+          "when": "view == logicAppBuilder.history",
+          "group": "navigation@1"
+        },
+        {
+          "command": "logicAppBuilder.clearHistory",
+          "when": "view == logicAppBuilder.history",
+          "group": "navigation@2"
+        },
+        {
+          "command": "logicAppBuilder.showTokenTracker",
+          "when": "view == logicAppBuilder.history",
+          "group": "navigation@3"
+        }
+      ],
       "explorer/context": [
         {
           "when": "resourceExtname =~ /^\\.(md|markdown|txt|docx)$/",
@@ -181,13 +210,21 @@
         {
           "id": "logicAppBuilder.launcher",
           "name": "Get Started"
+        },
+        {
+          "id": "logicAppBuilder.history",
+          "name": "History"
         }
       ]
     },
     "viewsWelcome": [
       {
         "view": "logicAppBuilder.launcher",
-        "contents": "Turn an LLD into a Logic Apps Standard workflow one step at a time. GitHub Copilot, Claude, IBM watsonx, IBM Bob or Gemini recommends each trigger and action from your governed skills; you decide what goes in.\n[Open Workflow Builder](command:logicAppBuilder.open)\nTip: right-click an LLD (.md, .docx, .txt) in the Explorer and choose **Build Logic App Workflow from this LLD**.\nIn Copilot Chat, ask **@logicapp** about triggers, actions and project rules.\n[Select AI Engine](command:logicAppBuilder.selectAiEngine) · [Skills Tracker](command:logicAppBuilder.showSkillsTracker) · [Settings](command:logicAppBuilder.openSettings)\n[Select Skills Folder…](command:logicAppBuilder.selectSkillsFolder)"
+        "contents": "Turn your LLD into a Logic Apps Standard workflow.\n[Open Workflow Builder](command:logicAppBuilder.open)\n[Start New Build Session](command:logicAppBuilder.newSession)\n[Select AI Engine](command:logicAppBuilder.selectAiEngine) · [Skills Tracker](command:logicAppBuilder.showSkillsTracker) · [Settings](command:logicAppBuilder.openSettings)"
+      },
+      {
+        "view": "logicAppBuilder.history",
+        "contents": "No recent build sessions.\n[Open Workflow Builder](command:logicAppBuilder.open)"
       }
     ],
     "configuration": {

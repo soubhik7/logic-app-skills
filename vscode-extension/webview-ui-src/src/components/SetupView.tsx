@@ -182,7 +182,12 @@ export function SetupView({ s }: { s: SessionView }) {
                 </Collapsible>
             </div>
 
-            <div className="card elevated action-bar">
+            <div className={cx('card elevated action-bar', analyzing && 'analyzing')}>
+                {analyzing && (
+                    <div className="analysis-progress-track">
+                        <div className="analysis-progress-bar" />
+                    </div>
+                )}
                 <div className="action-bar-text">
                     <div className="row" style={{ gap: 6 }}>
                         <span className="strong">{analyzing ? t('busy.analyze') : t('setup.ready')}</span>
@@ -191,10 +196,13 @@ export function SetupView({ s }: { s: SessionView }) {
                     {analyzing && <div className="small muted ellipsis">{s.busy?.text ?? t('setup.analyzingDesc')}</div>}
                 </div>
                 {analyzing ? (
-                    <>
-                        <Loader2 size={20} className="spark" />
+                    <div className="row" style={{ gap: 10, alignItems: 'center' }}>
+                        <div className="pulse-indicator" title={t('busy.analyze')}>
+                            <span className="pulse-dot" />
+                            <Sparkles size={16} className="sparkle-pulse" />
+                        </div>
                         <button className="btn" onClick={() => void act('cancel')}><Square size={13} />{t('common.stop')}</button>
-                    </>
+                    </div>
                 ) : (
                     <>
                         {s.canResumeBuild && <button className="btn primary lg" onClick={() => void act('backToBuild')}>{t('nav.resume')}<ArrowRight size={14} className="flip-rtl" /></button>}

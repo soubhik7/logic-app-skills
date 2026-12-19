@@ -33,6 +33,21 @@ export enum ViewColumn { One = 1, Beside = -2 }
 export enum ExtensionMode { Production = 1, Development = 2, Test = 3 }
 export enum ProgressLocation { SourceControl = 1, Window = 10, Notification = 15 }
 export enum ConfigurationTarget { Global = 1, Workspace = 2 }
+export enum TreeItemCollapsibleState { None = 0, Collapsed = 1, Expanded = 2 }
+
+export class TreeItem {
+    description?: string;
+    tooltip?: any;
+    iconPath?: any;
+    contextValue?: string;
+    command?: any;
+    constructor(public label: string, public collapsibleState?: TreeItemCollapsibleState) {}
+}
+export class ThemeIcon { constructor(public readonly id: string) {} }
+export class MarkdownString {
+    value = '';
+    appendMarkdown(v: string) { this.value += v; return this; }
+}
 
 export class LanguageModelError extends Error {
     static NoPermissions = { name: 'NoPermissions' };
@@ -124,6 +139,7 @@ function makePanel() {
 export const window = {
     activeTextEditor: undefined as any,
     visibleTextEditors: [] as any[],
+    registerTreeDataProvider: (_id: string, _provider: unknown) => ({ dispose() { /* */ } }),
     createOutputChannel: () => ({ appendLine: (s: string) => __test.messages.push(s), show() { /* */ }, dispose() { /* */ } }),
     createWebviewPanel: () => makePanel(),
     showErrorMessage: async (m: string) => { __test.messages.push(`error: ${m}`); return undefined; },

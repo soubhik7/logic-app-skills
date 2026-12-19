@@ -3,6 +3,7 @@ import { BuilderController } from './controller';
 import { BuilderPanel } from './panel/builderPanel';
 import { registerParticipant } from './chat/participant';
 import { registerTools } from './chat/tools';
+import { HistoryTreeDataProvider } from './sidebar/historyTree';
 
 let controller: BuilderController | undefined;
 
@@ -13,7 +14,20 @@ export function activate(context: vscode.ExtensionContext): { controller: Builde
     const open = () => BuilderPanel.show(context, c);
     c.revealPanel = () => { open(); };
 
+    const historyProvider = new HistoryTreeDataProvider(c);
+
     context.subscriptions.push(
+        historyProvider,
+        vscode.window.registerTreeDataProvider('logicAppBuilder.history', historyProvider),
+        vscode.commands.registerCommand('logicAppBuilder.clearHistory', async () => {
+            const ok = await vscode.window.showWarningMessage('Clear all session history?', { modal: true }, 'Clear History');
+            if (ok === 'Clear History') {
+                c.clearTokenHistory();
+            }
+        }),
+        vscode.commands.registerCommand('logicAppBuilder.refreshHistory', () => {
+            historyProvider.refresh();
+        }),
         c,
         vscode.commands.registerCommand('logicAppBuilder.open', () => { open(); }),
         vscode.commands.registerCommand('logicAppBuilder.buildFromFile', async (uri?: vscode.Uri) => {

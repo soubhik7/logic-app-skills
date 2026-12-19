@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Zap, Play, RefreshCw, HelpCircle, Check, Workflow as WfIcon, Layers, Puzzle, Paperclip, GitBranch, AlertTriangle, X, ListChecks, FileDiff, Loader2, Square } from 'lucide-react';
+import { Zap, Play, RefreshCw, HelpCircle, Check, Workflow as WfIcon, Layers, Puzzle, Paperclip, GitBranch, AlertTriangle, X, ListChecks, FileDiff, Square, Sparkles } from 'lucide-react';
 import { suggestQuestionValue } from '@shared/fixAll';
 import type { SessionView, OpenQuestion, OutlineWorkflow, Analysis } from '@shared/types';
 import { act } from '../api';
@@ -58,16 +58,22 @@ function CoverageNote({ a }: { a: Analysis }) {
 function AnalyzingCard({ s }: { s: SessionView }) {
     const t = useT();
     return (
-        <div className="card elevated" style={{ marginBottom: 16 }}>
-            <div className="row" style={{ gap: 10 }}>
+        <div className="card elevated analyzing-card" style={{ marginBottom: 16 }}>
+            <div className="analysis-progress-track">
+                <div className="analysis-progress-bar" />
+            </div>
+            <div className="row" style={{ gap: 10, alignItems: 'center' }}>
                 <div style={{ flex: 1, minWidth: 0 }}>
                     <div className="strong">{t('busy.analyze')}</div>
                     <div className="small muted ellipsis" dir="auto">{s.busy?.text ?? t('setup.analyzingDesc')}</div>
                 </div>
-                <Loader2 size={20} className="spark" />
+                <div className="pulse-indicator" title={t('busy.analyze')}>
+                    <span className="pulse-dot" />
+                    <Sparkles size={16} className="sparkle-pulse" />
+                </div>
                 <button className="btn" onClick={() => void act('cancel')}><Square size={13} />{t('common.stop')}</button>
             </div>
-            <div style={{ marginTop: 10 }}>
+            <div style={{ marginTop: 12 }}>
                 <div className="sk" style={{ width: '70%' }} /><div className="sk" style={{ width: '90%' }} /><div className="sk" style={{ width: '55%' }} />
             </div>
         </div>
