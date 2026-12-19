@@ -97,6 +97,16 @@ The plan's target of about 14K characters per step was **not reached**: the gove
 
 Measured on a 55 KB workflow (120 actions): `JSON.stringify` 0.10 ms, `validateWorkflow` 4.2 ms, `catalogIssues` 5.2 ms, `SkillsLibrary.load` 7.9 ms. These timings are of the unobfuscated code. The minified bundle is 1.07 MB; the 9.5 MB `out/extension.js` is the **obfuscated** release bundle (`npm run obfuscate`: control-flow flattening, string arrays), which takes about 98 ms to compile against 18 ms for the minified one, once per activation. None of these is a bottleneck, so R-1 to R-4 are **not** done: there is no measured problem to fix. If activation time ever matters, `controlFlowFlatteningThreshold` and `splitStrings` in `.obfuscatorrc.json` are the levers.
 
+### Follow-up: order of reads, review focus (no prompt change, no AI call)
+
+- **REF-ORDER** (`outOfOrderReferences` in `builder/assemble.ts`): an expression that reads an action not on its runAfter path (downstream, or on a parallel branch) is a warning on the recommendation (from the dry-run insert), on the canvas, in the report, in the judges' input and in the build record the learning loop reads. A plan-first item with this warning drops the plan (`PLAN_MISFIT`). Measured on the 68 `workflow.json` files in the repository: 0 findings over 168 action references; 20 of 20 mutations (a reader made to run before the action it reads) caught. The eval harness now requires 0 for every golden case.
+- **Full auto review focus:** each run result carries `unverified` (accepted steps not on a `verifiedInRepo` / `coreWdl` entry, the same list as the report's UNVERIFIED section) and `skipped` (outline items with no catalog fit), shown in the run summary.
+- **Tokens:** unchanged. Neither check adds prompt text or a call; REF-ORDER is not sent to the repair call, which may not change runAfter.
+- **FACT-CONFLICT / FACT-MISSING** (`builder/factCheck.ts`): a verified fact with a step and a parameter is compared with that step's literal (single-token values only: names, numbers, URLs, enums). On the recommendation, in live validation and so in the report, the judges and the build record.
+- **Full auto correction** (`build.autoFix`, on): one extra request per step only when REF-ORDER or FACT-CONFLICT is found; it keeps the slim tier and the tool-chosen entry and asks for one recommendation (no alternatives). Accepted only for the same outline item with fewer findings.
+- **Full auto review stop** (`build.autoReview`, off): stops before a step not on a verified entry or still with such a finding; the next run continues the workflow on the canvas.
+- **Extension accuracy measurement:** the procedure is in `integration-skills/evals/README.md` (full auto on a golden input, `Compare-WorkflowStructure.ps1`, `Test-LiteralProvenance.ps1`). No number is recorded: it needs a model run and reviewed golden cases.
+
 ### Not done
 
 - **R-1..R-4:** nothing to fix (see above).

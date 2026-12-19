@@ -145,3 +145,17 @@ test('prompt: fact ids and the reference rule only when the switch is on', () =>
     assert.ok(on.includes('FACT REFERENCES'));
     assert.ok(on.length - off.length < 800, `the rule is small: ${on.length - off.length}`);
 });
+
+test('session: a value that contradicts the verified LLD fact for the step is flagged on the recommendation (FACT-CONFLICT)', () => {
+    const s = session();
+    const rec = (entityName: string) => parseRecommendations({ recommendations: [{
+        kind: 'action', name: 'Send_Order', catalogId: 'op.serviceBus.sendMessage', stepRef: '2', title: 'Send', rationale: 'LLD 4',
+        parameters: { message: { contentData: "@triggerBody()?['contentData']" }, entityName },
+    }] }).items;
+    const [wrong] = s.normalizeRecommendations(lib(), rec('Orders-Archive'), 'r1');
+    assert.ok(wrong.warnings.some(w => /LLD fact F1 says orders\.targetQueue = "Orders-Out", but "entityName" is "Orders-Archive" \(FACT-CONFLICT\)/.test(w)), wrong.warnings.join(' | '));
+    const [right] = s.normalizeRecommendations(lib(), rec('Orders-Out'), 'r2');
+    assert.ok(!right.warnings.some(w => /FACT-CONFLICT/.test(w)));
+    const [setting] = s.normalizeRecommendations(lib(), rec("@appsetting('Orders-TargetQueue')"), 'r3');
+    assert.ok(!setting.warnings.some(w => /FACT-CONFLICT/.test(w)), 'an app setting cannot be compared');
+});

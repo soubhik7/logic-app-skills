@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Zap, Play, RefreshCw, HelpCircle, Check, Workflow as WfIcon, Layers, Puzzle, Paperclip, GitBranch, AlertTriangle, X, ListChecks, FileDiff } from 'lucide-react';
+import { Zap, Play, RefreshCw, HelpCircle, Check, Workflow as WfIcon, Layers, Puzzle, Paperclip, GitBranch, AlertTriangle, X, ListChecks, FileDiff, Loader2, Square } from 'lucide-react';
+import { suggestQuestionValue } from '@shared/fixAll';
 import type { SessionView, OpenQuestion, OutlineWorkflow, Analysis } from '@shared/types';
 import { act } from '../api';
 import { cx } from '../util';
@@ -53,9 +54,30 @@ function CoverageNote({ a }: { a: Analysis }) {
     );
 }
 
+/** Shown while the LLD is being (re-)analyzed: same look as the setup page's analysis bar, plus placeholder lines. */
+function AnalyzingCard({ s }: { s: SessionView }) {
+    const t = useT();
+    return (
+        <div className="card elevated" style={{ marginBottom: 16 }}>
+            <div className="row" style={{ gap: 10 }}>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                    <div className="strong">{t('busy.analyze')}</div>
+                    <div className="small muted ellipsis" dir="auto">{s.busy?.text ?? t('setup.analyzingDesc')}</div>
+                </div>
+                <Loader2 size={20} className="spark" />
+                <button className="btn" onClick={() => void act('cancel')}><Square size={13} />{t('common.stop')}</button>
+            </div>
+            <div style={{ marginTop: 10 }}>
+                <div className="sk" style={{ width: '70%' }} /><div className="sk" style={{ width: '90%' }} /><div className="sk" style={{ width: '55%' }} />
+            </div>
+        </div>
+    );
+}
+
 function Question({ q }: { q: OpenQuestion }) {
     const t = useT();
     const [val, setVal] = useState(q.answer ?? '');
+    const suggestion = suggestQuestionValue(q.question, q.proposedDefault);
     const dirty = val.trim() !== (q.answer ?? '');
     const component = q.kind === 'component';
     const save = () => void act('answerQuestion', { id: q.id, answer: val });
@@ -80,9 +102,9 @@ function Question({ q }: { q: OpenQuestion }) {
                 </div>
             ) : (
                 <div className="row" style={{ marginTop: 8 }}>
-                    <input className="input" placeholder={q.proposedDefault ? t('q.answerDefaultPh', { d: q.proposedDefault }) : t('q.answerPh')} dir="auto" value={val} onChange={e => setVal(e.target.value)}
+                    <input className="input" placeholder={suggestion ? t('q.answerDefaultPh', { d: suggestion }) : t('q.answerPh')} dir="auto" value={val} onChange={e => setVal(e.target.value)}
                         onKeyDown={e => { if (e.key === 'Enter' && dirty) { save(); } }} />
-                    {q.proposedDefault && !val && <button className="btn sm" onClick={() => setVal(q.proposedDefault ?? '')}>{t('q.useDefault')}</button>}
+                    {suggestion && !val && <button className="btn sm" onClick={() => setVal(suggestion)}>{t('q.useDefault')}</button>}
                     <button className="btn sm" disabled={!dirty} onClick={save}>{t('common.save')}</button>
                 </div>
             )}
@@ -227,6 +249,7 @@ export function OutlineView({ s }: { s: SessionView }) {
                     {analyzing && <button className="btn ghost sm" onClick={() => void act('cancel')}>{t('common.cancel')}</button>}
                 </div>
             </div>
+            {analyzing && <AnalyzingCard s={s} />}
             {/* A failed Re-analyze keeps the old outline: say why, here, instead of failing silently. */}
             {s.lastError && !analyzing && (
                 <div className="banner err small" style={{ marginBottom: 16 }}>

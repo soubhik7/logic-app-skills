@@ -9,7 +9,7 @@ import { useMemo, useState } from 'react';
 import type { SessionView } from '@shared/types';
 import { act } from '../api';
 import { cx } from '../util';
-import { collectTodoItems } from '@shared/fixAll';
+import { collectTodoItems, suggestQuestionValue } from '@shared/fixAll';
 import { useT, type Key } from '../i18n';
 import { JsonBlock } from './common';
 import { openWorkflowEditor } from '../ui';
@@ -96,17 +96,21 @@ function FixAll({ s, onOpen }: { s: SessionView; onOpen: (n: string) => void }) 
             {todos.map(x => (
                 <label key={x.placeholder} className="wfp-item fix-item">
                     <span className="strong small" dir="auto">{x.what}</span>
-                    <input className="input" dir="auto" value={tv[x.placeholder] ?? ''} placeholder={t('fix.valuePh')} onChange={e => setTv({ ...tv, [x.placeholder]: e.target.value })} />
+                    <input className="input" dir="auto" value={tv[x.placeholder] ?? ''} placeholder={x.suggestion ? t('fix.defaultPh', { v: x.suggestion }) : t('fix.valuePh')} onChange={e => setTv({ ...tv, [x.placeholder]: e.target.value })} />
+                    {x.suggestion && <button type="button" className="btn sm ghost fix-use" onClick={e => { e.preventDefault(); setTv({ ...tv, [x.placeholder]: x.suggestion! }); }}>{t('fix.useDefault')}</button>}
                     <Steps steps={x.steps} onOpen={onOpen} />
                 </label>
             ))}
-            {questions.map(q => (
-                <label key={q.id} className="wfp-item fix-item">
-                    <span className="strong small" dir="auto">{q.question}</span>
-                    <input className="input" dir="auto" value={qv[q.id] ?? ''} placeholder={q.proposedDefault ? t('fix.defaultPh', { v: q.proposedDefault }) : t('fix.answerPh')} onChange={e => setQv({ ...qv, [q.id]: e.target.value })} />
-                    {q.proposedDefault && <button type="button" className="btn sm ghost fix-use" onClick={e => { e.preventDefault(); setQv({ ...qv, [q.id]: q.proposedDefault! }); }}>{t('fix.useDefault')}</button>}
-                </label>
-            ))}
+            {questions.map(q => {
+                const sg = suggestQuestionValue(q.question, q.proposedDefault);
+                return (
+                    <label key={q.id} className="wfp-item fix-item">
+                        <span className="strong small" dir="auto">{q.question}</span>
+                        <input className="input" dir="auto" value={qv[q.id] ?? ''} placeholder={sg ? t('fix.defaultPh', { v: sg }) : t('fix.answerPh')} onChange={e => setQv({ ...qv, [q.id]: e.target.value })} />
+                        {sg && <button type="button" className="btn sm ghost fix-use" onClick={e => { e.preventDefault(); setQv({ ...qv, [q.id]: sg }); }}>{t('fix.useDefault')}</button>}
+                    </label>
+                );
+            })}
             <button type="button" className="btn primary fix-apply" disabled={!filled || !!s.busy} onClick={() => void apply()}><CheckCheck size={14} />{t('fix.apply', { n: filled })}</button>
         </div>
     );

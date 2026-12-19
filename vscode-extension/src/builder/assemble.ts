@@ -14,7 +14,7 @@
  * Pure logic (no vscode import).
  */
 import type { CatalogEntry, SkillsLibrary } from '../skills/skillsLibrary';
-import { type Json, type JsonObject, clone, collectStrings, isObject, isContainerType, walkActions, triggersOf } from './workflowModel';
+import { type Json, type JsonObject, ROOT, ancestorsOf, clone, collectStrings, isObject, isContainerType, walkActions, triggersOf } from './workflowModel';
 
 export interface Slot {
     /** Parameter name as the catalog gives it ("method", "variables[].name"). */
@@ -718,6 +718,60 @@ export function missingReferences(definition: JsonObject): Array<{ from: string;
                 if (variables.has(norm(ref)) || /<|\[/.test(ref)) { continue; }
                 const key = `v|${n}|${norm(ref)}`;
                 if (!seen.has(key)) { seen.add(key); out.push({ from: n, name: ref.replace(/''/g, "'"), what: 'variable' }); }
+            }
+        }
+    }
+    return out;
+}
+
+/** Functions that read another action's result (items() / iterationIndexes() name an enclosing loop instead). */
+const ORDER_FUNCS = /\b(body|outputs|actions|actionBody|actionOutputs|result)\s*\(\s*'((?:[^']|'')+)'\s*\)/g;
+
+/**
+ * Expressions that read an action which exists but is not on the reader's runAfter path: it is downstream
+ * of the reader or on a parallel branch, so its result may not be there when the reader runs (a usual
+ * model mistake when a step is written before its place in the workflow is known). Actions are compared
+ * where their containers meet: a reader inside a Scope may read anything that runs before the Scope, and
+ * an action may read one inside a container that finished before it. A container reading its own
+ * children (Until's condition, a Scope's result) and triggers are never reported. Pure; no AI call.
+ */
+export function outOfOrderReferences(definition: JsonObject): Array<{ from: string; name: string }> {
+    // norm name → raw name, container id and siblings; container id → the action that owns it.
+    const where = new Map<string, { name: string; cid: string; siblings: JsonObject; node: JsonObject }>();
+    walkActions(definition, (n, a, cid, siblings) => { if (!where.has(norm(n))) { where.set(norm(n), { name: n, cid, siblings, node: a }); } });
+    const ownerOf = (cid: string) => cid === ROOT ? undefined : where.get(norm(cid.split('#')[0]));
+    /** The action and every container around it, innermost first. */
+    const chain = (key: string) => {
+        const out: Array<{ name: string; cid: string; siblings: JsonObject }> = [];
+        for (let w = where.get(key); w && out.length < 40; w = ownerOf(w.cid)) { out.push(w); }
+        return out;
+    };
+    const anc = new Map<string, Set<string>>();
+    const ancestors = (cid: string, siblings: JsonObject, name: string) => {
+        const k = `${cid}|${name}`;
+        if (!anc.has(k)) { anc.set(k, ancestorsOf(siblings, name)); }
+        return anc.get(k)!;
+    };
+    const out: Array<{ from: string; name: string }> = [];
+    const seen = new Set<string>();
+    for (const [key, w] of where) {
+        const own = { ...w.node, actions: undefined, else: undefined, cases: undefined, default: undefined };
+        const reader = chain(key);
+        for (const s of collectStrings(own)) {
+            if (!s.includes('@') || isProtected(s) || s.includes('<TODO:')) { continue; }
+            for (const m of s.matchAll(ORDER_FUNCS)) {
+                const ref = norm(m[2]);
+                if (/<|\[/.test(ref) || !where.has(ref) || seen.has(`${key}|${ref}`)) { continue; }
+                const read = chain(ref);
+                // The first container both chains share, and the action of each chain in it.
+                let ok = true;
+                for (const z of reader) {
+                    const x = read.find(r => r.cid === z.cid);
+                    if (!x) { continue; }
+                    ok = x.name === z.name || ancestors(z.cid, z.siblings, z.name).has(x.name);
+                    break;
+                }
+                if (!ok) { seen.add(`${key}|${ref}`); out.push({ from: w.name, name: where.get(ref)!.name }); }
             }
         }
     }

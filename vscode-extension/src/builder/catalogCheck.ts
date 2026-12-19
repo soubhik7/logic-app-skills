@@ -3,14 +3,15 @@
  *  - each trigger / action against the catalog entry it was built from (operation identity,
  *    allowed values, required parameters, values copied from a reference project's sample);
  *  - expressions that name an action or variable the workflow does not have (Logic Apps rejects
- *    the workflow on save).
+ *    the workflow on save);
+ *  - expressions that read an action not on their runAfter path (REF-ORDER, a warning).
  * Every finding is a warning, except a missing action reference (an error Logic Apps raises too).
  * Pure logic (no vscode import).
  */
 import type { SkillsLibrary } from '../skills/skillsLibrary';
 import type { Issue } from './validate';
 import { type WorkflowDoc, isObject, triggersOf, walkActions, clone } from './workflowModel';
-import { checkAgainstEntry, entryForNode, missingReferences } from './assemble';
+import { checkAgainstEntry, entryForNode, missingReferences, outOfOrderReferences } from './assemble';
 
 /**
  * `steps`: accepted steps by node name → their catalog id (the entry they were built from).
@@ -34,6 +35,9 @@ export function catalogIssues(lib: SkillsLibrary | undefined, doc: WorkflowDoc, 
         issues.push(r.what === 'action'
             ? { severity: 'error', message: `'${r.from}' refers to action '${r.name}', which is not in the workflow — Logic Apps rejects it on save`, target: r.from, rule: 'REF-ACTION' }
             : { severity: 'warning', message: `'${r.from}' reads variable '${r.name}', which no Initialize variable action creates`, target: r.from, rule: 'REF-VARIABLE' });
+    }
+    for (const r of outOfOrderReferences(def).slice(0, 25)) {
+        issues.push({ severity: 'warning', message: `'${r.from}' reads '${r.name}', which is not on its runAfter path (it runs later or on a parallel branch) — its result may not be there yet`, target: r.from, rule: 'REF-ORDER' });
     }
     return issues;
 }

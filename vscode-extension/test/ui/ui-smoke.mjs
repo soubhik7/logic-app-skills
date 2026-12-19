@@ -669,9 +669,10 @@ try {
         expect(await js(`document.querySelector('.settings-nav .nav-item.on')?.textContent.includes(${JSON.stringify(tab)})`), `settings tab ${tab} active`);
         await layoutChecks();
     }
-    // Build controls: six switches; a click flips strict values on
+    // Build controls: eight switches; a click flips strict values on
     await click('.settings-nav .nav-item', 'Build controls');
-    expect(await js(`document.querySelectorAll('.settings-body [role=switch]').length`) === 6, 'build controls: six switches');
+    expect(await js(`document.querySelectorAll('.settings-body [role=switch]').length`) === 8, 'build controls: eight switches');
+    expect((await text()).includes('Correct a step once') && (await text()).includes('Stop for review'), 'build controls: full auto switches shown');
     expect((await text()).includes('Strict values') && (await text()).includes('Values by fact reference'), 'build controls: strict and fact-reference switches shown');
     const strictOn = () => js(`[...document.querySelectorAll('.settings-body .toggle')].find(l => l.textContent.includes('Strict values'))?.querySelector('[role=switch]')?.getAttribute('aria-checked')`);
     expect(await strictOn() === 'false', 'strict values starts off');

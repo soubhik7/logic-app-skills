@@ -411,7 +411,7 @@ test('project guidelines: a workspace page is read, PII-redacted, cited beside t
 
 test('Settings → Build controls: the switches show the VS Code settings and write them; unknown keys are refused', async () => {
     let s = await api('init') as SessionView;
-    assert.deepEqual(s.buildControls, { slimPrompt: true, repairFindings: true, ruleSteps: true, chooseEntryByRule: true, factReferences: false, strictValues: false }, 'package.json defaults');
+    assert.deepEqual(s.buildControls, { slimPrompt: true, repairFindings: true, ruleSteps: true, chooseEntryByRule: true, factReferences: false, strictValues: false, autoFix: true, autoReview: false }, 'package.json defaults');
     s = await api('buildSetting', { key: 'strictValues', value: true }) as SessionView;
     assert.equal(s.buildControls.strictValues, true);
     assert.equal(__test.config.get('build.strictValues'), true);

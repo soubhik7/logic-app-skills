@@ -15,7 +15,9 @@ import { BuilderSession, newSessionData, newId, safeFolderName, LONG_ANSWER_CHAR
 import { ObservationRecorder } from './learning/recorder';
 import { validateWorkflow, type Issue } from './builder/validate';
 import { catalogIssues } from './builder/catalogCheck';
-import { buildReport } from './builder/report';
+import { buildReport, VERIFIED } from './builder/report';
+import { factIssues } from './builder/factCheck';
+import { factIndex } from './builder/valueControl';
 import { archiveLiveVersion, liveVersion, planPaths, projectConfigFiles, writeProject, writeReport, WorkflowExistsError, type ProjectConfigFile, type WritePlan } from './builder/projectWriter';
 import { applyConfigChanges, describeConfigChanges, planConfigChanges, type ConfigChange } from './builder/configMerge';
 import { readDocumentInput, supportedExtensions, type DocumentInput, type PendingImage } from './docs/documentReader';
@@ -61,6 +63,8 @@ const BUILD_CONTROL_KEYS: Record<keyof BuildControlsView, string> = {
     chooseEntryByRule: 'build.chooseEntryByRule',
     factReferences: 'build.factReferences',
     strictValues: 'build.strictValues',
+    autoFix: 'build.autoFix',
+    autoReview: 'build.autoReview',
 };
 
 /** Workflows outlined at the same time in staged analysis (pass 2); small, to stay under provider rate limits. */
@@ -375,7 +379,9 @@ export class BuilderController implements vscode.Disposable {
             // Catalog conformance and references to actions / variables the workflow does not have.
             const steps = Object.fromEntries(d.steps.map(s => [s.name, s.catalogId]));
             const extra = catalogIssues(this.lib, d.workflow, steps).filter(i => !base.some(b => b.target === i.target && b.message === i.message));
-            return [...base, ...extra];
+            // Values that contradict a verified LLD fact for the step they were built for (FACT-CONFLICT).
+            const facts = factIssues(d.workflow, d.steps, factIndex(d.analysis?.facts, d.settings.workflowName).values());
+            return [...base, ...extra, ...facts];
         }, 'checks');
     }
 
@@ -1281,7 +1287,8 @@ export class BuilderController implements vscode.Disposable {
         // The confirmations step by step asks for, asked once for the whole run.
         const s = this.session;
         const open = (a.openQuestions ?? []).filter(q => !q.answer && !q.sampleDocId && (q.severity === 'BLOCKER' || q.kind === 'component' || q.kind === 'workflow'));
-        const unsaved = s.hasBuild && !s.data.saved && (s.data.steps.length > 0 || !!triggerName(s.data.workflow));
+        const resumes = !!this.reviewStop && this.reviewStop.workflow === s.outline?.name && list.some(i => a.workflows[i].name === this.reviewStop!.workflow);
+        const unsaved = !resumes && s.hasBuild && !s.data.saved && (s.data.steps.length > 0 || !!triggerName(s.data.workflow));
         if (open.length || unsaved) {
             const lines = [
                 open.length ? `${open.length} question${open.length === 1 ? ' is' : 's are'} unanswered — those parts become <TODO:…> values.` : '',
@@ -1304,6 +1311,9 @@ export class BuilderController implements vscode.Disposable {
         if (!a || list.some(i => !a.workflows[i])) { throw new Error('The outline changed — analyze again'); }
         const cts = new vscode.CancellationTokenSource();
         this.autoCts = cts;
+        // A workflow stopped for review is continued first (it is the one on the canvas).
+        const stopped = this.reviewStop ? list.findIndex(i => a.workflows[i].name === this.reviewStop!.workflow) : -1;
+        if (stopped > 0) { list = [list[stopped], ...list.filter((_, k) => k !== stopped)]; }
         const run: AutoRunView = { running: true, total: list.length, index: 0, step: 0, results: [], startedAt: Date.now() };
         this.autoRun = run;
         this.lastError = undefined;
@@ -1319,9 +1329,16 @@ export class BuilderController implements vscode.Disposable {
                 // Several workflows: each is saved under its own outline name (not the previous one's
                 // "-v2"). One workflow keeps a name the engineer chose, as Start building does.
                 // The previous workflow (saved and judged) stays reachable from the workflow switcher.
-                if (s.hasBuild) { this.shelveCanvas(); }
-                if (list.length > 1) { s.data.settings.workflowName = ''; }
-                this.usage.run('start', `Full auto: start ${w.name}`, () => s.startBuilding(this.lib, idx));
+                // After a stop for review the workflow on the canvas is continued, not started again.
+                const resume = this.reviewStop?.workflow === w.name && s.hasBuild && !s.data.saved && s.outline?.name === w.name;
+                this.reviewStop = undefined;
+                if (resume) {
+                    this.output.appendLine(`[auto] ${w.name}: continuing the workflow on the canvas after the review stop`);
+                } else {
+                    if (s.hasBuild) { this.shelveCanvas(); }
+                    if (list.length > 1) { s.data.settings.workflowName = ''; }
+                    this.usage.run('start', `Full auto: start ${w.name}`, () => s.startBuilding(this.lib, idx));
+                }
                 const profile = s.effectiveProfile();
                 const result: AutoRunView['results'][number] = { workflow: w.name, profile, steps: 0, todos: 0, errors: 0 };
                 run.results.push(result);
@@ -1332,6 +1349,8 @@ export class BuilderController implements vscode.Disposable {
                 const stop = await this.autoSteps(w, run, cts.token);
                 result.steps = s.data.steps.length;
                 result.todos = s.data.steps.reduce((k, x) => k + x.todos.length, 0);
+                result.unverified = s.data.steps.filter(x => !x.tier || !VERIFIED.has(x.tier)).length;
+                result.skipped = (s.outline?.steps ?? []).filter(x => x.status === 'skipped').length;
                 if (stop) {
                     result.stopped = stop;
                     run.stoppedReason = stop === 'Stopped' ? 'Stopped' : `${w.name}: ${stop}`;
@@ -1352,7 +1371,7 @@ export class BuilderController implements vscode.Disposable {
                 const root = this.workspaceRoot() ?? '';
                 result.saved = path.relative(root, saved.workflowPath);
                 result.report = path.relative(root, saved.reportPath);
-                this.output.appendLine(`[auto] ${w.name} saved to ${result.saved} — ${result.steps} step(s), ${result.todos} TODO(s), ${result.errors} error(s)`);
+                this.output.appendLine(`[auto] ${w.name} saved to ${result.saved} — ${result.steps} step(s), ${result.todos} TODO(s), ${result.errors} error(s), ${result.unverified} not on a verified catalog entry, ${result.skipped} outline item(s) skipped`);
                 if (cts.token.isCancellationRequested) { run.stoppedReason = 'Stopped'; }
             }
         } catch (e) {
@@ -1413,7 +1432,20 @@ export class BuilderController implements vscode.Disposable {
     }
 
     /** Warnings that mean a planned item does not fit the workflow as it is now (it is then recommended on its own). */
-    private static readonly PLAN_MISFIT = /does not exist|is not in |No valid sibling|already exists|Replaces the current trigger|not in the skills catalog|replaced by a TODO|written as a TODO/;
+    private static readonly PLAN_MISFIT = /does not exist|is not in |No valid sibling|already exists|Replaces the current trigger|not in the skills catalog|replaced by a TODO|written as a TODO|\(REF-ORDER\)|\(FACT-CONFLICT\)/;
+    /** Check findings full auto asks the AI to correct once (build.autoFix): a read out of order, a value that contradicts an LLD fact. */
+    private static readonly AUTO_FIX = /\((?:REF-ORDER|FACT-CONFLICT)\)/;
+
+    /** Why a recommendation should be looked at by a person before it is accepted (build.autoReview), or undefined. */
+    private static reviewReason(r: Recommendation): string | undefined {
+        if (!r.grounded) { return 'it is not built on a catalog entry'; }
+        if (!r.tier || !VERIFIED.has(r.tier)) { return `it is built on a ${r.tier ?? 'not verified'} catalog entry (never seen in a real project)`; }
+        const f = r.warnings.find(w => BuilderController.AUTO_FIX.test(w));
+        return f ? f : undefined;
+    }
+
+    /** Set when full auto stopped for review: the next run continues that workflow from the canvas instead of starting it again. */
+    private reviewStop: { workflow: string } | undefined;
 
     /**
      * The next planned item, checked against the workflow as it is now and accepted when it fits.
@@ -1431,7 +1463,8 @@ export class BuilderController implements vscode.Disposable {
         }
         const dropped: string[] = [];
         const recs = this.session.normalizeRecommendations(lib, [item], newId('p'), { ...p.extras, dropped });
-        const misfit = recs[0]?.warnings.find(x => BuilderController.PLAN_MISFIT.test(x));
+        const misfit = recs[0]?.warnings.find(x => BuilderController.PLAN_MISFIT.test(x))
+            ?? (recs[0] && this.buildControls().autoReview ? BuilderController.reviewReason(recs[0]) : undefined);
         if (recs.length !== 1 || misfit) {
             this.output.appendLine(`[auto] plan-first: ${item.stepRef} ${misfit ? `does not fit (${misfit})` : dropped[0] ?? 'could not be built'} — continuing step by step`);
             this.plannedSteps = undefined;
@@ -1485,6 +1518,34 @@ export class BuilderController implements vscode.Disposable {
                     this.changed();
                     continue;
                 }
+                // One correction request (build.autoFix) when the primary reads an action out of order or
+                // contradicts an LLD fact: only the findings are added, on the same (slim) prompt.
+                let rec = pending.recommendations[0];
+                const fix = rec.warnings.filter(x => BuilderController.AUTO_FIX.test(x));
+                if (fix.length && this.buildControls().autoFix) {
+                    this.output.appendLine(`[auto] ${rec.name}: ${fix.length} check finding(s) — asking once for a correction`);
+                    await this.recommend(fix.map(x => `- ${x}`).join('\n'), { autoFix: true });
+                    if (token.isCancellationRequested) { return 'Stopped'; }
+                    const again = this.session.data.pending;
+                    const better = !this.lastError && again && !again.done && again.recommendations[0]
+                        && (again.recommendations[0].stepRef ?? '') === (rec.stepRef ?? '')
+                        && again.recommendations[0].warnings.filter(x => BuilderController.AUTO_FIX.test(x)).length < fix.length;
+                    if (better) {
+                        rec = again!.recommendations[0];
+                        this.output.appendLine(`[auto] ${rec.name}: corrected — ${rec.warnings.filter(x => BuilderController.AUTO_FIX.test(x)).length} finding(s) left`);
+                    } else {
+                        // Not better (or failed): the first answer stays, with its findings as warnings.
+                        this.output.appendLine(`[auto] ${rec.name}: the correction did not remove the findings${this.lastError ? ` (${this.lastError})` : ''} — keeping the first answer`);
+                        this.lastError = undefined;
+                        this.session.setPending(pending);
+                    }
+                }
+                // build.autoReview: a step a person should see first is left on the canvas and the run stops.
+                const why = this.buildControls().autoReview ? BuilderController.reviewReason(rec) : undefined;
+                if (why) {
+                    this.reviewStop = { workflow: w.name };
+                    return `stopped for review at "${rec.name}" because ${why} — accept, refine or skip it, then build the rest automatically`;
+                }
                 // The primary recommendation, as Accept would take it — but no grade or learning
                 // signal: nobody chose it.
                 this.session.accept(0);
@@ -1509,7 +1570,7 @@ export class BuilderController implements vscode.Disposable {
      * `opts.plan` (full auto, plan-first) it asks for those outline items in one request instead and
      * keeps the answers in `plannedSteps` — nothing is shown or accepted here.
      */
-    public async recommend(feedback?: string, opts: { plan?: OutlineStep[] } = {}): Promise<Recommendation[] | undefined> {
+    public async recommend(feedback?: string, opts: { plan?: OutlineStep[]; autoFix?: boolean } = {}): Promise<Recommendation[] | undefined> {
         const d = this.session.data;
         if (d.phase !== 'build') { throw new Error('Start building a workflow first'); }
         // A pending proposal from the Copilot agent is answered with the feedback instead.
@@ -1520,8 +1581,9 @@ export class BuilderController implements vscode.Disposable {
             return undefined;
         }
         const { lib, client } = await this.requireReady();
-        if (feedback && d.pending?.source === 'builder' && d.pending.recommendations[0]) { this.grade(d.pending.recommendations[0], 'refined'); }
-        if (feedback && d.pending?.source === 'builder' && d.pending.recommendations[0] && this.learning.recording) {
+        // A full auto correction (autoFix) is the tool's own request: no grade, no learning signal.
+        if (feedback && !opts.autoFix && d.pending?.source === 'builder' && d.pending.recommendations[0]) { this.grade(d.pending.recommendations[0], 'refined'); }
+        if (feedback && !opts.autoFix && d.pending?.source === 'builder' && d.pending.recommendations[0] && this.learning.recording) {
             this.learning.recorder.decision('refined', d.pending.recommendations[0], { note: feedback });
         }
         const next = nextPendingStep(this.session.outline);
@@ -1586,15 +1648,17 @@ export class BuilderController implements vscode.Disposable {
                     ? summarizeWorkflow(wf.doc, this.fullActions(feedback, plan ? plan[0].id : next?.id))
                     : { json: wf.json, summarized: [] };
                 const slotMode = this.config().get<boolean>('build.catalogAssembly', true);
+                // A correction keeps the slim prompt and the chosen entry; only an engineer's Refine widens them.
+                const refine = opts.autoFix ? undefined : feedback;
                 // Value control: fact references in the answer and strict values (both off unless switched on).
                 const valueControl = this.valueControl();
                 // Slim tier (T-1): a plain step is sent without the catalog id list and with the situational rules
                 // left out; when the answer does not stay within the candidates, the full prompt is sent instead.
                 const tier = tierPolicy(modelTier(client.modelId));
                 if (tier.hint && !this.tierHinted.has(client.modelId)) { this.tierHinted.add(client.modelId); this.output.appendLine(`[ai] ${client.label}: ${tier.hint}`); }
-                const slimWanted = tier.slim && this.config().get<boolean>('tokens.slimPrompt', true) && isPlainStep(lib, this.session.outline, { plan: !!plan, feedback });
+                const slimWanted = tier.slim && this.config().get<boolean>('tokens.slimPrompt', true) && isPlainStep(lib, this.session.outline, { plan: !!plan, feedback: refine });
                 const buildFor = (slim: boolean, narrow = true) => this.usage.within(activity, () => {
-                    const ids = plan ? this.session.planCandidateIds(lib, plan) : this.session.candidateIds(lib, feedback, valueControl.choose && narrow);
+                    const ids = plan ? this.session.planCandidateIds(lib, plan) : this.session.candidateIds(lib, refine, valueControl.choose && narrow);
                     const budget = Math.min(client.budgetChars, this.config().get<number>('maxDocumentChars', 120000) + 90000);
                     return {
                         candidateIds: ids,
@@ -1614,6 +1678,7 @@ export class BuilderController implements vscode.Disposable {
                             openQuestions: safeQuestions,
                             decisions: safeDecisions,
                             feedback: safeFeedback,
+                            ...(opts.autoFix ? { autoFix: true } : {}),
                             candidateIds: ids,
                             budgetChars: budget,
                             language: languageName(this.uiLanguage()),
@@ -1637,7 +1702,7 @@ export class BuilderController implements vscode.Disposable {
                         }),
                     };
                 });
-                const chosen = !plan && valueControl.choose ? this.session.chosenCandidate(lib, feedback) : undefined;
+                const chosen = !plan && valueControl.choose ? this.session.chosenCandidate(lib, refine) : undefined;
                 if (chosen) { this.output.appendLine(`[recommend] ${label}: the tool chose ${chosen.id} — ${chosen.reason} (Refine shows every candidate)`); }
                 let slim = slimWanted;
                 let { prompt, candidateIds } = buildFor(slim);
@@ -1720,6 +1785,8 @@ export class BuilderController implements vscode.Disposable {
             chooseEntryByRule: c.get<boolean>('build.chooseEntryByRule', true) !== false,
             factReferences: c.get<boolean>('build.factReferences', false) === true,
             strictValues: c.get<boolean>('build.strictValues', false) === true,
+            autoFix: c.get<boolean>('build.autoFix', true) !== false,
+            autoReview: c.get<boolean>('build.autoReview', false) === true,
         };
     }
 

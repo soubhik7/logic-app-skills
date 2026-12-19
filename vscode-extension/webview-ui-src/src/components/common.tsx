@@ -196,6 +196,8 @@ export function AutoRunCard({ s }: { s: SessionView }) {
                                 {x.profile && <span className="pill">{t('auto.profile', { p: x.profile })}</span>}
                                 <span className="muted">{t('auto.counts', { steps: x.steps, todos: x.todos })}</span>
                                 {x.errors > 0 && <span className="pill err">{t('auto.errors', { n: x.errors })}</span>}
+                                {!!x.unverified && <span className="pill warn" title={t('auto.unverifiedTitle')}>{t('auto.unverified', { n: x.unverified })}</span>}
+                                {!!x.skipped && <span className="pill warn" title={t('auto.skippedTitle')}>{t('auto.skipped', { n: x.skipped })}</span>}
                                 {x.saved && <button className="btn sm ghost" onClick={() => void act('openFile', { path: x.saved })} title={x.saved}><WfIcon size={12} />{t('saved.openWf')}</button>}
                                 {x.report && <button className="btn sm ghost" onClick={() => void act('openFile', { path: x.report })} title={x.report}><FileText size={12} />{t('saved.openReport')}</button>}
                                 {(() => {

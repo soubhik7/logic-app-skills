@@ -14,7 +14,7 @@ import * as assert from 'node:assert/strict';
 import * as fs from 'fs';
 import * as path from 'path';
 import { lib } from './helpers';
-import { assemblyPlan, entryForNode, checkAgainstEntry, missingReferences } from '../src/builder/assemble';
+import { assemblyPlan, entryForNode, checkAgainstEntry, missingReferences, outOfOrderReferences } from '../src/builder/assemble';
 import { BuilderSession, newSessionData } from '../src/builder/session';
 import { buildRecommendPrompt, parseAnalysis, type RecommendContext } from '../src/ai/prompts';
 import { promptText } from '../src/ai/prompt';
@@ -23,11 +23,11 @@ import { triggersOf, walkActions, isObject } from '../src/builder/workflowModel'
 
 const GOLDEN = path.resolve(process.cwd(), '..', 'integration-skills', 'evals', 'golden');
 
-interface Counts { nodes: number; mapped: number; assemblable: number; findings: number; unknownTypes: number; missingRefs: number }
+interface Counts { nodes: number; mapped: number; assemblable: number; findings: number; unknownTypes: number; missingRefs: number; orderRefs: number }
 
 function measureCase(id: string): Counts {
     const l = lib();
-    const c: Counts = { nodes: 0, mapped: 0, assemblable: 0, findings: 0, unknownTypes: 0, missingRefs: 0 };
+    const c: Counts = { nodes: 0, mapped: 0, assemblable: 0, findings: 0, unknownTypes: 0, missingRefs: 0, orderRefs: 0 };
     const expected = path.join(GOLDEN, id, 'expected');
     for (const dir of fs.readdirSync(expected, { withFileTypes: true }).filter(d => d.isDirectory())) {
         const file = path.join(expected, dir.name, 'workflow.json');
@@ -44,6 +44,7 @@ function measureCase(id: string): Counts {
         for (const t of Object.values(triggersOf(doc.definition))) { if (isObject(t)) { visit('trigger', t); } }
         walkActions(doc.definition, (_n, a) => visit('action', a));
         c.missingRefs += missingReferences(doc.definition).length;
+        c.orderRefs += outOfOrderReferences(doc.definition).length;
         c.unknownTypes += validateWorkflow(doc, l.registry).filter(i => i.severity === 'error' && /unknown (action|trigger)? ?type|unknown type/.test(i.message)).length;
     }
     return c;
@@ -62,7 +63,7 @@ test('eval: every case with a floor is still in evals/golden', () => {
 });
 
 for (const id of CASES) {
-    test(`eval: golden ${id} — catalog mapping and assemblability do not regress; no unknown types or dangling references`, () => {
+    test(`eval: golden ${id} — catalog mapping and assemblability do not regress; no unknown types, dangling or out-of-order references`, () => {
         const c = measureCase(id);
         if (process.env.EVAL_REPORT) { console.log(`EVAL ${id} ${JSON.stringify(c)}`); }
         assert.ok(c.nodes > 0, 'the case has workflows');
@@ -71,6 +72,7 @@ for (const id of CASES) {
         assert.ok(c.assemblable >= floor.assemblable, `assemblable: ${c.assemblable} < ${floor.assemblable}`);
         assert.equal(c.unknownTypes, 0, 'no unknown action / trigger types in the golden builds');
         assert.equal(c.missingRefs, 0, 'no dangling action / variable references in the golden builds');
+        assert.equal(c.orderRefs, 0, 'no expression reads an action that is not on its runAfter path (REF-ORDER)');
     });
 }
 

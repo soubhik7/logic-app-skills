@@ -379,6 +379,16 @@
           "default": true,
           "markdownDescription": "**Fix a recommendation's own mistakes once.** When a recommended step has an expression that cannot parse, or refers to an action or variable the workflow does not have, one small request (only that step and its findings, to the routine model when one is set) asks for a corrected definition. It is used only when it keeps the step's type and operation and has fewer findings; otherwise the findings stay as warnings. At most 2 such requests per recommendation request."
         },
+        "logicAppBuilder.build.autoFix": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "**Full auto: correct a step once.** When the primary recommendation reads an action that would not run before it (`REF-ORDER`) or has a value that contradicts a verified LLD fact for that step (`FACT-CONFLICT`), full auto build asks once more with only those findings added, on the same prompt tier and with one recommendation. The new answer is used only when it is for the same outline item and has fewer such findings; otherwise the first one is kept, with its warnings. Off = the first answer is accepted with its warnings."
+        },
+        "logicAppBuilder.build.autoReview": {
+          "type": "boolean",
+          "default": false,
+          "markdownDescription": "**Full auto: stop for review.** Full auto build stops before accepting a step that is not built on a `verifiedInRepo` or `coreWdl` catalog entry, or that still reads out of order or contradicts an LLD fact after the correction. The step stays on the canvas: accept, refine or skip it, then *Build the remaining automatically* continues the same workflow from there. Off = full auto accepts every primary recommendation and lists these steps in the run summary and the report."
+        },
         "logicAppBuilder.build.chooseEntryByRule": {
           "type": "boolean",
           "default": true,
@@ -392,7 +402,7 @@
         "logicAppBuilder.build.strictValues": {
           "type": "boolean",
           "default": false,
-          "markdownDescription": "**Strict values.** A value no source has (not in the LLD, the answers, the facts, the catalog or the workflow), an unverified LLD fact, and an expression that still refers to an action or variable that does not exist after the automatic correction are replaced by `<TODO:…>` instead of being shown as a warning, so an invented value never reaches the workflow. Full auto build then recommends such a step on its own, for you to review. Off = these stay in the step, with a warning."
+          "markdownDescription": "**Strict values.** A value no source has (not in the LLD, the answers, the facts, the catalog or the workflow), an unverified LLD fact, and an expression that still refers to an action or variable that does not exist after the automatic correction are replaced by `<TODO:…>` instead of being shown as a warning, so an invented value never reaches the workflow. Full auto build does not stop for them: a step from a batch plan is asked for again on its own, and the TODO stays in the workflow, counted in the run summary and listed in the report for Gate B. Off = these stay in the step, with a warning."
         },
         "logicAppBuilder.build.ruleSteps": {
           "type": "boolean",

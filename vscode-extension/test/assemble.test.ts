@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import * as assert from 'node:assert/strict';
 import { lib } from './helpers';
 import {
-    assemblyPlan, assemble, applyInvariants, checkAgainstEntry, entryForNode, missingReferences, unsupportedLiterals,
+    assemblyPlan, assemble, applyInvariants, checkAgainstEntry, entryForNode, missingReferences, outOfOrderReferences, unsupportedLiterals,
     slotEntryForPrompt, leafPaths, type AssemblyPlan,
 } from '../src/builder/assemble';
 import { catalogIssues } from '../src/builder/catalogCheck';
@@ -170,6 +170,32 @@ test('missingReferences: unknown actions and variables, placeholders and existin
     assert.deepEqual(m.map(x => `${x.what}:${x.name}`).sort(), ['action:Parse_Order', 'variable:Missing_Var']);
     const issues = catalogIssues(undefined, { definition: def, kind: 'Stateful' });
     assert.ok(issues.some(i => i.severity === 'error' && i.rule === 'REF-ACTION'));
+});
+
+test('outOfOrderReferences: reads of later or parallel actions are reported, upstream and enclosing ones are not', () => {
+    const def: any = {
+        triggers: { manual: { type: 'Request', kind: 'Http' } },
+        actions: {
+            Get: { type: 'Http', inputs: { method: 'GET', uri: "@appsetting('U')" } },
+            Early: { type: 'Compose', inputs: "@body('Late')", runAfter: { Get: ['SUCCEEDED'] } },
+            Side: { type: 'Compose', inputs: "@body('Get')", runAfter: { Get: ['SUCCEEDED'] } },
+            Late: { type: 'Compose', inputs: "@{body('Get')} @{triggerBody()}", runAfter: { Early: ['SUCCEEDED'] } },
+            Peer: { type: 'Compose', inputs: "@outputs('Side')", runAfter: { Get: ['SUCCEEDED'] } },
+            Try: {
+                type: 'Scope', runAfter: { Late: ['SUCCEEDED'] },
+                actions: {
+                    Loop: { type: 'Foreach', foreach: "@body('Get')", actions: { Each: { type: 'Compose', inputs: "@{items('Loop')} @{body('Late')} @{body('Try')}" } } },
+                },
+            },
+            Catch: { type: 'Scope', runAfter: { Try: ['FAILED'] }, actions: { Log: { type: 'Compose', inputs: "@{result('Try')} @{body('Each')}" } } },
+            Wait: { type: 'Until', expression: "@equals(body('Poll'), 'done')", limit: { count: 5, timeout: 'PT1H' }, runAfter: { Catch: ['SUCCEEDED'] }, actions: { Poll: { type: 'Compose', inputs: 'x' } } },
+        },
+    };
+    const r = outOfOrderReferences(def).map(x => `${x.from}>${x.name}`).sort();
+    // Early reads Late (downstream); Peer reads Side (parallel branch). Each inside Try reads its own Scope: enclosing, fine.
+    assert.deepEqual(r, ['Early>Late', 'Peer>Side']);
+    const issues = catalogIssues(undefined, { definition: def, kind: 'Stateful' }).filter(i => i.rule === 'REF-ORDER');
+    assert.deepEqual(issues.map(i => [i.severity, i.target]).sort(), [['warning', 'Early'], ['warning', 'Peer']]);
 });
 
 test('unsupportedLiterals: names and endpoints no source has are reported', () => {

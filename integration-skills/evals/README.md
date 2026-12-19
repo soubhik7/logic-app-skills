@@ -20,6 +20,17 @@ Cases start as `baseline-unreviewed`: the expected output is the build as it was
 After an intentional change run `tools/eval/Invoke-SkillsEval.ps1 -UpdateBaseline`, read the diff of `baseline.json` in the pull request
 and justify every number that got worse.
 
+## Measuring the VS Code extension's build
+
+The baseline above measures the PowerShell build path. The extension's own accuracy is measured the same way, per golden case:
+
+1. In an empty workspace, open the Logic App Builder, add `golden/<id>/input/lld.md` (and any sample documents the case lists), answer the questions from `input/answers.json` if there is one, and run **Analyze**, then **Full auto build** (Settings → Build controls as you want them measured; note the model).
+2. Compare the saved project with the expected one:
+   `pwsh -NoProfile -File tools/eval/Compare-WorkflowStructure.ps1 -Expected evals/golden/<id>/expected -Actual <workspace>/src/<project>`
+3. Count invented literals: `pwsh -NoProfile -File skills/governance-grounding/scripts/Test-LiteralProvenance.ps1 -Project <workspace>/src/<project> -Lld evals/golden/<id>/input/lld.md`, and read the run summary (TODOs, errors, steps to check first, skipped items) and `GENERATION-REPORT-<workflow>.md`.
+
+The numbers mean accuracy only for cases whose `reviewStatus` is `reviewed` (a person confirmed the expected output); against an unreviewed case they show agreement with an earlier build.
+
 ## Not measured yet
 - **Extraction** (an agent turning real LLD text into readiness findings): needs an agent run; the mutation test covers the
   fact catalogue and question generation only.

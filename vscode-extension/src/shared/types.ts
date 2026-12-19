@@ -49,7 +49,11 @@ export interface AutoRunView {
     /** Steps accepted in the current workflow. */
     step: number;
     /** One row per workflow started: saved = workspace-relative workflow.json; stopped = why it was not finished. */
-    results: Array<{ workflow: string; profile?: string; steps: number; todos: number; errors: number; warnings?: number; saved?: string; report?: string; stopped?: string }>;
+    /**
+     * unverified = accepted steps not built on a verifiedInRepo / coreWdl catalog entry (the report's UNVERIFIED
+     * list: what a person checks first at Gate B); skipped = outline items left out because no catalog entry fits.
+     */
+    results: Array<{ workflow: string; profile?: string; steps: number; todos: number; errors: number; warnings?: number; unverified?: number; skipped?: number; saved?: string; report?: string; stopped?: string }>;
     startedAt: number;
     endedAt?: number;
     stoppedReason?: string;
@@ -693,6 +697,10 @@ export interface BuildControlsView {
     chooseEntryByRule: boolean;
     factReferences: boolean;
     strictValues: boolean;
+    /** Full auto: one correction request when a step reads out of order or contradicts an LLD fact (build.autoFix). */
+    autoFix: boolean;
+    /** Full auto: stop before a step that is not on a verified catalog entry or still has such a finding (build.autoReview). */
+    autoReview: boolean;
 }
 
 export interface SessionView {

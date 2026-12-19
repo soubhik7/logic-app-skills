@@ -176,3 +176,19 @@ test('recommendation checks: bad anchors are reported, a parallel Response and a
     assert.equal(recs[1].placement, undefined);
     assert.ok(recs[1].warnings.some(w => /not in Try/.test(w)) && recs[1].warnings.some(w => /appended in sequence/.test(w)));
 });
+
+test('recommendation checks: reading an action that would not run before the step is flagged (REF-ORDER)', () => {
+    const s = new BuilderSession(newSessionData('LogicApp'));
+    s.addDocument('lld.md', LLD, undefined, []);
+    s.setAnalysis(parseAnalysis(analysis(), lib(), 'm'));
+    s.startBuilding(lib(), 0);
+    accept(s, { kind: 'action', name: 'Get_Order', definition: { type: 'Compose', inputs: 1 } });
+    accept(s, { kind: 'action', name: 'Map_Order', definition: { type: 'Compose', inputs: "@outputs('Get_Order')" } });
+    const raw = parseRecommendations({ recommendations: [
+        { kind: 'action', name: 'Send_Order', placement: { mode: 'parallel', with: ['Map_Order'] }, definition: { type: 'Compose', inputs: "@outputs('Map_Order')" } },
+        { kind: 'action', name: 'Log_Order', definition: { type: 'Compose', inputs: "@outputs('Map_Order')" } },
+    ] }).items;
+    const recs = s.normalizeRecommendations(lib(), raw, 'r');
+    assert.ok(recs[0].warnings.some(w => /Reads "Map_Order".*\(REF-ORDER\)/.test(w)), recs[0].warnings.join(' | '));
+    assert.ok(!recs[1].warnings.some(w => /REF-ORDER/.test(w)), 'appended after Map_Order: nothing to report');
+});

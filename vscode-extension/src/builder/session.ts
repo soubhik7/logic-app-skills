@@ -20,7 +20,8 @@ import { PlaceholderVault, ANY_PLACEHOLDER } from '../security/vault';
 import { type RawRecommendation, placementHint, pickGuidelines, GUIDELINE_BUDGET } from '../ai/prompts';
 import { splitSections, type ContextDoc, type DocSection } from '../ai/lldContext';
 import { routeSkills, type RoutedSkill } from '../ai/skillRouter';
-import { assemblyPlan, assemble, applyInvariants, checkAgainstEntry, unsupportedLiterals, leafPaths, getAt, type AssemblyPlan } from './assemble';
+import { factFindings, factsForStep } from './factCheck';
+import { assemblyPlan, assemble, applyInvariants, checkAgainstEntry, unsupportedLiterals, leafPaths, getAt, outOfOrderReferences, type AssemblyPlan } from './assemble';
 import {
     type JsonObject, type WorkflowDoc, type Placement, ROOT, clone, emptyWorkflow, listContainers, insertAction, updateAction, removeAction, moveAction,
     setTrigger, removeTrigger, triggerName, findAction, defaultCursor, sanitizeName, uniqueName, isContainerType, isObject,
@@ -858,6 +859,10 @@ export class BuilderSession {
                     }
                 }
             }
+            // FACT-CONFLICT: a literal that contradicts the verified LLD fact for this step's parameter.
+            for (const f of factFindings(definition, factsForStep(factIndex(this.data.analysis?.facts, this.data.settings.workflowName).values(), r.kind, r.stepRef))) {
+                if (f.kind === 'conflict' && !warnings.includes(f.message)) { warnings.push(f.message); }
+            }
             const text = JSON.stringify(definition);
             if (text.includes('[PII:')) { warnings.push('Contains a redacted [PII:…] placeholder — replace it with an app setting (LBO-12)'); }
             if (/\[(?:SECRET|CONFIDENTIAL|HIDDEN):/.test(text) && ANY_PLACEHOLDER.test(text)) { warnings.push('Contains a protected [SECRET / CONFIDENTIAL / HIDDEN:…] placeholder — the real value never left this machine; use an app setting (secrets as Key Vault references) instead'); }
@@ -942,6 +947,10 @@ export class BuilderSession {
                             const was = findAction(def, n)?.action.runAfter;
                             const now = findAction(probe.definition, n)?.action.runAfter;
                             if (JSON.stringify(was ?? {}) !== JSON.stringify(now ?? {})) { previewWiring[n] = (now ?? {}) as Record<string, string[]>; }
+                        }
+                        // REF-ORDER: an action it reads that would not run before it at this place.
+                        for (const o of outOfOrderReferences(probe.definition).filter(x => x.from === res.name)) {
+                            warnings.push(`Reads "${o.name}", which is not on this step's runAfter path where it would be placed — place it after "${o.name}" or read another action (REF-ORDER)`);
                         }
                     } catch { /* preview only */ }
                 }

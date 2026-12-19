@@ -6,7 +6,7 @@ import * as assert from 'node:assert/strict';
 import { lib } from './helpers';
 import { BuilderSession, newSessionData } from '../src/builder/session';
 import { parseAnalysis, parseRecommendations } from '../src/ai/prompts';
-import { collectTodoItems, applyTodoAnswers } from '../src/shared/fixAll';
+import { collectTodoItems, applyTodoAnswers, suggestQuestionValue } from '../src/shared/fixAll';
 import { deriveUnitTestCases, unitTestCasesMarkdown } from '../src/builder/unitTestMatrix';
 import { parseWorkflowText, type JsonObject } from '../src/builder/workflowModel';
 
@@ -127,6 +127,25 @@ test('fix all: placeholders are listed with their steps and replaced everywhere;
     assert.match(JSON.stringify(r.value), /"queueName":"orders"/);
     assert.match(JSON.stringify(r.value), /<TODO:path>/, 'a blank answer leaves the placeholder');
     assert.match(JSON.stringify(def), /<TODO:queue name>/, 'the input is not changed');
+});
+
+test('fix all: recommends a value for method, relative endpoint and payload schema placeholders', () => {
+    const def = {
+        triggers: { When_an_HTTP_request_is_received: { type: 'Request', kind: 'Http', inputs: { method: '<TODO:HTTP method from Q2>', relativePath: '<TODO:relative request endpoint from Q2>', schema: '<TODO:request payload schema or JSON example from Q3>' } } },
+        actions: { Name: { type: 'Compose', inputs: '<TODO:queue name>' } },
+    };
+    const by = Object.fromEntries(collectTodoItems(def).map(i => [i.what, i.suggestion]));
+    assert.equal(by['HTTP method from Q2'], 'POST');
+    assert.equal(by['relative request endpoint from Q2'], '/');
+    assert.equal(by['request payload schema or JSON example from Q3'], '{"type":"object","properties":{}}');
+    assert.equal(by['queue name'], undefined, 'no recommendation is invented for unknown values');
+});
+
+test('open questions: the AI default wins, a TODO marker is replaced by a rule-based value, unknown stays empty', () => {
+    assert.equal(suggestQuestionValue('Concurrency?', '10'), '10');
+    assert.match(suggestQuestionValue('What is the workflow name?', '<TODO:engineer to confirm>')!, /^wf-/);
+    assert.equal(suggestQuestionValue('What delay duration should the workflow use?'), '5 minutes');
+    assert.equal(suggestQuestionValue('Which partner owns this?'), undefined);
 });
 
 // ── Sticky notes, multi-select delete, copy → paste ──

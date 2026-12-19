@@ -268,6 +268,9 @@ function BuildControls({ s }: { s: SessionView }) {
             <div className="label" style={{ marginTop: 20 }}>{t('build.groupTokens')}</div>
             <Toggle on={b.slimPrompt} onChange={set('slimPrompt')} title={t('build.slim')} desc={t('build.slimDesc')} />
             <Toggle on={b.repairFindings} onChange={set('repairFindings')} title={t('build.repair')} desc={t('build.repairDesc')} />
+            <div className="label" style={{ marginTop: 20 }}>{t('build.groupAuto')}</div>
+            <Toggle on={b.autoFix} onChange={set('autoFix')} title={t('build.autoFix')} desc={t('build.autoFixDesc')} />
+            <Toggle on={b.autoReview} onChange={set('autoReview')} title={t('build.autoReview')} desc={t('build.autoReviewDesc')} />
         </div>
     );
 }

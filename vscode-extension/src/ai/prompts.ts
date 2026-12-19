@@ -224,7 +224,7 @@ ${section('DIAGRAMS', DIAGRAM_RULES)}
 - dependsOn = ids of earlier steps (or "TRIGGER") whose output or completion this step needs. Leave it out when the step simply follows the previous one. When the LLD says steps run in parallel / at the same time / independently (fan-out), or two steps do not use each other's output, give them the same dependsOn; the step that waits for them (fan-in) lists all of them. Never parallelise what the LLD orders, and keep message settlement (Service Bus Complete / Dead-letter) after the side effects it confirms (pattern.sbDisposition).
 - Logger calls (pattern.logging.commonLogger) are side branches, never links of the business chain (LOG-14). The start / received logger and the first business step after it get the SAME dependsOn (the step before the logger); the business step after that depends on the business step, never on a logger. The delivered / complete logger depends on the last business step and runs in parallel with the Response / settlement; nothing business-related lists a logger in dependsOn.
 ${COMPONENT_RULES}
-- openQuestions = every other fact the build needs that the documents do not give (BLOCKER = cannot build without it; MAJOR = can build with a <TODO>; MINOR = cosmetic), with a proposedDefault where a skill gives one. Ask about anything you are unsure of now, before the build — including whether the number of workflows is right when the documents leave it open.
+- openQuestions = every other fact the build needs that the documents do not give (BLOCKER = cannot build without it; MAJOR = can build with a <TODO>; MINOR = cosmetic), each with a proposedDefault: the value a skill gives, otherwise your best recommendation from the documents and the profile (a concrete value, never "<TODO…>" or "to confirm"). Ask about anything you are unsure of now, before the build — including whether the number of workflows is right when the documents leave it open.
 - ANSWERS ALREADY GIVEN (when present) are the engineer's answers from an earlier pass: use them, and do not ask those questions again. A sample attached for a component tells you how it is called — the component then counts as answered.
 ${FACT_RULES}
 `;
@@ -559,6 +559,8 @@ export interface RecommendContext {
     openQuestions: OpenQuestion[];
     decisions: DecisionEntry[];
     feedback?: string;
+    /** Full auto: `feedback` is the tool's own check findings on the last answer — one corrected recommendation, no alternatives. */
+    autoFix?: boolean;
     candidateIds: string[];
     budgetChars: number;
     /** UI language (English name) for human-readable text; undefined = English. */
@@ -938,7 +940,9 @@ ${section('ENGINEER DECISIONS SO FAR (latest)', decisions)}
 ${section('CONTAINERS (where a step can go)', containerLines)}
 ${section(`CURRENT ${c.workflowName}/workflow.json${c.workflowNote ? ` — ${c.workflowNote}` : ''}`, c.workflowJson)}
 `;
-    const feedback = c.feedback ? section('ENGINEER FEEDBACK FOR THIS RECOMMENDATION (highest priority)', `${c.feedback}\n(The engineer is refining: give your best recommendation first and up to 2 genuinely different alternatives.)`) : '';
+    const feedback = !c.feedback ? ''
+        : c.autoFix ? section('CHECK FINDINGS ON YOUR LAST ANSWER FOR THIS STEP (highest priority)', `${c.feedback}\n(Found by the tool's checks. Correct exactly these — the placement, the action read or the value — and give ONE recommendation, no alternatives. Never invent a name or a value: use <TODO:...> when none fits.)`)
+        : section('ENGINEER FEEDBACK FOR THIS RECOMMENDATION (highest priority)', `${c.feedback}\n(The engineer is refining: give your best recommendation first and up to 2 genuinely different alternatives.)`);
     const now = plan ? `
 === NOW ===
 Full auto build: this request covers ${plan.length} outline items of ${c.workflowName} at once — ${plan.map(s => s.id).join(', ')}. Instead of one step with alternatives, return ONE recommendation per item, in this order, each with "stepRef" = the item id and mode "add". The tool adds them one after the other into the containers you name (existing ones from CONTAINERS), so a later item comes after an earlier one in the same container. Stop before an item that needs something that does not exist yet (a new container, an answer, a component nobody described) — it is recommended on its own later. Apply the TASK rules and return ONLY the JSON object described in OUTPUT.` : `

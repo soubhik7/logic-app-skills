@@ -231,7 +231,7 @@ function base(): SessionView {
             ],
         },
         prefs: { theme: (new URLSearchParams(location.search).get('theme') as ThemeId) || 'auto', accent: new URLSearchParams(location.search).get('accent') || 'indigo', language: (new URLSearchParams(location.search).get('lang') as LanguageCode) || 'en' },
-        buildControls: { slimPrompt: true, repairFindings: true, ruleSteps: true, chooseEntryByRule: true, factReferences: false, strictValues: false },
+        buildControls: { slimPrompt: true, repairFindings: true, ruleSteps: true, chooseEntryByRule: true, factReferences: false, strictValues: false, autoFix: true, autoReview: false },
         vscodeLanguage: 'en',
         extensionVersion: '0.2.0',
         settings: { profile: 'auto', projectName: 'LogicApp', workflowName: 'wf-SolacetoPartner-Invoice', useSkeleton: true, autoAdvance: true, modelId: 'claude-opus-5-5' },
