@@ -1,0 +1,115 @@
+# Outer loop (steps 8-9): calibrate the outer judge, judge golden cases, cluster failures, draft Skill Change Proposal PRs.
+# Manual (workflow_dispatch) on purpose: it costs model calls, and a person decides when to spend them.
+#
+# The model call is NOT in this repo. Set these repository variables (Settings > Variables):
+#   OUTER_JUDGE_RUNNER   repo path (tools/**.ps1) of a script that grades every packet:
+#                        <runner> -Packets <dir> -Verdicts <dir> -Model <id>
+#                        and writes <Verdicts>/<packet label>.json (the JSON answer of agent outer-judge).
+#                        /tools/ is CODEOWNERS-protected, so changing the runner needs an owner review.
+#   OUTER_JUDGE_MODEL    judge model id (reasoning tier). Must be the model that passed calibration.
+#   OUTER_JUDGE_FAMILY   family of the judge model (e.g. openai)
+#   BUILDER_FAMILY       family of the builder agent's model; must differ from OUTER_JUDGE_FAMILY (JDG-06)
+# Secrets for the model endpoint belong to the runner (environment secrets), not to this file.
+#
+# The workflow runs the scripts of the ref it is started on. Start it from main, or from a branch a skill owner has reviewed.
+name: outer-loop
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: 'calibrate = grade the human-labelled set and report the result to store in evals/judges/calibration/result.json; judge = grade golden cases and cluster failures'
+        type: choice
+        options: [ calibrate, judge ]
+        default: judge
+      propose:
+        description: 'judge only: open a draft Skill Change Proposal PR for every cluster that reached the threshold'
+        type: boolean
+        default: false
+      min_builds:
+        description: 'distinct builds a failure cluster needs before it gets a proposal'
+        default: '2'
+permissions:
+  contents: read
+concurrency:
+  group: outer-loop
+  cancel-in-progress: false
+jobs:
+  outer-loop:
+    runs-on: windows-latest
+    permissions:
+      contents: write          # proposal branches
+      pull-requests: write     # draft PRs
+    env:
+      RUNNER_SCRIPT: ${{ vars.OUTER_JUDGE_RUNNER }}
+      JUDGE_MODEL: ${{ vars.OUTER_JUDGE_MODEL }}
+      JUDGE_FAMILY: ${{ vars.OUTER_JUDGE_FAMILY }}
+      BUILDER_FAMILY: ${{ vars.BUILDER_FAMILY }}
+      MIN_BUILDS: ${{ inputs.min_builds }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+      - name: Tests of the outer-loop tooling
+        shell: pwsh
+        run: |
+          & ./tests/learn/Test-OuterLoop.ps1
+          if ($LASTEXITCODE -ne 0) { throw 'tests/learn/Test-OuterLoop.ps1 failed' }
+      - name: Judge runner configured?
+        shell: pwsh
+        run: |
+          $missing = @()
+          foreach ($n in 'RUNNER_SCRIPT', 'JUDGE_MODEL', 'JUDGE_FAMILY', 'BUILDER_FAMILY') { if (-not [Environment]::GetEnvironmentVariable($n)) { $missing += $n } }
+          if ($missing) { throw "Repository variable(s) not set: $($missing -join ', '). See the header of this workflow." }
+          if ($env:RUNNER_SCRIPT -notmatch '^tools/[A-Za-z0-9._/-]+\.ps1$' -or $env:RUNNER_SCRIPT -match '\.\.') { throw 'OUTER_JUDGE_RUNNER must be a tools/**.ps1 path in this repo' }
+          if (-not (Test-Path $env:RUNNER_SCRIPT)) { throw "OUTER_JUDGE_RUNNER $($env:RUNNER_SCRIPT) does not exist in this checkout" }
+      - name: Calibrate the judge
+        if: ${{ inputs.action == 'calibrate' }}
+        shell: pwsh
+        run: |
+          $o = Join-Path $env:RUNNER_TEMP 'cal'
+          & ./tools/learn/Invoke-OuterJudge.ps1 -Mode Prepare -Source calibration -Out $o -RunId calibration
+          if ($LASTEXITCODE -ne 0) { throw 'prepare failed' }
+          & "./$env:RUNNER_SCRIPT" -Packets "$o/packets" -Verdicts "$o/verdicts" -Model $env:JUDGE_MODEL
+          if ($LASTEXITCODE -ne 0) { throw 'judge runner failed' }
+          & ./tools/learn/Test-JudgeCalibration.ps1 -Verdicts "$o/verdicts" -BlindMap "$o/blind-map.json" -JudgeModel $env:JUDGE_MODEL -JudgeFamily $env:JUDGE_FAMILY -BuilderFamily $env:BUILDER_FAMILY -Write *>&1 | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
+          $code = $LASTEXITCODE
+          Copy-Item evals/judges/calibration/result.json (Join-Path $env:RUNNER_TEMP 'calibration-result.json') -ErrorAction SilentlyContinue
+          exit $code
+      - name: Upload calibration result (commit it in a PR; CI does not push it)
+        if: ${{ inputs.action == 'calibrate' && always() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: calibration-result
+          path: ${{ runner.temp }}/calibration-result.json
+          if-no-files-found: ignore
+      - name: Judge golden cases and cluster failures
+        if: ${{ inputs.action == 'judge' }}
+        shell: pwsh
+        env:
+          PROPOSE: ${{ inputs.propose }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & ./tools/learn/Test-JudgeCalibration.ps1 -Check -JudgeModel $env:JUDGE_MODEL
+          if ($LASTEXITCODE -ne 0) { throw 'The judge is not calibrated (or the calibration is stale): scores would not count. Run this workflow with action=calibrate first, then commit the result.' }
+          $o = Join-Path $env:RUNNER_TEMP 'run'
+          & ./tools/learn/Invoke-OuterJudge.ps1 -Mode Prepare -Source golden -Out $o -RunId "ci-$($env:GITHUB_RUN_ID)"
+          if ($LASTEXITCODE -ne 0) { throw 'prepare failed' }
+          & "./$env:RUNNER_SCRIPT" -Packets "$o/packets" -Verdicts "$o/verdicts" -Model $env:JUDGE_MODEL
+          if ($LASTEXITCODE -ne 0) { throw 'judge runner failed' }
+          $grade = & ./tools/learn/Invoke-OuterJudge.ps1 -Mode Grade -Out $o -Verdicts "$o/verdicts" -JudgeModel $env:JUDGE_MODEL 6>&1 | Out-String
+          $gradeCode = $LASTEXITCODE
+          $grade | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
+          if ($gradeCode -eq 3) { throw 'judge not calibrated: run not counted' }
+          $clusters = & ./tools/learn/Group-Failures.ps1 -Runs $o -MinBuilds ([int]$env:MIN_BUILDS) 6>&1 | Out-String
+          $clusters | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
+          if ($env:PROPOSE -eq 'true') {
+              git config user.name 'outer-loop'
+              git config user.email 'outer-loop@users.noreply.github.com'
+              $base = (git rev-parse --abbrev-ref HEAD).Trim()
+              foreach ($m in [regex]::Matches($clusters, '(?m)^- (FC-[a-z0-9-]+):')) {
+                  & ./tools/learn/New-SkillChangeProposal.ps1 -Cluster $m.Groups[1].Value -CreateBranch -OpenPr
+                  git checkout $base
+              }
+          }
+          if ($gradeCode -ne 0) { exit $gradeCode }   # a guarded regression came back

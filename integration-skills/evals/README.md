@@ -37,4 +37,8 @@ and justify every number that got worse.
 | `baseline.json` | Committed baseline for `tools/eval/Invoke-SkillsEval.ps1` |
 | `results/` | Run output (git-ignored) |
 
+## Outer judge
+
+`judges/calibration/` holds the human-labelled builds and the stored calibration result (`judges/calibration/README.md`); `regressions/` holds one guard per fixed failure (`regressions/README.md`). `tools/eval/Invoke-SkillsEval.ps1` is unchanged: it measures with scripts, the outer judge (`tools/learn/`) measures with a calibrated model and feeds failure clustering. Accepted builds are added as golden cases with `tools/eval/New-GoldenCase.ps1`; both read them.
+
 Per-skill evals live in `skills/<name>/evals/` (activation, product, nfr, rubric, fixtures) and are not synced to projects.
