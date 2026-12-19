@@ -41,6 +41,9 @@ import { GuidelinesService } from './guidelinesService';
 import { pickGuidelines, GUIDELINE_BUDGET } from './ai/prompts';
 import { promptText, type CallUsage, type PromptInput } from './ai/prompt';
 import { triggerName, serializeWorkflow, findAction, triggersOf, isObject, parseWorkflowText, type JsonObject, type WorkflowDoc } from './builder/workflowModel';
+import { withoutNotes } from './shared/notes';
+import { unitTestCasesMarkdown } from './builder/unitTestMatrix';
+import { applyTodoAnswers } from './shared/fixAll';
 import { LearningService } from './learningService';
 import { privacyOptions } from './security/privacyConfig';
 import { normalizeTerms } from './security/vault';
@@ -63,7 +66,7 @@ const BUILD_CONTROL_KEYS: Record<keyof BuildControlsView, string> = {
 /** Workflows outlined at the same time in staged analysis (pass 2); small, to stay under provider rate limits. */
 const PASS2_PARALLEL = 3;
 /** Webview calls allowed while a full auto build runs (they read, stop it, or change appearance only). */
-const AUTO_RUN_SAFE = new Set(['init', 'cancel', 'copy', 'showOutput', 'clearError', 'setPrefs', 'openFile', 'openSkillFile', 'readClipboard', 'aiListModels', 'aiValidate', 'learningOpenSettings', 'learningOpenPending', 'learningOpenPolicy', 'learningOpenBranch', 'learningDismissFromWorkflow']);
+const AUTO_RUN_SAFE = new Set(['init', 'cancel', 'copy', 'showOutput', 'clearError', 'setPrefs', 'openFile', 'openSkillFile', 'readClipboard', 'aiListModels', 'aiValidate', 'learningOpenSettings', 'learningOpenPending', 'learningOpenPolicy', 'learningOpenBranch', 'learningDismissFromWorkflow', 'openWorkflow']);
 /** A workflow folder name the builder writes (and the only names openWorkflow accepts). */
 const WORKFLOW_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
 const PREFS_KEY = 'logicAppBuilder.prefs.v1';
@@ -389,8 +392,8 @@ export class BuilderController implements vscode.Disposable {
 
     private persistNow(): void {
         if (this.persistTimer) { clearTimeout(this.persistTimer); this.persistTimer = undefined; }
-        const { history: _h, ...rest } = this.session.data;
-        void this.context.workspaceState.update(STATE_KEY, { ...rest, history: [] });
+        const { history: _h, redo: _r, ...rest } = this.session.data;
+        void this.context.workspaceState.update(STATE_KEY, { ...rest, history: [], redo: [] });
         void this.context.workspaceState.update(TOKENS_KEY, this.tokens.snapshot());
     }
 
@@ -502,6 +505,7 @@ export class BuilderController implements vscode.Disposable {
             saved: d.saved,
             saveAsNewVersion: this.saveTargetTaken(),
             canUndo: d.history.length > 0,
+            canRedo: (d.redo?.length ?? 0) > 0,
             canResumeBuild: this.session.hasBuild,
             autoRun: this.autoRun ? { ...this.autoRun, results: this.autoRun.results.map(r => ({ ...r })) } : undefined,
             lastError: this.lastError,
@@ -558,6 +562,28 @@ export class BuilderController implements vscode.Disposable {
             out.set(cur, { ...x, current: true, unsaved: !d.saved, verdict: worst(this.learning.judges) });
         }
         return [...out.values()].sort((a, b) => a.name.localeCompare(b.name));
+    }
+
+    /**
+     * The switcher's entry: while a step is being recommended, or a full auto build runs, the running AI call is
+     * stopped first (a full auto build after a confirmation) — the unfinished workflow goes on the shelf with its
+     * steps and comes back as it was left. Saving, analysis and judging are not interrupted.
+     */
+    public async switchWorkflow(name: string): Promise<void> {
+        const running = this.autoRunning;
+        if (!running && (!this.busy || this.busy.kind !== 'recommend')) { this.openWorkflow(name); return; }
+        if (running) {
+            const ok = await vscode.window.showWarningMessage(
+                'Stop the full auto build and open another workflow?',
+                { modal: true, detail: 'The step being built is stopped. The workflow on the canvas stays in the workflow switcher with the steps built so far, and you can continue it step by step.' },
+                'Stop and open');
+            if (ok !== 'Stop and open') { return; }
+        }
+        this.cancel();
+        // The stopped call ends by itself; the canvas is only touched after it has.
+        for (let i = 0; i < 300 && (this.autoRunning || this.busy); i++) { await new Promise(r => setTimeout(r, 100)); }
+        if (this.autoRunning || this.busy) { throw new Error('The running step did not stop in time — try again in a moment'); }
+        this.openWorkflow(name);
     }
 
     /** Keeps the workflow on the canvas — with its judges — on the shelf before another takes its place. */
@@ -920,7 +946,9 @@ export class BuilderController implements vscode.Disposable {
      */
     public protectedWorkflow(): { doc: WorkflowDoc; json: string; vault: PlaceholderVault } {
         const d = this.session.data;
-        const r = protectJson({ definition: d.workflow.definition, kind: d.workflow.kind }, { ...privacyOptions(), hidden: true });
+        // Sticky notes are for the people reading the canvas: they never go to a model.
+        const definition = withoutNotes(d.workflow.definition);
+        const r = protectJson({ definition, kind: d.workflow.kind }, { ...privacyOptions(), hidden: true });
         if (r.total) { this.output.appendLine(`[privacy] workflow.json: ${r.total} value(s) kept on this machine as [HIDDEN:…] (${describeCounts(r.counts)})`); }
         return { doc: { ...d.workflow, ...r.value }, json: JSON.stringify(r.value), vault: r.vault };
     }
@@ -2176,6 +2204,22 @@ export class BuilderController implements vscode.Disposable {
         return c.name;
     }
 
+    /**
+     * "Fix all": the answers to the <TODO:…> placeholders (placeholder → value) go into every step that holds
+     * them, and the answers to open questions are saved — one undoable edit. A blank answer changes nothing.
+     */
+    public fixAll(todos: Record<string, string>, questions: Record<string, string>): { todos: number; questions: number } {
+        this.requireEditable();
+        const doc = this.session.data.workflow;
+        const r = applyTodoAnswers(doc, todos);
+        if (r.replaced) { this.replaceWorkflow(serializeWorkflow(r.value), { note: 'Filled in <TODO:…> placeholders' }); }
+        let answered = 0;
+        for (const [id, answer] of Object.entries(questions)) {
+            if (typeof answer === 'string' && answer.trim()) { this.answerQuestion(id, answer.trim()); answered++; }
+        }
+        return { todos: r.replaced, questions: answered };
+    }
+
     public addNodes(container: string, text: string, name?: string): string[] {
         this.requireEditable();
         const added = this.session.addNodes(container, text, name);
@@ -2218,6 +2262,52 @@ export class BuilderController implements vscode.Disposable {
             this.submitObservations();
         }
         return { changed: c.changed.length, removed: c.removed.length, added: c.added.length, shared, judging, learning: learnSignals > 0, learnSignals };
+    }
+
+    /**
+     * Writes the unit-test case matrix of the workflow on the canvas to docs/test/ (skill logicapps-unit-testing,
+     * UT-09: shown before any test code is written) and opens it. An existing file is never overwritten (UT-01):
+     * the next free name is used.
+     */
+    public async createUnitTestCases(): Promise<string> {
+        const d = this.session.data;
+        if (d.phase !== 'build' || !triggerName(d.workflow)) { throw new Error('Build the workflow first — the test cases are derived from its trigger and actions'); }
+        const root = this.workspaceRoot();
+        if (!root) { throw new Error('Open a workspace folder first — the test cases are written into it.'); }
+        const name = d.settings.workflowName || 'wf-new-workflow';
+        if (!WORKFLOW_NAME.test(name)) { throw new Error('Not a workflow name'); }
+        const dir = path.join(root, 'docs', 'test');
+        fs.mkdirSync(dir, { recursive: true });
+        let file = path.join(dir, `${name}.unit-test-cases.md`);
+        for (let n = 2; fs.existsSync(file); n++) { file = path.join(dir, `${name}.unit-test-cases-${n}.md`); }
+        fs.writeFileSync(file, unitTestCasesMarkdown(name, d.workflow), { flag: 'wx' });
+        this.session.log('accepted', `Unit test cases ${path.relative(root, file)}`, 'Case matrix derived from the workflow');
+        this.changed(false);
+        await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(file), { viewColumn: vscode.ViewColumn.Beside, preview: false });
+        return path.relative(root, file);
+    }
+
+    /** The saved workflow Discard goes back to; throws when there are no changes to discard or nothing saved. */
+    private discardPlan(): WritePlan {
+        this.requireEditable();
+        const d = this.session.data;
+        if (d.saved) { throw new Error('There are no unsaved changes to discard'); }
+        const plan = this.planFor(d.settings.workflowName || 'wf-new-workflow');
+        if (!fs.existsSync(plan.workflowFile)) { throw new Error('This workflow is not saved in the project yet, so there is nothing to go back to'); }
+        return plan;
+    }
+
+    /**
+     * Puts the canvas back to the workflow saved in the project (the designer's "Discard"). Undo brings the
+     * discarded changes back. Not a correction of the generated workflow, so nothing goes to the learning loop.
+     */
+    public discardChanges(): void {
+        const plan = this.discardPlan();
+        const d = this.session.data;
+        this.session.replaceWorkflow(fs.readFileSync(plan.workflowFile, 'utf8'));
+        d.saved = { workflowPath: plan.workflowFile, reportPath: plan.reportFile, created: [], skipped: [], at: fs.statSync(plan.workflowFile).mtimeMs, version: liveVersion(plan), opened: true };
+        this.session.log('replaced', 'Discarded changes', 'Back to the saved workflow');
+        this.changed();
     }
 
     /** Runs the product and LLM judges (quality-judging) on the current workflow. Advisory (JDG-08). */
@@ -2483,7 +2573,37 @@ export class BuilderController implements vscode.Disposable {
                 this.changed();
                 return this.view();
             }
+            case 'removeSteps': {
+                const names = Array.isArray(p.names) ? p.names.filter((x): x is string => typeof x === 'string').slice(0, 500) : [];
+                for (const step of s.removeSteps(names)) {
+                    if (step.source !== 'user') { this.grade(step, 'removed'); }
+                    if (this.learning.recording) { this.learning.recorder.removed(step); }
+                }
+                this.changed();
+                return this.view();
+            }
+            case 'setNote': {
+                const num = (k: string) => (typeof p[k] === 'number' ? (p[k] as number) : undefined);
+                const id = s.setNote(str('id') || undefined, {
+                    content: typeof p.content === 'string' ? p.content : undefined,
+                    color: str('color') || undefined,
+                    x: num('x'), y: num('y'), width: num('width'),
+                });
+                this.changed();
+                return { id };
+            }
+            case 'removeNote': s.removeNote(str('id')); this.changed(); return this.view();
             case 'undo': s.undo(); this.changed(); return this.view();
+            case 'redo': s.redo(); this.changed(); return this.view();
+            case 'unitTestCases': return { path: await this.createUnitTestCases() };
+            case 'discard': {
+                this.discardPlan();   // nothing to discard: say so before asking
+                const ok = await vscode.window.showWarningMessage(
+                    `Discard the changes made since ${s.data.settings.workflowName || 'the workflow'} was last saved?`,
+                    { modal: true, detail: 'The canvas goes back to the saved workflow. Undo brings the changes back.' }, 'Discard changes');
+                if (ok === 'Discard changes') { this.discardChanges(); }
+                return this.view();
+            }
             case 'save': await this.save(); return this.view();
             case 'runSkillsValidator': await this.runSkillsValidator(); return this.view();
             case 'openFile': {
@@ -2555,9 +2675,13 @@ export class BuilderController implements vscode.Disposable {
             }
             case 'judge': if (this.recordBuild(await this.judge())) { this.submitObservations(); } return this.view();
             case 'editNode': return { name: this.editNode(str('name'), str('definitionText'), str('newName') || undefined, str('note') || undefined) };
+            case 'fixAll': {
+                const rec = (v: unknown): Record<string, string> => Object.fromEntries(Object.entries(v && typeof v === 'object' ? v as Record<string, unknown> : {}).filter(([, x]) => typeof x === 'string') as Array<[string, string]>);
+                return this.fixAll(rec(p.todos), rec(p.questions));
+            }
             case 'addNodes': return { names: this.addNodes(str('container'), str('text'), str('name') || undefined) };
             case 'replaceWorkflow': return this.replaceWorkflow(str('text'), { note: str('note') || undefined, judge: p.judge === true, learn: p.learn === true });
-            case 'openWorkflow': this.openWorkflow(str('name')); return this.view();
+            case 'openWorkflow': await this.switchWorkflow(str('name')); return this.view();
             case 'learningOpenBranch': await this.learning.openFromWorkflowLink(); return { ok: true };
             case 'learningDismissFromWorkflow': this.learning.dismissFromWorkflow(); return this.view();
             case 'readClipboard': return { text: (await vscode.env.clipboard.readText()).slice(0, 5_000_000) };

@@ -27,6 +27,7 @@ import {
     findTodos, findAppSettings, findConnections, serializeWorkflow, ancestorsOf, writtenVariables,
     renameAction, parseWorkflowText, parseNodesText, duplicateNames, triggersOf, walkActions, orderKeys,
 } from './workflowModel';
+import { notesOf, DEFAULT_NOTE_COLOR, DEFAULT_NOTE_SIZE, type Note } from '../shared/notes';
 
 /** A trigger or action the user changed by hand — `before`/`after` exclude runAfter and child actions. */
 export interface NodeChange {
@@ -91,6 +92,8 @@ export interface SessionData {
     decisions: DecisionEntry[];
     pending?: PendingRecommendation;
     history: Snapshot[];
+    /** Undone changes that Redo can bring back; any new change clears it. */
+    redo?: Snapshot[];
     saved?: SavedView;
     seq: number;
     lastAdded?: string;
@@ -518,6 +521,7 @@ export class BuilderSession {
         d.insertAt = undefined;
         d.steps = [];
         d.history = [];
+        d.redo = [];
         d.pending = undefined;
         d.saved = undefined;
         d.lastAdded = undefined;
@@ -571,6 +575,7 @@ export class BuilderSession {
         d.cursor = b.cursor && listContainers(b.workflow.definition).some(c => c.id === b.cursor) ? b.cursor : defaultCursor(b.workflow);
         d.insertAt = undefined;
         d.history = [];
+        d.redo = [];
         d.pending = undefined;
         d.lastAdded = undefined;
         d.saved = b.saved;
@@ -1108,6 +1113,74 @@ export class BuilderSession {
     }
 
     /**
+     * Removes several steps at once (a multi-selection on the canvas). A step inside a selected scope goes
+     * with the scope. One Undo brings them all back. Returns the accepted steps that were removed.
+     */
+    public removeSteps(names: string[]): AcceptedStep[] {
+        const removed: AcceptedStep[] = [];
+        let count = 0;
+        for (const n of [...new Set(names)]) {
+            const wf = this.data.workflow;
+            if (n !== triggerName(wf) && !findAction(wf.definition, n)) { continue; }
+            const step = [...this.data.steps].reverse().find(s => s.name === n);
+            this.removeStep(n);
+            count++;
+            if (step) { removed.push(step); }
+        }
+        // Each removal took its own snapshot: keep the first (the state before any of them).
+        if (count > 1) { this.data.history.splice(this.data.history.length - (count - 1), count - 1); }
+        return removed;
+    }
+
+    // ── Sticky notes (definition.metadata.notes, as the Logic Apps designer keeps them) ──
+
+    /**
+     * Creates a note (`id` undefined) or changes one: its text, colour, position or width. Returns the id.
+     * Other entries under `metadata.notes`, and the rest of `metadata`, are left as they are.
+     */
+    public setNote(id: string | undefined, patch: { content?: string; color?: string; x?: number; y?: number; width?: number }): string {
+        const finite = (v: unknown, lo: number, hi: number): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v))) : undefined);
+        if (patch.content !== undefined && (typeof patch.content !== 'string' || patch.content.length > 5000)) { throw new Error('A note holds at most 5000 characters'); }
+        if (patch.color !== undefined && !/^#[0-9a-fA-F]{6}$/.test(patch.color)) { throw new Error('The note colour must be like #FFFBCC'); }
+        const wf = this.data.workflow;
+        const existing = id ? notesOf(wf.definition)[id] : undefined;
+        if (id && !existing) { throw new Error('That note no longer exists'); }
+        const noteId = id ?? `note-${randomBytes(4).toString('hex')}`;
+        const base: Note = existing ?? { content: '', color: DEFAULT_NOTE_COLOR, metadata: { position: { x: 0, y: 0 }, width: DEFAULT_NOTE_SIZE.width, height: DEFAULT_NOTE_SIZE.height } };
+        const next: Note = {
+            content: patch.content ?? base.content,
+            color: patch.color ?? base.color,
+            metadata: {
+                position: { x: finite(patch.x, -100000, 100000) ?? base.metadata.position.x, y: finite(patch.y, -100000, 100000) ?? base.metadata.position.y },
+                width: finite(patch.width, 120, 1200) ?? base.metadata.width,
+                height: base.metadata.height,
+            },
+        };
+        this.snapshot();
+        const def = wf.definition;
+        const meta = isObject(def.metadata) ? def.metadata : (def.metadata = {});
+        const notes = isObject(meta.notes) ? meta.notes : (meta.notes = {});
+        notes[noteId] = next as unknown as JsonObject;
+        this.data.saved = undefined;
+        if (!id) { this.log('added', `Note ${noteId}`, 'sticky note'); }
+        return noteId;
+    }
+
+    public removeNote(id: string): void {
+        const def = this.data.workflow.definition;
+        const meta = isObject(def.metadata) ? def.metadata : undefined;
+        const notes = meta && isObject(meta.notes) ? meta.notes : undefined;
+        if (!meta || !notes || !(id in notes)) { throw new Error('That note no longer exists'); }
+        this.snapshot();
+        delete notes[id];
+        // Leave no empty shells behind in workflow.json.
+        if (!Object.keys(notes).length) { delete meta.notes; }
+        if (!Object.keys(meta).length) { delete def.metadata; }
+        this.data.saved = undefined;
+        this.log('removed', `Note ${id}`);
+    }
+
+    /**
      * Drag and drop on the canvas: moves a step (with its inner steps) to a connector — first in a
      * container, right after a step, or in parallel with a step. The steps that followed it close the
      * gap. Throws when the place is not valid; the workflow stays as it was.
@@ -1332,6 +1405,23 @@ export class BuilderSession {
     public undo(): boolean {
         const snap = this.data.history.pop();
         if (!snap) { return false; }
+        (this.data.redo ??= []).push(this.capture());
+        this.restore(snap);
+        this.log('undone', 'Last change');
+        return true;
+    }
+
+    /** Brings back the change the last Undo reverted. */
+    public redo(): boolean {
+        const snap = this.data.redo?.pop();
+        if (!snap) { return false; }
+        this.data.history.push(this.capture());
+        this.restore(snap);
+        this.log('replaced', 'Redo', 'Last undone change');
+        return true;
+    }
+
+    private restore(snap: Snapshot): void {
         this.data.workflow = snap.workflow;
         this.data.steps = snap.steps;
         this.data.cursor = snap.cursor;
@@ -1341,18 +1431,21 @@ export class BuilderSession {
         }
         this.data.pending = undefined;
         this.data.saved = undefined;
-        this.log('undone', 'Last change');
-        return true;
     }
 
-    private snapshot(): void {
-        this.data.history.push({
+    private capture(): Snapshot {
+        return {
             workflow: clone(this.data.workflow),
             steps: clone(this.data.steps),
             cursor: this.data.cursor,
             outline: this.outline ? clone(this.outline) : undefined,
             lastAdded: this.data.lastAdded,
-        });
+        };
+    }
+
+    private snapshot(): void {
+        this.data.history.push(this.capture());
+        this.data.redo = [];
         if (this.data.history.length > MAX_HISTORY) { this.data.history.shift(); }
     }
 

@@ -1,11 +1,15 @@
-import { useCallback, useRef, useState } from 'react';
-import { Undo2, Save, CheckCircle2, FileText, ShieldCheck, Workflow as WfIcon, ListChecks, X, FilePlus2, Info } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Undo2, Redo2, RotateCcw, Save, CheckCircle2, FileText, ShieldCheck, Workflow as WfIcon, ListChecks, X, FilePlus2, Info, MoreHorizontal, SlidersHorizontal, Link2, AlertCircle, FlaskConical, Braces, CheckCheck } from 'lucide-react';
 import type { SessionView } from '@shared/types';
 import { act } from '../api';
 import { Canvas } from './Canvas';
+import { NodeSearchPanel } from './NodeSearch';
 import { RecommendationPanel } from './RecommendationPanel';
 import { SideTabs } from './SideTabs';
 import { NodePanel } from './NodePanel';
+import { MenuButton } from './panel/fields';
+import { CodeView, WorkflowPanel, openItems, type WfPanel } from './WorkflowPanels';
+import { useUi } from '../ui';
 import { JudgesCard, LearnFromWorkflowCard } from './Learning';
 import { AddJsonDialog } from './NodeEditor';
 import { useT, type Key } from '../i18n';
@@ -67,19 +71,31 @@ function WorkflowSwitcher({ s, disabled }: { s: SessionView; disabled: boolean }
     ].filter(Boolean).join(' · ');
     return (
         <select className="select mono wf-switch" value={current} disabled={disabled} dir="ltr"
-            onChange={e => void act('openWorkflow', { name: e.target.value })} aria-label={t('build.switch')} title={t('build.switchTitle')}>
+            onChange={e => void act('openWorkflow', { name: e.target.value })} aria-label={t('build.switch')} title={t(s.busy?.kind === 'recommend' || s.autoRun?.running ? 'build.switchStops' : 'build.switchTitle')}>
             {list.map(w => <option key={w.name} value={w.name}>{label(w)}</option>)}
         </select>
     );
 }
 
+/** The canvas column shows the designer or the workflow's code (the designer's Workflow / Code switch); kept while the webview lives. */
+let canvasView: 'designer' | 'code' = 'designer';
+
 export function BuildView({ s }: { s: SessionView }) {
     const t = useT();
+    const ui = useUi();
+    const [view, setViewState] = useState(canvasView);
+    const setView = (v: 'designer' | 'code') => { canvasView = v; setViewState(v); };
+    /** Parameters / Connections / Errors of the whole workflow, in the right column (like a step's panel). */
+    const [wfPanel, setWfPanel] = useState<WfPanel>();
     const [selected, setSelected] = useState<string | undefined>();
     const [focus, setFocus] = useState<{ name: string; tick: number }>();
     const [addJson, setAddJson] = useState<string>();
     /** The step (or "Switch#case:Key") whose details panel replaces the right column, as in the designer. */
     const [panel, setPanel] = useState<string>();
+    /** "Go to operation": the canvas's search control replaces the right column until a step or another panel is opened. */
+    const [searching, setSearching] = useState(false);
+    useEffect(() => { if (panel || wfPanel) { setSearching(false); } }, [panel, wfPanel]);
+    const openSearch = useCallback(() => { setPanel(undefined); setSelected(undefined); setWfPanel(undefined); setSearching(true); }, []);
     /** Selects a node; the canvas centres it and flashes it (judge findings, added nodes). An open panel follows it. */
     const focusNode = useCallback((name: string) => {
         setSelected(name);
@@ -87,7 +103,7 @@ export function BuildView({ s }: { s: SessionView }) {
         setFocus(f => ({ name, tick: (f?.tick ?? 0) + 1 }));
     }, []);
     /** A click on the canvas (or a check) opens the step's panel; a click on the background closes it. */
-    const select = useCallback((name?: string) => { setSelected(name); setPanel(name); }, []);
+    const select = useCallback((name?: string) => { setSelected(name); setPanel(name); if (name) { setWfPanel(undefined); } }, []);
     const openFromList = useCallback((name: string) => { select(name); setFocus(f => ({ name, tick: (f?.tick ?? 0) + 1 })); }, [select]);
     const closePanel = useCallback(() => { setPanel(undefined); setSelected(undefined); }, []);
     const renamed = useCallback((target: string) => { setSelected(target); setPanel(target); }, []);
@@ -109,6 +125,26 @@ export function BuildView({ s }: { s: SessionView }) {
         window.addEventListener('pointerup', up);
     };
     const errors = s.issues.filter(i => i.severity === 'error').length;
+    const openCount = openItems(s).count;
+    const busy = !!s.busy || !!s.autoRun?.running;
+    // "Edit" in the Code view (or "Paste corrected workflow") asks for the editor, which lives in the right column's tabs.
+    useEffect(() => { if (ui.wfEditor) { setPanel(undefined); setSelected(undefined); setWfPanel(undefined); } }, [ui.wfEditor?.tick]); // eslint-disable-line react-hooks/exhaustive-deps
+    // Ctrl/⌘+Z undoes, Ctrl+Y or Ctrl/⌘+Shift+Z redoes — not while typing, and not under a dialog or drawer.
+    useEffect(() => {
+        const onKey = (e: KeyboardEvent) => {
+            if (!(e.ctrlKey || e.metaKey) || e.altKey || e.defaultPrevented) { return; }
+            const key = e.key.toLowerCase();
+            const redo = key === 'y' || (key === 'z' && e.shiftKey);
+            if (!redo && key !== 'z') { return; }
+            const el = e.target as HTMLElement | null;
+            if (el?.closest?.('input, textarea, select, [contenteditable="true"]') || document.querySelector('.dialog, .drawer')) { return; }
+            if (busy || !(redo ? s.canRedo : s.canUndo)) { return; }
+            e.preventDefault();
+            void act(redo ? 'redo' : 'undo');
+        };
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+    }, [busy, s.canUndo, s.canRedo]);
     const actionCount = s.containers.reduce((n, c) => n + c.actions.length, 0);
     // A full auto build takes every step itself: nothing to decide here until it ends.
     const auto = !!s.autoRun?.running;
@@ -120,10 +156,17 @@ export function BuildView({ s }: { s: SessionView }) {
                 <div className="col-head">
                     <WfIcon size={16} style={{ color: 'var(--accent-text)' }} />
                     <div style={{ minWidth: 0 }} title={t('build.meta', { project: s.settings.projectName, trigger: s.triggerName ? t('build.oneTrigger') : t('build.noTrigger'), actions: actionCount, accepted: s.steps.length })}>
-                        <WorkflowSwitcher s={s} disabled={!!s.busy || auto || s.learning.judging} />
+                        <WorkflowSwitcher s={s} disabled={(!!s.busy && s.busy.kind !== 'recommend') || s.learning.judging} />
                     </div>
                     <div className="spacer" />
-                    <button className="btn sm ghost" disabled={!s.canUndo || !!s.busy || auto} onClick={() => void act('undo')} title={t('build.undoTitle')}><Undo2 size={14} />{t('build.undo')}</button>
+                    <div className="view-switch" role="group" aria-label={t('view.label')}>
+                        <button type="button" className={cx('view-btn', view === 'designer' && 'on')} aria-pressed={view === 'designer'} onClick={() => setView('designer')}>{t('view.workflow')}</button>
+                        <button type="button" className={cx('view-btn', view === 'code' && 'on')} aria-pressed={view === 'code'} onClick={() => setView('code')}>{t('view.code')}</button>
+                    </div>
+                    <button className="btn sm ghost" disabled={!s.canUndo || busy} onClick={() => void act('undo')} title={`${t('build.undoTitle')} (Ctrl+Z)`}><Undo2 size={14} />{t('build.undo')}</button>
+                    <button className="btn sm ghost icon" disabled={!s.canRedo || busy} onClick={() => void act('redo')} title={`${t('build.redoTitle')} (Ctrl+Y)`} aria-label={t('build.redo')}><Redo2 size={14} /></button>
+                    <button className="btn sm ghost icon" disabled={!!s.saved || busy || !s.projectWorkflows.some(w => w.current && w.path)} onClick={() => void act('discard')} title={t('build.discardTitle')} aria-label={t('build.discard')}><RotateCcw size={14} /></button>
+                    {openCount > 0 && <button className="btn sm" onClick={() => { setPanel(undefined); setSelected(undefined); setWfPanel('fix'); }} title={t('fix.title')}><CheckCheck size={14} />{t('fix.button')}<span className="count">{openCount}</span></button>}
                     {s.saved
                         // Every change clears `saved`: until then there is nothing new to write (saved workflows are never overwritten).
                         ? <button className="btn sm" disabled title={t('build.savedTitle')}><CheckCircle2 size={14} />{t('build.saved')}</button>
@@ -131,8 +174,20 @@ export function BuildView({ s }: { s: SessionView }) {
                             title={[t(s.saveAsNewVersion ? 'build.saveNewTitle' : 'build.saveTitle'), errors ? t('build.saveErrors', { n: errors }) : ''].filter(Boolean).join(' — ')}>
                             <Save size={14} />{t(s.saveAsNewVersion ? 'build.saveNew' : 'build.save')}{errors ? <span className="count err">{errors}</span> : null}
                         </button>}
+                    <MenuButton label={t('build.more')} icon={<MoreHorizontal size={15} />} items={[
+                        { label: t('fix.tab'), icon: <CheckCheck size={14} />, disabled: !openCount, onClick: () => { setPanel(undefined); setSelected(undefined); setWfPanel('fix'); } },
+                        { label: t('wfp.parameters'), icon: <SlidersHorizontal size={14} />, onClick: () => { setPanel(undefined); setSelected(undefined); setWfPanel('parameters'); } },
+                        { label: t('wfp.connectionsTab'), icon: <Link2 size={14} />, onClick: () => { setPanel(undefined); setSelected(undefined); setWfPanel('connections'); } },
+                        { label: t('wfp.errors'), icon: <AlertCircle size={14} />, disabled: !s.issues.length, onClick: () => { setPanel(undefined); setSelected(undefined); setWfPanel('errors'); } },
+                        { label: t('build.unitTests'), icon: <FlaskConical size={14} />, disabled: !s.triggerName || busy, onClick: () => { void act('unitTestCases'); } },
+                        { label: t('build.openJson'), icon: <Braces size={14} />, onClick: () => setView('code') },
+                    ]} />
                 </div>
-                <div className="col-body canvas"><Canvas s={s} selected={selected} onSelect={select} onAddJson={setAddJson} focus={focus} /></div>
+                <div className={cx('col-body', view === 'designer' && 'canvas')}>
+                    {view === 'designer'
+                        ? <Canvas s={s} selected={selected} onSelect={select} onAddJson={setAddJson} onSearch={openSearch} focus={focus} />
+                        : <CodeView s={s} />}
+                </div>
             </div>
             <div className="col-split" role="separator" aria-orientation="vertical" aria-label={t('build.resize')} tabIndex={0}
                 aria-valuemin={25} aria-valuemax={75} aria-valuenow={Math.round(split * 100)}
@@ -143,7 +198,11 @@ export function BuildView({ s }: { s: SessionView }) {
                 }} />
             <div className="col">
                 {/* Not keyed by name: a rename keeps the panel (and its unsaved edits) in place. */}
-                {panel ? <NodePanel s={s} target={panel} onClose={closePanel} onRenamed={renamed} /> : (
+                {panel ? <NodePanel s={s} target={panel} onClose={closePanel} onRenamed={renamed} /> : wfPanel ? (
+                    <WorkflowPanel s={s} panel={wfPanel} onPanel={setWfPanel} onClose={() => setWfPanel(undefined)} onOpen={openFromList} />
+                ) : searching ? (
+                    <NodeSearchPanel s={s} onOpen={openFromList} onClose={() => setSearching(false)} />
+                ) : (
                     <>
                         <div className="col-head">
                             <ListChecks size={16} style={{ color: 'var(--accent-text)' }} />

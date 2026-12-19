@@ -332,6 +332,51 @@ try {
     expect(await click('[data-node="Post_To_ERP"]'), 'right-to-left: a card opens its panel');
     expect(await js(`(() => { const i = document.querySelector('.np-icon').getBoundingClientRect(); const t = document.querySelector('.np-title').getBoundingClientRect(); return i.left > t.left; })()`), 'right-to-left: the panel icon is on the right');
     await layoutChecks(); await shot('panel-rtl-1280');
+    // 3c-2 Designer extras: Go to operation (search), sticky notes, multi-select
+    scenario = 'designer-extras'; await open('#designer', '?theme=light');
+    expect(await click('.d-ctl[aria-label="Search workflow actions"]'), 'the search control opens "Go to operation"');
+    expect(await js(`!!document.querySelector('.np[role=dialog]') && document.querySelectorAll('.ns-item').length >= 10`), 'every step is listed');
+    await type('.ns-box input', 'post erp');
+    expect(await js(`document.querySelector('.ns-item .ns-name')?.textContent`) === 'Post_To_ERP', 'typing narrows the list; the best match is first');
+    await type('.ns-box input', 'zzzz');
+    expect(await js(`document.querySelectorAll('.ns-item').length === 0 && document.body.innerText.includes('No operation matches')`), 'no match says so');
+    await type('.ns-box input', 'delay');
+    expect(await click('.ns-item'), 'choosing a result');
+    expect(await js(`!!document.querySelector('.np-title') && document.querySelector('.np-title').value === 'Delay'`), 'it opens that step\'s panel');
+    await click('.np .p-icon-btn[aria-label="Close"]');
+    // Sticky notes
+    expect(await click('.d-ctl[aria-label="Add a note"]'), 'add a note');
+    await sleep(300);
+    expect(await js(`document.querySelectorAll('.note').length === 1 && !!document.querySelector('.note textarea')`), 'a note appears, ready for typing');
+    await type('.note textarea', '# Heads up\n- check **retries**');
+    await js(`document.querySelector('.note textarea').blur()`);
+    await sleep(300);
+    expect(await js(`document.querySelector('.note .note-h')?.textContent`) === 'Heads up' && await js(`!!document.querySelector('.note li strong')`), 'the note renders its Markdown');
+    expect(await js(`getComputedStyle(document.querySelector('.note')).backgroundColor`) === 'rgb(255, 251, 204)', 'a note starts yellow');
+    expect(await click('.note-swatch[aria-label$="#CCE5FF"]'), 'recolour the note');
+    await sleep(300);
+    expect(await js(`getComputedStyle(document.querySelector('.note')).backgroundColor`) === 'rgb(204, 229, 255)', 'the note is blue');
+    expect(await js(`document.querySelector('.note').offsetWidth > 100`), 'the note has a size on the canvas');
+    expect(await click('.note-del'), 'delete the note');
+    await sleep(300);
+    expect(await js(`document.querySelectorAll('.note').length === 0`), 'the note is gone');
+    // Multi-select: Shift + click picks, a bar offers Copy / Delete
+    const shiftClick = async sel => { const c = await centre(sel); await cdp('Input.dispatchMouseEvent', { type: 'mousePressed', x: c.x, y: c.y, button: 'left', buttons: 1, clickCount: 1, modifiers: 8 }); await cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x: c.x, y: c.y, button: 'left', buttons: 0, clickCount: 1, modifiers: 8 }); await sleep(150); };
+    await click('.d-ctl[aria-label="Zoom view to fit"]'); await sleep(400);
+    await shiftClick('[data-node="Delay"]');
+    await shiftClick('[data-node="Post_To_ERP"]');
+    expect(await js(`document.querySelectorAll('.node.multi').length === 2 && !!document.querySelector('.multi-bar') && !document.querySelector('.np')`), `Shift + click picks several steps without opening a panel (${await js(`JSON.stringify({ multi: document.querySelectorAll('.node.multi').length, bar: !!document.querySelector('.multi-bar'), np: !!document.querySelector('.np'), notes: document.querySelectorAll('.note').length })`)})`);
+    expect((await js(`document.querySelector('.multi-count').textContent`)).includes('2'), 'the bar counts them');
+    expect(await click('.multi-bar button', 'Delete'), 'delete the selection');
+    expect(await js(`JSON.stringify((window.__removed || []).at(-1))`) === JSON.stringify({ names: ['Delay', 'Post_To_ERP'] }), `one call removes both (${await js(`JSON.stringify(window.__removed || [])`)})`);
+    expect(await js(`!document.querySelector('.multi-bar')`), 'the selection is cleared');
+    await shiftClick('[data-node="Delay"]');
+    await cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+    await sleep(150);
+    expect(await js(`!document.querySelector('.multi-bar') && document.querySelectorAll('.node.multi').length === 0`), 'Escape clears the selection');
+    expect(await click('.edge.has-plus .plus'), 'the "+" menu opens');
+    expect(await js(`[...document.querySelectorAll('.plus-menu [role=menuitem]')].some(b => b.textContent.includes('Paste copied action'))`), 'the "+" menu can paste a copied action');
+    await layoutChecks(); await shot('designer-extras-1280');
 
     // 3d Node panel (after the designer's): header, Parameters / Settings / Code view / About, every kind of step
     scenario = 'node-panel'; await open('#designer', '?theme=light');
@@ -543,11 +588,12 @@ try {
     scenario = 'saved'; await open('#saved', '?theme=dark'); await layoutChecks();
     const t5 = await text();
     expect(t5.includes('Judges') && t5.includes('Product judge') && t5.includes('LLM judge'), 'judges card after save');
-    expect(t5.includes('IDEM'), 'failed criterion listed');
+    expect(t5.includes('Safe to retry'), 'failed criterion listed');
     await shot('saved-1280');
 
     // 5b Hand edits: a finding opens its step on the canvas with an inline editor; workflow.json editor; add from JSON
     scenario = 'hand-edits'; await open('#saved', '?theme=dark');
+    await js(`document.querySelectorAll('.judge-passed').forEach(b => b.click())`); await sleep(100);
     expect(await click('.finding button.judge-c', 'Parse_Invoice_Message'), 'a finding is clickable');
     await sleep(300);
     expect(await js(`!!document.querySelector('.finding.open .finding-body')`), 'the finding expands');
@@ -564,7 +610,7 @@ try {
     expect((await text()).includes('workflow changed'), 'verdicts marked stale after an edit');
     await layoutChecks();
     await shot('hand-edit-finding-1280');
-    expect(await click('.finding button.judge-c', 'IDEM'), 'a finding without a step');
+    expect(await click('.finding button.judge-c', 'Safe to retry'), 'a finding without a step');
     expect((await text()).includes('No step of this workflow'), 'says when no step is named');
     expect(await js(`[...document.querySelectorAll('.finding.open button')].some(b => b.textContent.includes('Fix with AI'))`), 'a failed finding offers Fix with AI');
     expect(await click('.judges button', 'Paste corrected workflow'), 'paste corrected workflow');

@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+**Designer commands, as in the Logic Apps designer.**
+
+- **Redo** next to Undo (Ctrl/⌘+Z, Ctrl+Y, Ctrl+Shift+Z). A new edit clears the redo stack.
+- **Discard** goes back to the saved `workflow.json` after a confirmation. It can be undone.
+- **Workflow | Code view switch** shows the workflow definition as JSON; *Edit* opens the file.
+- **More commands menu** with *Parameters*, *Connections* and *Errors* panels (where each is used, validation findings), *Create unit test cases* and *Show workflow code*.
+- **Fix all.** One button (with the count of what is open) opens a panel with an input for every `<TODO:…>` placeholder and every unanswered question. Fill in what you know and press **Fix all**: a placeholder used in several steps is answered once and replaced everywhere, answers are saved to the questions, blank ones stay open, and one Undo reverts it all.
+- **Unit test case matrix.** *Create unit test cases* writes `docs/test/<workflow>.unit-test-cases.md` (one case per branch, per the unit-testing skill). It never overwrites an existing file.
+- **Go to operation.** A search button in the canvas controls (as the designer's *Search workflow actions*) opens a search box over every trigger and action. Typing narrows the list, Enter opens the first match, and choosing a step opens its panel and centres it on the canvas, opening any collapsed scope around it. Escape closes it.
+- **Sticky notes.** A note button in the canvas controls adds a resizable, draggable, colourable note with Markdown. Notes live in `definition.metadata.notes` (the designer's format), are undoable, and are stripped before anything is sent to a model.
+- **Multi-select.** Ctrl/⌘ or Shift + click picks several steps; a bar copies or deletes them together (one undo step). Steps inside a selected scope are copied with it.
+- **Paste copied action.** The "+" menu on a connector pastes actions copied from the panel, the selection bar or another workflow.
+
 **Accurate triggers and actions, fewer tokens, less difference between models.** See `docs/accuracy-and-token-plan.md`.
 
 - **More steps are built by the tool, not written by the model.** 66 of the 75 existing catalog triggers, actions and connector operations (was 39) are built from parameters, so their type, operation id and connection are right by construction. For these entries the catalog values now win over a definition the model also wrote. 55 new connector operations (Event Hubs, Azure Queue, Azure Tables, FTP, DB2, IBM Host File and more MQ, Cosmos DB, Blob, SFTP and Service Bus operations) come from the designer's operation list as `documentedUnverified`; their parameters are not recorded yet, so the model still writes their definition and the per-step check below applies.

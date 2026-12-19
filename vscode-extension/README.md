@@ -36,6 +36,16 @@ Turn an LLD into an Azure Logic Apps Standard workflow, one step at a time. An A
 - The workflow you leave stays as it was, with unsaved changes and judge verdicts, and comes back when you pick it again. A workflow saved in the project opens with its last judge verdicts, if they are newer than the workflow.
 - After a full auto run, **Open on canvas** next to each saved workflow does the same.
 
+**Designer commands**
+- **Undo / Redo** (`Ctrl/⌘ Z`, `Ctrl Y` or `Ctrl Shift Z`) and **Discard**, which returns to the saved `workflow.json` after a confirmation and can itself be undone.
+- A **Workflow | Code** switch shows the workflow definition as JSON.
+- The **More commands** menu has **Parameters**, **Connections** and **Errors** panels, **Create unit test cases** and **Show workflow code**.
+- **Create unit test cases** writes `docs/test/<workflow>.unit-test-cases.md`, one case per branch, and never overwrites an existing file.
+- A step that runs after a failure shows a short **On failure** tag on its card. Hover it for the full run-after list.
+- The **Search** button in the canvas controls (*Go to operation*) finds a step by name and opens it on the canvas.
+- **Sticky notes.** The note button in the canvas controls adds a note you can drag, resize, recolour and write in Markdown. Notes are saved in the workflow's `metadata.notes` (as the Logic Apps designer does) and are never sent to a model.
+- **Select several steps.** Ctrl/⌘ or Shift + click picks steps; a bar then copies or deletes them all at once (Ctrl/⌘ + C, Delete, Escape to clear). Deleting is one undo step. The "+" menu has **Paste copied action** to put them back anywhere.
+
 **Learn from the actual workflow**
 - In the **workflow.json** tab, paste the workflow that actually works (for example, the one fixed and deployed by hand) and tick **Learn from it**.
 - The learning agent compares it with the generated workflow and proposes changes to the skills. It learns only general facts: a catalog step or connector operation that was replaced, or one the catalog lacked. Values specific to one integration are left out.

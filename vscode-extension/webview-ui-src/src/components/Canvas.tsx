@@ -6,9 +6,10 @@
  * pan & zoom stage with controls and a minimap (Viewport).
  */
 import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
-import { Sparkles, Plus, Trash2, Zap, Check, X, Split, Braces, ChevronDown, ChevronUp, ChevronsDownUp, ChevronsUpDown, ListPlus, Ban } from 'lucide-react';
+import { Sparkles, Plus, Trash2, Zap, Check, X, Split, Braces, ChevronDown, ChevronUp, ChevronsDownUp, ChevronsUpDown, ListPlus, Ban, Search, Copy, ClipboardPaste } from 'lucide-react';
 import type { SessionView, JsonObj, Recommendation, IssueView } from '@shared/types';
-import { act } from '../api';
+import { act, call, toast } from '../api';
+import { NotesLayer } from './NodeNotes';
 import { typeIcon, typeBrand, cx, FluentIcon, connectionOf, isSecureInOut, hasStaticResult } from '../util';
 import type { FluentId } from '../icons/logicapps';
 import { useT, type T, type Key } from '../i18n';
@@ -37,6 +38,10 @@ interface Ctx {
     onAddJson?: (containerId: string) => void;
     collapsed: Set<string>;
     toggle: (name: string) => void;
+    /** Steps picked together with Ctrl/⌘ or Shift + click (copy or delete them as one). */
+    multi: Set<string>;
+    /** A modifier click picks / unpicks `name`; returns true when it did (the click is then not a plain selection). */
+    pick: (name: string, e: { ctrlKey: boolean; metaKey: boolean; shiftKey: boolean }) => boolean;
     /** The step being dragged to another connector, and the drop zone under the pointer. */
     drag?: { name: string; inside: Set<string> };
     dragOver?: string;
@@ -113,6 +118,11 @@ function nonSuccessRunAfter(a: Obj): string | undefined {
     const parts = nonSuccess(a).map(([k, st]) => `${k}: ${st.join(', ')}`);
     return parts.length ? parts.join(' · ') : undefined;
 }
+/** The short card tag for a non-success run-after ("On failure"); the full list is the tooltip and the connector's lights. */
+function shortRunAfter(t: T, a: Obj | undefined): string {
+    const failed = nonSuccess(a).some(([, st]) => st.some(x => x === 'FAILED' || x === 'TIMEDOUT'));
+    return t(failed ? 'canvas.onFail' : 'canvas.onOther');
+}
 function nonSuccess(a: Obj | undefined): Array<[string, string[]]> {
     return Object.entries(runAfterOf(a))
         .map(([k, v]): [string, string[]] => [k, Array.isArray(v) ? v.map(x => String(x).toUpperCase()) : []])
@@ -134,7 +144,12 @@ function cardKeys(ctx: Ctx, name: string) {
     return (e: KeyboardEvent<HTMLElement>) => {
         if (e.target !== e.currentTarget) { return; }
         if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); ctx.onSelect(ctx.selected === name ? undefined : name); }
-        if (e.key === 'Delete') { e.preventDefault(); void act('removeStep', { name }); ctx.onSelect(undefined); }
+        if (e.key === 'Delete') {
+            e.preventDefault();
+            // A multi-selection that includes this card goes together (one Undo brings it back).
+            if (ctx.multi.has(name) && ctx.multi.size > 1) { void act('removeSteps', { names: [...ctx.multi] }); } else { void act('removeStep', { name }); }
+            ctx.onSelect(undefined);
+        }
     };
 }
 
@@ -212,6 +227,17 @@ function InsertButton({ ctx, at, from, to }: { ctx: Ctx; at: InsertPoint; from?:
         setOpen(false);
         void act('setInsertAt', { container: at.container, mode, anchor: mode === 'parallel' ? to : at.anchor });
     };
+    /** Pastes the copied action(s) (JSON on the clipboard) at this connector. */
+    const paste = async (mode: 'first' | 'after' | 'parallel') => {
+        setOpen(false);
+        try {
+            const { text } = await call<{ text: string }>('readClipboard');
+            if (!text.trim()) { toast(t('canvas.pasteEmpty'), 'error'); return; }
+            if (!(await act('setInsertAt', { container: at.container, mode, anchor: mode === 'parallel' ? to : at.anchor }))) { return; }
+            const r = await call<{ names: string[] }>('addNodes', { container: at.container, text });
+            toast(t('edit.added', { names: r.names.join(', ') }));
+        } catch (e) { toast((e as Error).message, 'error'); }
+    };
     const label = active ? t('canvas.nextHere')
         : from && to ? t('canvas.insert.between', { parent: from, child: to })
         : from ? t('canvas.insert.after', { parent: from })
@@ -225,6 +251,7 @@ function InsertButton({ ctx, at, from, to }: { ctx: Ctx; at: InsertPoint; from?:
                 <div className="plus-menu" role="menu">
                     <button role="menuitem" onClick={e => { e.stopPropagation(); pick(at.mode); }}><Plus size={13} />{t('canvas.insert.action')}</button>
                     {to && <button role="menuitem" onClick={e => { e.stopPropagation(); pick('parallel'); }}><ListPlus size={13} />{t('canvas.insert.parallel')}</button>}
+                    <button role="menuitem" onClick={e => { e.stopPropagation(); void paste(at.mode); }}><ClipboardPaste size={13} />{t('canvas.insert.paste')}</button>
                 </div>
             )}
         </div>
@@ -263,10 +290,10 @@ function NodeCard({ name, a, ctx, kind = 'action' }: { name: string; a: Obj; ctx
     const badges = cardBadges(t, a, false);
     return (
         <div data-node={name} role="group" tabIndex={0} aria-label={`${kind === 'trigger' ? `${t('canvas.trigger')}: ` : ''}${name} (${type})`}
-            className={cx('node', kind === 'trigger' && 'trigger', selected && 'selected', ctx.s.lastAdded === name && 'new', errors > 0 && 'has-error', updating && 'updating', ctx.drag?.name === name && 'drag-src')}
+            className={cx('node', kind === 'trigger' && 'trigger', selected && 'selected', ctx.multi.has(name) && 'multi', ctx.s.lastAdded === name && 'new', errors > 0 && 'has-error', updating && 'updating', ctx.drag?.name === name && 'drag-src')}
             style={brandStyle(typeBrand(type, a))}
             {...(kind === 'action' ? { 'data-no-pan': true, onPointerDown: (e: ReactPointerEvent) => ctx.startDrag(name, e) } : {})}
-            onClick={e => { e.stopPropagation(); ctx.onSelect(selected ? undefined : name); }}
+            onClick={e => { e.stopPropagation(); if (ctx.pick(name, e)) { return; } ctx.onSelect(selected ? undefined : name); }}
             onKeyDown={cardKeys(ctx, name)}
             title={step?.rationale || undefined}>
             <div className="node-main">
@@ -282,7 +309,7 @@ function NodeCard({ name, a, ctx, kind = 'action' }: { name: string; a: Obj; ctx
             {badges.length > 0 && <BadgeIcons name={name} badges={badges} />}
             {(ra || todos > 0 || errors > 0 || updating) && (
                 <div className="node-badges">
-                    {ra && <span className="ra-tag" dir="ltr">{t('canvas.after', { x: ra })}</span>}
+                    {ra && <span className="ra-tag" title={t('canvas.after', { x: ra })}>{shortRunAfter(t, a)}</span>}
                     {todos > 0 && <span className="todo-tag">{t('canvas.todo', { n: todos })}</span>}
                     {errors > 0 && <span className="ra-tag">{t('canvas.errors', { n: errors })}</span>}
                     {updating && <span className="pill accent">{t('canvas.willUpdate')}</span>}
@@ -599,8 +626,8 @@ function ContainerBlock({ name, a, ctx }: { name: string; a: Obj; ctx: Ctx }) {
     return (
         <div className={cx('cont', `cont-${lt}`, cursorInside && 'cursor-here', collapsed && 'collapsed', ctx.drag?.name === name && 'drag-src')} style={brandStyle(brand)}>
             <div data-node={name} role="group" tabIndex={0} aria-label={`${name} (${type})`} data-no-pan onPointerDown={e => ctx.startDrag(name, e)}
-                className={cx('cont-head', selected && 'selected', ctx.s.lastAdded === name && 'new', errors > 0 && 'has-error')}
-                onClick={e => { e.stopPropagation(); ctx.onSelect(selected ? undefined : name); }}
+                className={cx('cont-head', selected && 'selected', ctx.multi.has(name) && 'multi', ctx.s.lastAdded === name && 'new', errors > 0 && 'has-error')}
+                onClick={e => { e.stopPropagation(); if (ctx.pick(name, e)) { return; } ctx.onSelect(selected ? undefined : name); }}
                 onKeyDown={cardKeys(ctx, name)}
                 title={step?.rationale || undefined}>
                 <div className="cont-head-main">
@@ -618,7 +645,7 @@ function ContainerBlock({ name, a, ctx }: { name: string; a: Obj; ctx: Ctx }) {
                 {(step?.catalogId || ra || errors > 0) && (
                     <div className="node-badges">
                         {step?.catalogId && <span className="pill mono tiny" dir="ltr">{step.catalogId}</span>}
-                        {ra && <span className="ra-tag" dir="ltr">{t('canvas.after', { x: ra })}</span>}
+                        {ra && <span className="ra-tag" title={t('canvas.after', { x: ra })}>{shortRunAfter(t, a)}</span>}
                         {errors > 0 && <span className="ra-tag">{t('canvas.errors', { n: errors })}</span>}
                     </div>
                 )}
@@ -628,7 +655,7 @@ function ContainerBlock({ name, a, ctx }: { name: string; a: Obj; ctx: Ctx }) {
     );
 }
 
-export function Canvas({ s, selected, onSelect, onAddJson, focus }: { s: SessionView; selected?: string; onSelect: (n?: string) => void; onAddJson?: (containerId: string) => void; focus?: ViewportFocus }) {
+export function Canvas({ s, selected, onSelect, onAddJson, onSearch, focus }: { s: SessionView; selected?: string; onSelect: (n?: string) => void; onAddJson?: (containerId: string) => void; onSearch?: () => void; focus?: ViewportFocus }) {
     const t = useT();
     const def = s.workflowJson.definition;
     const { actions, parent } = useMemo(() => collectActions(def), [def]);
@@ -743,8 +770,57 @@ export function Canvas({ s, selected, onSelect, onAddJson, focus }: { s: Session
         window.addEventListener('keydown', key, true);
     };
 
+    // Multi-selection (Ctrl/⌘ or Shift + click): copy or delete several steps at once. Names that left the workflow drop out.
+    const triggersNow = isObj(def.triggers) ? def.triggers : {};
+    const [multiRaw, setMultiRaw] = useState<Set<string>>(new Set());
+    const multi = useMemo(() => new Set([...multiRaw].filter(n => actions.has(n) || n in triggersNow)), [multiRaw, actions, triggersNow]);
+    const [noteEdit, setNoteEdit] = useState<string>();
+    useEffect(() => { setMultiRaw(new Set()); }, [wfKey]);
+    const pick: Ctx['pick'] = (name, e) => {
+        if (!(e.ctrlKey || e.metaKey || e.shiftKey)) { if (multi.size) { setMultiRaw(new Set()); } return false; }
+        const next = new Set(multi);
+        // The first modifier click keeps the step that was already open as part of the selection.
+        if (!next.size && selected && selected !== name && (actions.has(selected) || selected in triggersNow)) { next.add(selected); }
+        if (!next.delete(name)) { next.add(name); }
+        setMultiRaw(next);
+        onSelect(undefined);
+        return true;
+    };
+    const copyMulti = () => {
+        // The trigger cannot go into a container, and wiring (runAfter) is made again where the steps are pasted.
+        const out: Record<string, unknown> = {};
+        for (const n of multi) {
+            const a = actions.get(n);
+            if (!a) { continue; }
+            // A step inside a selected scope is copied with that scope, not twice.
+            let inside = false;
+            for (let p = parent.get(n); p; p = parent.get(p)) { if (multi.has(p)) { inside = true; break; } }
+            if (inside) { continue; }
+            const { runAfter: _ra, ...rest } = a;
+            out[n] = rest;
+        }
+        const names = Object.keys(out);
+        if (!names.length) { toast(t('multi.noneCopyable'), 'error'); return; }
+        void call('copy', { text: JSON.stringify(out, null, 2) }).then(() => toast(t('multi.copied', { n: names.length })));
+    };
+    const deleteMulti = () => { void act('removeSteps', { names: [...multi] }); setMultiRaw(new Set()); onSelect(undefined); };
+    useEffect(() => {
+        if (!multi.size) { return; }
+        const onKey = (e: globalThis.KeyboardEvent) => {
+            if (e.defaultPrevented || e.altKey) { return; }
+            const el = e.target as HTMLElement | null;
+            if (el?.closest?.('input, textarea, select, [contenteditable="true"]') || document.querySelector('.dialog, .drawer')) { return; }
+            if (e.key === 'Escape') { e.preventDefault(); setMultiRaw(new Set()); }
+            else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c') { e.preventDefault(); copyMulti(); }
+            else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); deleteMulti(); }
+        };
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [multi]);
+
     const ctx: Ctx = {
-        t, s, actions, selected, onSelect, ghost, onAddJson, collapsed, drag, dragOver, startDrag,
+        t, s, actions, selected, onSelect, ghost, onAddJson, collapsed, drag, dragOver, startDrag, multi, pick,
         toggle: n => { const next = new Set(collapsed); if (!next.delete(n)) { next.add(n); } setCollapsed(next); },
         order: cid => byContainer.get(cid) ?? [],
         issuesFor: n => issuesByTarget.get(n) ?? [],
@@ -760,12 +836,24 @@ export function Canvas({ s, selected, onSelect, onAddJson, focus }: { s: Session
     const allLabel = t(anyOpen ? 'canvas.collapseAll' : 'canvas.expandAll');
 
     return (
-        <Viewport t={t} resetKey={wfKey} focus={focus} reveal={reveal} onBackground={() => onSelect(undefined)}
-            controls={scopes.length > 0 && (
-                <button className="d-ctl" onClick={() => setCollapsed(anyOpen ? new Set(scopes) : new Set())} aria-label={allLabel} title={allLabel}>
-                    {anyOpen ? <ChevronsDownUp size={15} /> : <ChevronsUpDown size={15} />}
-                </button>
-            )}>
+        <Viewport t={t} resetKey={wfKey} focus={focus} reveal={reveal} onBackground={() => { onSelect(undefined); if (multi.size) { setMultiRaw(new Set()); } }}
+            onAddNote={at => { void call<{ id: string }>('setNote', { x: at.x, y: at.y }).then(r => setNoteEdit(r.id)).catch(e => toast((e as Error).message, 'error')); }}
+            overlay={multi.size > 0 && (
+                <div className="multi-bar" role="toolbar" aria-label={t('multi.label')} data-no-pan>
+                    <span className="multi-count">{t('multi.selected', { n: multi.size })}</span>
+                    <button className="btn sm ghost" onClick={copyMulti} title={`${t('multi.copy')} (Ctrl+C)`}><Copy size={13} />{t('multi.copy')}</button>
+                    <button className="btn sm ghost danger" onClick={deleteMulti} title={`${t('multi.delete')} (Delete)`}><Trash2 size={13} />{t('multi.delete')}</button>
+                    <button className="btn sm ghost icon" onClick={() => setMultiRaw(new Set())} aria-label={t('multi.clear')} title={`${t('multi.clear')} (Esc)`}><X size={13} /></button>
+                </div>
+            )}
+            controls={<>
+                {scopes.length > 0 && (
+                    <button className="d-ctl" onClick={() => setCollapsed(anyOpen ? new Set(scopes) : new Set())} aria-label={allLabel} title={allLabel}>
+                        {anyOpen ? <ChevronsDownUp size={15} /> : <ChevronsUpDown size={15} />}
+                    </button>
+                )}
+                {onSearch && <button className="d-ctl" onClick={onSearch} aria-label={t('canvas.search')} title={t('canvas.search')}><Search size={14} /></button>}
+            </>}>
             <div className="flow">
                 {ghost?.kind === 'trigger' ? <GhostNode rec={ghost} t={t} />
                     : trigger ? <NodeCard name={tName!} a={trigger} ctx={ctx} kind="trigger" />
@@ -777,6 +865,7 @@ export function Canvas({ s, selected, onSelect, onAddJson, focus }: { s: Session
                         )}
                 <ContainerList cid="$root" ctx={ctx} lead={ghost?.kind === 'trigger' ? ghost.name : tName} />
             </div>
+            <NotesLayer s={s} editId={noteEdit} />
         </Viewport>
     );
 }

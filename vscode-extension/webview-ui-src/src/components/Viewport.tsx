@@ -6,7 +6,7 @@
  * Plain DOM and a CSS transform — no graph library.
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
-import { Plus, Minus, Maximize, Map as MapIcon } from 'lucide-react';
+import { Plus, Minus, Maximize, Map as MapIcon, StickyNote } from 'lucide-react';
 import type { T } from '../i18n';
 import { cx } from '../util';
 
@@ -42,7 +42,7 @@ export function layoutBox(el: HTMLElement, root: HTMLElement): Box | undefined {
     return e === root ? { x, y, w: el.offsetWidth, h: el.offsetHeight } : undefined;
 }
 
-export function Viewport({ t, resetKey, focus, reveal, onBackground, controls, children }: {
+export function Viewport({ t, resetKey, focus, reveal, onBackground, onAddNote, controls, overlay, children }: {
     t: T;
     /** A new value (another workflow on the canvas) starts again from the top-centred view. */
     resetKey: string;
@@ -51,8 +51,12 @@ export function Viewport({ t, resetKey, focus, reveal, onBackground, controls, c
     reveal?: ViewportReveal;
     /** A click on the empty canvas. */
     onBackground: () => void;
+    /** Adds a sticky note; called with the drawing's own coordinates of a spot in the middle of what is on screen. */
+    onAddNote?: (at: { x: number; y: number }) => void;
     /** Extra control buttons, between "fit" and "minimap". */
     controls?: ReactNode;
+    /** Drawn over the canvas, not zoomed (a selection bar). */
+    overlay?: ReactNode;
     children: ReactNode;
 }) {
     const stageRef = useRef<HTMLDivElement>(null);
@@ -272,6 +276,7 @@ export function Viewport({ t, resetKey, focus, reveal, onBackground, controls, c
                     {children}
                 </div>
             </div>
+            {overlay}
             <div className="d-tools" data-no-pan>
                 <div className="d-controls" role="toolbar" aria-orientation="vertical" aria-label={t('canvas.controls')}>
                     <button className="d-ctl" onClick={() => zoomCentre(STEP)} disabled={view.z >= MAX_Z} aria-label={t('canvas.zoomIn')} title={t('canvas.zoomIn')}><Plus size={15} /></button>
@@ -279,6 +284,15 @@ export function Viewport({ t, resetKey, focus, reveal, onBackground, controls, c
                     <button className="d-ctl d-zoom" onClick={() => zoomCentre(1 / view.z)} aria-label={t('canvas.zoomReset', { n: pct })} title={t('canvas.zoomReset', { n: pct })}>{pct}%</button>
                     <button className="d-ctl" onClick={fit} aria-label={t('canvas.fit')} title={t('canvas.fit')}><Maximize size={14} /></button>
                     {controls}
+                    {onAddNote && (
+                        <button className="d-ctl" aria-label={t('note.add')} title={t('note.add')}
+                            onClick={() => {
+                                const m = metrics();
+                                const v = viewRef.current;
+                                if (!m) { return; }
+                                onAddNote({ x: Math.round((m.sw / 2 - v.x) / v.z - 100), y: Math.round((m.sh / 2 - v.y) / v.z - 70) });
+                            }}><StickyNote size={15} /></button>
+                    )}
                     <button className={cx('d-ctl', minimap && 'on')} aria-pressed={minimap} onClick={() => { minimapOn = !minimap; setMinimap(!minimap); }}
                         aria-label={t('canvas.minimap')} title={t('canvas.minimap')}><MapIcon size={15} /></button>
                 </div>

@@ -279,14 +279,21 @@ html:not([data-theme]) body.vscode-light .designer, html:not([data-theme]) body.
 .node.ghost .node-icon { filter: saturate(0.7); }
 .node.ghost .node-type { gap: 4px; }
 .ghost-actions { display: flex; gap: 0; margin-top: -2px; }
-.ra-tag { font-size: 0.72em; padding: 1px 6px; border-radius: 999px; background: var(--err-soft); color: color-mix(in srgb, var(--err) 85%, var(--fg)); font-weight: 600; }
-.todo-tag { font-size: 0.72em; padding: 1px 6px; border-radius: 999px; background: var(--warn-soft); color: color-mix(in srgb, var(--warn) 85%, var(--fg)); font-weight: 600; }
+/* Tags never leave their card: long run-after lists wrap at any character and the pill becomes a rounded box. */
+.ra-tag { box-sizing: border-box; max-width: 100%; min-width: 0; font-size: 0.72em; padding: 1px 6px; border-radius: 8px; background: var(--err-soft); color: color-mix(in srgb, var(--err) 85%, var(--fg)); font-weight: 600; white-space: normal; overflow-wrap: anywhere; word-break: break-word; }
+.todo-tag { box-sizing: border-box; max-width: 100%; min-width: 0; font-size: 0.72em; padding: 1px 6px; border-radius: 8px; background: var(--warn-soft); color: color-mix(in srgb, var(--warn) 85%, var(--fg)); font-weight: 600; white-space: normal; overflow-wrap: anywhere; }
+.node-type, .node-cat, .node-badges { min-width: 0; max-width: 100%; box-sizing: border-box; overflow-wrap: anywhere; }
+.node-type > *, .node-badges > * { min-width: 0; max-width: 100%; }
+.node .pill, .cont-head .pill { white-space: normal; overflow-wrap: anywhere; border-radius: 8px; }
 
 /* Scopes (Scope / For each / Until / Condition / Switch): header card over a graph container */
-.cont { position: relative; flex: none; display: flex; flex-direction: column; align-items: center; min-width: 292px; padding: 14px 20px 14px; border: 2px solid var(--d-box-border); border-radius: 8px; transition: border-color 0.15s; background: var(--d-box); }
-.cont:has(> .cont-head.selected) { border-color: var(--d-blue); }
-.cont.cursor-here { border-color: color-mix(in srgb, var(--accent) 55%, var(--d-box-border)); }
-.cont.collapsed { min-width: 0; padding: 0; border-color: transparent; background: transparent; }
+/* As in the designer (.msla-graph-container-wrapper { padding-top: 20px }): the box starts 20px below the top of the header card, so its top border runs behind the card, across its middle. */
+.cont { position: relative; isolation: isolate; flex: none; display: flex; flex-direction: column; align-items: center; min-width: 296px; padding: 0 22px 16px; }
+.cont::before { content: ''; position: absolute; z-index: -1; top: 20px; right: 0; bottom: 0; left: 0; box-sizing: border-box; border: 2px solid var(--d-box-border); border-radius: 8px; background: var(--d-box); transition: border-color 0.15s; pointer-events: none; }
+.cont:has(> .cont-head.selected)::before { border-color: var(--d-blue); }
+.cont.cursor-here::before { border-color: color-mix(in srgb, var(--accent) 55%, var(--d-box-border)); }
+.cont.collapsed { min-width: 0; padding: 0; }
+.cont.collapsed::before { display: none; }
 .cont-head { width: 236px; flex: none; border-radius: 4px; overflow: hidden; background: var(--brand, #4e4f4f); color: #fff; box-shadow: var(--d-shadow); cursor: pointer; outline: none; transition: box-shadow 0.15s; }
 .cont-head:hover { box-shadow: var(--d-shadow-up); }
 .cont-head.selected { box-shadow: 0 0 0 2px var(--d-node), 0 0 0 4px var(--d-hl); }
@@ -985,3 +992,73 @@ button.judge-c:focus-visible { outline: 2px solid var(--focus); outline-offset: 
 .kv { font-size: 0.88em; }
 .timeline .tl-item .info-tip { margin-inline-start: 2px; }
 .privacy-note.warn-text { color: color-mix(in srgb, var(--warn) 80%, var(--fg)); }
+
+/* Designer toolbar (after the designer's command bar): Workflow / Code switch, Redo, Discard, More menu */
+.view-switch { display: inline-flex; padding: 2px; gap: 2px; border: 1px solid var(--border); border-radius: 6px; background: var(--card-2); flex: none; }
+.view-btn { padding: 2px 10px; border: 0; border-radius: 4px; background: transparent; color: var(--muted); font: inherit; font-size: 0.85em; cursor: pointer; white-space: nowrap; }
+.view-btn:hover { color: var(--fg); }
+.view-btn.on { background: var(--accent); color: #fff; }
+.view-btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.col-head .p-menu { inset-inline-end: 0; }
+.codeview { padding: 12px 14px; }
+
+/* Workflow panels: Parameters / Connections / Errors, and the Code view */
+.wfp-title { cursor: default; padding-inline: 0; margin-inline-start: 0; font-size: 15px; font-weight: 600; line-height: 22px; }
+.wfp-sub { margin-bottom: 6px; font-weight: 600; font-size: 0.9em; }
+.wfp-item { padding: 8px 10px; border: 1px solid var(--np-line, var(--border)); border-radius: 6px; margin-bottom: 6px; }
+.wfp-steps { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.wfp-step { cursor: pointer; background: var(--card-2); color: var(--fg); }
+.wfp-step:hover { border-color: var(--accent); }
+.wfp-step:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+
+/* Judges: a plain label and one short reason per finding; passed ones and the technical details are folded. */
+.judge-label { flex: none; max-width: 52%; font-weight: 600; font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.judge-c .ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.judge-next { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; padding: 7px 10px; border-radius: 6px; font-size: 12.5px; background: var(--warn-soft); color: color-mix(in srgb, var(--warn) 80%, var(--fg)); }
+.judge-next.ok { background: var(--ok-soft); color: color-mix(in srgb, var(--ok) 75%, var(--fg)); }
+.judge-passed { display: inline-flex; align-items: center; gap: 4px; width: fit-content; padding: 3px 6px; border: 0; border-radius: 6px; background: none; color: var(--muted); font: inherit; font-size: 12px; cursor: pointer; }
+.judge-passed:hover { background: var(--card); color: var(--fg); }
+.judge-details { margin-top: 6px; }
+.judge-details > summary { cursor: pointer; font-size: 11.5px; color: var(--muted); }
+
+/* Fix all: one labelled input per open item, one button for all. */
+.fix-item { display: flex; flex-direction: column; gap: 6px; }
+.fix-item .input { width: 100%; box-sizing: border-box; }
+.fix-use { align-self: flex-start; }
+.fix-apply { position: sticky; bottom: 0; align-self: stretch; justify-content: center; }
+
+/* Go to operation (the designer's node search panel) */
+.ns-box { position: relative; display: flex; align-items: center; margin: 6px 16px 8px; }
+.ns-box > svg { position: absolute; inset-inline-start: 9px; color: var(--muted); pointer-events: none; }
+.ns-box .input { padding-inline-start: 28px; }
+.ns-item { display: flex; align-items: center; gap: 12px; width: 100%; padding: 6px 8px; margin-bottom: 2px; border: 1px solid transparent; border-radius: 4px; background: transparent; color: var(--fg); text-align: start; cursor: pointer; font: inherit; }
+.ns-item:hover { background: var(--hover); border-color: var(--np-line); }
+.ns-item:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.ns-icon { width: 24px; height: 24px; flex: none; display: grid; place-items: center; border-radius: 2px; overflow: hidden; color: #fff; }
+.ns-text { display: flex; flex-direction: column; min-width: 0; }
+.ns-name { font-weight: 600; font-size: 13px; word-break: break-word; }
+
+
+/* Sticky notes (definition.metadata.notes) and the multi-selection bar */
+.notes-layer { position: absolute; left: 0; top: 0; width: 0; height: 0; }
+.note { position: absolute; display: flex; flex-direction: column; min-width: 120px; min-height: 60px; padding: 8px 10px 10px; border-radius: 4px; color: #323130; box-shadow: var(--d-shadow); cursor: grab; resize: horizontal; overflow: auto; box-sizing: border-box; font-size: 12.5px; line-height: 1.45; }
+.note.editing { cursor: text; }
+.note-body { min-height: 40px; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+.note-body p { margin: 0 0 6px; }
+.note-body p:last-child { margin-bottom: 0; }
+.note-body ul { margin: 0 0 6px; padding-inline-start: 18px; }
+.note-body code { padding: 0 3px; border-radius: 3px; background: rgba(0, 0, 0, 0.08); font-family: var(--vscode-editor-font-family, monospace); font-size: 0.95em; }
+.note-h { margin: 0 0 6px; font-weight: 700; font-size: 14px; }
+.note-empty { opacity: 0.6; font-style: italic; }
+.note-text { flex: 1; min-height: 80px; width: 100%; resize: none; border: 0; outline: 2px solid rgba(0, 0, 0, 0.25); border-radius: 3px; padding: 4px 6px; background: rgba(255, 255, 255, 0.6); color: #323130; font: inherit; box-sizing: border-box; }
+.note-tools { position: absolute; top: -26px; inset-inline-end: 0; display: none; align-items: center; gap: 3px; padding: 3px 5px; border-radius: 4px; background: var(--d-node); border: 1px solid var(--d-node-border); box-shadow: var(--d-shadow); }
+.note:hover .note-tools, .note:focus-within .note-tools, .note.editing .note-tools { display: flex; }
+.note-swatch { width: 16px; height: 16px; padding: 0; border-radius: 3px; border: 1px solid color-mix(in srgb, var(--fg) 35%, transparent); cursor: pointer; }
+.note-swatch.on { outline: 2px solid var(--accent); outline-offset: 1px; }
+.note-swatch:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.note-del { display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 3px; background: transparent; color: var(--fg); cursor: pointer; }
+.note-del:hover { background: var(--hover); color: var(--err); }
+.node.multi, .cont-head.multi { box-shadow: 0 0 0 2px var(--d-blue), var(--d-shadow-up); }
+.multi-bar { position: absolute; top: 12px; inset-inline-start: 50%; transform: translateX(-50%); z-index: 3; display: flex; align-items: center; gap: 6px; padding: 4px 8px; border-radius: 6px; background: var(--d-node); border: 1px solid var(--d-node-border); box-shadow: var(--d-shadow-up); }
+[dir="rtl"] .multi-bar { transform: translateX(50%); }
+.multi-count { font-size: 12.5px; font-weight: 600; padding-inline-end: 4px; }

@@ -732,6 +732,7 @@ export interface SessionView {
     /** Not saved, and the workflow exists on disk: Save makes this its new live version (the current one is kept in <project>.versions). */
     saveAsNewVersion: boolean;
     canUndo: boolean;
+    canRedo: boolean;
     /** A workflow exists that the user can go back to (Stepper / "Back to the workflow"). */
     canResumeBuild: boolean;
     /** Full auto build in progress or just finished. */

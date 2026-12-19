@@ -290,6 +290,7 @@ function base(): SessionView {
         ],
         saveAsNewVersion: false,
         canUndo: true,
+        canRedo: false,
         canResumeBuild: true,
         lastAdded: 'Post_Invoice_To_Partner_Api',
         learning,
@@ -506,6 +507,25 @@ export function createMockHost(push: (s: SessionView) => void): (method: string,
         if (method === 'setPrefs') { s = { ...s, prefs: { ...s.prefs, ...(params as object) } }; }
         if (method === 'buildSetting') { const p = params as { key: string; value: boolean }; s = { ...s, buildControls: { ...s.buildControls, [p.key]: p.value === true } }; }
         if (method === 'readClipboard') { return { text: '' }; }
+        if (method === 'setNote' || method === 'removeNote') {
+            const def = JSON.parse(JSON.stringify(s.workflowJson.definition)) as Record<string, unknown>;
+            const meta = (def.metadata ??= {}) as Record<string, Record<string, Record<string, unknown>> | undefined>;
+            const notes = (meta.notes ??= {});
+            const id = String(params.id || `note-${Object.keys(notes).length + 1}`);
+            if (method === 'removeNote') { delete notes[id]; if (!Object.keys(notes).length) { delete def.metadata; } }
+            else {
+                const old = (notes[id] ?? { content: '', color: '#FFFBCC', metadata: { position: { x: 0, y: 0 }, width: 200, height: 140 } }) as { content: string; color: string; metadata: { position: { x: number; y: number }; width: number; height: number } };
+                notes[id] = {
+                    content: typeof params.content === 'string' ? params.content : old.content,
+                    color: typeof params.color === 'string' ? params.color : old.color,
+                    metadata: { position: { x: typeof params.x === 'number' ? params.x : old.metadata.position.x, y: typeof params.y === 'number' ? params.y : old.metadata.position.y }, width: typeof params.width === 'number' ? params.width : old.metadata.width, height: old.metadata.height },
+                };
+            }
+            s = { ...s, workflowJson: { ...s.workflowJson, definition: def as SessionView['workflowJson']['definition'] } };
+            setTimeout(() => push(s), 16);
+            return method === 'setNote' ? { id } : s;
+        }
+        if (method === 'removeSteps') { ((window as unknown as { __removed?: unknown[] }).__removed ??= []).push(params); }
         if (method === 'editNode') {
             const r = mockEditNode(s, params);
             s = r.s;

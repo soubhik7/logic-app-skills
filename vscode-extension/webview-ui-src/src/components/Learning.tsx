@@ -221,6 +221,18 @@ type Criterion = JudgeView['criteria'][number];
 /** "/definition/actions/Scope-Try/actions/Log_Start/inputs" → "Log_Start/inputs": the one-line summary names the step, not its JSON path (the full text opens on click). */
 const shortPointers = (s: string): string => s.replace(/\/definition(?:\/(?:triggers|actions)\/([^\s/]+))+/g, '$1');
 
+const LLM_IDS = ['ERR', 'IDEM', 'SEC', 'OBS', 'PERF', 'NAME', 'MAINT'];
+
+/** The point of a finding without the JSON pointers, section numbers and rule codes: "the logger URI and request body …". */
+function reasonOf(c: Criterion): string {
+    const text = shortPointers((c.note || c.evidence || '').trim());
+    const dash = text.indexOf(' — ');
+    const colon = text.indexOf(': ');
+    const cut = dash >= 0 && (colon < 0 || dash < colon) ? dash + 3 : colon >= 0 ? colon + 2 : 0;
+    const rest = text.slice(cut).replace(/^[A-Z]{2,6}-\d+:\s*/, '').trim();
+    return rest || text;
+}
+
 /** One finding: click to see it in full, jump to the step(s) it cites and fix them in place. */
 function Finding({ s, j, c, onFocusNode }: { s: SessionView; j: JudgeView; c: Criterion; onFocusNode?: (name: string) => void }) {
     const t = useT();
@@ -238,18 +250,24 @@ function Finding({ s, j, c, onFocusNode }: { s: SessionView; j: JudgeView; c: Cr
         const how = target ? `Update the existing action "${target}" (mode "update", targetAction "${target}").` : 'Recommend the change that fixes it.';
         void act('recommend', { feedback: `Fix the ${j.judge === 'product' ? 'product' : 'engineering-quality (LLM)'} judge finding ${c.id}${target ? ` on "${target}"` : ''}: ${finding}. ${how}` });
     };
+    const label = j.judge === 'llm' && LLM_IDS.includes(c.id) ? t(`judge.id.${c.id}` as Key) : (targets[0] ?? c.id);
+    const reason = reasonOf(c) || t('judge.noEvidence');
     return (
         <div className={cx('finding', open && 'open')}>
-            <button className={cx('judge-c', !c.pass && 'bad')} onClick={toggle} aria-expanded={open} title={c.note}>
-                {c.pass ? <CheckCircle2 size={12} /> : <XCircle size={12} />}
-                <span className="mono strong">{c.id}</span>
-                <span className="small ellipsis" dir="auto">{shortPointers(c.evidence) || t('judge.noEvidence')}</span>
+            <button className={cx('judge-c', !c.pass && 'bad')} onClick={toggle} aria-expanded={open} title={shortPointers(c.evidence)}>
+                {c.pass ? <CheckCircle2 size={13} /> : <XCircle size={13} />}
+                <span className="judge-label" dir="auto">{label}</span>
+                {!open && !c.pass && <span className="small muted ellipsis" dir="auto">{reason}</span>}
                 {open ? <ChevronDown size={12} className="chev" /> : <ChevronRight size={12} className="chev flip-rtl" />}
             </button>
             {open && (
                 <div className="finding-body">
-                    <div className="small" dir="auto" style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>{c.evidence || t('judge.noEvidence')}</div>
-                    {c.note && <div className="small muted" dir="auto" style={{ marginTop: 4, whiteSpace: 'pre-wrap' }}>{c.note}</div>}
+                    <div className="small" dir="auto" style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>{reason}</div>
+                    <details className="judge-details">
+                        <summary>{t('judge.details')}</summary>
+                        <div className="tiny muted" dir="auto" style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>{c.evidence || t('judge.noEvidence')}</div>
+                        {c.note && <div className="tiny muted" dir="auto" style={{ marginTop: 4, whiteSpace: 'pre-wrap' }}>{c.note}</div>}
+                    </details>
                     <div className="row wrap" style={{ gap: 6, marginTop: 8 }}>
                         {targets.length
                             ? targets.map(n => <button key={n} className={cx('btn sm', editing === n && 'primary')} dir="ltr" onClick={() => { setEditing(n); onFocusNode?.(n); }}><Crosshair size={12} />{n}</button>)
@@ -270,16 +288,24 @@ function Finding({ s, j, c, onFocusNode }: { s: SessionView; j: JudgeView; c: Cr
 
 function Verdict({ s, j, onFocusNode }: { s: SessionView; j: JudgeView; onFocusNode?: (name: string) => void }) {
     const t = useT();
-    const passed = j.criteria.filter(c => c.pass).length;
+    const [showPassed, setShowPassed] = useState(false);
+    const failed = j.criteria.filter(c => !c.pass);
+    const ok = j.criteria.filter(c => c.pass);
     return (
         <div className="judge">
             <div className="row small">
                 <span className="strong">{t(j.judge === 'product' ? 'judge.product' : 'judge.llm')}</span>
                 <span className={cx('pill', j.verdict === 'pass' ? 'ok' : j.verdict === 'fail' ? 'err' : 'warn')}>{t(`judge.verdict.${j.verdict}` as Key)}</span>
-                <span className="muted">{passed}/{j.criteria.length}</span>
+                <span className="muted">{ok.length}/{j.criteria.length}</span>
             </div>
             <div className="judge-criteria">
-                {j.criteria.map(c => <Finding key={c.id} s={s} j={j} c={c} onFocusNode={onFocusNode} />)}
+                {failed.map(c => <Finding key={c.id} s={s} j={j} c={c} onFocusNode={onFocusNode} />)}
+                {ok.length > 0 && (
+                    <button className="judge-passed" onClick={() => setShowPassed(v => !v)} aria-expanded={showPassed}>
+                        {showPassed ? <ChevronDown size={12} /> : <ChevronRight size={12} className="flip-rtl" />}{t('judge.passed', { n: ok.length })}
+                    </button>
+                )}
+                {showPassed && ok.map(c => <Finding key={c.id} s={s} j={j} c={c} onFocusNode={onFocusNode} />)}
             </div>
         </div>
     );
@@ -289,6 +315,7 @@ function Verdict({ s, j, onFocusNode }: { s: SessionView; j: JudgeView; onFocusN
 export function JudgesCard({ s, onFocusNode }: { s: SessionView; onFocusNode?: (name: string) => void }) {
     const t = useT();
     const l = s.learning;
+    const toFix = l.judges.reduce((n, j) => n + j.criteria.filter(c => !c.pass).length, 0);
     if (!l.judging && !l.judges.length) {
         return (s.saved || s.pending?.done) && s.ai.ready ? (
             <div className="row wrap" style={{ marginBottom: 12, gap: 6 }}>
@@ -309,6 +336,12 @@ export function JudgesCard({ s, onFocusNode }: { s: SessionView; onFocusNode?: (
                 {!l.judging && <button className="btn sm ghost" disabled={!!s.busy} onClick={() => openWorkflowEditor(true)}><ClipboardPaste size={12} />{t('judge.paste')}</button>}
                 {!l.judging && <button className={cx('btn sm', s.judgesStale ? 'primary' : 'ghost')} onClick={() => void act('judge')}><RefreshCw size={12} />{t('judge.again')}</button>}
             </>}>
+            {!l.judging && (
+                <div className={cx('judge-next', toFix === 0 && 'ok')}>
+                    {toFix === 0 ? <CheckCircle2 size={14} /> : <Crosshair size={14} />}
+                    <span>{toFix === 0 ? t('judge.allGood') : t('judge.next', { n: toFix })}</span>
+                </div>
+            )}
             <div className="stack" style={{ gap: 10 }}>{l.judges.map(j => <Verdict key={j.judge} s={s} j={j} onFocusNode={onFocusNode} />)}</div>
         </Collapsible>
     );
