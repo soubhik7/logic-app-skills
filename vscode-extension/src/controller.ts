@@ -223,7 +223,7 @@ export class BuilderController implements vscode.Disposable {
      * provider cache reads/writes and local-cache hits when it returns).
      */
     private async trackedJson(kind: TokenCallKind, label: string, client: LlmClient, prompt: PromptInput, token: vscode.CancellationToken | undefined, opts: JsonCallOptions & { lldMode?: 'full' | 'relevant' } = {}): Promise<JsonCallResult> {
-        const call = this.tokens.begin(kind, label, client, prompt, { lldMode: opts.lldMode });
+        const call = this.tokens.begin(kind, label, client, prompt, { lldMode: opts.lldMode, purpose: opts.kind });
         try {
             const res = await completeJsonCached(client, prompt, token, opts);
             this.tokens.end(call, res);
@@ -2819,7 +2819,11 @@ export class BuilderController implements vscode.Disposable {
             case 'learningCreateHub': await this.learning.createFolderHub(); return this.view();
             case 'learningConnectGitHub': await this.learning.connectGitHub(); return this.view();
             case 'learningChooseAccount': await this.learning.chooseGitHubAccount(); return this.view();
-            case 'learningOpenSettings': await vscode.commands.executeCommand('workbench.action.openSettings', 'logicAppBuilder.hub'); return { ok: true };
+            // The finder: hubs found automatically, else GitHub account ▸ repository (VS Code's own GitHub sign-in).
+            case 'learningSetupHub': await this.learning.setupHub(); return this.view();
+            // The webview only asks: the hub used is the one the extension itself found in the workspace.
+            case 'learningUseDetected': await this.learning.useDetectedHub(); return this.view();
+            case 'learningOpenSettings': await this.learning.openHubSettings(); return { ok: true };
             case 'learningOpenPending': await this.learning.openPending(); return { ok: true };
             case 'learningOpenPolicy': await this.learning.openPolicy(); return { ok: true };
             case 'buildSetting': {

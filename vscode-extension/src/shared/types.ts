@@ -177,7 +177,7 @@ export interface SkillUsageView {
 
 /** One prompt section of an AI call, e.g. governance rules, routed skills, workflow JSON. */
 export interface TokenSectionView {
-    /** Stable id for known sections (UI translates it), e.g. 'governance', 'workflowJson'; 'other' otherwise. */
+    /** Stable id for known sections (UI translates it), e.g. 'governance', 'workflowJson'; 'other' otherwise; 'whole' for a prompt with no section headers at all. */
     id: string;
     /** English title as it appears in the prompt. */
     title: string;
@@ -214,6 +214,8 @@ export interface TokenCallView {
     /** Where the numbers come from. */
     source: 'provider' | 'tokenizer' | 'estimate';
     lldMode?: 'full' | 'relevant';
+    /** What the call is for within its kind (e.g. recommend, recommend-plan, repair-step): only one-step recommendations feed the forecast. */
+    purpose?: string;
     sections: TokenSectionView[];
     detail?: string;
     /** USD for this call (undefined = no price known for the model). */
@@ -247,6 +249,8 @@ export interface TokenTotalsView {
     savedUsd: number;
     /** Sent calls with no known price (their cost is not in costUsd). */
     unpricedCalls: number;
+    /** Local-cache hits with no known price (their saving is not in savedUsd); absent in older records. */
+    unpricedHits?: number;
 }
 
 /** Forecast for the active engine, like Copilot Chat's context meter plus the rest of the build. */
@@ -884,7 +888,8 @@ export interface LearningView {
      * account: the GitHub login the hub is reached with.
      * via: 'vscode' = VS Code's GitHub sign-in (full learning loop); 'git' = the user's Git login (download-only).
      */
-    hub: { kind: 'none' | 'folder' | 'github'; label: string; configured: boolean; connected: boolean; needsSignIn: boolean; error?: string; ssoRequired?: boolean; account?: string; via?: 'vscode' | 'git' };
+    /** detected: a hub checkout found in a GitHub clone of the workspace (or of the hub folder) while the hub is not connected; "Use it" connects it. */
+    hub: { kind: 'none' | 'folder' | 'github'; label: string; configured: boolean; connected: boolean; needsSignIn: boolean; error?: string; ssoRequired?: boolean; account?: string; via?: 'vscode' | 'git'; detected?: { repository: string; path: string; source: 'workspace' | 'folder' } };
     /** Skills come from the hub: read-only, verified, changed only by the learning agent. */
     managed: boolean;
     /** skillCount / entryCount: skill folders and catalog entries in the synced copy (from logicapps-catalog/assets/index.json). */

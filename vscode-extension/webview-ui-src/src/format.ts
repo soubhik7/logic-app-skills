@@ -31,6 +31,15 @@ export function usdSpent(costUsd: number, unpricedCalls: number): string {
     return costUsd > 0 ? `≥ ${usd(costUsd)}` : '—';
 }
 
+/**
+ * What the local cache saved in dollars, or undefined when nothing priced was saved (hits on a
+ * model with no price would otherwise read "$0 saved"); "≥ $x" when some hits had no price.
+ */
+export function usdSaved(savedUsd: number, unpricedHits = 0): string | undefined {
+    if (!(savedUsd > 0)) { return undefined; }
+    return unpricedHits ? `≥ ${usd(savedUsd)}` : usd(savedUsd);
+}
+
 /** A per-1M-token price: 4 → "4", 0.2 → "0.20", 0.025 → "0.025". */
 export function rate(n: number): string {
     return Number.isInteger(n) ? String(n) : n.toFixed(n < 0.1 ? 3 : 2);

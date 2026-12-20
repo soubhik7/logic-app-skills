@@ -8,7 +8,7 @@ import type { TokenHistoryView, TokenSessionView, TokenTotalsView } from '../sha
 const MAX_SESSIONS = 200;
 
 export function zeroTotals(): TokenTotalsView {
-    return { requests: 0, localHits: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, savedTokens: 0, estimated: false, costUsd: 0, savedUsd: 0, unpricedCalls: 0 };
+    return { requests: 0, localHits: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, savedTokens: 0, estimated: false, costUsd: 0, savedUsd: 0, unpricedCalls: 0, unpricedHits: 0 };
 }
 
 export function addTotals(a: TokenTotalsView, b: TokenTotalsView): TokenTotalsView {
@@ -24,6 +24,7 @@ export function addTotals(a: TokenTotalsView, b: TokenTotalsView): TokenTotalsVi
         costUsd: a.costUsd + b.costUsd,
         savedUsd: a.savedUsd + b.savedUsd,
         unpricedCalls: a.unpricedCalls + b.unpricedCalls,
+        unpricedHits: (a.unpricedHits ?? 0) + (b.unpricedHits ?? 0),
     };
 }
 

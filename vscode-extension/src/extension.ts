@@ -4,6 +4,7 @@ import { BuilderPanel } from './panel/builderPanel';
 import { registerParticipant } from './chat/participant';
 import { registerTools } from './chat/tools';
 import { HistoryTreeDataProvider } from './sidebar/historyTree';
+import { wipeSessionWork } from './skills/secureCache';
 
 let controller: BuilderController | undefined;
 
@@ -101,6 +102,7 @@ export function activate(context: vscode.ExtensionContext): { controller: Builde
         vscode.commands.registerCommand('logicAppBuilder.createSkillsHub', () => c.learning.createFolderHub()),
         vscode.commands.registerCommand('logicAppBuilder.connectGitHubHub', () => c.learning.connectGitHub()),
         vscode.commands.registerCommand('logicAppBuilder.chooseGitHubAccount', () => c.learning.chooseGitHubAccount()),
+        vscode.commands.registerCommand('logicAppBuilder.findSkillsHub', () => c.learning.setupHub()),
         vscode.commands.registerCommand('logicAppBuilder.showSharedObservations', () => c.learning.openPending()),
         vscode.commands.registerCommand('logicAppBuilder.judgeWorkflow', async () => {
             try { await c.judge(); open(); } catch (e) { void vscode.window.showErrorMessage(`Judges: ${(e as Error).message}`); }
@@ -124,4 +126,5 @@ export function activate(context: vscode.ExtensionContext): { controller: Builde
 export function deactivate(): void {
     BuilderPanel.current?.dispose();
     controller = undefined;
+    wipeSessionWork(); // remove any skills decrypted into the temp dir this session
 }

@@ -17,7 +17,10 @@ export function SlidePill({ radius, line = false, className }: { radius?: number
 /** A number that tweens to its new value (and flashes when it changes). */
 export function CountUp({ value, format = n => String(Math.round(n)), className }: { value: number; format?: (n: number) => string; className?: string }) {
     const ref = useRef<HTMLSpanElement>(null);
-    useLayoutEffect(() => { if (ref.current) { countTo(ref.current, value, format); } }, [value]); // eslint-disable-line react-hooks/exhaustive-deps
+    // Re-run when the text would change too, not only the number: "$0" must become "—" when the
+    // first unpriced call arrives (cost still 0), and a language switch must reach the label.
+    const text = format(value);
+    useLayoutEffect(() => { if (ref.current) { countTo(ref.current, value, format); } }, [value, text]); // eslint-disable-line react-hooks/exhaustive-deps
     return <span ref={ref} className={cx('num-tab', className)} />;
 }
 

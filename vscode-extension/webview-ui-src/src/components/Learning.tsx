@@ -7,7 +7,7 @@ import { useMemo, useState } from 'react';
 import {
     GraduationCap, RefreshCw, Loader2, FolderPlus, Github, Share2, Eye, Scale, Play, Square, ShieldCheck, Lock, CheckCircle2, XCircle,
     AlertTriangle, ChevronDown, ChevronRight, History, GitPullRequest, Settings2, HelpCircle, Gavel, Crosshair, Sparkles, ClipboardPaste, FileCog, Info,
-    GitBranch, X,
+    GitBranch, X, Search,
 } from 'lucide-react';
 import type { SessionView, LearningProposalView, JudgeView } from '@shared/types';
 import { act } from '../api';
@@ -88,14 +88,24 @@ export function LearningSettings({ s }: { s: SessionView }) {
                     <span className="strong">{t('learn.hub')}</span>
                     <div className="spacer" />
                     {l.hub.configured && <button className="btn sm" disabled={l.sync.running} onClick={() => void act('learningSync', { force: true })}>{l.sync.running ? <Loader2 size={13} className="spark" /> : <RefreshCw size={13} />}{t('learn.syncNow')}</button>}
-                    <button className="btn sm ghost" onClick={() => void act('learningOpenSettings')}><Settings2 size={13} />{t('learn.configure')}</button>
+                    <button className="btn sm ghost" title={t('learn.configureTip')} onClick={() => void act('learningSetupHub')}><Settings2 size={13} />{t('learn.configure')}</button>
                 </div>
+                {l.hub.detected && !l.hub.connected && (
+                    <div className="banner info small" style={{ marginBottom: 10 }}>
+                        <Github size={15} />
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                            <div>{t(l.hub.detected.source === 'folder' ? 'learn.detectedFolder' : 'learn.detected')}</div>
+                            <div className="mono tiny" dir="ltr" style={{ wordBreak: 'break-all', marginTop: 2 }}>github.com/{l.hub.detected.repository}{l.hub.detected.path ? `/${l.hub.detected.path}` : ''}</div>
+                        </div>
+                        <button className="btn sm primary" disabled={l.sync.running} onClick={() => void act('learningUseDetected')}><CheckCircle2 size={13} />{t('learn.useDetected')}</button>
+                    </div>
+                )}
                 {!l.hub.configured ? (
                     <div className="stack" style={{ gap: 10 }}>
                         <div className="small clamp-2" title={t('learn.noHub')}>{t('learn.noHub')}</div>
                         <div className="row wrap">
                             <button className="btn primary sm" onClick={() => void act('learningCreateHub')}><FolderPlus size={13} />{t('learn.createHub')}</button>
-                            <button className="btn sm" onClick={() => void act('learningOpenSettings')}><Github size={13} />{t('learn.useGitHub')}</button>
+                            <button className="btn sm" onClick={() => void act('learningSetupHub')}><Github size={13} />{t('learn.useGitHub')}</button>
                         </div>
                     </div>
                 ) : (
@@ -114,6 +124,7 @@ export function LearningSettings({ s }: { s: SessionView }) {
                                     <div className="row wrap">
                                         {l.hub.kind === 'github' && l.hub.via !== 'git' && <button className={`btn sm${l.hub.ssoRequired ? ' primary' : ''}`} onClick={() => void act('learningChooseAccount')}><Github size={13} />{t('learn.chooseAccount')}</button>}
                                         <button className="btn sm" disabled={l.sync.running} onClick={() => void act('learningSync', { force: true })}>{l.sync.running ? <Loader2 size={13} className="spark" /> : <RefreshCw size={13} />}{t('learn.retry')}</button>
+                                        <button className="btn sm" disabled={l.sync.running} title={t('learn.configureTip')} onClick={() => void act('learningSetupHub')}><Search size={13} />{t('learn.findHub')}</button>
                                     </div>
                                 </div>
                             )

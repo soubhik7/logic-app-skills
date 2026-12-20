@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+**The shared skills hub finds itself on GitHub.**
+
+- **Configure** on the Learning card (and **Logic App Builder: Find Skills Hub on GitHub…**) now looks for the hub instead of opening the settings. It checks the hub settings, the GitHub remotes of the workspace's Git clones (read from `.git/config`; git is not run) and, when those find nothing, the repositories of the GitHub accounts signed in to VS Code whose names look like a hub. A repository counts as a hub when it has a folder with `skills-manifest.json` next to `skills/`, at its root or in a folder such as `integration-skills/`. Branch, folder and account are filled in for you.
+- **Fallback: account, then repository.** When nothing is found, or under *Choose a GitHub account and repository…*, you pick one of the GitHub accounts signed in to VS Code (or sign in with another), then one of that account's repositories (names like a hub first, *Enter owner/repo…* for any other). A repository without a hub keeps the list open.
+- **Use it.** While the hub is not connected (for example a folder hub with no `skills/` folder), a hub checked out in the workspace's GitHub clone is shown on the card with a one-click **Use it**. **Find on GitHub** sits next to **Retry** on a hub error.
+- **Safety.** Only VS Code's own GitHub sign-in is used (the one GitHub Copilot uses). While looking, the finder uses only sessions this extension was already allowed and asks for nothing; VS Code asks for consent only for the account you pick. The token goes to `api.github.com` only: page links are built locally, and a redirect elsewhere is refused. Every owner/repo, branch, folder and login is checked against GitHub's name rules before it is used in a URL or saved. An untrusted workspace never suggests its own repository, and nothing is applied without a click. The settings are written where they are already set (workspace or user settings) and sync once, after the last one is saved.
+
 **Self-improvement harness: the skills learn only what they can be measured to keep.**
 
 - **Golden rebuild gate.** The learning gate now rebuilds every golden workflow through the catalog assembly, with the current skills and with the candidate (`src/learning/goldenRebuild.ts`). The step values come from the golden workflow, so only the skills change. The change is blocked if structure match drops (a port of `Compare-WorkflowStructure.ps1`), if a step is no longer built from the catalog, if a step reproduces less of its golden values, or if invented literals (a port of `Test-LiteralProvenance.ps1`, with the baseline skills as evidence), TODOs or validator errors increase. Improvements are reported too.

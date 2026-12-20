@@ -1,12 +1,12 @@
 import { useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { Gauge, Trash2, ChevronDown, ChevronRight, Loader2, CheckCircle2, AlertCircle, CircleSlash, Activity, Layers, Recycle, TrendingUp, AlertTriangle, Coins, History } from 'lucide-react';
-import type { SessionView, TokenCallView, TokenForecastView, TokenHistoryView, TokenSectionView, TokenUsageView } from '@shared/types';
+import type { SessionView, TokenCallView, TokenForecastView, TokenHistoryView, TokenSectionView, TokenTotalsView, TokenUsageView } from '@shared/types';
 import { act } from '../api';
 import { cx, timeAgo } from '../util';
 import { useT, type Key, type T } from '../i18n';
 import { en } from '../i18n/en';
 import { closeTokens, openReplay } from '../ui';
-import { compact, usd, usdSpent, rate } from '../format';
+import { compact, usd, usdSaved, usdSpent, rate } from '../format';
 import { Collapsible } from './common';
 import { CountUp, Drawer, HeroStat, Reveal, SlidePill } from './Motion';
 
@@ -15,6 +15,26 @@ function requests(t: T, n: number): string {
 }
 
 const pct = (part: number, whole: number) => (whole > 0 ? Math.round((100 * part) / whole) : 0);
+
+/** Only some engines report their prompt cache (Claude, Gemini); for the rest "0% from cache" would be a guess. */
+function cacheReported(u: TokenUsageView): boolean {
+    return u.totals.cacheReadTokens > 0 || u.calls.some(c => c.source === 'provider' && !c.fromCache && c.provider !== 'copilot');
+}
+
+/** "≈329K tokens · $0.41 saved", or only the tokens when no saving was priced (never "$0 saved"). */
+function savedLine(t: T, x: TokenTotalsView): string {
+    const dollars = usdSaved(x.savedUsd, x.unpricedHits);
+    return dollars ? t('tok.localSaved', { tokens: compact(x.savedTokens), usd: dollars }) : t('tok.localSavedTokens', { tokens: compact(x.savedTokens) });
+}
+
+/** Under the cost: "+ n unpriced calls" next to a partial amount, "n calls without a price" when nothing was priced. */
+function unpricedLine(t: T, x: TokenTotalsView): string | undefined {
+    if (!x.unpricedCalls) { return undefined; }
+    return x.costUsd > 0 ? t('tok.unpriced', { n: x.unpricedCalls }) : t('tok.unpricedAll', { n: x.unpricedCalls });
+}
+
+/** A prompt with no section headers (or, in older records, its one unnamed section) cannot be split. */
+const unsplit = (s: TokenSectionView) => s.id === 'whole' || (s.id === 'other' && s.title === 'Prompt');
 
 /**
  * Prompt sections fold into seven categories, always in this order and always this color
@@ -74,6 +94,9 @@ function SectionsBar({ call, t }: { call: TokenCallView; t: T }) {
     for (const s of call.sections) { totals[categoryOf(s.id)] += s.tokens; }
     const sum = totals.reduce((a, b) => a + b, 0);
     if (!sum) { return null; }
+    if (call.sections.every(unsplit)) {
+        return <div className="tiny muted" style={{ marginTop: 10 }}>{t('tok.unsectioned')}</div>;
+    }
     let offset = 0;
     const segs = totals.map((v, i) => { const s = { i, v, left: offset, width: (100 * v) / sum }; offset += s.width; return s; }).filter(s => s.v > 0);
     const hovered = segs.find(s => s.i === hover);
@@ -197,16 +220,14 @@ function Forecast({ f, t }: { f?: TokenForecastView; t: T }) {
 
 function Tiles({ u, t }: { u: TokenUsageView; t: T }) {
     const x = u.totals;
-    // Only some engines report their prompt cache (Claude, Gemini); for the rest "0%" would be a guess.
-    const cacheReported = u.calls.some(c => c.source === 'provider' && !c.fromCache && c.provider !== 'copilot');
     const tiles: Array<{ label: string; value: string | ReactNode; sub?: string }> = [
         { label: t('tok.prompt'), value: <CountUp value={x.inputTokens} format={n => compact(Math.round(n))} />, sub: requests(t, x.requests) },
         { label: t('tok.output'), value: <CountUp value={x.outputTokens} format={n => compact(Math.round(n))} /> },
-        cacheReported || x.cacheReadTokens > 0
+        cacheReported(u)
             ? { label: t('tok.providerCache'), value: `${pct(x.cacheReadTokens, x.inputTokens)}%`, sub: t('tok.tokensN', { n: compact(x.cacheReadTokens) }) }
             : { label: t('tok.providerCache'), value: '—', sub: t('tok.notReported') },
-        { label: t('tok.localCache'), value: String(x.localHits), sub: t('tok.localSaved', { tokens: compact(x.savedTokens), usd: usd(x.savedUsd) }) },
-        { label: t('tok.cost'), value: <CountUp value={x.costUsd} format={n => usdSpent(n, x.unpricedCalls)} />, sub: x.unpricedCalls ? t('tok.unpriced', { n: x.unpricedCalls }) : undefined },
+        { label: t('tok.localCache'), value: String(x.localHits), sub: savedLine(t, x) },
+        { label: t('tok.cost'), value: <CountUp value={x.costUsd} format={n => usdSpent(n, x.unpricedCalls)} />, sub: unpricedLine(t, x) },
     ];
     return (
         <>
@@ -243,8 +264,8 @@ function Sessions({ h, t }: { h: TokenHistoryView; t: T }) {
                 <div className="tok-tiles" style={{ marginTop: 8, marginBottom: 0 }}>
                     <div className="tok-tile"><div className="tiny muted">{t('tok.prompt')}</div><div className="tok-tile-value"><CountUp value={all.inputTokens} format={n => compact(Math.round(n))} /></div><div className="tiny muted">{requests(t, all.requests)}</div></div>
                     <div className="tok-tile"><div className="tiny muted">{t('tok.output')}</div><div className="tok-tile-value"><CountUp value={all.outputTokens} format={n => compact(Math.round(n))} /></div></div>
-                    <div className="tok-tile"><div className="tiny muted">{t('tok.localCache')}</div><div className="tok-tile-value">{all.localHits}</div><div className="tiny muted">{t('tok.localSaved', { tokens: compact(all.savedTokens), usd: usd(all.savedUsd) })}</div></div>
-                    <div className="tok-tile"><div className="tiny muted">{t('tok.cost')}</div><div className="tok-tile-value"><CountUp value={all.costUsd} format={n => usd(n)} /></div>{all.unpricedCalls ? <div className="tiny muted">{t('tok.unpriced', { n: all.unpricedCalls })}</div> : null}</div>
+                    <div className="tok-tile"><div className="tiny muted">{t('tok.localCache')}</div><div className="tok-tile-value">{all.localHits}</div><div className="tiny muted">{savedLine(t, all)}</div></div>
+                    <div className="tok-tile"><div className="tiny muted">{t('tok.cost')}</div><div className="tok-tile-value"><CountUp value={all.costUsd} format={n => usdSpent(n, all.unpricedCalls)} /></div>{all.unpricedCalls ? <div className="tiny muted">{unpricedLine(t, all)}</div> : null}</div>
                 </div>
             </div>
             {past === 0 && <div className="small muted" style={{ marginBottom: 8 }}>{t('tok.noSessions')}</div>}
@@ -258,7 +279,7 @@ function Sessions({ h, t }: { h: TokenHistoryView; t: T }) {
                         {x.current ? <span className="live-dot" /> : <History size={13} className="muted" />}
                         <span className="small strong ellipsis" style={{ flex: 1 }} title={x.title} dir="auto">{x.title}</span>
                         {x.current ? <span className="pill accent tiny">{t('tok.current')}</span> : x.endedBy ? <span className="pill tiny" title={x.endedBy === 'new-session' ? t('tok.endedNewTitle') : undefined}>{t(`tok.ended.${x.endedBy}` as Key)}</span> : null}
-                        <span className="tiny muted" style={{ whiteSpace: 'nowrap' }}>{t('tok.inOut', { in: compact(x.totals.inputTokens), out: compact(x.totals.outputTokens) })} · {usd(x.totals.costUsd)}</span>
+                        <span className="tiny muted" style={{ whiteSpace: 'nowrap' }}>{t('tok.inOut', { in: compact(x.totals.inputTokens), out: compact(x.totals.outputTokens) })} · {usdSpent(x.totals.costUsd, x.totals.unpricedCalls)}</span>
                         {open && <span className="session-go">{t('tok.open')}<ChevronRight size={13} className="flip-rtl" /></span>}
                     </div>
                     <div className="tiny muted" style={{ padding: '0 10px 8px' }} dir="auto">
@@ -352,14 +373,15 @@ export function TokenTracker({ s, embedded, closing }: { s: SessionView; embedde
         );
     }
     const x = u.totals;
+    const total = u.forecast?.total;
     return (
         <Drawer closing={closing} onClose={closeTokens} label={t('tok.title')} icon={<Coins size={16} />}
             title={t('tok.title')} sub={t('tok.sub')}
             actions={<button className="btn ghost sm" onClick={() => void act('clearTokenUsage')}><Trash2 size={13} />{t('skills.clear')}</button>}
             hero={<>
                 <HeroStat label={t('tok.session')} value={x.inputTokens + x.outputTokens} format={n => t('tok.tokensN', { n: compact(Math.round(n)) })} sub={requests(t, x.requests)} />
-                <HeroStat label={t('tok.cost')} value={x.costUsd} format={n => usdSpent(n, x.unpricedCalls)} sub={x.inputTokens ? t('tok.fromCache', { pct: pct(x.cacheReadTokens, x.inputTokens) }) : undefined} />
-                {u.forecast?.total && <HeroStat label={t('tok.total')} value={u.forecast.total.costUsd ?? 0} format={n => usd(n)} sub={t('tok.tokensN', { n: compact(u.forecast.total.tokens) })} />}
+                <HeroStat label={t('tok.cost')} value={x.costUsd} format={n => usdSpent(n, x.unpricedCalls)} sub={x.inputTokens && cacheReported(u) ? t('tok.fromCache', { pct: pct(x.cacheReadTokens, x.inputTokens) }) : unpricedLine(t, x)} />
+                {total && <HeroStat label={t('tok.total')} value={total.costUsd ?? 0} format={n => (total.costUsd === undefined ? '—' : usd(n))} sub={t('tok.tokensN', { n: compact(total.tokens) })} />}
             </>}>
             {body}
         </Drawer>

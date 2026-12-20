@@ -37,10 +37,11 @@ export interface GitCliHubOptions {
     gitPath?: string;
 }
 
-const REPO = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\/(?!-)[A-Za-z0-9._-]{1,100}$/;
-const BRANCH = /^(?!-)(?!.*\.\.)(?!.*\/\/)(?!.*\.lock$)[A-Za-z0-9._/-]{1,200}(?<![/.])$/;
-const SUBPATH = /^(?!-)(?!.*\.\.)[A-Za-z0-9._/-]{1,200}$/;
-const LOGIN = /^[A-Za-z0-9](?:[A-Za-z0-9_-]{0,62})$/;
+/** owner/repo, branch, folder and login as GitHub allows them (also used to check what hub discovery finds). */
+export const REPO = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\/(?!-)[A-Za-z0-9._-]{1,100}$/;
+export const BRANCH = /^(?!-)(?!.*\.\.)(?!.*\/\/)(?!.*\.lock$)[A-Za-z0-9._/-]{1,200}(?<![/.])$/;
+export const SUBPATH = /^(?!-)(?!.*\.\.)[A-Za-z0-9._/-]{1,200}$/;
+export const LOGIN = /^[A-Za-z0-9](?:[A-Za-z0-9_-]{0,62})$/;
 /** A file of the skills repo a learned change may write (no "..", no leading "/", plain characters only). */
 const REPO_FILE = /^(?!\/)(?!.*(?:^|\/)\.\.?(?:\/|$))[A-Za-z0-9._/-]{1,300}$/;
 const REF = 'refs/hub/head';

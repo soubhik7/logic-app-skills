@@ -114,6 +114,12 @@
         "category": "Logic App Builder"
       },
       {
+        "command": "logicAppBuilder.findSkillsHub",
+        "title": "Find Skills Hub on GitHub…",
+        "category": "Logic App Builder",
+        "icon": "$(search)"
+      },
+      {
         "command": "logicAppBuilder.showSharedObservations",
         "title": "Show Observations Shared with the Skills Hub",
         "category": "Logic App Builder"
@@ -571,7 +577,7 @@
           "type": "string",
           "default": "",
           "pattern": "^$|^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$",
-          "markdownDescription": "`owner/repo` of the skills hub when `hub.kind` is `github`."
+          "markdownDescription": "`owner/repo` of the skills hub when `hub.kind` is `github`. **Logic App Builder: Find Skills Hub on GitHub…** (or **Configure** on the Learning card) fills in this, `hub.branch`, `hub.path` and `hub.account` for you: it looks in these settings and the workspace's Git remotes, then lets you pick a GitHub account signed in to VS Code and one of its repositories."
         },
         "logicAppBuilder.hub.branch": {
           "type": "string",

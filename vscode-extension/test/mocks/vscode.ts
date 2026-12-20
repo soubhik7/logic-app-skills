@@ -34,6 +34,7 @@ export enum ExtensionMode { Production = 1, Development = 2, Test = 3 }
 export enum ProgressLocation { SourceControl = 1, Window = 10, Notification = 15 }
 export enum ConfigurationTarget { Global = 1, Workspace = 2 }
 export enum TreeItemCollapsibleState { None = 0, Collapsed = 1, Expanded = 2 }
+export enum QuickPickItemKind { Separator = -1, Default = 0 }
 
 export class TreeItem {
     description?: string;
@@ -81,6 +82,16 @@ export const __test = {
     githubAccounts: undefined as Array<{ label: string; token: string }> | undefined,
     openDialogResult: undefined as Uri[] | undefined,
     trusted: true,
+    /** Every showQuickPick call (its items, once loaded, and options). */
+    quickPicks: [] as Array<{ items: any[]; options: any }>,
+    /** Answers to the next showQuickPick calls, in order: picks one of the items shown (undefined = dismissed). */
+    quickPickAnswers: [] as Array<(items: any[]) => any>,
+    /** Accounts getSession(createIfNone) may sign in (the "Sign in with another account" path); default: none. */
+    signInAccount: undefined as { label: string; token: string } | undefined,
+    /** Accounts signed in to VS Code that this extension was never allowed to use: a silent getSession gets nothing; createIfNone (consent) grants it. */
+    ungranted: new Set<string>(),
+    /** getSession calls that asked the user (createIfNone), by account label ('' = no account given). */
+    consentAsked: [] as string[],
 };
 
 const fakeModel = {
@@ -147,7 +158,13 @@ export const window = {
     showInformationMessage: async (m: string) => { __test.messages.push(`info: ${m}`); return undefined; },
     showInputBox: async (o?: { title?: string; prompt?: string; value?: string }) => { __test.lastInputBox = o; return __test.inputBoxValue; },
     showOpenDialog: async () => __test.openDialogResult,
-    withProgress: async (_o: unknown, task: (p: { report: (x: unknown) => void }) => Promise<unknown>) => task({ report: () => undefined }),
+    withProgress: async (_o: unknown, task: (p: { report: (x: unknown) => void }, token: { isCancellationRequested: boolean }) => Promise<unknown>) => task({ report: () => undefined }, { isCancellationRequested: false }),
+    showQuickPick: async (items: any[] | Promise<any[]>, options?: any) => {
+        const list = await items;
+        __test.quickPicks.push({ items: list, options });
+        const answer = __test.quickPickAnswers.shift();
+        return answer ? answer(list) : undefined;
+    },
     showTextDocument: async () => ({}),
 };
 
@@ -171,9 +188,15 @@ export const workspace = {
 
 export const authentication = {
     getAccounts: async () => (__test.githubAccounts ?? (__test.githubToken ? [{ label: 'test', token: __test.githubToken }] : [])).map(a => ({ id: a.label, label: a.label })),
-    getSession: async (_provider: string, _scopes: string[], opts?: { account?: { label: string } }) => {
+    getSession: async (_provider: string, _scopes: string[], opts?: { account?: { label: string }; createIfNone?: boolean; clearSessionPreference?: boolean }) => {
+        if (opts?.createIfNone && opts.clearSessionPreference && !opts.account && __test.signInAccount) {
+            const s = __test.signInAccount;
+            return { accessToken: s.token, account: { id: s.label, label: s.label } };
+        }
         if (!__test.githubAccounts) { return __test.githubToken ? { accessToken: __test.githubToken, account: { id: 'test', label: 'test' } } : undefined; }
         const a = opts?.account ? __test.githubAccounts.find(x => x.label === opts.account!.label) : __test.githubAccounts[0];
+        if (opts?.createIfNone) { __test.consentAsked.push(opts.account?.label ?? ''); if (a) { __test.ungranted.delete(a.label); } }
+        if (a && __test.ungranted.has(a.label)) { return undefined; }
         return a ? { accessToken: a.token, account: { id: a.label, label: a.label } } : undefined;
     },
 };
