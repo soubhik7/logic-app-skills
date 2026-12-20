@@ -81,9 +81,9 @@ const TOKENS_KEY = 'logicAppBuilder.tokens.v1';
 const TOKEN_HISTORY_KEY = 'logicAppBuilder.tokenHistory.v1';
 /** Skill grading evidence (global state: this machine, all workspaces). */
 const SKILL_GRADES_KEY = 'logicAppBuilder.skillGrades.v1';
-const THEMES: ThemeId[] = ['auto', 'dark', 'midnight', 'dark-cool', 'dark-warm', 'glass-dark', 'light', 'light-cool', 'light-warm', 'glass-light'];
+const THEMES: ThemeId[] = ['auto', 'dark', 'midnight', 'dark-cool', 'dark-warm', 'glass-dark', 'light', 'light-cool', 'light-warm', 'glass-light', 'light-studio', 'dark-studio'];
 const LANGUAGES: Array<LanguageCode | 'auto'> = ['auto', 'en', 'zh-CN', 'zh-TW', 'es', 'fr', 'de', 'ja', 'ko', 'pt-BR', 'ar'];
-const ACCENTS = ['indigo', 'violet', 'blue', 'cyan', 'emerald', 'orange', 'rose'];
+const ACCENTS = ['indigo', 'violet', 'blue', 'cyan', 'emerald', 'orange', 'rose', 'ink'];
 
 type AgentDecision = { resolve: (text: string) => void };
 

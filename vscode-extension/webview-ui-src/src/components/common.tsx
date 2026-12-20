@@ -1,9 +1,10 @@
-import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
-import { Copy, Check, ChevronDown, ChevronRight, Github, Zap, Square, Loader2, CheckCircle2, AlertTriangle, FileText, Workflow as WfIcon, X, PanelsTopLeft as Workflow2, FileDiff, ShieldAlert, Boxes, Cpu, Sparkles, Info } from 'lucide-react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Copy, Check, ChevronDown, Github, Zap, Square, Loader2, CheckCircle2, AlertTriangle, FileText, Workflow as WfIcon, X, PanelsTopLeft as Workflow2, FileDiff, ShieldAlert, Boxes, Cpu, Sparkles, Info } from 'lucide-react';
 import type { Confidence, ProviderId, Recommendation, SessionView } from '@shared/types';
 import { act, call } from '../api';
 import { highlightJson, tierInfo, cx } from '../util';
 import { useT, type Key } from '../i18n';
+import { collapseEl, expandEl } from '../motion';
 
 /** A quiet (i) that shows the detail on hover or keyboard focus — the way to keep a screen free of explanatory text. */
 export function InfoTip({ text, size = 13 }: { text?: ReactNode; size?: number }) {
@@ -108,6 +109,21 @@ export function Collapsible({ id, title, meta, sub, card, defaultOpen = true, cl
     const body = useId();
     const [open, setOpen] = useState(() => collapsed.get(id) ?? defaultOpen);
     const toggle = () => setOpen(o => !o);
+    // `shown` lags `open` on the way shut, so the body can slide closed before it is hidden.
+    const [shown, setShown] = useState(open);
+    const bodyRef = useRef<HTMLDivElement>(null);
+    const first = useRef(true);
+    useLayoutEffect(() => {
+        if (first.current) { first.current = false; return; }
+        const el = bodyRef.current;
+        if (open) {
+            if (shown && el) { el.hidden = false; expandEl(el); } else { setShown(true); }
+        } else if (el) {
+            collapseEl(el, () => setShown(false));
+        } else { setShown(false); }
+    }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+    // Opening from hidden: the body is in the page now, so grow it from zero.
+    useLayoutEffect(() => { if (shown && open && !first.current && bodyRef.current) { expandEl(bodyRef.current, true); } }, [shown]); // eslint-disable-line react-hooks/exhaustive-deps
     useEffect(() => { collapsed.set(id, open); mounted.set(id, open); changed(); }, [id, open]);
     useEffect(() => {
         const f = (v: boolean) => setOpen(v);
@@ -119,13 +135,13 @@ export function Collapsible({ id, title, meta, sub, card, defaultOpen = true, cl
             <div className="coll-head">
                 <button type="button" className="coll-toggle" aria-expanded={open} aria-controls={body} onClick={toggle}
                     title={t(open ? 'coll.collapse' : 'coll.expand')}>
-                    {open ? <ChevronDown size={15} className="chev" /> : <ChevronRight size={15} className="chev flip-rtl" />}
+                    <ChevronDown size={15} className="chev" />
                     {title}
                 </button>
                 <InfoTip text={sub} />
                 {meta}
             </div>
-            <div id={body} className="coll-body" hidden={!open}>
+            <div id={body} ref={bodyRef} className="coll-body" hidden={!shown}>
                 {children}
             </div>
         </div>

@@ -6,6 +6,9 @@ import { useT } from '../i18n';
 import { openSettings, openSkills, openTokens } from '../ui';
 import { ProviderMark } from './common';
 import { compact, usd } from '../format';
+import { useRef } from 'react';
+import { CountUp } from './Motion';
+import { useOnChange, wiggle } from '../motion';
 
 export function Header({ s }: { s: SessionView }) {
     const t = useT();
@@ -19,6 +22,9 @@ export function Header({ s }: { s: SessionView }) {
     const tokTotal = tok.totals.inputTokens + tok.totals.outputTokens;
     const all = tok.history?.allTime;
     const seen = u.seen;
+    // A newly used skill rings the book icon, like a notification bell.
+    const skillsChip = useRef<HTMLButtonElement>(null);
+    useOnChange(seen.skills.length, (a, b) => { if (b > a) { wiggle(skillsChip.current?.querySelector('.ico-book')); } });
     const skillVars = { version: sk.version, seen: seen.skills.length, skills: sk.skillCount, seenEntries: seen.entries, entries: sk.entryCount, read: seen.readSkills, readEntries: seen.readEntries };
     return (
         <header className="header">
@@ -26,10 +32,10 @@ export function Header({ s }: { s: SessionView }) {
             <div className="brand-title" style={{ minWidth: 0 }}>{t('brand.title')}</div>
             <div className="spacer" />
 
-            <button className={cx('chip-btn', sk.ok ? 'ok' : 'bad')} onClick={() => (sk.ok ? openSkills() : void act('selectSkillsFolder'))} title={sk.ok ? `${t('header.skillsLiveTitle', skillVars)}\n${sk.root}` : sk.error}>
+            <button ref={skillsChip} className={cx('chip-btn', sk.ok ? 'ok' : 'bad')} onClick={() => (sk.ok ? openSkills() : void act('selectSkillsFolder'))} title={sk.ok ? `${t('header.skillsLiveTitle', skillVars)}\n${sk.root}` : sk.error}>
                 {running ? <span className="live-dot" /> : <span className={cx('dot', sk.ok ? 'ok' : 'bad')} />}
-                <BookOpen size={13} />
-                {sk.ok ? <span className="mono">{seen.skills.length}/{sk.skillCount}</span> : t('header.skillsMissing')}
+                <span className="ico-book" style={{ display: 'inline-flex' }}><BookOpen size={13} /></span>
+                {sk.ok ? <span className="mono"><CountUp value={seen.skills.length} />/{sk.skillCount}</span> : t('header.skillsMissing')}
                 {sk.ok && sk.source === 'managed' && <span title={t('header.managedTitle')} style={{ display: 'inline-flex' }}><Lock size={11} /></span>}
                 {s.learning.agent.running && <span className="pill warn" title={t('header.learning')}><GraduationCap size={10} /></span>}
                 {running && <span className="pill accent" style={{ marginInlineStart: 2 }}>{running.uses.length}</span>}
@@ -37,7 +43,7 @@ export function Header({ s }: { s: SessionView }) {
 
             <button className="chip-btn tok-chip" onClick={openTokens} title={all ? `${t('header.tokensTitle')}\n${t('header.tokensAll', { n: compact(all.inputTokens + all.outputTokens), usd: usd(all.costUsd), count: tok.history!.sessions.length })}` : t('header.tokensTitle')}>
                 {tokRunning ? <span className="live-dot" /> : <Coins size={13} />}
-                <span>{tokRunning ? `≈${compact(tokRunning.inputTokens)}` : compact(tokTotal)}</span>
+                <span>{tokRunning ? `≈${compact(tokRunning.inputTokens)}` : <CountUp value={tokTotal} format={n => compact(Math.round(n))} />}</span>
             </button>
 
             <div className="ai-chip" title={ai.ready ? `${providerLabel} · ${ai.modelLabel}` : ai.reason}>

@@ -9,6 +9,7 @@ import { cx, typeIcon, typeBrand } from '../util';
 import { useT, type Key } from '../i18n';
 import { openSettings, openSkills } from '../ui';
 import { JsonBlock, TierPill, ConfidenceMeter, Section, BuiltByPill } from './common';
+import { SlidePill } from './Motion';
 
 function nextOutlineItem(s: SessionView, triggerLabel: string): { label: string; title: string } | undefined {
     const wf = s.analysis && s.activeWorkflowIndex >= 0 ? s.analysis.workflows[s.activeWorkflowIndex] : undefined;
@@ -166,6 +167,7 @@ function RecCard({ s, recs }: { s: SessionView; recs: Recommendation[] }) {
                 <div className="spacer" />
                 {recs.length > 1 && (
                     <div className="alt-tabs" role="tablist">
+                        <SlidePill />
                         {recs.map((r, i) => (
                             <button key={r.id} role="tab" aria-selected={i === idx} className={cx('alt-tab', i === idx && 'on')} onClick={() => setIdx(i)} title={`${r.title} (Alt ${i + 1})`}>
                                 {i === 0 ? t('rec.recommended') : t('rec.alternative', { n: i })}

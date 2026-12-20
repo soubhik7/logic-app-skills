@@ -99,7 +99,7 @@ export interface AiView {
 
 // ── UI preferences (theme, accent, language) ────────────────────────────────
 
-export type ThemeId = 'auto' | 'dark' | 'midnight' | 'dark-cool' | 'dark-warm' | 'glass-dark' | 'light' | 'light-cool' | 'light-warm' | 'glass-light';
+export type ThemeId = 'auto' | 'dark' | 'midnight' | 'dark-cool' | 'dark-warm' | 'glass-dark' | 'light' | 'light-cool' | 'light-warm' | 'glass-light' | 'light-studio' | 'dark-studio';
 export type LanguageCode = 'en' | 'zh-CN' | 'zh-TW' | 'es' | 'fr' | 'de' | 'ja' | 'ko' | 'pt-BR' | 'ar';
 
 export interface UiPrefs {

@@ -4,6 +4,7 @@ import type { SessionView } from '@shared/types';
 import { act } from '../api';
 import { cx } from '../util';
 import { useT } from '../i18n';
+import { SlidePill } from './Motion';
 
 export function Stepper({ s }: { s: SessionView }) {
     const t = useT();
@@ -17,6 +18,7 @@ export function Stepper({ s }: { s: SessionView }) {
     const activeKey = s.phase === 'build' && s.saved ? 'save' : s.phase;
     return (
         <nav className="stepper" aria-label="Progress">
+            <SlidePill />
             {items.map((it, i) => {
                 const active = it.key === activeKey;
                 return (

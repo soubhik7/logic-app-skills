@@ -15,6 +15,7 @@ import { AddJsonDialog } from './NodeEditor';
 import { useT, type Key } from '../i18n';
 import { AutoRunCard, LldChangeBanner, CatalogDriftBanner, SectionsToggle } from './common';
 import { cx } from '../util';
+import { SlidePill } from './Motion';
 
 /** Left column's share of the width; module-level so it survives switching views. */
 let leftShare = 0.48;
@@ -160,6 +161,7 @@ export function BuildView({ s }: { s: SessionView }) {
                     </div>
                     <div className="spacer" />
                     <div className="view-switch" role="group" aria-label={t('view.label')}>
+                        <SlidePill />
                         <button type="button" className={cx('view-btn', view === 'designer' && 'on')} aria-pressed={view === 'designer'} onClick={() => setView('designer')}>{t('view.workflow')}</button>
                         <button type="button" className={cx('view-btn', view === 'code' && 'on')} aria-pressed={view === 'code'} onClick={() => setView('code')}>{t('view.code')}</button>
                     </div>

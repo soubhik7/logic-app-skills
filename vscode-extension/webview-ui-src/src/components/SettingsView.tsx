@@ -9,6 +9,7 @@ import { useUi, setSettingsTab, closeSettings, type SettingsTab } from '../ui';
 import { ProviderMark, PROVIDER_META, Toggle, InfoTip } from './common';
 import { LearningSettings } from './Learning';
 import { GuidelinesSettings } from './GuidelinesSettings';
+import { SlidePill } from './Motion';
 
 const KEY_MASK = '••••••••';
 
@@ -291,6 +292,7 @@ export function SettingsView({ s }: { s: SessionView }) {
         <div className="page" style={{ paddingTop: 0 }}>
             <div className="settings">
                 <nav className="settings-nav" role="tablist" aria-orientation="vertical">
+                    <SlidePill />
                     <div className="brand">
                         <div className="logo" style={{ width: 32, height: 32 }}><Sparkles size={16} /></div>
                         <div><div className="strong">{t('settings.title')}</div><div className="tiny muted">{t('settings.sub')}</div></div>

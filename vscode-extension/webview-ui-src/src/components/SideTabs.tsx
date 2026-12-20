@@ -7,6 +7,7 @@ import { SkillsTracker } from './SkillsTracker';
 import { TokenTracker } from './TokenTracker';
 import { WorkflowJsonEditor } from './NodeEditor';
 import { useUi } from '../ui';
+import { Reveal, SlidePill } from './Motion';
 
 // A step's details open in the node panel (NodePanel), which replaces this column, as in the designer.
 type Tab = 'outline' | 'json' | 'checks' | 'log' | 'skills' | 'tokens';
@@ -114,13 +115,14 @@ export function SideTabs({ s, onOpen }: { s: SessionView; onOpen: (n: string) =>
     return (
         <div style={{ marginTop: 16 }} ref={root}>
             <div className="tabs" role="tablist">
+                <SlidePill line radius={2} />
                 {tabs.map(tb => (
                     <button key={tb.id} role="tab" aria-selected={tab === tb.id} className={cx('tab', tab === tb.id && 'on')} onClick={() => setTab(tb.id)}>
                         {tb.icon}{tb.label}{tb.count ? <span className={cx('count', tb.cls)}>{tb.count}</span> : null}
                     </button>
                 ))}
             </div>
-            <div style={{ paddingTop: 12 }}>
+            <Reveal k={tab} style={{ paddingTop: 12 }}>
                 {tab === 'outline' && <OutlineProgress s={s} />}
                 {/* Stays mounted so a half-edited or pasted workflow survives switching tabs. */}
                 <div hidden={tab !== 'json'}><WorkflowJsonEditor s={s} /></div>
@@ -128,7 +130,7 @@ export function SideTabs({ s, onOpen }: { s: SessionView; onOpen: (n: string) =>
                 {tab === 'log' && <DecisionLog s={s} />}
                 {tab === 'skills' && <SkillsTracker s={s} embedded />}
                 {tab === 'tokens' && <TokenTracker s={s} embedded />}
-            </div>
+            </Reveal>
         </div>
     );
 }

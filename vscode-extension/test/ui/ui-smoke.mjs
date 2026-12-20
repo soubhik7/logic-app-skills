@@ -508,6 +508,7 @@ try {
     await js(`document.querySelector('.drawer .tab.on').scrollIntoView({ block: 'start' })`); await sleep(150);
     await shot('skills-grades-1280');
     await click('.drawer-head button[title="Close"]');
+    await sleep(450); // the drawer slides out before it unmounts
     expect(await js(`!document.querySelector('.drawer')`), 'tracker drawer closes');
 
     // 4b Token tracker: drawer (header chip), context meter, section bar, forecast, tiles, calls
@@ -519,6 +520,7 @@ try {
     expect(tt.includes('Forecast') && tt.includes('Next step') && tt.includes('Session + remaining'), 'forecast shown');
     expect(/\$0\.\d{3}/.test(tt), 'dollar figures shown');
     expect(await click('.drawer [data-coll="tok.forecast"] .coll-toggle'), 'the forecast folds');
+    await sleep(500); // the body slides shut before it is hidden
     expect(await js(`document.querySelector('.drawer [data-coll="tok.forecast"] .coll-body').hidden && !!document.querySelector('.drawer [data-coll="tok.forecast"] .coll-toggle[aria-expanded=false]')`), 'a folded section hides its body');
     expect(await click('.drawer [data-coll="tok.forecast"] .coll-toggle'), 'the forecast opens again');
     expect(await js(`!document.querySelector('.drawer [data-coll="tok.forecast"] .coll-body').hidden`), 'an open section shows its body');
@@ -540,6 +542,7 @@ try {
     await layoutChecks();
     await shot('tokens-sessions-1280');
     await click('.drawer-head button[title="Close"]');
+    await sleep(450); // the drawer slides out before it unmounts
     expect(await js(`!document.querySelector('.drawer')`), 'token drawer closes');
     scenario = 'tokens-light'; await open('#tokens', '?theme=light'); await layoutChecks(); await shot('tokens-light-1280');
     expect(await js(`getComputedStyle(document.querySelector('.tok-viz')).getPropertyValue('--tok-1').trim()`) === '#257de0', 'light theme uses the light palette steps');
