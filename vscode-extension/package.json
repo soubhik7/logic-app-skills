@@ -785,7 +785,7 @@
     ]
   },
   "scripts": {
-    "vscode:prepublish": "npm run clean && npm run build-all && npm run obfuscate",
+    "vscode:prepublish": "npm run clean && npm run build-all && npm run pack-skills && npm run obfuscate && npm run obfuscate:webview",
     "build-all": "npm run copy-skills && npm run build-webview && npm run bundle",
     "build": "npm run build-all",
     "build-webview": "cd webview-ui-src && npm install && npm run build",
@@ -795,6 +795,8 @@
     "clean": "shx rm -rf out",
     "copy-skills": "node scripts/copy-skills.js",
     "obfuscate": "javascript-obfuscator out/extension.js --output out/extension.js --config .obfuscatorrc.json",
+    "obfuscate:webview": "javascript-obfuscator media/webview/assets/index.js --output media/webview/assets/index.js --config .obfuscatorrc.webview.json",
+    "pack-skills": "node scripts/pack-skills.js",
     "typecheck": "tsc -p ./ --noEmit",
     "test": "node test/run.js",
     "harness": "node scripts/skills-harness.js",

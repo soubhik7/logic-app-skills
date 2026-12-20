@@ -19,6 +19,7 @@ import { SkillSync, type SyncState } from './learning/skillSync';
 import { ObservationRecorder } from './learning/recorder';
 import { learningDue, runLearning } from './learning/learner';
 import { initFolderHub, isHub } from './learning/hubInit';
+import { bundledSkillsDir } from './skills/skillsPack';
 import { tryReadJson, writeFileAtomic } from './learning/fsutil';
 import type { LearningPolicy, LearningRunReport, ObservationBatch, ProposalRecord } from './learning/types';
 import type { JudgeView, LearnFromWorkflowView, LearningProposalView, LearningView } from './shared/types';
@@ -577,7 +578,7 @@ export class LearningService implements vscode.Disposable {
         const pick = await vscode.window.showOpenDialog({ canSelectFolders: true, canSelectFiles: false, canSelectMany: false, openLabel: 'Use as skills hub', title: 'Pick an empty shared folder (or an existing skills hub)' });
         const target = pick?.[0]?.fsPath;
         if (!target) { return; }
-        const res = initFolderHub(target, path.join(this.context.extensionPath, 'skills'), path.join(this.context.extensionPath, 'hub-seed'));
+        const res = initFolderHub(target, bundledSkillsDir(this.context), path.join(this.context.extensionPath, 'hub-seed'));
         await this.config().update('hub.kind', 'folder', vscode.ConfigurationTarget.Global);
         await this.config().update('hub.folder', target, vscode.ConfigurationTarget.Global);
         void vscode.window.showInformationMessage(res.created ? `Skills hub created in ${target} (${res.files} files). Point every user's "logicAppBuilder.hub.folder" at it.` : `${target} is already a skills hub — connected.`);

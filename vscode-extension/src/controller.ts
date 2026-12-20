@@ -10,6 +10,7 @@ import * as path from 'path';
 import { execFile } from 'child_process';
 import { createHash } from 'crypto';
 import { SkillsLibrary, workspaceSkillsCandidates, isSkillsFolder } from './skills/skillsLibrary';
+import { bundledSkillsDir } from './skills/skillsPack';
 import { SkillUsageTracker, type ActivityKind } from './skills/usageTracker';
 import { SessionArchive, hasContent, type SessionSnapshot } from './builder/sessionArchive';
 import { BuilderSession, newSessionData, newId, safeFolderName, LONG_ANSWER_CHARS, type NormalizeExtras, type SessionData, type WorkflowChanges } from './builder/session';
@@ -294,7 +295,7 @@ export class BuilderController implements vscode.Disposable {
         if (this.learning.hubConfigured()) {
             const managed = this.learning.managedSkillsDir();
             if (managed && attempt(managed, 'managed')) { return; }
-            if (attempt(path.join(this.context.extensionPath, 'skills'), 'bundled')) { return; }
+            if (attempt(bundledSkillsDir(this.context), 'bundled')) { return; }
             this.skillsError = this.skillsError ?? 'Waiting for the skills hub — see Settings ▸ Learning';
             return;
         }
@@ -310,7 +311,7 @@ export class BuilderController implements vscode.Disposable {
         for (const f of trusted ? vscode.workspace.workspaceFolders ?? [] : []) {
             for (const c of workspaceSkillsCandidates(f.uri.fsPath)) { if (attempt(c, 'workspace')) { return; } }
         }
-        if (attempt(path.join(this.context.extensionPath, 'skills'), 'bundled')) { return; }
+        if (attempt(bundledSkillsDir(this.context), 'bundled')) { return; }
         this.skillsError = this.skillsError ?? `No skills folder found (looked in: ${tried.join(', ')})`;
     }
 

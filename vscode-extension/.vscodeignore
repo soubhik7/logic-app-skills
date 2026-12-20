@@ -11,7 +11,12 @@ tsconfig.json
 # Build tooling — not needed at runtime
 esbuild.js
 .obfuscatorrc.json
+.obfuscatorrc.webview.json
 scripts/**
+
+# Governed skills ship ONLY as the encrypted out/skills.pack (built by scripts/pack-skills.js and
+# decrypted at runtime by src/skills/skillsPack.ts) — the plaintext tree must never be packaged.
+skills/**
 
 # Node modules — NOT needed in the VSIX; esbuild bundles all deps into out/extension.js
 node_modules/**
