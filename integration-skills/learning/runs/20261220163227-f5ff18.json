@@ -1,0 +1,18 @@
+{
+  "runId": "run-mxw2dsim-f5ff18",
+  "startedAt": "2026-12-20T16:32:27.550Z",
+  "endedAt": "2026-12-20T16:32:36.059Z",
+  "runner": "inst-b23dbc3fb7c62cea",
+  "model": "copilot/auto",
+  "skillsVersion": "4.2.0",
+  "batchesAnalyzed": 0,
+  "newBatches": 0,
+  "clusters": [],
+  "proposals": [],
+  "harness": {
+    "goldenCases": 2,
+    "reviewedGolden": 0,
+    "staleGolden": 0,
+    "judgeCalibration": "not calibrated — no calibration result (evals/judges/calibration/result.json) — label a calibration set and run the calibration first"
+  }
+}
