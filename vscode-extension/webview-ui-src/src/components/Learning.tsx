@@ -83,7 +83,7 @@ export function LearningSettings({ s }: { s: SessionView }) {
 
             {/* Hub */}
             <div className="card" style={{ background: 'var(--bg)' }}>
-                <div className="row" style={{ marginBottom: 8 }}>
+                <div className="row wrap" style={{ marginBottom: 8, rowGap: 6 }}>
                     {l.hub.kind === 'github' ? <Github size={15} /> : <Share2 size={15} />}
                     <span className="strong">{t('learn.hub')}</span>
                     <div className="spacer" />

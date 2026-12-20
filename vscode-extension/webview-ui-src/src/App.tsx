@@ -12,6 +12,7 @@ import { BuildView } from './components/BuildView';
 import { SettingsView } from './components/SettingsView';
 import { SkillsTracker } from './components/SkillsTracker';
 import { TokenTracker } from './components/TokenTracker';
+import { SessionReplay } from './components/SessionReplay';
 import { Tooltips } from './components/Tooltips';
 import { installMagnetic, revealStagger, shake, usePresence, useReveal } from './motion';
 import type { Toast } from './api';
@@ -33,7 +34,7 @@ export function App() {
     const skillsDrawer = usePresence(ui.skillsOpen, 280);
     const tokensDrawer = usePresence(ui.tokensOpen, 280);
     // Each view's cards rise in one after another when the view changes.
-    const view = !s ? 'loading' : ui.settingsOpen ? 'settings' : s.phase;
+    const view = !s ? 'loading' : ui.replayId ? `replay:${ui.replayId}` : ui.settingsOpen ? 'settings' : s.phase;
     const mainRef = useReveal<HTMLElement>(view, '.page > *, .page .card, .page .banner, .settings, .build > .col');
     // The header's items drop in once, on first paint.
     const shell = useRef<HTMLDivElement>(null);
@@ -48,9 +49,9 @@ export function App() {
     return (
         <div className="app" ref={shell}>
             <Header s={s} />
-            {!ui.settingsOpen && <Stepper s={s} />}
+            {!ui.settingsOpen && !ui.replayId && <Stepper s={s} />}
             <main className="main" ref={mainRef}>
-                {ui.settingsOpen ? <SettingsView s={s} /> : (
+                {ui.replayId ? <SessionReplay s={s} id={ui.replayId} /> : ui.settingsOpen ? <SettingsView s={s} /> : (
                     <>
                         {s.phase === 'setup' && <SetupView s={s} />}
                         {s.phase === 'outline' && <OutlineView s={s} />}

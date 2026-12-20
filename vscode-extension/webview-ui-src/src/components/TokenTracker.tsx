@@ -1,11 +1,11 @@
-import { useState, type ReactNode } from 'react';
+import { useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { Gauge, Trash2, ChevronDown, ChevronRight, Loader2, CheckCircle2, AlertCircle, CircleSlash, Activity, Layers, Recycle, TrendingUp, AlertTriangle, Coins, History } from 'lucide-react';
 import type { SessionView, TokenCallView, TokenForecastView, TokenHistoryView, TokenSectionView, TokenUsageView } from '@shared/types';
 import { act } from '../api';
 import { cx, timeAgo } from '../util';
 import { useT, type Key, type T } from '../i18n';
 import { en } from '../i18n/en';
-import { closeTokens } from '../ui';
+import { closeTokens, openReplay } from '../ui';
 import { compact, usd, usdSpent, rate } from '../format';
 import { Collapsible } from './common';
 import { CountUp, Drawer, HeroStat, Reveal, SlidePill } from './Motion';
@@ -143,9 +143,9 @@ function CallRow({ c, t, open, onToggle }: { c: TokenCallView; t: T; open: boole
                 {open ? <ChevronDown size={14} /> : <ChevronRight size={14} className="flip-rtl" />}
                 <StatusIcon status={c.status} />
                 <span className={cx('kind-badge', c.kind)}>{t(`kind.${c.kind}` as Key)}</span>
-                <span className="small ellipsis" style={{ flex: 1 }} title={c.label}>{c.label}</span>
+                <span className="small ellipsis act-label" title={c.label}>{c.label}</span>
                 {c.fromCache && <span className="pill ok tiny"><Recycle size={10} />{t('tok.local')}</span>}
-                <span className="tiny muted" style={{ whiteSpace: 'nowrap' }}>{callSummary(t, c)} · {timeAgo(c.startedAt)}</span>
+                <span className="tiny muted act-meta">{callSummary(t, c)} · {timeAgo(c.startedAt)}</span>
             </div>
             {open && (
                 <div className="act-body">
@@ -248,13 +248,18 @@ function Sessions({ h, t }: { h: TokenHistoryView; t: T }) {
                 </div>
             </div>
             {past === 0 && <div className="small muted" style={{ marginBottom: 8 }}>{t('tok.noSessions')}</div>}
-            {h.sessions.map(x => (
-                <div key={x.id} className={cx('act', x.current && 'running')}>
-                    <div className="act-head" style={{ cursor: 'default' }}>
+            {h.sessions.map(x => {
+                // A finished session with a snapshot opens read-only: its workflows, steps, decisions and outline.
+                const open = x.snapshot ? () => openReplay(x.sessionId) : undefined;
+                return (
+                <div key={x.id} className={cx('act', x.current && 'running', open && 'session-open')}
+                    {...(open ? { role: 'button', tabIndex: 0, onClick: open, onKeyDown: (e: ReactKeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } }, title: t('tok.openTitle') } : !x.current ? { title: t('tok.notKept') } : {})}>
+                    <div className="act-head" style={{ cursor: open ? 'pointer' : 'default' }}>
                         {x.current ? <span className="live-dot" /> : <History size={13} className="muted" />}
                         <span className="small strong ellipsis" style={{ flex: 1 }} title={x.title} dir="auto">{x.title}</span>
-                        {x.current ? <span className="pill accent tiny">{t('tok.current')}</span> : x.endedBy ? <span className="pill tiny">{t(`tok.ended.${x.endedBy}` as Key)}</span> : null}
+                        {x.current ? <span className="pill accent tiny">{t('tok.current')}</span> : x.endedBy ? <span className="pill tiny" title={x.endedBy === 'new-session' ? t('tok.endedNewTitle') : undefined}>{t(`tok.ended.${x.endedBy}` as Key)}</span> : null}
                         <span className="tiny muted" style={{ whiteSpace: 'nowrap' }}>{t('tok.inOut', { in: compact(x.totals.inputTokens), out: compact(x.totals.outputTokens) })} · {usd(x.totals.costUsd)}</span>
+                        {open && <span className="session-go">{t('tok.open')}<ChevronRight size={13} className="flip-rtl" /></span>}
                     </div>
                     <div className="tiny muted" style={{ padding: '0 10px 8px' }} dir="auto">
                         {[x.workspace, x.project].filter(Boolean).join(' / ')}{x.workspace || x.project ? ' · ' : ''}
@@ -263,7 +268,8 @@ function Sessions({ h, t }: { h: TokenHistoryView; t: T }) {
                         {x.engines.length ? <span dir="ltr"> · {x.engines.join(', ')}</span> : null}
                     </div>
                 </div>
-            ))}
+                );
+            })}
         </div>
     );
 }
@@ -287,8 +293,8 @@ export function TokenTracker({ s, embedded, closing }: { s: SessionView; embedde
                         {focus.status === 'running' ? <span className="live-dot" /> : <StatusIcon status={focus.status} />}
                         <span className="strong small">{focus.status === 'running' ? t('skills.now') : t('skills.latest')}</span>
                         <span className={cx('kind-badge', focus.kind)}>{t(`kind.${focus.kind}` as Key)}</span>
-                        <span className="small ellipsis" style={{ flex: 1 }} title={focus.label}>{focus.label}</span>
-                        <span className="tiny muted" style={{ whiteSpace: 'nowrap' }}>{focus.status === 'running' ? t('tok.sending', { n: compact(focus.inputTokens) }) : callSummary(t, focus)}</span>
+                        <span className="small ellipsis act-label" title={focus.label}>{focus.label}</span>
+                        <span className="tiny muted act-meta">{focus.status === 'running' ? t('tok.sending', { n: compact(focus.inputTokens) }) : callSummary(t, focus)}</span>
                     </div>
                     <div className="act-body">
                         {ctxWindow ? <ContextMeter used={focus.inputTokens} max={ctxWindow} t={t} /> : <div className="small" style={{ marginTop: 8 }}>{t('tok.promptTokens', { n: compact(focus.inputTokens) })} <span className="tiny muted">({sourceText(t, focus)})</span></div>}

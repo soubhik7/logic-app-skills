@@ -136,7 +136,7 @@ const tokenUsage: TokenUsageView = {
         allTime: { requests: 23, localHits: 4, inputTokens: 412_000, outputTokens: 38_600, cacheReadTokens: 160_000, cacheWriteTokens: 52_000, savedTokens: 61_000, estimated: false, costUsd: 2.4185, savedUsd: 0.31, unpricedCalls: 0 },
         sessions: [
             { id: 'cur', sessionId: 's1', title: 'wf-SolacetoPartner-Invoice', project: 'LogicApp', workspace: 'integration-ais', startedAt: Date.now() - 42 * 60_000, current: true, totals: { requests: 4, localHits: 1, inputTokens: 63_400, outputTokens: 7_550, cacheReadTokens: 22_040, cacheWriteTokens: 11_020, savedTokens: 14_420, estimated: false, costUsd: 0.3506, savedUsd: 0.0868, unpricedCalls: 0 }, engines: ['claude/claude-opus-5-5'], calls: 5, skillsSeen: 6, entriesSeen: 6, steps: 2 },
-            { id: 'old1', sessionId: 's0', title: 'wf-CRM-Customer-Sync', project: 'LogicApp', workspace: 'integration-ais', startedAt: Date.now() - 2 * 86_400_000, endedAt: Date.now() - 2 * 86_400_000 + 95 * 60_000, endedBy: 'new-session', totals: { requests: 19, localHits: 3, inputTokens: 348_600, outputTokens: 31_050, cacheReadTokens: 137_960, cacheWriteTokens: 40_980, savedTokens: 46_580, estimated: false, costUsd: 2.0679, savedUsd: 0.2232, unpricedCalls: 0 }, engines: ['claude/claude-opus-5-5', 'copilot/gpt-5'], calls: 22, skillsSeen: 11, entriesSeen: 19, steps: 9 },
+            { id: 'old1', sessionId: 's0', snapshot: true, title: 'wf-CRM-Customer-Sync', project: 'LogicApp', workspace: 'integration-ais', startedAt: Date.now() - 2 * 86_400_000, endedAt: Date.now() - 2 * 86_400_000 + 95 * 60_000, endedBy: 'new-session', totals: { requests: 19, localHits: 3, inputTokens: 348_600, outputTokens: 31_050, cacheReadTokens: 137_960, cacheWriteTokens: 40_980, savedTokens: 46_580, estimated: false, costUsd: 2.0679, savedUsd: 0.2232, unpricedCalls: 0 }, engines: ['claude/claude-opus-5-5', 'copilot/gpt-5'], calls: 22, skillsSeen: 11, entriesSeen: 19, steps: 9 },
         ],
     },
     calls: tokenCalls,
@@ -554,6 +554,20 @@ export function createMockHost(push: (s: SessionView) => void): (method: string,
         if (method === 'aiValidate') { return { ok: true }; }
         if (method === 'resetSkillGrades') { s = { ...s, skillGrades: s.skillGrades.map(g => ({ ...g, effectiveness: undefined, evidence: 0, outcomes: {}, score: g.quality })) }; }
         if (method === 'guidelinesSetPriority') { s = { ...s, guidelines: { ...s.guidelines, sources: s.guidelines.sources.map(x => (x.url === params.url ? { ...x, priority: params.priority as typeof x.priority } : x)) } }; }
+        // An earlier session (view only): the mock replays the current canvas as if it were that session's.
+        if (method === 'sessionReplay') {
+            const rec = s.tokenUsage.history?.sessions.find(x => x.sessionId === params.sessionId && !x.current);
+            if (!rec) { throw new Error('This session is not kept in this workspace — it was built in another workspace, or before sessions were saved.'); }
+            return { replay: {
+                sessionId: rec.sessionId, title: rec.title, project: rec.project, workspace: rec.workspace, savedAt: rec.endedAt ?? Date.now(),
+                settings: s.settings, documents: s.documents, analysis: s.analysis, decisions: s.decisions, skillsSeen: s.skillUsage.seen.skills, record: rec,
+                workflows: [
+                    { name: rec.title, current: true, workflowJson: s.workflowJson, containers: s.containers, triggerName: s.triggerName, steps: s.steps, saved: { workflowPath: `src/LogicApp/${rec.title}/workflow.json`, reportPath: '', created: [], skipped: [], at: Date.now(), version: 2 }, judges: s.learning.judges },
+                    { name: 'wf-CRM-Customer-Retry', current: false, workflowJson: s.workflowJson, containers: s.containers, triggerName: s.triggerName, steps: s.steps.slice(0, 2) },
+                ],
+            } };
+        }
+        if (method === 'openReplayJson') { return { ok: true }; }
         if (method === 'clearTokenHistory') { s = { ...s, tokenUsage: { ...s.tokenUsage, history: s.tokenUsage.history && { ...s.tokenUsage.history, sessions: s.tokenUsage.history.sessions.filter(x => x.current) } } }; }
         if (method === 'clearTokenUsage') { s = { ...s, tokenUsage: { calls: [], totals: { ...s.tokenUsage.totals, requests: 0, localHits: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, savedTokens: 0, costUsd: 0, savedUsd: 0, unpricedCalls: 0 }, byKind: [], forecast: { ...s.tokenUsage.forecast!, next: undefined, remaining: undefined, total: undefined } } }; }
         push(s);

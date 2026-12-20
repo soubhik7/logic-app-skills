@@ -50,14 +50,17 @@ export class HistoryTreeItem extends vscode.TreeItem {
         if (session.totals?.costUsd) {
             md.appendMarkdown(`- **Estimated cost:** $${session.totals.costUsd.toFixed(4)}\n`);
         }
+        if (session.snapshot) {
+            md.appendMarkdown(`\n_Click to open what this session built: its workflows, steps, decisions and outline._`);
+        }
         this.tooltip = md;
 
         this.iconPath = new vscode.ThemeIcon(isCurrent ? 'sparkle' : 'history');
         this.contextValue = isCurrent ? 'currentHistorySession' : 'historySession';
-        this.command = {
-            command: 'logicAppBuilder.open',
-            title: 'Open Workflow Builder',
-        };
+        // A finished session with a snapshot opens read-only in the builder; the others just open the builder.
+        this.command = session.snapshot
+            ? { command: 'logicAppBuilder.openSession', title: 'Open this session', arguments: [session.sessionId] }
+            : { command: 'logicAppBuilder.open', title: 'Open Workflow Builder' };
     }
 }
 

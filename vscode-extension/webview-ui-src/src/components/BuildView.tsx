@@ -155,11 +155,13 @@ export function BuildView({ s }: { s: SessionView }) {
         <div className="build" ref={grid} style={{ gridTemplateColumns: `minmax(0, ${split}fr) 1px minmax(0, ${1 - split}fr)` }}>
             <div className="col">
                 <div className="col-head">
-                    <WfIcon size={16} style={{ color: 'var(--accent-text)' }} />
-                    <div style={{ minWidth: 0 }} title={t('build.meta', { project: s.settings.projectName, trigger: s.triggerName ? t('build.oneTrigger') : t('build.noTrigger'), actions: actionCount, accepted: s.steps.length })}>
-                        <WorkflowSwitcher s={s} disabled={(!!s.busy && s.busy.kind !== 'recommend') || s.learning.judging} />
+                    {/* Icon and name stay together and give way first; the tools wrap below them when both do not fit. */}
+                    <div className="col-title">
+                        <WfIcon size={16} style={{ color: 'var(--accent-text)', flex: 'none' }} />
+                        <div style={{ minWidth: 0, flex: 1 }} title={t('build.meta', { project: s.settings.projectName, trigger: s.triggerName ? t('build.oneTrigger') : t('build.noTrigger'), actions: actionCount, accepted: s.steps.length })}>
+                            <WorkflowSwitcher s={s} disabled={(!!s.busy && s.busy.kind !== 'recommend') || s.learning.judging} />
+                        </div>
                     </div>
-                    <div className="spacer" />
                     <div className="view-switch" role="group" aria-label={t('view.label')}>
                         <SlidePill />
                         <button type="button" className={cx('view-btn', view === 'designer' && 'on')} aria-pressed={view === 'designer'} onClick={() => setView('designer')}>{t('view.workflow')}</button>

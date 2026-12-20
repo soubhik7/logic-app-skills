@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { CheckCircle2, Circle, CircleSlash, AlertCircle, AlertTriangle, Info, BookOpen, Coins } from 'lucide-react';
-import type { SessionView } from '@shared/types';
+import type { DecisionEntry, SessionView } from '@shared/types';
 import { cx, timeAgo } from '../util';
 import { useT, type Key } from '../i18n';
 import { SkillsTracker } from './SkillsTracker';
@@ -63,16 +63,18 @@ function Checks({ s, onOpen }: { s: SessionView; onOpen: (n: string) => void }) 
     );
 }
 
-function DecisionLog({ s }: { s: SessionView }) {
+/** The decision log, newest first (also used for an earlier session's decisions). */
+/** at: how to show each entry's time; the live log says how long ago, a past session's log the clock time. */
+export function DecisionLog({ decisions, at = timeAgo }: { decisions: DecisionEntry[]; at?: (ms: number) => string }) {
     const t = useT();
-    if (!s.decisions.length) { return <div className="muted small">{t('log.none')}</div>; }
+    if (!decisions.length) { return <div className="muted small">{t('log.none')}</div>; }
     return (
-        <div>
-            {[...s.decisions].reverse().map((d, i) => (
+        <div className="log-list">
+            {[...decisions].reverse().map((d, i) => (
                 <div key={i} className="log">
                     <span className={cx('log-act', d.action)}>{t(`log.${d.action}` as Key)}</span>
                     <div>
-                        <div dir="auto">{d.subject} <span className="muted tiny">· {timeAgo(d.at)}</span></div>
+                        <div dir="auto">{d.subject} <span className="muted tiny">· {at(d.at)}</span></div>
                         {d.detail && <div className="small muted" dir="auto">{d.detail}</div>}
                     </div>
                 </div>
@@ -127,7 +129,7 @@ export function SideTabs({ s, onOpen }: { s: SessionView; onOpen: (n: string) =>
                 {/* Stays mounted so a half-edited or pasted workflow survives switching tabs. */}
                 <div hidden={tab !== 'json'}><WorkflowJsonEditor s={s} /></div>
                 {tab === 'checks' && <Checks s={s} onOpen={onOpen} />}
-                {tab === 'log' && <DecisionLog s={s} />}
+                {tab === 'log' && <DecisionLog decisions={s.decisions} />}
                 {tab === 'skills' && <SkillsTracker s={s} embedded />}
                 {tab === 'tokens' && <TokenTracker s={s} embedded />}
             </Reveal>

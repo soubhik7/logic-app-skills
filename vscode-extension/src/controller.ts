@@ -11,6 +11,7 @@ import { execFile } from 'child_process';
 import { createHash } from 'crypto';
 import { SkillsLibrary, workspaceSkillsCandidates, isSkillsFolder } from './skills/skillsLibrary';
 import { SkillUsageTracker, type ActivityKind } from './skills/usageTracker';
+import { SessionArchive, hasContent, type SessionSnapshot } from './builder/sessionArchive';
 import { BuilderSession, newSessionData, newId, safeFolderName, LONG_ANSWER_CHARS, type NormalizeExtras, type SessionData, type WorkflowChanges } from './builder/session';
 import { ObservationRecorder } from './learning/recorder';
 import { validateWorkflow, type Issue } from './builder/validate';
@@ -52,7 +53,7 @@ import { normalizeTerms } from './security/vault';
 import { describeCounts, protectJson } from './security/protect';
 import { type PlaceholderVault, combine, restoreDeep, restoreText, termResolver } from './security/vault';
 import { buildJudgePrompt, parseVerdict, type JudgeKind } from './learning/judge';
-import type { BuildControlsView, BusyView, SessionView, SkillsView, DocRole, Recommendation, UiPrefs, ProviderId, ThemeId, LanguageCode, JudgeView, TokenCallKind, AutoRunView, OutlineWorkflow, OutlineStep, ProjectWorkflowView, Analysis, LldChangeView, CatalogDriftView, TokenSessionView } from './shared/types';
+import type { BuildControlsView, BusyView, SessionView, SkillsView, DocRole, Recommendation, UiPrefs, ProviderId, ThemeId, LanguageCode, JudgeView, TokenCallKind, AutoRunView, OutlineWorkflow, OutlineStep, ProjectWorkflowView, Analysis, LldChangeView, CatalogDriftView, TokenSessionView, SessionReplayView } from './shared/types';
 
 const STATE_KEY = 'logicAppBuilder.session.v1';
 /** Setting keys the Build controls toggles write, by field. */
@@ -96,6 +97,8 @@ export class BuilderController implements vscode.Disposable {
     public readonly tokens = new TokenTracker();
     /** Token use of earlier build sessions. */
     private tokenHistory: TokenHistory;
+    /** Snapshots of finished sessions in this workspace, so they can be opened again (view only). */
+    private sessionArchive: SessionArchive;
     /** Build evidence for skill grades, and each skill's content quality (per library load). */
     private gradeBook: SkillGradeBook;
     private qualityCache = new Map<string, Quality>();
@@ -138,6 +141,8 @@ export class BuilderController implements vscode.Disposable {
         this.usage.onChange = () => this.changeEmitter.fire();
         this.tokens.restore(context.workspaceState.get(TOKENS_KEY));
         this.tokenHistory = new TokenHistory(context.globalState.get(TOKEN_HISTORY_KEY));
+        // Workspace storage only, like the response cache: a snapshot holds this workspace's workflows and outline.
+        this.sessionArchive = new SessionArchive(context.storageUri ? path.join(context.storageUri.fsPath, 'sessions') : undefined);
         this.gradeBook = new SkillGradeBook(context.globalState.get(SKILL_GRADES_KEY));
         // The token numbers belong to one build session. Numbers from before sessions were tracked are
         // adopted; numbers of a different session (an earlier window) are archived, then this one starts at zero.
@@ -415,8 +420,63 @@ export class BuilderController implements vscode.Disposable {
     /** Archives the current session's token numbers (when there are any) in the token history. */
     private archiveTokens(endedBy: 'new-session' | 'cleared' | 'restored', meta?: Partial<ReturnType<BuilderController['sessionMeta']>>): void {
         if (!this.tokens.hasActivity) { return; }
+        // A session that ends for good keeps a snapshot, so it can be opened again from the history.
+        if (endedBy === 'new-session') { this.snapshotSession(); }
         this.tokenHistory.add(this.tokens.sessionRecord({ ...this.sessionMeta(), ...meta }), endedBy);
         void this.context.globalState.update(TOKEN_HISTORY_KEY, this.tokenHistory.snapshot());
+    }
+
+    /** Saves what the session built (every workflow, its steps, decisions, outline, documents) to the archive. */
+    private snapshotSession(): boolean {
+        if (!this.sessionArchive.enabled) { return false; }
+        const d = this.session.data;
+        const meta = this.sessionMeta();
+        const currentName = d.settings.workflowName || d.analysis?.workflows[d.activeWorkflowIndex]?.name || d.openedName || meta.title;
+        const workflows: SessionSnapshot['workflows'] = [];
+        if (hasContent(d.workflow)) {
+            workflows.push({ name: currentName, workflow: d.workflow, steps: d.steps, saved: d.saved, judges: this.learning.judges.length ? this.learning.judges : undefined, current: true });
+        }
+        for (const [name, b] of Object.entries(d.shelf ?? {})) {
+            if (name !== currentName && hasContent(b.workflow)) { workflows.push({ name, workflow: b.workflow, steps: b.steps, saved: b.saved, judges: b.judges, current: false }); }
+        }
+        if (!workflows.length && !d.analysis) { return false; }
+        return this.sessionArchive.save({
+            v: 1, sessionId: d.sessionId, savedAt: Date.now(), title: meta.title, project: meta.project, workspace: meta.workspace,
+            settings: d.settings,
+            // Never the document text: the redacted preview the panel already shows is enough to recognise them.
+            documents: d.documents.map(({ text: _t, path: _p, ...rest }) => rest),
+            analysis: d.analysis ? { ...d.analysis, lldFingerprint: undefined } : undefined,
+            workflows,
+            decisions: d.decisions,
+            skillsSeen: this.usage.view().seen.skills,
+        });
+    }
+
+    /** The token history, each session marked when its snapshot can be opened here. */
+    private historyView(current?: TokenSessionView) {
+        const h = this.tokenHistory.view(current);
+        return { ...h, sessions: h.sessions.map(x => (!x.current && this.sessionArchive.has(x.sessionId) ? { ...x, snapshot: true } : x)) };
+    }
+
+    /** An earlier session, read-only, for the panel (containers recomputed from each workflow). */
+    public sessionReplay(sessionId: string): SessionReplayView {
+        const snap = this.sessionArchive.load(sessionId);
+        if (!snap) { throw new Error('This session is not kept in this workspace — it was built in another workspace, or before sessions were saved.'); }
+        const record = this.tokenHistory.view().sessions.find(x => x.sessionId === sessionId);
+        return {
+            sessionId: snap.sessionId, title: snap.title, project: snap.project, workspace: snap.workspace, savedAt: snap.savedAt,
+            settings: snap.settings, documents: snap.documents, analysis: snap.analysis, decisions: snap.decisions, skillsSeen: snap.skillsSeen,
+            ...(record ? { record } : {}),
+            workflows: snap.workflows.map(w => {
+                const view = new BuilderSession({ ...newSessionData(snap.project), workflow: w.workflow });
+                return {
+                    name: w.name, current: w.current, steps: w.steps, saved: w.saved, judges: w.judges,
+                    workflowJson: { definition: w.workflow.definition as SessionReplayView['workflows'][number]['workflowJson']['definition'], kind: w.workflow.kind },
+                    containers: view.containers(),
+                    triggerName: triggerName(w.workflow),
+                };
+            }),
+        };
     }
 
     /** Skills that shaped a step: owners of the rules it applied and of its catalog entry. */
@@ -468,6 +528,7 @@ export class BuilderController implements vscode.Disposable {
 
     public clearTokenHistory(): void {
         this.tokenHistory.clear();
+        this.sessionArchive.clear();
         void this.context.globalState.update(TOKEN_HISTORY_KEY, this.tokenHistory.snapshot());
         this.changeEmitter.fire();
     }
@@ -475,8 +536,7 @@ export class BuilderController implements vscode.Disposable {
     public getHistorySessions(): TokenSessionView[] {
         const skillUsage = this.usage.view();
         const currentRecord = this.tokens.sessionRecord(this.sessionMeta(skillUsage.seen));
-        const view = this.tokenHistory.view(this.tokens.hasActivity ? currentRecord : undefined);
-        return view.sessions;
+        return this.historyView(this.tokens.hasActivity ? currentRecord : undefined).sessions;
     }
 
     public view(): SessionView {
@@ -484,7 +544,7 @@ export class BuilderController implements vscode.Disposable {
         const ai = this.ai.view();
         const skillUsage = this.usage.view();
         const tokenUsage = this.tokens.view({ provider: ai.provider, model: ai.model, contextWindow: ai.models.find(m => m.id === ai.model)?.maxInputTokens || undefined, remainingSteps: this.remainingRequests() });
-        tokenUsage.history = this.tokenHistory.view(this.tokens.sessionRecord(this.sessionMeta(skillUsage.seen)));
+        tokenUsage.history = this.historyView(this.tokens.sessionRecord(this.sessionMeta(skillUsage.seen)));
         return {
             sessionId: d.sessionId,
             phase: d.phase,
@@ -2711,6 +2771,16 @@ export class BuilderController implements vscode.Disposable {
             case 'clearSkillUsage': this.usage.reset(); return this.view();
             case 'clearTokenUsage': this.archiveTokens('cleared'); this.tokens.reset(); return this.view();
             case 'clearTokenHistory': this.clearTokenHistory(); return this.view();
+            // Wrapped: a result with a top-level sessionId is taken by the panel as a new session state.
+            case 'sessionReplay': return { replay: this.sessionReplay(str('sessionId')) };
+            case 'openReplayJson': {
+                // A workflow of an earlier session, as an unsaved JSON document beside the panel (nothing is written).
+                const w = this.sessionReplay(str('sessionId')).workflows.find(x => x.name === str('name'));
+                if (!w) { throw new Error('Workflow not found in that session'); }
+                const doc = await vscode.workspace.openTextDocument({ content: JSON.stringify(w.workflowJson, null, 2), language: 'json' });
+                await vscode.window.showTextDocument(doc, { viewColumn: vscode.ViewColumn.Beside, preview: false });
+                return { ok: true };
+            }
             case 'resetSkillGrades': this.resetSkillGrades(); return this.view();
             case 'guidelinesAdd': await this.guidelines.addSource(str('url'), str('title') || undefined, str('priority') || undefined); return this.view();
             case 'guidelinesSetPriority': await this.guidelines.setPriority(str('url'), str('priority')); return this.view();

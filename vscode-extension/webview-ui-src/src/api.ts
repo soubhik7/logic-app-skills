@@ -5,7 +5,7 @@
  */
 import { useSyncExternalStore } from 'react';
 import type { HostMessage, SessionView } from '@shared/types';
-import { openSettings, openSkills, openTokens } from './ui';
+import { openSettings, openSkills, openTokens, openReplay } from './ui';
 
 interface VsCodeApi { postMessage(msg: unknown): void; getState(): unknown; setState(s: unknown): void }
 declare function acquireVsCodeApi(): VsCodeApi;
@@ -38,7 +38,7 @@ function handle(msg: HostMessage): void {
     } else if (msg.type === 'toast') {
         toast(msg.text, msg.level);
     } else if (msg.type === 'ui') {
-        if (msg.open === 'settings') { openSettings(msg.tab); } else if (msg.open === 'tokens') { openTokens(); } else { openSkills(); }
+        if (msg.open === 'session') { openReplay(msg.sessionId); } else if (msg.open === 'settings') { openSettings(msg.tab); } else if (msg.open === 'tokens') { openTokens(); } else { openSkills(); }
     }
 }
 

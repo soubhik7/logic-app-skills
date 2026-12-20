@@ -30,6 +30,10 @@ export function activate(context: vscode.ExtensionContext): { controller: Builde
         }),
         c,
         vscode.commands.registerCommand('logicAppBuilder.open', () => { open(); }),
+        // From the sidebar history: an earlier session, opened read-only in the panel.
+        vscode.commands.registerCommand('logicAppBuilder.openSession', (sessionId?: unknown) => {
+            if (typeof sessionId === 'string' && sessionId) { open().postMessage({ type: 'ui', open: 'session', sessionId }); } else { open(); }
+        }),
         vscode.commands.registerCommand('logicAppBuilder.buildFromFile', async (uri?: vscode.Uri) => {
             const target = uri ?? vscode.window.activeTextEditor?.document.uri;
             open();

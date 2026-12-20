@@ -46,6 +46,8 @@ interface Ctx {
     drag?: { name: string; inside: Set<string> };
     dragOver?: string;
     startDrag: (name: string, e: ReactPointerEvent) => void;
+    /** View only (an earlier session): no delete, move, insert, add or notes. */
+    readOnly?: boolean;
 }
 
 /** The names of an action and of every action inside it (a scope moves with its steps). */
@@ -144,7 +146,7 @@ function cardKeys(ctx: Ctx, name: string) {
     return (e: KeyboardEvent<HTMLElement>) => {
         if (e.target !== e.currentTarget) { return; }
         if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); ctx.onSelect(ctx.selected === name ? undefined : name); }
-        if (e.key === 'Delete') {
+        if (e.key === 'Delete' && !ctx.readOnly) {
             e.preventDefault();
             // A multi-selection that includes this card goes together (one Undo brings it back).
             if (ctx.multi.has(name) && ctx.multi.size > 1) { void act('removeSteps', { names: [...ctx.multi] }); } else { void act('removeStep', { name }); }
@@ -272,7 +274,7 @@ function Edge({ ctx, from, to, ra, arrow = true, at, lit }: { ctx: Ctx; from?: s
             {at && ctx.drag && (canDrop
                 ? <div className={cx('edge-drop', ctx.dragOver === dropKey && 'over')} data-drop={dropKey} data-container={at.container} data-mode={at.mode} data-anchor={at.anchor ?? ''}><Plus size={14} strokeWidth={3} /></div>
                 : <div className="edge-drop block" aria-hidden><Ban size={14} /></div>)}
-            {at && <InsertButton ctx={ctx} at={at} from={from} to={to} />}
+            {at && !ctx.readOnly && <InsertButton ctx={ctx} at={at} from={from} to={to} />}
             {ra && <RunAfterLights t={ctx.t} source={ra[0]} statuses={ra[1]} />}
         </div>
     );
@@ -299,8 +301,8 @@ function NodeCard({ name, a, ctx, kind = 'action' }: { name: string; a: Obj; ctx
             <div className="node-main">
                 <div className="node-icon">{typeIcon(type, 14, a)}</div>
                 <div className="node-title" dir="ltr">{breakable(name)}</div>
-                <button className="node-del" title={t('canvas.remove', { name })} aria-label={t('canvas.remove', { name })}
-                    onClick={e => { e.stopPropagation(); void act('removeStep', { name }); ctx.onSelect(undefined); }}><Trash2 size={13} /></button>
+                {!ctx.readOnly && <button className="node-del" title={t('canvas.remove', { name })} aria-label={t('canvas.remove', { name })}
+                    onClick={e => { e.stopPropagation(); void act('removeStep', { name }); ctx.onSelect(undefined); }}><Trash2 size={13} /></button>}
             </div>
             <div className="node-type">
                 <span>{kind === 'trigger' ? `${t('canvas.trigger')} · ` : ''}{type}{a.kind ? ` (${String(a.kind)})` : ''}</span>
@@ -344,7 +346,7 @@ function Leaf({ cid, ctx, tail, lit }: { cid: string; ctx: Ctx; tail?: string; l
     return (
         <div className={cx('leaf', active && 'active')}>
             <Edge ctx={ctx} from={tail} arrow={false} at={at} lit={lit} />
-            <div className="slot-row">
+            {!ctx.readOnly && <div className="slot-row">
                 <span />
                 {active
                     ? <div className="slot active" role="note"><Sparkles size={13} />{t('canvas.nextHere')}</div>
@@ -356,7 +358,7 @@ function Leaf({ cid, ctx, tail, lit }: { cid: string; ctx: Ctx; tail?: string; l
                 {ctx.onAddJson
                     ? <button className="slot-json" title={t('canvas.addJson')} aria-label={t('canvas.addJson')} onClick={e => { e.stopPropagation(); ctx.onAddJson!(cid); }}><Braces size={12} /></button>
                     : <span />}
-            </div>
+            </div>}
         </div>
     );
 }
@@ -636,8 +638,8 @@ function ContainerBlock({ name, a, ctx }: { name: string; a: Obj; ctx: Ctx }) {
                         <div className="node-title" dir="ltr">{breakable(name)}</div>
                         {lt !== 'scope' && <div className="cont-sub" dir="ltr">{type}{lt === 'foreach' && a.foreach ? ` · ${String(a.foreach).slice(0, 48)}` : ''}</div>}
                     </div>
-                    <button className="node-del" title={t('canvas.removeScope', { name })} aria-label={t('canvas.removeScope', { name })}
-                        onClick={e => { e.stopPropagation(); void act('removeStep', { name }); ctx.onSelect(undefined); }}><Trash2 size={13} /></button>
+                    {!ctx.readOnly && <button className="node-del" title={t('canvas.removeScope', { name })} aria-label={t('canvas.removeScope', { name })}
+                        onClick={e => { e.stopPropagation(); void act('removeStep', { name }); ctx.onSelect(undefined); }}><Trash2 size={13} /></button>}
                     <button className="cont-toggle" aria-expanded={!collapsed} title={toggleLabel} aria-label={toggleLabel}
                         onClick={e => { e.stopPropagation(); ctx.toggle(name); }}>{collapsed ? <ChevronUp size={14} /> : <ChevronDown size={14} />}</button>
                 </div>
@@ -655,7 +657,7 @@ function ContainerBlock({ name, a, ctx }: { name: string; a: Obj; ctx: Ctx }) {
     );
 }
 
-export function Canvas({ s, selected, onSelect, onAddJson, onSearch, focus }: { s: SessionView; selected?: string; onSelect: (n?: string) => void; onAddJson?: (containerId: string) => void; onSearch?: () => void; focus?: ViewportFocus }) {
+export function Canvas({ s, selected, onSelect, onAddJson, onSearch, focus, readOnly }: { s: SessionView; selected?: string; onSelect: (n?: string) => void; onAddJson?: (containerId: string) => void; onSearch?: () => void; focus?: ViewportFocus; readOnly?: boolean }) {
     const t = useT();
     const def = s.workflowJson.definition;
     const { actions, parent } = useMemo(() => collectActions(def), [def]);
@@ -698,6 +700,7 @@ export function Canvas({ s, selected, onSelect, onAddJson, onSearch, focus }: { 
     useEffect(() => () => dragRef.current?.stop(), []);
     const dropAt = (x: number, y: number): HTMLElement | null => (document.elementFromPoint(x, y) as HTMLElement | null)?.closest<HTMLElement>('[data-drop]') ?? null;
     const startDrag = (name: string, e: ReactPointerEvent) => {
+        if (readOnly) { return; }
         const el = e.currentTarget as HTMLElement;
         if (e.button !== 0 || (e.target as Element).closest('button, a, input, textarea, select')) { return; }
         const a = actions.get(name);
@@ -803,7 +806,7 @@ export function Canvas({ s, selected, onSelect, onAddJson, onSearch, focus }: { 
         if (!names.length) { toast(t('multi.noneCopyable'), 'error'); return; }
         void call('copy', { text: JSON.stringify(out, null, 2) }).then(() => toast(t('multi.copied', { n: names.length })));
     };
-    const deleteMulti = () => { void act('removeSteps', { names: [...multi] }); setMultiRaw(new Set()); onSelect(undefined); };
+    const deleteMulti = () => { if (readOnly) { return; } void act('removeSteps', { names: [...multi] }); setMultiRaw(new Set()); onSelect(undefined); };
     useEffect(() => {
         if (!multi.size) { return; }
         const onKey = (e: globalThis.KeyboardEvent) => {
@@ -820,7 +823,7 @@ export function Canvas({ s, selected, onSelect, onAddJson, onSearch, focus }: { 
     }, [multi]);
 
     const ctx: Ctx = {
-        t, s, actions, selected, onSelect, ghost, onAddJson, collapsed, drag, dragOver, startDrag, multi, pick,
+        t, s, actions, selected, onSelect, ghost, onAddJson: readOnly ? undefined : onAddJson, collapsed, drag, dragOver, startDrag, multi, pick, readOnly,
         toggle: n => { const next = new Set(collapsed); if (!next.delete(n)) { next.add(n); } setCollapsed(next); },
         order: cid => byContainer.get(cid) ?? [],
         issuesFor: n => issuesByTarget.get(n) ?? [],
@@ -837,12 +840,12 @@ export function Canvas({ s, selected, onSelect, onAddJson, onSearch, focus }: { 
 
     return (
         <Viewport t={t} resetKey={wfKey} focus={focus} reveal={reveal} onBackground={() => { onSelect(undefined); if (multi.size) { setMultiRaw(new Set()); } }}
-            onAddNote={at => { void call<{ id: string }>('setNote', { x: at.x, y: at.y }).then(r => setNoteEdit(r.id)).catch(e => toast((e as Error).message, 'error')); }}
+            onAddNote={readOnly ? undefined : at => { void call<{ id: string }>('setNote', { x: at.x, y: at.y }).then(r => setNoteEdit(r.id)).catch(e => toast((e as Error).message, 'error')); }}
             overlay={multi.size > 0 && (
                 <div className="multi-bar" role="toolbar" aria-label={t('multi.label')} data-no-pan>
                     <span className="multi-count">{t('multi.selected', { n: multi.size })}</span>
                     <button className="btn sm ghost" onClick={copyMulti} title={`${t('multi.copy')} (Ctrl+C)`}><Copy size={13} />{t('multi.copy')}</button>
-                    <button className="btn sm ghost danger" onClick={deleteMulti} title={`${t('multi.delete')} (Delete)`}><Trash2 size={13} />{t('multi.delete')}</button>
+                    {!readOnly && <button className="btn sm ghost danger" onClick={deleteMulti} title={`${t('multi.delete')} (Delete)`}><Trash2 size={13} />{t('multi.delete')}</button>}
                     <button className="btn sm ghost icon" onClick={() => setMultiRaw(new Set())} aria-label={t('multi.clear')} title={`${t('multi.clear')} (Esc)`}><X size={13} /></button>
                 </div>
             )}
@@ -865,7 +868,7 @@ export function Canvas({ s, selected, onSelect, onAddJson, onSearch, focus }: { 
                         )}
                 <ContainerList cid="$root" ctx={ctx} lead={ghost?.kind === 'trigger' ? ghost.name : tName} />
             </div>
-            <NotesLayer s={s} editId={noteEdit} />
+            {!readOnly && <NotesLayer s={s} editId={noteEdit} />}
         </Viewport>
     );
 }

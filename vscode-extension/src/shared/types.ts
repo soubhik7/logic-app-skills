@@ -289,6 +289,38 @@ export interface TokenSessionView {
     skillsSeen?: number;
     entriesSeen?: number;
     steps?: number;
+    /** A snapshot of this session is kept in this workspace: it can be opened (view only, not stored in the history). */
+    snapshot?: boolean;
+}
+
+/** One workflow of an earlier session, as it was when the session ended. */
+export interface SessionReplayWorkflow {
+    name: string;
+    workflowJson: { definition: JsonObj; kind: string };
+    containers: ContainerView[];
+    triggerName?: string;
+    steps: AcceptedStep[];
+    saved?: SavedView;
+    judges?: JudgeView[];
+    /** It was on the canvas when the session ended. */
+    current: boolean;
+}
+
+/** An earlier build session, opened read-only from the token history (or the sidebar). */
+export interface SessionReplayView {
+    sessionId: string;
+    title: string;
+    project?: string;
+    workspace?: string;
+    savedAt: number;
+    settings: SettingsView;
+    documents: DocView[];
+    analysis?: Analysis;
+    workflows: SessionReplayWorkflow[];
+    decisions: DecisionEntry[];
+    skillsSeen: string[];
+    /** Its token numbers, from the history. */
+    record?: TokenSessionView;
 }
 
 export interface TokenHistoryView {
@@ -877,4 +909,5 @@ export type HostMessage =
     | { type: 'state'; state: SessionView }
     | { type: 'progress'; text: string }
     | { type: 'toast'; level: 'info' | 'warning' | 'error'; text: string }
-    | { type: 'ui'; open: 'settings' | 'skills' | 'tokens'; tab?: 'appearance' | 'ai' | 'guidelines' | 'learning' | 'language' | 'about' };
+    | { type: 'ui'; open: 'settings' | 'skills' | 'tokens'; tab?: 'appearance' | 'ai' | 'guidelines' | 'learning' | 'language' | 'about' }
+    | { type: 'ui'; open: 'session'; sessionId: string };

@@ -86,9 +86,22 @@ async function click(sel, text = '') {
     await sleep(150);
     return ok;
 }
+/** Text over other text, text sticking out of its box, text sliced without an ellipsis: see text-layout.js. */
+const TEXT_LAYOUT = fs.readFileSync(path.join(here, 'text-layout.js'), 'utf8');
+/** Waits for the entrance and resize animations to finish (endless ones, like a spinner, are not waited for). */
+async function settle() {
+    await js(`Promise.race([Promise.all(document.getAnimations().filter(a => a.playState === 'running' && a.effect?.getTiming?.().iterations !== Infinity).map(a => a.finished.catch(() => {}))), new Promise(r => setTimeout(r, 1500))]).then(() => true)`);
+}
+/** From a wide monitor down to a narrow side-by-side editor. */
+const WIDTHS = (process.env.UI_WIDTHS ?? '1920,1280,1024,800,640,480,360').split(',').map(Number);
 async function layoutChecks() {
-    for (const w of [1280, 1024, 800, 640]) {
+    for (const w of WIDTHS) {
         await size(w);
+        await settle();
+        const tl = await js(TEXT_LAYOUT);
+        expect(tl.over.length === 0, `no text over other text at ${w}px: ${tl.over.join(' | ')}`);
+        expect(tl.escapes.length === 0, `no text sticking out of its box at ${w}px: ${tl.escapes.join(' | ')}`);
+        expect(tl.cut.length === 0, `no text cut off without an ellipsis at ${w}px: ${tl.cut.join(' | ')}`);
         const overflow = await js(`Math.max(document.documentElement.scrollWidth - window.innerWidth, ...[...document.querySelectorAll('.header > *, .stepper, .main > *')].map(e => Math.round(-e.getBoundingClientRect().left)), 0)`);
         const who = overflow > 1 ? await js(`[...document.querySelectorAll('body *')].filter(e => { const r = e.getBoundingClientRect(); return r.width && r.right > window.innerWidth + 1 && !(e.parentElement && e.parentElement.getBoundingClientRect().right > window.innerWidth + 1); }).slice(0, 4).map(e => e.tagName.toLowerCase() + '.' + [...e.classList].join('.') + ' w=' + Math.round(e.getBoundingClientRect().width)).join(', ')`) : '';
         expect(overflow <= 1, `no horizontal overflow at ${w}px (overflow ${overflow}px${who ? `: ${who}` : ''})`);
@@ -549,6 +562,47 @@ try {
     scenario = 'tokens-dark'; await open('#tokens', '?theme=dark');
     expect(await js(`getComputedStyle(document.querySelector('.tok-viz')).getPropertyValue('--tok-1').trim()`) === '#338ced', 'dark theme uses the dark palette steps');
 
+    // 4b+ An earlier session opens view only: what it built, read from its local snapshot.
+    scenario = 'replay'; await open('#tokens');
+    expect(await click('.drawer .tab', 'Sessions'), 'sessions tab (replay)');
+    expect(await js(`document.querySelectorAll('.drawer .session-open').length`) === 1, 'only a session with a snapshot can be opened');
+    expect(await js(`[...document.querySelectorAll('.drawer .pill')].some(p => p.textContent.trim() === 'finished' && /started another/.test(p.title))`), 'a session ended by New says finished, not new session');
+    expect(await click('.drawer .session-open'), 'an earlier session opens');
+    await sleep(500);
+    expect(await js(`!document.querySelector('.drawer') && !!document.querySelector('.page.replay') && !document.querySelector('.stepper')`), 'the session view replaces the build; drawer and stepper go');
+    expect(await js(`document.querySelector('.replay-title')?.textContent`) === 'wf-CRM-Customer-Sync', 'the session view names the session');
+    expect(await js(`document.querySelectorAll('.replay-canvas [data-node]').length`) > 2, 'the flow is drawn');
+    expect(await js(`document.querySelectorAll('.replay-canvas .edge-plus, .replay-canvas .node-del, .replay-canvas .slot-row, .replay-canvas .notes-layer').length`) === 0, 'the flow is view only: no insert, delete, slot or note');
+    expect(await click('.replay-canvas [data-node]', 'Initialize_variables'), 'a step can be picked');
+    expect(await js(`(document.querySelector('.replay-panel')?.textContent ?? '').includes('InitializeVariable')`), 'a picked step shows its JSON');
+    await layoutChecks();
+    await shot('replay-1280');
+    expect(await click('.replay-tabs [role=tab]', 'Code'), 'code tab');
+    await sleep(300);
+    expect(await js(`(document.querySelector('.replay pre')?.textContent ?? '').includes('"definition"')`), 'the code tab shows workflow.json');
+    expect(await click('.replay-tabs [role=tab]', 'Decisions'), 'decisions tab');
+    await sleep(300);
+    expect(await js(`[...document.querySelectorAll('.replay .log')].every(r => { const g = document.createRange(); g.selectNodeContents(r.querySelector('.log-act')); const a = g.getBoundingClientRect(), b = r.children[1].getBoundingClientRect(); return a.right <= b.left + 1; })`), 'decision labels never run into their text');
+    expect(await click('.replay-wfs [role=tab]', 'wf-CRM-Customer-Retry'), 'the second workflow of the session');
+    await sleep(300);
+    expect((await text()).includes('Not saved to the project'), 'the second workflow says it was not saved');
+    await js(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`); await sleep(400);
+    expect(await js(`!document.querySelector('.page.replay') && !!document.querySelector('.stepper')`), 'Esc goes back to the current build');
+    scenario = 'replay-rtl'; await open('#replay:s0', '?lang=ar&theme=dark-studio');
+    await sleep(300);
+    expect(await js(`!!document.querySelector('.page.replay') && document.documentElement.dir === 'rtl'`), 'the session view opens in Arabic, right to left');
+    await layoutChecks();
+    expect(await js(`!!document.querySelector('.page.replay')`), 'still on the session view after the layout checks');
+    // Longer labels ("BEANTWORTET") must widen the label column, not run into the text.
+    scenario = 'replay-de'; await open('#replay:s0', '?lang=de');
+    await sleep(300);
+    await js(`document.querySelectorAll('.replay-tabs [role=tab]')[3]?.click()`); await sleep(400);
+    expect(await js(`document.querySelectorAll('.replay .log').length`) > 0, 'the decisions tab (German) lists the decisions');
+    expect(await js(`[...document.querySelectorAll('.replay .log')].every(r => { const g = document.createRange(); g.selectNodeContents(r.querySelector('.log-act')); const a = g.getBoundingClientRect(), b = r.children[1].getBoundingClientRect(); return a.right <= b.left + 1; })`), 'long decision labels (German) never run into their text');
+    scenario = 'replay-missing'; await open('#replay:nope');
+    await sleep(300);
+    expect(await js(`(document.querySelector('.page.replay')?.textContent ?? '').includes('not kept in this workspace')`), 'a session without a snapshot says why it cannot be opened');
+
     // 4c Named themes own their colours: simulate VS Code's own (opposite) colours and measure
     //    the contrast of input text, the model picker and JSON keys.
     const measure = sel => js(`(() => {
@@ -715,6 +769,17 @@ try {
     expect(await click('.settings-nav .nav-item:last-of-type'), 'back from settings');
 
     // 7 narrow window screenshots
+    // 9 Every screen in long words (German), CJK (Japanese) and right to left (Arabic), each with another theme
+    //   (the studio themes have bolder, wider buttons), at every width: no text over text, nothing pushed sideways.
+    for (const [lang, theme] of [['de', 'light-studio'], ['ja', 'dark'], ['ar', 'dark-studio']]) {
+        for (const hash of ['#setup', '#outline', '#build', '#parallel', '#thinking', '#done', '#saved', '#tokens', '#skills', '#replay:s0',
+            '#settings-appearance', '#settings-ai', '#settings-build', '#settings-guidelines', '#settings-learning', '#settings-language', '#settings-about']) {
+            scenario = `sweep-${lang}-${hash.slice(1)}`;
+            await open(hash, `?lang=${lang}&theme=${theme}`);
+            await layoutChecks();
+        }
+    }
+
     scenario = 'narrow';
     await open('#build', '?theme=dark');
     await size(800, 900); await shot('build-800'); await size(1280);
