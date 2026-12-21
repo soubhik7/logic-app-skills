@@ -473,28 +473,58 @@ export class SkillsLibrary {
         return undefined;
     }
 
-    /** Compact text of a skill's rules for a prompt, e.g. "TRG-01 [must] Exactly one trigger…". */
+    /** Called when a skill's rules do not all fit the character cap: the skill and the ids left out. */
+    public onRulesDropped: (skill: string, ids: string[]) => void = () => undefined;
+
+    /**
+     * A skill's rules (and optionally its decision tables) as prompt text. When they exceed
+     * `maxChars`, whole items are left out — never cut in the middle — in this order of
+     * importance: must / mustNot rules, decision tables, should rules, the rest. What stays keeps
+     * its original order, and the ids left out are named at the end and reported (`onRulesDropped`).
+     * Text looks like "TRG-01 [must] Exactly one trigger…".
+     */
     public skillRulesText(name: string, opts: { maxChars?: number; includeDecisionTables?: boolean; profile?: string } = {}): string {
         const s = this.skills.get(name);
         if (!s) { return ''; }
         this.useRules(name, opts.includeDecisionTables && s.decisionTables?.length ? `${s.rules?.length ?? 0} rules + ${s.decisionTables.length} decision tables` : `${s.rules?.length ?? 0} rules`, 'skill rules → prompt');
         const maxChars = opts.maxChars ?? 4000;
-        const lines: string[] = [`### Skill ${s.name}${s.title ? ` — ${s.title}` : ''}`];
+        const head = `### Skill ${s.name}${s.title ? ` — ${s.title}` : ''}`;
+        // Items in their original order: each rule is one line, each decision table one block.
+        const items: Array<{ id: string; text: string; rank: number }> = [];
         for (const r of s.rules ?? []) {
             if (opts.profile && Array.isArray(r.profiles) && r.profiles.length && !r.profiles.includes(opts.profile)) { continue; }
-            lines.push(`- ${r.id} [${r.level}] ${r.text}`);
+            items.push({ id: r.id, text: `- ${r.id} [${r.level}] ${r.text}`, rank: r.level === 'must' || r.level === 'mustNot' ? 0 : r.level === 'should' ? 2 : 3 });
         }
         if (opts.includeDecisionTables) {
             for (const dt of s.decisionTables ?? []) {
-                lines.push(`Decision table ${dt.id}${dt.title ? ` (${dt.title})` : ''}:`);
+                const lines = [`Decision table ${dt.id}${dt.title ? ` (${dt.title})` : ''}:`];
                 for (const row of dt.rows ?? []) {
                     lines.push(`  - ${Object.entries(row).map(([k, v]) => `${k}: ${typeof v === 'string' ? v : JSON.stringify(v)}`).join('; ')}`);
                 }
+                items.push({ id: dt.id, text: lines.join('\n'), rank: 1 });
             }
         }
-        let text = lines.join('\n');
-        if (text.length > maxChars) { text = text.slice(0, maxChars) + '\n  …(truncated)'; }
-        return text;
+        const whole = [head, ...items.map(i => i.text)].join('\n');
+        if (whole.length <= maxChars) { return whole; }
+        const keep = new Set<number>();
+        let used = head.length;
+        // Importance by importance: a smaller item may still fit after a larger one of the same
+        // importance was left out, but nothing less important is kept once something more
+        // important had to go.
+        const NOTE = 60;
+        let blocked = false;
+        for (const rank of [...new Set(items.map(i => i.rank))].sort((a, b) => a - b)) {
+            if (blocked) { break; }
+            items.forEach((it, i) => {
+                if (it.rank !== rank) { return; }
+                const cost = it.text.length + 1;
+                if (used + cost + NOTE <= maxChars) { keep.add(i); used += cost; } else { blocked = true; }
+            });
+        }
+        const left = items.filter((_, i) => !keep.has(i)).map(i => i.id);
+        this.onRulesDropped(name, left);
+        const shown = left.slice(0, 12).join(', ') + (left.length > 12 ? ` and ${left.length - 12} more` : '');
+        return [head, ...items.filter((_, i) => keep.has(i)).map(i => i.text), `  …(left out to save space: ${shown})`].join('\n');
     }
 
     /** Rows of one decision table as prompt lines ("- k: v | k: v"), reported to the tracker. */

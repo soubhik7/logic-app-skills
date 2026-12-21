@@ -86,9 +86,22 @@ async function click(sel, text = '') {
     await sleep(150);
     return ok;
 }
+/** Text over other text, text sticking out of its box, text sliced without an ellipsis: see text-layout.js. */
+const TEXT_LAYOUT = fs.readFileSync(path.join(here, 'text-layout.js'), 'utf8');
+/** Waits for the entrance and resize animations to finish (endless ones, like a spinner, are not waited for). */
+async function settle() {
+    await js(`Promise.race([Promise.all(document.getAnimations().filter(a => a.playState === 'running' && a.effect?.getTiming?.().iterations !== Infinity).map(a => a.finished.catch(() => {}))), new Promise(r => setTimeout(r, 1500))]).then(() => true)`);
+}
+/** From a wide monitor down to a narrow side-by-side editor. */
+const WIDTHS = (process.env.UI_WIDTHS ?? '1920,1280,1024,800,640,480,360').split(',').map(Number);
 async function layoutChecks() {
-    for (const w of [1280, 1024, 800, 640]) {
+    for (const w of WIDTHS) {
         await size(w);
+        await settle();
+        const tl = await js(TEXT_LAYOUT);
+        expect(tl.over.length === 0, `no text over other text at ${w}px: ${tl.over.join(' | ')}`);
+        expect(tl.escapes.length === 0, `no text sticking out of its box at ${w}px: ${tl.escapes.join(' | ')}`);
+        expect(tl.cut.length === 0, `no text cut off without an ellipsis at ${w}px: ${tl.cut.join(' | ')}`);
         const overflow = await js(`Math.max(document.documentElement.scrollWidth - window.innerWidth, ...[...document.querySelectorAll('.header > *, .stepper, .main > *')].map(e => Math.round(-e.getBoundingClientRect().left)), 0)`);
         const who = overflow > 1 ? await js(`[...document.querySelectorAll('body *')].filter(e => { const r = e.getBoundingClientRect(); return r.width && r.right > window.innerWidth + 1 && !(e.parentElement && e.parentElement.getBoundingClientRect().right > window.innerWidth + 1); }).slice(0, 4).map(e => e.tagName.toLowerCase() + '.' + [...e.classList].join('.') + ' w=' + Math.round(e.getBoundingClientRect().width)).join(', ')`) : '';
         expect(overflow <= 1, `no horizontal overflow at ${w}px (overflow ${overflow}px${who ? `: ${who}` : ''})`);
@@ -180,6 +193,19 @@ try {
     expect(await js(`!document.querySelector('.np') && !document.querySelector('[data-node="Parse_Invoice_Message"]').classList.contains('selected')`), 'closing it deselects the step');
     // The column comes back on the tab it was on.
     expect(await js(`document.querySelector('.tabs .tab.on')?.textContent.includes('Checks')`), 'side tab kept while the panel was open');
+    // Stretchable columns: the divider moves with the pointer and with the arrow keys; double-click resets.
+    const leftW = () => js(`Math.round(document.querySelector('.build > .col').getBoundingClientRect().width)`);
+    const w0 = await leftW();
+    expect(await js(`!!document.querySelector('.build > .col-split[role=separator]')`), 'a divider sits between the columns');
+    await js(`(() => { const d = document.querySelector('.col-split'); d.focus(); d.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })); })()`); await sleep(100);
+    expect((await leftW()) > w0, `ArrowRight stretches the canvas column (${w0} → ${await leftW()})`);
+    await js(`document.querySelector('.col-split').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))`); await sleep(100);
+    expect(Math.abs((await leftW()) - w0) <= 2, 'double-click puts the columns back');
+    // Every section folds: one by its heading, all by the buttons above the column.
+    expect(await click('.col-head .sections-toggle', 'Collapse all'), 'collapse all sections');
+    expect(await js(`[...document.querySelectorAll('.col-body .coll-toggle')].every(b => b.getAttribute('aria-expanded') === 'false')`), 'every section is folded');
+    expect(await click('.col-head .sections-toggle', 'Expand all'), 'expand all sections');
+    expect(await js(`[...document.querySelectorAll('.col-body .coll-toggle')].every(b => b.getAttribute('aria-expanded') === 'true')`), 'every section is open again');
     const issueTarget = await js(`[...document.querySelectorAll('.issue.clickable')].length`);
     if (issueTarget) {
         expect(await click('.issue.clickable'), 'a check about a step is clickable');
@@ -202,6 +228,13 @@ try {
     expect(await js(`(() => { const p = document.querySelector('.par'); const g = document.querySelector('.node.ghost'); return !!g && !p.contains(g) && (p.compareDocumentPosition(g) & Node.DOCUMENT_POSITION_FOLLOWING) > 0; })()`), 'the join is previewed below the lanes');
     expect((await text()).includes('Joins Post_Invoice_To_Partner_Api + Archive_Invoice_To_Blob'), 'placement badge on the recommendation');
     expect((await text()).toLowerCase().includes('parallel · 2 branches'), 'parallel label');
+    // Selecting a step lights every connector that leaves or enters it, through the fork and join lines too
+    expect(await click('[data-node="Archive_Invoice_To_Blob"]'), 'select a step in a parallel lane');
+    expect(await js(`(() => { const lane = [...document.querySelectorAll('.par .par-lane')].find(l => l.textContent.includes('Archive_Invoice_To_Blob')); return !!lane.querySelector('.lane-in.hl') && !!lane.querySelector('.lane-out.hl'); })()`), 'its fork line and join line are lit');
+    expect(await js(`(() => { const other = [...document.querySelectorAll('.par .par-lane')].find(l => l.textContent.includes('Post_Invoice_To_Partner_Api')); return !other.querySelector('.lane-in.hl') && !other.querySelector('.lane-out.hl'); })()`), 'the other lane stays grey');
+    expect(await js(`getComputedStyle(document.querySelector('.par .lane-in.hl .edge-cap, .par .lane-in.hl')).getPropertyValue('--d-edge').trim().toLowerCase() === '#1f85ff'`), 'lit lines are blue');
+    await click('[data-node="Archive_Invoice_To_Blob"]');
+
     await shot('parallel-1280');
 
     // 3c Designer (after the Logic Apps designer): scope header cards, branch cards, brand colours,
@@ -212,7 +245,7 @@ try {
     expect(await js(`document.querySelectorAll('.cont-head').length`) === 6, 'a header card per scope (Try, Condition, For each, Switch, Until, Catch)');
     expect(await js(`[...document.querySelectorAll('.branch-card')].map(b => b.textContent).join('|')`) === 'True|False|North|South|Default', 'True / False and case cards');
     expect(await js(`getComputedStyle(document.querySelector('[data-node="Try"]')).backgroundColor`) === 'rgb(140, 57, 0)', 'scope header in the Scope brand colour');
-    expect(await js(`getComputedStyle(document.querySelector('[data-node="Post_To_ERP"]')).borderLeftColor`) === 'rgb(112, 151, 39)', 'HTTP card with the HTTP brand stripe');
+    expect(await js(`getComputedStyle(document.querySelector('[data-node="Post_To_ERP"] .node-icon')).backgroundColor`) === 'rgb(112, 151, 39)', 'HTTP card with the HTTP brand icon tile');
     // The designer's own operation icons (data: images), not drawn glyphs
     const iconOf = n => js(`(() => { const i = document.querySelector('[data-node="${n}"] .node-icon img.op-img'); return i ? (/^data:image\\/(svg\\+xml|png);base64,/.exec(i.getAttribute('src')) || ['other'])[0] + (i.complete && i.naturalWidth > 0 ? 'loaded' : 'broken') : 'none'; })()`);
     for (const n of ['Initialize_status', 'Try', 'Parse_Order', 'Check_Order_Type', 'Transform_B2B_Order', 'Post_To_ERP', 'Compose_Retail_Order', 'For_each_line', 'Route_By_Warehouse', 'Archive_South', 'Until_confirmed', 'Delay', 'Respond_OK', 'Terminate_Run']) {
@@ -230,6 +263,15 @@ try {
     expect((await js(`document.querySelector('[data-node="Respond_Error"] [data-badge="secure"]').getAttribute('title')`)).endsWith('Secure inputs or outputs enabled: This operation has secure inputs or outputs enabled.'), 'the lock badge says why');
     expect(await badges('Catch') === 'description' && await js(`!!document.querySelector('[data-node="Catch"] .cont-foot [data-badge="description"]')`), 'a scope header shows its description badge');
     expect(await badges('Post_To_ERP') === '', 'no badges where nothing applies');
+    // A "+" on the connectors: a menu to add an action here or a parallel branch; the choice aims the next step
+    expect(await js(`document.querySelectorAll('.edge.has-plus .plus').length`) > 5, 'a "+" on the connectors');
+    expect(await js(`getComputedStyle(document.querySelector('.edge.has-plus .plus')).borderRadius`) === '50%', 'the "+" is round');
+    expect(await js(`!!document.querySelector('.d-stage:not(.panning)') && document.querySelectorAll('.node > .card-badges').length > 0`), 'badges sit under the card, outside it');
+    expect(await js(`(() => { const b = document.querySelector('[data-node="Archive_South"] > .card-badges'); const n = document.querySelector('[data-node="Archive_South"]'); return !!b && b.getBoundingClientRect().top >= n.getBoundingClientRect().bottom - 1; })()`), 'the badges are below the card');
+    await js(`document.querySelector('.edge.has-plus .plus').click()`);
+    expect(await js(`[...document.querySelectorAll('.plus-menu [role=menuitem]')].length >= 1`), 'the "+" opens its menu');
+    await js(`document.querySelector('.plus-menu [role=menuitem]').click()`);
+    expect(await js(`document.querySelectorAll('.plus-menu').length === 0 && document.querySelectorAll('.edge-plus.active').length === 1`), 'choosing "Add an action" closes the menu and keeps the "+" lit');
     expect(await js(`document.querySelectorAll('.edge.dashed .ra-lights').length`) === 1, 'the failure path is dashed with run-after lights');
     expect(await js(`document.querySelectorAll('.ra-lights .ra-dot.on').length`) === 2, 'lights for FAILED and TIMEDOUT');
     expect((await js(`document.querySelector('.ra-lights').getAttribute('aria-label')`)).includes('Runs after Try'), 'the lights name the step they follow');
@@ -241,7 +283,9 @@ try {
     expect((await zoom()) === '100%', 'back to 100%');
     expect(await click('.d-ctl[aria-label="Zoom view to fit"]'), 'fit');
     await sleep(350);
-    expect(await js(`(() => { const s = document.querySelector('.d-stage').getBoundingClientRect(); const r = document.querySelector('.flow').getBoundingClientRect(); return r.top >= s.top - 1 && r.bottom <= s.bottom + 1 && r.left >= s.left - 1 && r.right <= s.right + 1; })()`), 'fit shows the whole workflow');
+    const fitBox = `(() => { const s = document.querySelector('.d-stage').getBoundingClientRect(); const r = document.querySelector('.flow').getBoundingClientRect(); return { s: [s.left, s.top, s.right, s.bottom].map(Math.round), r: [r.left, r.top, r.right, r.bottom].map(Math.round), z: document.querySelector('.d-zoom').textContent }; })()`;
+    const fb = await js(fitBox);
+    expect(fb.r[1] >= fb.s[1] - 1 && fb.r[3] <= fb.s[3] + 1 && fb.r[0] >= fb.s[0] - 1 && fb.r[2] <= fb.s[2] + 1, `fit shows the whole workflow (stage ${fb.s}, flow ${fb.r}, zoom ${fb.z})`);
     expect(await click('[data-node="For_each_line"] .cont-toggle'), 'collapse a scope');
     expect(await js(`!document.querySelector('[data-node="Route_By_Warehouse"]') && !!document.querySelector('.collapsed-card')`), 'its steps fold into a summary card');
     expect((await js(`document.querySelector('.collapsed-card').textContent`)).includes('+4'), 'the summary counts the steps inside');
@@ -262,6 +306,36 @@ try {
     await cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x: p.x - 100, y: p.y + 60, button: 'left', buttons: 0, clickCount: 1 });
     await sleep(150);
     expect((await js(`document.querySelector('.d-content').style.transform`)) !== moved, 'dragging the canvas pans it');
+    // Drag and drop a step: press a card, move, drop on a connector → one moveStep call
+    await click('.d-ctl[aria-label="Zoom view to fit"]'); await sleep(400);
+    const centre = sel => js(`(() => { const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }; })()`);
+    const src = await centre('[data-node="Delay"]');
+    await cdp('Input.dispatchMouseEvent', { type: 'mousePressed', x: src.x, y: src.y, button: 'left', buttons: 1, clickCount: 1 });
+    await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: src.x + 12, y: src.y + 12, button: 'left', buttons: 1 });
+    await sleep(120);
+    expect(await js(`!!document.querySelector('.drag-preview') && !!document.querySelector('.node.drag-src')`), 'dragging a card shows its picture at the pointer and leaves a placeholder');
+    expect(await js(`(() => { const p = document.querySelector('.drag-preview'); const o = document.querySelector('.node.drag-src'); const r = p.getBoundingClientRect(); const q = o.getBoundingClientRect(); const cs = getComputedStyle(p); return Math.abs(r.width - q.width) < 2 && Math.abs(r.height - q.height) < 2 && Number(cs.opacity) > 0.8 && cs.visibility === 'visible' && p.textContent.includes('Delay'); })()`), 'the picture is the card itself: same size, opaque, with its title');
+    expect(await js(`Number(getComputedStyle(document.querySelector('.node.drag-src')).opacity) >= 0.4`), 'the placeholder stays visible');
+    expect(await js(`(() => { const p = document.querySelector('.drag-preview').getBoundingClientRect(); return Math.abs((p.left + p.width / 2) - ${src.x - 0} - 12) < 6 && Math.abs((p.top + p.height / 2) - ${src.y - 0} - 12) < 6; })()`), 'the picture follows the pointer');
+    expect(await js(`document.querySelectorAll('.edge-drop.block').length`) >= 1, 'a connector where the step cannot land shows the blocked marker');
+    expect(await js(`document.querySelectorAll('.edge-drop').length`) > 3, 'every connector becomes a drop zone');
+    expect(await js(`!document.querySelector('.edge-drop[data-anchor="Get_Status"]') && !document.querySelector('.edge-drop[data-anchor="Delay"]')`), 'the dragged step has no drop zone on its own connectors');
+    const dst = await centre('.edge-drop[data-container="Until_confirmed"][data-mode="first"]');
+    await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: dst.x, y: dst.y, button: 'left', buttons: 1 });
+    await sleep(120);
+    expect(await js(`!!document.querySelector('.edge-drop.over')`), 'the connector under the pointer lights up');
+    await cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x: dst.x, y: dst.y, button: 'left', buttons: 0, clickCount: 1 });
+    await sleep(200);
+    expect(await js(`JSON.stringify((window.__moves || []).at(-1))`) === JSON.stringify({ name: 'Delay', container: 'Until_confirmed', mode: 'first' }), `dropping on a connector moves the step (${await js(`JSON.stringify(window.__moves || [])`)})`);
+    expect(await js(`!document.querySelector('.drag-preview') && !document.querySelector('.edge-drop') && !document.querySelector('.np')`), 'the drag ends cleanly and does not open the panel');
+    const n0 = await js(`(window.__moves || []).length`);
+    await cdp('Input.dispatchMouseEvent', { type: 'mousePressed', x: src.x, y: src.y, button: 'left', buttons: 1, clickCount: 1 });
+    await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: src.x + 14, y: src.y + 14, button: 'left', buttons: 1 });
+    await sleep(100);
+    await cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+    await cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x: dst.x, y: dst.y, button: 'left', buttons: 0, clickCount: 1 });
+    await sleep(150);
+    expect(await js(`(window.__moves || []).length`) === n0 && await js(`!document.querySelector('.drag-preview')`), 'Escape cancels the drag');
     scenario = 'designer-dark'; await open('#designer', '?theme=dark'); await layoutChecks(); await shot('designer-dark-1280');
     scenario = 'designer-rtl'; await open('#designer', '?theme=dark&lang=ar');
     expect(await js(`document.documentElement.dir`) === 'rtl', 'the designer in right-to-left');
@@ -271,6 +345,51 @@ try {
     expect(await click('[data-node="Post_To_ERP"]'), 'right-to-left: a card opens its panel');
     expect(await js(`(() => { const i = document.querySelector('.np-icon').getBoundingClientRect(); const t = document.querySelector('.np-title').getBoundingClientRect(); return i.left > t.left; })()`), 'right-to-left: the panel icon is on the right');
     await layoutChecks(); await shot('panel-rtl-1280');
+    // 3c-2 Designer extras: Go to operation (search), sticky notes, multi-select
+    scenario = 'designer-extras'; await open('#designer', '?theme=light');
+    expect(await click('.d-ctl[aria-label="Search workflow actions"]'), 'the search control opens "Go to operation"');
+    expect(await js(`!!document.querySelector('.np[role=dialog]') && document.querySelectorAll('.ns-item').length >= 10`), 'every step is listed');
+    await type('.ns-box input', 'post erp');
+    expect(await js(`document.querySelector('.ns-item .ns-name')?.textContent`) === 'Post_To_ERP', 'typing narrows the list; the best match is first');
+    await type('.ns-box input', 'zzzz');
+    expect(await js(`document.querySelectorAll('.ns-item').length === 0 && document.body.innerText.includes('No operation matches')`), 'no match says so');
+    await type('.ns-box input', 'delay');
+    expect(await click('.ns-item'), 'choosing a result');
+    expect(await js(`!!document.querySelector('.np-title') && document.querySelector('.np-title').value === 'Delay'`), 'it opens that step\'s panel');
+    await click('.np .p-icon-btn[aria-label="Close"]');
+    // Sticky notes
+    expect(await click('.d-ctl[aria-label="Add a note"]'), 'add a note');
+    await sleep(300);
+    expect(await js(`document.querySelectorAll('.note').length === 1 && !!document.querySelector('.note textarea')`), 'a note appears, ready for typing');
+    await type('.note textarea', '# Heads up\n- check **retries**');
+    await js(`document.querySelector('.note textarea').blur()`);
+    await sleep(300);
+    expect(await js(`document.querySelector('.note .note-h')?.textContent`) === 'Heads up' && await js(`!!document.querySelector('.note li strong')`), 'the note renders its Markdown');
+    expect(await js(`getComputedStyle(document.querySelector('.note')).backgroundColor`) === 'rgb(255, 251, 204)', 'a note starts yellow');
+    expect(await click('.note-swatch[aria-label$="#CCE5FF"]'), 'recolour the note');
+    await sleep(300);
+    expect(await js(`getComputedStyle(document.querySelector('.note')).backgroundColor`) === 'rgb(204, 229, 255)', 'the note is blue');
+    expect(await js(`document.querySelector('.note').offsetWidth > 100`), 'the note has a size on the canvas');
+    expect(await click('.note-del'), 'delete the note');
+    await sleep(300);
+    expect(await js(`document.querySelectorAll('.note').length === 0`), 'the note is gone');
+    // Multi-select: Shift + click picks, a bar offers Copy / Delete
+    const shiftClick = async sel => { const c = await centre(sel); await cdp('Input.dispatchMouseEvent', { type: 'mousePressed', x: c.x, y: c.y, button: 'left', buttons: 1, clickCount: 1, modifiers: 8 }); await cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x: c.x, y: c.y, button: 'left', buttons: 0, clickCount: 1, modifiers: 8 }); await sleep(150); };
+    await click('.d-ctl[aria-label="Zoom view to fit"]'); await sleep(400);
+    await shiftClick('[data-node="Delay"]');
+    await shiftClick('[data-node="Post_To_ERP"]');
+    expect(await js(`document.querySelectorAll('.node.multi').length === 2 && !!document.querySelector('.multi-bar') && !document.querySelector('.np')`), `Shift + click picks several steps without opening a panel (${await js(`JSON.stringify({ multi: document.querySelectorAll('.node.multi').length, bar: !!document.querySelector('.multi-bar'), np: !!document.querySelector('.np'), notes: document.querySelectorAll('.note').length })`)})`);
+    expect((await js(`document.querySelector('.multi-count').textContent`)).includes('2'), 'the bar counts them');
+    expect(await click('.multi-bar button', 'Delete'), 'delete the selection');
+    expect(await js(`JSON.stringify((window.__removed || []).at(-1))`) === JSON.stringify({ names: ['Delay', 'Post_To_ERP'] }), `one call removes both (${await js(`JSON.stringify(window.__removed || [])`)})`);
+    expect(await js(`!document.querySelector('.multi-bar')`), 'the selection is cleared');
+    await shiftClick('[data-node="Delay"]');
+    await cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+    await sleep(150);
+    expect(await js(`!document.querySelector('.multi-bar') && document.querySelectorAll('.node.multi').length === 0`), 'Escape clears the selection');
+    expect(await click('.edge.has-plus .plus'), 'the "+" menu opens');
+    expect(await js(`[...document.querySelectorAll('.plus-menu [role=menuitem]')].some(b => b.textContent.includes('Paste copied action'))`), 'the "+" menu can paste a copied action');
+    await layoutChecks(); await shot('designer-extras-1280');
 
     // 3d Node panel (after the designer's): header, Parameters / Settings / Code view / About, every kind of step
     scenario = 'node-panel'; await open('#designer', '?theme=light');
@@ -343,8 +462,16 @@ try {
 
     expect(await click('[data-node="Initialize_status"]'), 'Initialize variable opens its panel');
     expect(JSON.stringify(await labels()) === JSON.stringify(['Variables', 'Name', 'Type', 'Value']), `a variable: name, type, value (${await labels()})`);
+    expect(await js(`document.querySelector('.np .p-var-toggle').getAttribute('aria-expanded')`) === 'true', 'a lone variable is open');
     expect(await click('.np .p-link', 'Add a variable'), 'add a variable');
     expect(await js(`document.querySelectorAll('.np .p-group').length`) === 2, 'a second variable');
+    expect(await js(`[...document.querySelectorAll('.np .p-var-toggle')].map(b => b.getAttribute('aria-expanded')).join()`) === 'true,true', 'a new variable opens expanded');
+    expect(await js(`document.querySelectorAll('.np .p-var-name.empty').length`) === 1, 'an unnamed variable reads "New variable"');
+    expect(await js(`document.querySelectorAll('.np .p-var-head .p-row-del:not(:disabled)').length`) === 2, 'delete is enabled with two variables');
+    expect(await click('.np .p-var-toggle'), 'collapse the first variable');
+    expect(await js(`document.querySelectorAll('.np .p-var-body').length`) === 1 && await js(`document.querySelector('.np .p-var-toggle').getAttribute('aria-expanded')`) === 'false', 'a collapsed variable hides its fields');
+    expect(await click('.np .p-var-toggle'), 'expand it again');
+    expect(await js(`document.querySelectorAll('.np .p-var-body').length`) === 2, 'an expanded variable shows its fields');
 
     expect(await click('[data-node="Try"]'), 'a Scope opens its panel');
     expect((await panelText()).includes('No additional information is needed for this step'), 'a scope has nothing to set');
@@ -378,7 +505,7 @@ try {
 
     // 4 Skills tracker drawer: the header counts what the AI saw in this session, out of the library
     scenario = 'tracker';
-    expect(/\d+\/\d+ skills · \d+\/\d+ entries/.test(await js(`document.querySelector('.chip-btn').textContent`)), 'skills chip shows seen / total skills and entries');
+    expect(/^\s*\d+\/\d+\s*$/.test(await js(`document.querySelector('.chip-btn').textContent`)) && /\d+ of \d+ skills and \d+ of \d+ catalog entries/.test(await js(`document.querySelector('.chip-btn').title`)), 'skills chip shows seen / total skills; the hover text has skills and entries');
     expect(await click('.chip-btn'), 'skills chip opens the tracker');
     expect(await js(`!!document.querySelector('.drawer')`), 'tracker drawer open');
     expect((await text()).includes('Seen by the AI in this session'), 'tracker shows what the AI saw this session');
@@ -394,6 +521,7 @@ try {
     await js(`document.querySelector('.drawer .tab.on').scrollIntoView({ block: 'start' })`); await sleep(150);
     await shot('skills-grades-1280');
     await click('.drawer-head button[title="Close"]');
+    await sleep(450); // the drawer slides out before it unmounts
     expect(await js(`!document.querySelector('.drawer')`), 'tracker drawer closes');
 
     // 4b Token tracker: drawer (header chip), context meter, section bar, forecast, tiles, calls
@@ -404,6 +532,11 @@ try {
     expect(tt.includes('Context window') && tt.includes('Where the tokens go'), 'context meter and section bar shown');
     expect(tt.includes('Forecast') && tt.includes('Next step') && tt.includes('Session + remaining'), 'forecast shown');
     expect(/\$0\.\d{3}/.test(tt), 'dollar figures shown');
+    expect(await click('.drawer [data-coll="tok.forecast"] .coll-toggle'), 'the forecast folds');
+    await sleep(500); // the body slides shut before it is hidden
+    expect(await js(`document.querySelector('.drawer [data-coll="tok.forecast"] .coll-body').hidden && !!document.querySelector('.drawer [data-coll="tok.forecast"] .coll-toggle[aria-expanded=false]')`), 'a folded section hides its body');
+    expect(await click('.drawer [data-coll="tok.forecast"] .coll-toggle'), 'the forecast opens again');
+    expect(await js(`!document.querySelector('.drawer [data-coll="tok.forecast"] .coll-body').hidden`), 'an open section shows its body');
     expect(await js(`document.querySelectorAll('.tok-seg > span').length`) >= 5, 'section bar has its segments');
     expect(await js(`[...document.querySelectorAll('.tok-seg > span')].every(e => e.getAttribute('aria-label'))`), 'every segment has an accessible label');
     expect(await js(`getComputedStyle(document.querySelector('.tok-seg > span')).backgroundColor !== 'rgba(0, 0, 0, 0)'`), 'segments are colored');
@@ -422,11 +555,53 @@ try {
     await layoutChecks();
     await shot('tokens-sessions-1280');
     await click('.drawer-head button[title="Close"]');
+    await sleep(450); // the drawer slides out before it unmounts
     expect(await js(`!document.querySelector('.drawer')`), 'token drawer closes');
     scenario = 'tokens-light'; await open('#tokens', '?theme=light'); await layoutChecks(); await shot('tokens-light-1280');
     expect(await js(`getComputedStyle(document.querySelector('.tok-viz')).getPropertyValue('--tok-1').trim()`) === '#257de0', 'light theme uses the light palette steps');
     scenario = 'tokens-dark'; await open('#tokens', '?theme=dark');
     expect(await js(`getComputedStyle(document.querySelector('.tok-viz')).getPropertyValue('--tok-1').trim()`) === '#338ced', 'dark theme uses the dark palette steps');
+
+    // 4b+ An earlier session opens view only: what it built, read from its local snapshot.
+    scenario = 'replay'; await open('#tokens');
+    expect(await click('.drawer .tab', 'Sessions'), 'sessions tab (replay)');
+    expect(await js(`document.querySelectorAll('.drawer .session-open').length`) === 1, 'only a session with a snapshot can be opened');
+    expect(await js(`[...document.querySelectorAll('.drawer .pill')].some(p => p.textContent.trim() === 'finished' && /started another/.test(p.title))`), 'a session ended by New says finished, not new session');
+    expect(await click('.drawer .session-open'), 'an earlier session opens');
+    await sleep(500);
+    expect(await js(`!document.querySelector('.drawer') && !!document.querySelector('.page.replay') && !document.querySelector('.stepper')`), 'the session view replaces the build; drawer and stepper go');
+    expect(await js(`document.querySelector('.replay-title')?.textContent`) === 'wf-CRM-Customer-Sync', 'the session view names the session');
+    expect(await js(`document.querySelectorAll('.replay-canvas [data-node]').length`) > 2, 'the flow is drawn');
+    expect(await js(`document.querySelectorAll('.replay-canvas .edge-plus, .replay-canvas .node-del, .replay-canvas .slot-row, .replay-canvas .notes-layer').length`) === 0, 'the flow is view only: no insert, delete, slot or note');
+    expect(await click('.replay-canvas [data-node]', 'Initialize_variables'), 'a step can be picked');
+    expect(await js(`(document.querySelector('.replay-panel')?.textContent ?? '').includes('InitializeVariable')`), 'a picked step shows its JSON');
+    await layoutChecks();
+    await shot('replay-1280');
+    expect(await click('.replay-tabs [role=tab]', 'Code'), 'code tab');
+    await sleep(300);
+    expect(await js(`(document.querySelector('.replay pre')?.textContent ?? '').includes('"definition"')`), 'the code tab shows workflow.json');
+    expect(await click('.replay-tabs [role=tab]', 'Decisions'), 'decisions tab');
+    await sleep(300);
+    expect(await js(`[...document.querySelectorAll('.replay .log')].every(r => { const g = document.createRange(); g.selectNodeContents(r.querySelector('.log-act')); const a = g.getBoundingClientRect(), b = r.children[1].getBoundingClientRect(); return a.right <= b.left + 1; })`), 'decision labels never run into their text');
+    expect(await click('.replay-wfs [role=tab]', 'wf-CRM-Customer-Retry'), 'the second workflow of the session');
+    await sleep(300);
+    expect((await text()).includes('Not saved to the project'), 'the second workflow says it was not saved');
+    await js(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`); await sleep(400);
+    expect(await js(`!document.querySelector('.page.replay') && !!document.querySelector('.stepper')`), 'Esc goes back to the current build');
+    scenario = 'replay-rtl'; await open('#replay:s0', '?lang=ar&theme=dark-studio');
+    await sleep(300);
+    expect(await js(`!!document.querySelector('.page.replay') && document.documentElement.dir === 'rtl'`), 'the session view opens in Arabic, right to left');
+    await layoutChecks();
+    expect(await js(`!!document.querySelector('.page.replay')`), 'still on the session view after the layout checks');
+    // Longer labels ("BEANTWORTET") must widen the label column, not run into the text.
+    scenario = 'replay-de'; await open('#replay:s0', '?lang=de');
+    await sleep(300);
+    await js(`document.querySelectorAll('.replay-tabs [role=tab]')[3]?.click()`); await sleep(400);
+    expect(await js(`document.querySelectorAll('.replay .log').length`) > 0, 'the decisions tab (German) lists the decisions');
+    expect(await js(`[...document.querySelectorAll('.replay .log')].every(r => { const g = document.createRange(); g.selectNodeContents(r.querySelector('.log-act')); const a = g.getBoundingClientRect(), b = r.children[1].getBoundingClientRect(); return a.right <= b.left + 1; })`), 'long decision labels (German) never run into their text');
+    scenario = 'replay-missing'; await open('#replay:nope');
+    await sleep(300);
+    expect(await js(`(document.querySelector('.page.replay')?.textContent ?? '').includes('not kept in this workspace')`), 'a session without a snapshot says why it cannot be opened');
 
     // 4c Named themes own their colours: simulate VS Code's own (opposite) colours and measure
     //    the contrast of input text, the model picker and JSON keys.
@@ -470,11 +645,12 @@ try {
     scenario = 'saved'; await open('#saved', '?theme=dark'); await layoutChecks();
     const t5 = await text();
     expect(t5.includes('Judges') && t5.includes('Product judge') && t5.includes('LLM judge'), 'judges card after save');
-    expect(t5.includes('IDEM'), 'failed criterion listed');
+    expect(t5.includes('Safe to retry'), 'failed criterion listed');
     await shot('saved-1280');
 
     // 5b Hand edits: a finding opens its step on the canvas with an inline editor; workflow.json editor; add from JSON
     scenario = 'hand-edits'; await open('#saved', '?theme=dark');
+    await js(`document.querySelectorAll('.judge-passed').forEach(b => b.click())`); await sleep(100);
     expect(await click('.finding button.judge-c', 'Parse_Invoice_Message'), 'a finding is clickable');
     await sleep(300);
     expect(await js(`!!document.querySelector('.finding.open .finding-body')`), 'the finding expands');
@@ -491,7 +667,7 @@ try {
     expect((await text()).includes('workflow changed'), 'verdicts marked stale after an edit');
     await layoutChecks();
     await shot('hand-edit-finding-1280');
-    expect(await click('.finding button.judge-c', 'IDEM'), 'a finding without a step');
+    expect(await click('.finding button.judge-c', 'Safe to retry'), 'a finding without a step');
     expect((await text()).includes('No step of this workflow'), 'says when no step is named');
     expect(await js(`[...document.querySelectorAll('.finding.open button')].some(b => b.textContent.includes('Fix with AI'))`), 'a failed finding offers Fix with AI');
     expect(await click('.judges button', 'Paste corrected workflow'), 'paste corrected workflow');
@@ -545,11 +721,22 @@ try {
     scenario = 'settings';
     await open('#build', '?theme=dark');
     expect(await click('button[title="Settings"]'), 'gear opens settings');
-    for (const tab of ['Appearance', 'AI engine', 'Project guidelines', 'Learning', 'Language', 'About']) {
+    for (const tab of ['Appearance', 'AI engine', 'Build controls', 'Project guidelines', 'Learning', 'Language', 'About']) {
         expect(await click('.settings-nav .nav-item', tab), `settings tab ${tab} clickable`);
         expect(await js(`document.querySelector('.settings-nav .nav-item.on')?.textContent.includes(${JSON.stringify(tab)})`), `settings tab ${tab} active`);
         await layoutChecks();
     }
+    // Build controls: eight switches; a click flips strict values on
+    await click('.settings-nav .nav-item', 'Build controls');
+    expect(await js(`document.querySelectorAll('.settings-body [role=switch]').length`) === 8, 'build controls: eight switches');
+    expect((await text()).includes('Correct a step once') && (await text()).includes('Stop for review'), 'build controls: full auto switches shown');
+    expect((await text()).includes('Strict values') && (await text()).includes('Values by fact reference'), 'build controls: strict and fact-reference switches shown');
+    const strictOn = () => js(`[...document.querySelectorAll('.settings-body .toggle')].find(l => l.textContent.includes('Strict values'))?.querySelector('[role=switch]')?.getAttribute('aria-checked')`);
+    expect(await strictOn() === 'false', 'strict values starts off');
+    expect(await click('.settings-body .toggle', 'Strict values'), 'strict values switch clickable');
+    await new Promise(r => setTimeout(r, 120));
+    expect(await strictOn() === 'true', 'strict values switch turns on');
+    await shot('settings-build-controls');
     // Project guidelines: pages with kind and status, credentials form per host
     await click('.settings-nav .nav-item', 'Project guidelines');
     const gl = await text();
@@ -582,6 +769,17 @@ try {
     expect(await click('.settings-nav .nav-item:last-of-type'), 'back from settings');
 
     // 7 narrow window screenshots
+    // 9 Every screen in long words (German), CJK (Japanese) and right to left (Arabic), each with another theme
+    //   (the studio themes have bolder, wider buttons), at every width: no text over text, nothing pushed sideways.
+    for (const [lang, theme] of [['de', 'light-studio'], ['ja', 'dark'], ['ar', 'dark-studio']]) {
+        for (const hash of ['#setup', '#outline', '#build', '#parallel', '#thinking', '#done', '#saved', '#tokens', '#skills', '#replay:s0',
+            '#settings-appearance', '#settings-ai', '#settings-build', '#settings-guidelines', '#settings-learning', '#settings-language', '#settings-about']) {
+            scenario = `sweep-${lang}-${hash.slice(1)}`;
+            await open(hash, `?lang=${lang}&theme=${theme}`);
+            await layoutChecks();
+        }
+    }
+
     scenario = 'narrow';
     await open('#build', '?theme=dark');
     await size(800, 900); await shot('build-800'); await size(1280);

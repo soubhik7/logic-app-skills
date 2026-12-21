@@ -7,13 +7,13 @@ import { useMemo, useState } from 'react';
 import {
     GraduationCap, RefreshCw, Loader2, FolderPlus, Github, Share2, Eye, Scale, Play, Square, ShieldCheck, Lock, CheckCircle2, XCircle,
     AlertTriangle, ChevronDown, ChevronRight, History, GitPullRequest, Settings2, HelpCircle, Gavel, Crosshair, Sparkles, ClipboardPaste, FileCog, Info,
-    GitBranch, X,
+    GitBranch, X, Search,
 } from 'lucide-react';
 import type { SessionView, LearningProposalView, JudgeView } from '@shared/types';
 import { act } from '../api';
 import { cx, safeHttps } from '../util';
 import { useT, type Key } from '../i18n';
-import { Toggle } from './common';
+import { Toggle, Collapsible, InfoTip } from './common';
 import { NodeEditor } from './NodeEditor';
 import { openWorkflowEditor } from '../ui';
 import { criterionTargets } from '@shared/judgeTargets';
@@ -78,25 +78,34 @@ export function LearningSettings({ s }: { s: SessionView }) {
     return (
         <div className="stack" style={{ gap: 16 }}>
             <div>
-                <h3>{t('settings.learning')}</h3>
-                <div className="muted small">{t('learn.desc')}</div>
+                <h3 className="h-info">{t('settings.learning')}<InfoTip text={t('learn.desc')} size={14} /></h3>
             </div>
 
             {/* Hub */}
             <div className="card" style={{ background: 'var(--bg)' }}>
-                <div className="row" style={{ marginBottom: 8 }}>
+                <div className="row wrap" style={{ marginBottom: 8, rowGap: 6 }}>
                     {l.hub.kind === 'github' ? <Github size={15} /> : <Share2 size={15} />}
                     <span className="strong">{t('learn.hub')}</span>
                     <div className="spacer" />
                     {l.hub.configured && <button className="btn sm" disabled={l.sync.running} onClick={() => void act('learningSync', { force: true })}>{l.sync.running ? <Loader2 size={13} className="spark" /> : <RefreshCw size={13} />}{t('learn.syncNow')}</button>}
-                    <button className="btn sm ghost" onClick={() => void act('learningOpenSettings')}><Settings2 size={13} />{t('learn.configure')}</button>
+                    <button className="btn sm ghost" title={t('learn.configureTip')} onClick={() => void act('learningSetupHub')}><Settings2 size={13} />{t('learn.configure')}</button>
                 </div>
+                {l.hub.detected && !l.hub.connected && (
+                    <div className="banner info small" style={{ marginBottom: 10 }}>
+                        <Github size={15} />
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                            <div>{t(l.hub.detected.source === 'folder' ? 'learn.detectedFolder' : 'learn.detected')}</div>
+                            <div className="mono tiny" dir="ltr" style={{ wordBreak: 'break-all', marginTop: 2 }}>github.com/{l.hub.detected.repository}{l.hub.detected.path ? `/${l.hub.detected.path}` : ''}</div>
+                        </div>
+                        <button className="btn sm primary" disabled={l.sync.running} onClick={() => void act('learningUseDetected')}><CheckCircle2 size={13} />{t('learn.useDetected')}</button>
+                    </div>
+                )}
                 {!l.hub.configured ? (
                     <div className="stack" style={{ gap: 10 }}>
-                        <div className="small">{t('learn.noHub')}</div>
+                        <div className="small clamp-2" title={t('learn.noHub')}>{t('learn.noHub')}</div>
                         <div className="row wrap">
                             <button className="btn primary sm" onClick={() => void act('learningCreateHub')}><FolderPlus size={13} />{t('learn.createHub')}</button>
-                            <button className="btn sm" onClick={() => void act('learningOpenSettings')}><Github size={13} />{t('learn.useGitHub')}</button>
+                            <button className="btn sm" onClick={() => void act('learningSetupHub')}><Github size={13} />{t('learn.useGitHub')}</button>
                         </div>
                     </div>
                 ) : (
@@ -115,6 +124,7 @@ export function LearningSettings({ s }: { s: SessionView }) {
                                     <div className="row wrap">
                                         {l.hub.kind === 'github' && l.hub.via !== 'git' && <button className={`btn sm${l.hub.ssoRequired ? ' primary' : ''}`} onClick={() => void act('learningChooseAccount')}><Github size={13} />{t('learn.chooseAccount')}</button>}
                                         <button className="btn sm" disabled={l.sync.running} onClick={() => void act('learningSync', { force: true })}>{l.sync.running ? <Loader2 size={13} className="spark" /> : <RefreshCw size={13} />}{t('learn.retry')}</button>
+                                        <button className="btn sm" disabled={l.sync.running} title={t('learn.configureTip')} onClick={() => void act('learningSetupHub')}><Search size={13} />{t('learn.findHub')}</button>
                                     </div>
                                 </div>
                             )
@@ -122,34 +132,35 @@ export function LearningSettings({ s }: { s: SessionView }) {
                         <dt>{t('learn.skillsVersion')}</dt><dd>{l.skills ? <><span className="mono">{l.skills.version}</span> <span className="muted small">· {t('learn.synced', { when: ago(l.skills.syncedAt, t) })}</span></> : '—'}</dd>
                     </dl>
                 )}
-                {l.hub.via === 'git' && <div className="banner info small" style={{ marginTop: 10 }}><Lock size={15} /><div>{t('learn.gitMode')}</div></div>}
-                {l.managed && <div className="banner info small" style={{ marginTop: 10 }}><Lock size={15} /><div>{t('learn.managed')}</div></div>}
+                {(l.hub.via === 'git' || l.managed) && <div className="privacy-note" title={[l.hub.via === 'git' && t('learn.gitMode'), l.managed && t('learn.managed')].filter(Boolean).join('\n\n')}><Lock size={13} />{t(l.managed ? 'learn.managedShort' : 'learn.gitShort')}</div>}
                 {l.skills?.restored?.length ? <div className="banner warn small" style={{ marginTop: 10 }}><AlertTriangle size={15} /><div>{t('learn.restored', { n: l.skills.restored.length })}<div className="tiny mono" dir="ltr">{l.skills.restored.slice(0, 3).join(' · ')}</div></div></div> : null}
                 {l.skills?.warnings.map(w => <div key={w} className="banner warn small" style={{ marginTop: 10 }}><AlertTriangle size={15} /><div dir="auto">{w}</div></div>)}
             </div>
 
             {/* What this machine contributes */}
             <div className="card" style={{ background: 'var(--bg)' }}>
-                <div className="row" style={{ marginBottom: 10 }}><Share2 size={15} /><span className="strong">{t('learn.contribution')}</span></div>
+                <div className="row" style={{ marginBottom: 10, gap: 6 }}><Share2 size={15} /><span className="strong">{t('learn.contribution')}</span><InfoTip text={t('learn.installId', { id: l.installId })} /></div>
                 <div className="stack" style={{ gap: 10 }}>
                     <Toggle on={l.sharing.enabled} onChange={v => void act('learningSetting', { key: 'learning.shareObservations', value: v })} title={t('learn.share')} desc={t('learn.shareDesc')} />
                     <Toggle on={l.judgeOnSave} onChange={v => void act('learningSetting', { key: 'learning.judgeOnSave', value: v })} title={t('learn.judgeOnSave')} desc={t('learn.judgeOnSaveDesc')} />
                     <Toggle on={l.agent.autoRun} onChange={v => void act('learningSetting', { key: 'learning.runAgent', value: v })} title={t('learn.runHere')} desc={t('learn.runHereDesc')} />
                 </div>
-                <div className="row wrap small" style={{ marginTop: 12, gap: 14 }}>
-                    <span>{t('learn.pending', { n: l.sharing.pendingEvents })}</span>
-                    <span>{t('learn.outbox', { n: l.sharing.outbox })}</span>
-                    <span>{t('learn.uploaded', { n: l.sharing.uploaded, when: ago(l.sharing.lastUploadAt, t) })}</span>
+                <div className="row wrap small" style={{ marginTop: 12, gap: 8 }}>
+                    <span className="pill" title={t('learn.pending', { n: l.sharing.pendingEvents })}>{l.sharing.pendingEvents} {t('learn.pendingShort')}</span>
+                    <span className="pill" title={t('learn.outbox', { n: l.sharing.outbox })}>{l.sharing.outbox} {t('learn.outboxShort')}</span>
+                    <span className="pill ok" title={t('learn.uploaded', { n: l.sharing.uploaded, when: ago(l.sharing.lastUploadAt, t) })}>{l.sharing.uploaded} {t('learn.uploadedShort')}</span>
+                    <div className="spacer" />
                     <button className="btn sm ghost" onClick={() => void act('learningOpenPending')}><Eye size={13} />{t('learn.whatShared')}</button>
                 </div>
                 {l.sharing.lastError && <div className="banner err small" style={{ marginTop: 8 }}><XCircle size={15} /><div dir="auto">{l.sharing.lastError}</div></div>}
-                <div className="tiny muted" style={{ marginTop: 8 }}>{t('learn.installId', { id: l.installId })}</div>
+
             </div>
 
             {/* Agent + policy */}
             <div className="card" style={{ background: 'var(--bg)' }}>
                 <div className="row" style={{ marginBottom: 8 }}>
                     <GraduationCap size={15} /><span className="strong">{t('learn.agent')}</span>
+                    <InfoTip text={[t('learn.agentDesc'), t('learn.agentPublish'), l.skills?.skillCount != null && l.skills.entryCount != null ? t('learn.agentScope', { skills: l.skills.skillCount, entries: l.skills.entryCount }) : ''].filter(Boolean).join('\n\n')} />
                     {l.agent.running && <span className="pill accent"><Loader2 size={11} className="spark" />{t('learn.running')}</span>}
                     <div className="spacer" />
                     {l.agent.running
@@ -157,11 +168,6 @@ export function LearningSettings({ s }: { s: SessionView }) {
                         : <button className="btn sm primary" disabled={!l.agent.canRun || !s.ai.ready} title={l.agent.reason} onClick={() => void act('learningRun')}><Play size={12} />{t('learn.runNow')}</button>}
                 </div>
                 {l.agent.progress && <div className="small" style={{ marginBottom: 8 }} dir="auto">{l.agent.progress}</div>}
-                <div className="small" style={{ marginBottom: 6 }}>{t('learn.agentDesc')}</div>
-                <div className="small" style={{ marginBottom: 10 }}>
-                    {t('learn.agentPublish')}
-                    {l.skills?.skillCount != null && l.skills.entryCount != null && <div className="muted" style={{ marginTop: 4 }}>{t('learn.agentScope', { skills: l.skills.skillCount, entries: l.skills.entryCount })}</div>}
-                </div>
                 {l.policy && (
                     <dl className="kv">
                         <dt>{t('learn.approval')}</dt><dd>{t(l.policy.approval === 'auto' ? 'learn.approvalAuto' : 'learn.approvalOwner', { risk: l.policy.maxAutoRisk })}</dd>
@@ -173,7 +179,7 @@ export function LearningSettings({ s }: { s: SessionView }) {
                 {l.hub.configured && (
                     <div className="row wrap" style={{ marginTop: 8, gap: 8 }}>
                         <button className="btn sm ghost" onClick={() => void act('learningOpenPolicy')}><FileCog size={13} />{t('learn.openPolicy')}</button>
-                        <span className="tiny muted">{t('learn.policyHint')}</span>
+                        <InfoTip text={t('learn.policyHint')} />
                     </div>
                 )}
                 {run && (
@@ -206,7 +212,7 @@ export function LearningSettings({ s }: { s: SessionView }) {
 
             {/* Proposals + learned releases */}
             <div className="card" style={{ background: 'var(--bg)' }}>
-                <div className="row" style={{ marginBottom: 8 }}><ShieldCheck size={15} /><span className="strong">{t('learn.proposals')}</span><span className="muted small">{t('learn.proposalsSub')}</span></div>
+                <div className="row" style={{ marginBottom: 8, gap: 6 }}><ShieldCheck size={15} /><span className="strong">{t('learn.proposals')}</span><InfoTip text={t('learn.proposalsSub')} /></div>
                 {l.proposals.length ? <div className="stack" style={{ gap: 6 }}>{l.proposals.map(p => <Proposal key={p.proposal} p={p} />)}</div> : <div className="small muted">{t('learn.noProposals')}</div>}
                 {l.releases.length > 0 && (
                     <>
@@ -216,7 +222,7 @@ export function LearningSettings({ s }: { s: SessionView }) {
                 )}
             </div>
 
-            <div className="banner info small"><HelpCircle size={15} /><div>{t('learn.how')}</div></div>
+            <div className="privacy-note" title={t('learn.how')}><HelpCircle size={13} />{t('learn.howShort')}</div>
         </div>
     );
 }
@@ -225,6 +231,18 @@ type Criterion = JudgeView['criteria'][number];
 
 /** "/definition/actions/Scope-Try/actions/Log_Start/inputs" → "Log_Start/inputs": the one-line summary names the step, not its JSON path (the full text opens on click). */
 const shortPointers = (s: string): string => s.replace(/\/definition(?:\/(?:triggers|actions)\/([^\s/]+))+/g, '$1');
+
+const LLM_IDS = ['ERR', 'IDEM', 'SEC', 'OBS', 'PERF', 'NAME', 'MAINT'];
+
+/** The point of a finding without the JSON pointers, section numbers and rule codes: "the logger URI and request body …". */
+function reasonOf(c: Criterion): string {
+    const text = shortPointers((c.note || c.evidence || '').trim());
+    const dash = text.indexOf(' — ');
+    const colon = text.indexOf(': ');
+    const cut = dash >= 0 && (colon < 0 || dash < colon) ? dash + 3 : colon >= 0 ? colon + 2 : 0;
+    const rest = text.slice(cut).replace(/^[A-Z]{2,6}-\d+:\s*/, '').trim();
+    return rest || text;
+}
 
 /** One finding: click to see it in full, jump to the step(s) it cites and fix them in place. */
 function Finding({ s, j, c, onFocusNode }: { s: SessionView; j: JudgeView; c: Criterion; onFocusNode?: (name: string) => void }) {
@@ -243,18 +261,24 @@ function Finding({ s, j, c, onFocusNode }: { s: SessionView; j: JudgeView; c: Cr
         const how = target ? `Update the existing action "${target}" (mode "update", targetAction "${target}").` : 'Recommend the change that fixes it.';
         void act('recommend', { feedback: `Fix the ${j.judge === 'product' ? 'product' : 'engineering-quality (LLM)'} judge finding ${c.id}${target ? ` on "${target}"` : ''}: ${finding}. ${how}` });
     };
+    const label = j.judge === 'llm' && LLM_IDS.includes(c.id) ? t(`judge.id.${c.id}` as Key) : (targets[0] ?? c.id);
+    const reason = reasonOf(c) || t('judge.noEvidence');
     return (
         <div className={cx('finding', open && 'open')}>
-            <button className={cx('judge-c', !c.pass && 'bad')} onClick={toggle} aria-expanded={open} title={c.note}>
-                {c.pass ? <CheckCircle2 size={12} /> : <XCircle size={12} />}
-                <span className="mono strong">{c.id}</span>
-                <span className="small ellipsis" dir="auto">{shortPointers(c.evidence) || t('judge.noEvidence')}</span>
+            <button className={cx('judge-c', !c.pass && 'bad')} onClick={toggle} aria-expanded={open} title={shortPointers(c.evidence)}>
+                {c.pass ? <CheckCircle2 size={13} /> : <XCircle size={13} />}
+                <span className="judge-label" dir="auto">{label}</span>
+                {!open && !c.pass && <span className="small muted ellipsis" dir="auto">{reason}</span>}
                 {open ? <ChevronDown size={12} className="chev" /> : <ChevronRight size={12} className="chev flip-rtl" />}
             </button>
             {open && (
                 <div className="finding-body">
-                    <div className="small" dir="auto" style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>{c.evidence || t('judge.noEvidence')}</div>
-                    {c.note && <div className="small muted" dir="auto" style={{ marginTop: 4, whiteSpace: 'pre-wrap' }}>{c.note}</div>}
+                    <div className="small" dir="auto" style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>{reason}</div>
+                    <details className="judge-details">
+                        <summary>{t('judge.details')}</summary>
+                        <div className="tiny muted" dir="auto" style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>{c.evidence || t('judge.noEvidence')}</div>
+                        {c.note && <div className="tiny muted" dir="auto" style={{ marginTop: 4, whiteSpace: 'pre-wrap' }}>{c.note}</div>}
+                    </details>
                     <div className="row wrap" style={{ gap: 6, marginTop: 8 }}>
                         {targets.length
                             ? targets.map(n => <button key={n} className={cx('btn sm', editing === n && 'primary')} dir="ltr" onClick={() => { setEditing(n); onFocusNode?.(n); }}><Crosshair size={12} />{n}</button>)
@@ -275,16 +299,24 @@ function Finding({ s, j, c, onFocusNode }: { s: SessionView; j: JudgeView; c: Cr
 
 function Verdict({ s, j, onFocusNode }: { s: SessionView; j: JudgeView; onFocusNode?: (name: string) => void }) {
     const t = useT();
-    const passed = j.criteria.filter(c => c.pass).length;
+    const [showPassed, setShowPassed] = useState(false);
+    const failed = j.criteria.filter(c => !c.pass);
+    const ok = j.criteria.filter(c => c.pass);
     return (
         <div className="judge">
             <div className="row small">
                 <span className="strong">{t(j.judge === 'product' ? 'judge.product' : 'judge.llm')}</span>
                 <span className={cx('pill', j.verdict === 'pass' ? 'ok' : j.verdict === 'fail' ? 'err' : 'warn')}>{t(`judge.verdict.${j.verdict}` as Key)}</span>
-                <span className="muted">{passed}/{j.criteria.length}</span>
+                <span className="muted">{ok.length}/{j.criteria.length}</span>
             </div>
             <div className="judge-criteria">
-                {j.criteria.map(c => <Finding key={c.id} s={s} j={j} c={c} onFocusNode={onFocusNode} />)}
+                {failed.map(c => <Finding key={c.id} s={s} j={j} c={c} onFocusNode={onFocusNode} />)}
+                {ok.length > 0 && (
+                    <button className="judge-passed" onClick={() => setShowPassed(v => !v)} aria-expanded={showPassed}>
+                        {showPassed ? <ChevronDown size={12} /> : <ChevronRight size={12} className="flip-rtl" />}{t('judge.passed', { n: ok.length })}
+                    </button>
+                )}
+                {showPassed && ok.map(c => <Finding key={c.id} s={s} j={j} c={c} onFocusNode={onFocusNode} />)}
             </div>
         </div>
     );
@@ -294,6 +326,7 @@ function Verdict({ s, j, onFocusNode }: { s: SessionView; j: JudgeView; onFocusN
 export function JudgesCard({ s, onFocusNode }: { s: SessionView; onFocusNode?: (name: string) => void }) {
     const t = useT();
     const l = s.learning;
+    const toFix = l.judges.reduce((n, j) => n + j.criteria.filter(c => !c.pass).length, 0);
     if (!l.judging && !l.judges.length) {
         return (s.saved || s.pending?.done) && s.ai.ready ? (
             <div className="row wrap" style={{ marginBottom: 12, gap: 6 }}>
@@ -303,19 +336,25 @@ export function JudgesCard({ s, onFocusNode }: { s: SessionView; onFocusNode?: (
         ) : null;
     }
     return (
-        <div className="card judges" style={{ marginBottom: 12 }}>
-            <div className="row wrap" style={{ marginBottom: 8 }}>
+        <Collapsible id="build.judges" card className="judges mb12" sub={`${t('judge.advisory')} ${t('judge.clickHint')}`}
+            title={<span className="row wrap" style={{ gap: 8 }}>
                 <Scale size={15} style={{ color: 'var(--accent-text)' }} />
                 <span className="strong">{t('judge.title')}</span>
                 {l.judging && <Loader2 size={13} className="spark" />}
                 {s.judgesStale && !l.judging && <span className="pill warn">{t('judge.stale')}</span>}
-                <div className="spacer" />
+            </span>}
+            meta={<>
                 {!l.judging && <button className="btn sm ghost" disabled={!!s.busy} onClick={() => openWorkflowEditor(true)}><ClipboardPaste size={12} />{t('judge.paste')}</button>}
                 {!l.judging && <button className={cx('btn sm', s.judgesStale ? 'primary' : 'ghost')} onClick={() => void act('judge')}><RefreshCw size={12} />{t('judge.again')}</button>}
-            </div>
-            <div className="tiny muted" style={{ marginBottom: 8 }}>{t('judge.advisory')} {t('judge.clickHint')}</div>
+            </>}>
+            {!l.judging && (
+                <div className={cx('judge-next', toFix === 0 && 'ok')}>
+                    {toFix === 0 ? <CheckCircle2 size={14} /> : <Crosshair size={14} />}
+                    <span>{toFix === 0 ? t('judge.allGood') : t('judge.next', { n: toFix })}</span>
+                </div>
+            )}
             <div className="stack" style={{ gap: 10 }}>{l.judges.map(j => <Verdict key={j.judge} s={s} j={j} onFocusNode={onFocusNode} />)}</div>
-        </div>
+        </Collapsible>
     );
 }
 

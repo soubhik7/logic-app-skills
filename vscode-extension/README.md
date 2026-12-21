@@ -1,139 +1,87 @@
 # Logic App Workflow Builder
 
-Turn an LLD into an Azure Logic Apps Standard workflow, one step at a time. An AI engine suggests each trigger and action based on your team's integration skills. You accept, change or skip every step, and the workflow grows on a live canvas.
+**Turn an LLD into an Azure Logic Apps Standard workflow, one step at a time.**
 
-## Getting started
+The AI reads your LLD, plans the workflow and suggests each trigger and action from your team's integration skills. You accept, refine or skip every step, and the workflow grows on a canvas that looks like the Logic Apps designer.
 
-1. Open the builder: **Logic App Builder: Open Workflow Builder**, or right-click an LLD (`.md`, `.docx`, `.txt`) and choose **Build Logic App Workflow from this LLD**.
-2. Add the LLD and any supporting documents (mapping sheets, samples).
-3. Click **Analyze LLD**. You get an outline of the workflow and a list of open questions.
-4. Click **Start building**. For each step, **Add to workflow**, pick an alternative, edit it, **Refine** it with a hint, or **Skip** it.
-5. Click **Save workflow**. The workflow, a generation report and any missing project files are written to `src/<project>/`. Existing shared project files are not changed when you save. Afterwards, **Add settings & connections** can add the connections and settings the workflow needs to them. It never changes an existing value, and it backs each file up first. The project holds one live version of each workflow, because every workflow folder in it is deployed and runs. Saving a workflow that already exists makes your build its new version, and the previous one moves to `src/<project>.versions/<workflow>/v<N>` with its report and judge verdicts. That folder sits beside the project, so it is not deployed. Nothing is deleted.
+## How it works
+
+| 1 · Analyze | 2 · Build | 3 · Save |
+|---|---|---|
+| The AI reads your LLD and returns a workflow outline, the values it found and any open questions. | Each step is suggested from the skills catalog. Accept, refine, edit or skip it, or let **Full auto** build everything. | The workflow and a generation report are written to `src/<project>/`, ready to review and deploy. |
+
+## Quick start
+
+1. Click the **Logic App Builder** icon in the Activity Bar and choose **Open Workflow Builder**, or right-click an LLD and choose **Build Logic App Workflow from this LLD**.
+2. Pick an AI engine under **Settings ▸ AI engine**. GitHub Copilot needs no key.
+3. Add your LLD and any supporting documents, such as mapping sheets or samples.
+4. Click **Analyze LLD**, review the outline, then click **Start building**.
+5. Click **Save workflow**, then **Add settings & connections** to add what the workflow needs to the project's settings and connections files.
+
+> Values the LLD doesn't give are left as `<TODO:…>`, never guessed. **Fix all** lets you fill them all in one place.
 
 ## Features
 
-**Step-by-step building**
-- Each suggestion shows the catalog entry it is based on, the LLD section it implements, any TODOs, and the exact workflow JSON.
-- Values missing from the LLD are left as `<TODO:…>`, never guessed.
-- Built-in checks run as you build, and each saved workflow gets a report of TODOs, settings to create and decisions made.
-- Keyboard: `Alt A` add · `Alt 1-3` alternatives · `Alt R` refine · `Alt S` skip.
-- Each suggestion says how it was made: *Assembled from the catalog* (the AI gave only the values), *Built without AI* or *Written by the AI*.
+| Feature | What you get |
+|---|---|
+| **Step by step or Full auto** | Review each step yourself, or build and save every workflow in the LLD in one run. |
+| **Grounded in your documents** | Steps are built from your skills catalog. Each value shows the LLD quote it came from, and possible guesses are flagged. |
+| **Designer-style canvas** | Drag and drop, parallel branches, undo and redo, a code view, step search, sticky notes and multi-select. |
+| **Quality checks** | Checks run as you build, AI judges review the saved workflow, and unit test cases are written for you. |
+| **Reads your documents** | Word, PowerPoint, Excel, Markdown, text, PDF, draw.io and Visio diagrams, and pictures. |
+| **Follows LLD changes** | When a document changes, you see which sections changed and which steps they affect. Accepted work is kept. |
+| **Existing workflows** | Open any workflow in the project, judge it, fix it and save it as a new version. |
+| **Token and skills trackers** | Live token use, cost and forecast, and which skills and files the AI used for each step. |
+| **Project guidelines** | Add your team's pages from GitHub, Confluence, Azure DevOps or any https site. The AI follows them alongside your skills. |
+| **Shared skills hub** | Connect a team hub (a GitHub repository or a folder) so everyone builds with the same skills. Improvements reach everyone only after review. |
+| **Copilot Chat** | Ask `@logicapp` about triggers, actions and project rules. |
+| **Languages and themes** | 10 interface languages, and themes that include one following VS Code. |
 
-**Grounded in the LLD and the catalog**
-- The analysis lists the values the build needs, such as queue, topic and setting names, schedules and endpoints. Each value shows the LLD quote it comes from, and is marked *checked* when that quote is found in the documents.
-- The outline shows which LLD requirement sections it does not cover. A step that no catalog building block fits becomes a question for you, so the AI doesn't make one up later.
-- When a catalog entry can be built from parameters, the AI gives only the values, and the definition comes from the catalog entry (`logicAppBuilder.build.catalogAssembly`). A value the LLD doesn't give becomes `<TODO:…>`.
-- Every step and saved workflow is checked against the catalog. A queue, path, URL or other name that appears in no document, answer or catalog entry is flagged as a possible guess.
-- New steps reuse the connection and app setting names the project already has.
+## AI engines
 
-**When the documents change**
-- If you change the LLD after the outline was made, the builder lists the sections that changed and the workflows and steps they affect. Accepted work is kept. Affected steps stay marked until you choose **Reviewed**.
-- Choose **Update the changed parts** (a smaller request), **Analyze again** or **Keep the outline**.
-- When the skills are updated, workflows saved with older skills are checked again. Nothing in them is changed.
+| Engine | What you need |
+|---|---|
+| GitHub Copilot | A Copilot subscription (no key needed) |
+| Anthropic Claude | An Anthropic API key |
+| Google Gemini | A Google AI Studio API key |
+| IBM watsonx | An IBM Cloud API key and a watsonx project |
+| IBM Bob | IBM Bob Shell and a Bob API key (it runs sandboxed and reads text only) |
 
-**Every workflow of the project**
-- When the project has more than one workflow, the name above the canvas becomes a list. Pick a workflow to open it on the canvas, then judge it, validate it, correct it by hand or by pasting JSON, and save it as a new version.
-- The workflow you leave stays as it was, with unsaved changes and judge verdicts, and comes back when you pick it again. A workflow saved in the project opens with its last judge verdicts, if they are newer than the workflow.
-- After a full auto run, **Open on canvas** next to each saved workflow does the same.
-
-**Learn from the actual workflow**
-- In the **workflow.json** tab, paste the workflow that actually works (for example, the one fixed and deployed by hand) and tick **Learn from it**.
-- The learning agent compares it with the generated workflow and proposes changes to the skills. It learns only general facts: a catalog step or connector operation that was replaced, or one the catalog lacked. Values specific to one integration are left out.
-- A change that passes every eval is pushed with your Git login to a new `learning/…` branch of the skills hub. It is never merged automatically: open the pull request from the notification or the card. Everyone gets it once it has been reviewed and merged. Pushing needs write access to the hub repository.
-- With a folder hub, which has no branches, the change is kept as a proposal for the skill owners.
-
-**Parallel branches**
-- When the LLD says steps run at the same time, the builder suggests parallel branches and a step that joins them.
-- The canvas shows branches side by side, and each suggestion is labelled, for example "In parallel with Post_Invoice" or "Joins A + B".
-- Steps stay in sequence unless the LLD supports running them in parallel.
-
-**Project guidelines**
-- Add your team's pages under **Settings ▸ Project guidelines**: GitHub wiki pages or files, Confluence pages, Azure DevOps wiki pages, any https page, or a document in the workspace.
-- The AI follows them alongside your skills. If a page conflicts with a skill, the skill wins.
-- For private pages, add a token for that site. It is stored securely and sent only to that site.
-
-**AI engines**
-- GitHub Copilot (no key needed), Anthropic Claude, IBM watsonx, IBM Bob or Google Gemini.
-- Choose the engine and model in **Settings ▸ AI engine**. API keys are kept in VS Code's secure storage.
-- **IBM Bob** needs [IBM Bob Shell](https://bob.ibm.com/docs/shell) (`bob`) on your machine and a Bob API key from bob.ibm.com (Admin ▸ API keys). Run `bob` once in a terminal to accept its license. Prefer a key with **Scope = Inference**: it can only run inference and needs no team ID. A key with Scope = General also needs your **Team ID**.
-  - Bob is a coding agent, so the builder runs it as a text engine only. Every tool group, MCP server and subagent is turned off. Bob works in an empty temporary folder that is deleted afterwards, so it cannot read or change your files or run commands.
-  - The key goes only into the Bob process's environment, never on its command line. The prompt goes in on stdin. No other environment variable of VS Code reaches Bob.
-  - Each request is capped at `logicAppBuilder.bob.maxCostPerCall` Bobcoins (default 5; 1 Bobcoin = 0.50 USD). **Test connection** sends one short prompt. `logicAppBuilder.bob.path` points to `bob` if it is not on `PATH`. Both settings are read from your user settings only, so a repository cannot change them.
-  - Bob picks the model itself, and reads text only: for pictures or PDFs, use Claude, Gemini or Copilot.
-
-**Fewer tokens**
-- Only the parts of the LLD, skills and guidelines that matter for each step are sent.
-- With Claude, the part of the prompt that repeats at every step is cached, so it costs less after the first step.
-- A question that was already answered (re-running the analysis, restarting a workflow) is answered from a local cache, with no new request.
-- Claude and Gemini answer to an exact JSON schema, so their answers always parse. With the other engines, a broken answer is repaired on your machine, or by a small call that sends only the broken answer, instead of the whole request again.
-- In a large workflow, the big parts of actions the current step doesn't touch are shortened in the prompt.
-- A full auto build recommends several plain steps in one request.
-- Optional: a cheaper model for the judges (`logicAppBuilder.ai.routineModel`). You can also build plain steps with no AI call at all, when every value they need is checked in the LLD (`logicAppBuilder.build.ruleSteps`, off by default).
-
-**Token tracker**
-- The **Tokens** chip in the header shows the tokens and cost of every AI call, where the tokens go, and how full the model's context window is.
-- A forecast shows the next step, the rest of the build and the session total, in tokens and dollars.
-- Claude prices are built in. Add prices for other models in `logicAppBuilder.tokens.prices`.
-
-**Skills tracker**
-- The **Skills** chip shows, live, which skills and files the AI is using for each step.
-- The saved report lists the skills that shaped the workflow.
-
-**Copilot Chat**
-- Ask `@logicapp` about triggers, actions and project rules.
-- Commands: `/build` to open the builder, `/next` for the next step, `/catalog` to search the catalog, `/skill` to show a skill's rules.
-
-**Shared skills (optional)**
-- Connect a shared skills hub (a folder or a GitHub repository) under **Settings ▸ Learning**. Everyone then uses the same, read-only skills.
-- The builder shares sanitised usage signals with the hub so the skill owners can improve the skills. No document text or personal data is shared, and you can turn this off.
-
-**Look and language**
-- Themes, including one that follows VS Code, plus an accent colour of your choice.
-- The interface is available in 10 languages, and the AI writes its explanations in the language you choose.
+API keys are kept in VS Code's secure storage. Use **Test connection** to check your setup.
 
 ## Privacy
 
-Nothing sensitive leaves your machine — not to any AI engine (Copilot, Claude, Gemini, watsonx, Bob), not to the Copilot agent, not to the shared learning hub. Values are replaced on your machine with placeholders:
+- Personal data, credentials and client names are replaced with placeholders **on your machine** before any request is sent.
+- Every prompt is checked once more just before it is sent.
+- Pictures and PDFs can't be masked, so the builder asks you before it sends them to the AI.
+- Add names that must never leave your machine under `logicAppBuilder.privacy.sensitiveTerms`.
 
-| Placeholder | What it hides |
+## Shortcuts
+
+| Keys | Action |
 |---|---|
-| `[PII:…]` | Personal data: names (also `@mentions`, "Last, First", non-Latin scripts), e-mails, phones, national ids (SSN, NINO, Aadhaar, PAN, NHS, CPF, SIN, passport…), bank and card data, addresses, dates of birth, health and other special-category data, employee / customer ids, user names (skill rule LBO-12) |
-| `[SECRET:…]` | Credentials: passwords, API keys and tokens (Azure, GitHub, AWS, Google, Stripe, OpenAI, Anthropic, Slack…), connection strings, SAS / `sig=` / `code=` signatures, JWTs, private keys, webhook URLs |
-| `[CONFIDENTIAL:…]` | Client-confidential values: client and company names, your sensitive terms, hosts (the public service suffix stays, e.g. `[…].servicebus.windows.net`), IP / MAC addresses, tenant / subscription / client ids, resource names, unlabelled account numbers and codes |
-| `[HIDDEN:…]` | Values in the workflow you are building; they are put back locally, and only into the action they came from |
+| `Alt A` | Add the suggested step |
+| `Alt 1`–`3` | Pick an alternative |
+| `Alt R` / `Alt S` | Refine / Skip the step |
+| `Alt N` | Ask for the next step |
+| `Ctrl/⌘ Z` / `Ctrl Y` | Undo / Redo |
 
-- Documents and guideline pages are protected when they are added; your feedback, answers, chat questions and the workflow JSON before each request.
-- An **egress guard** checks every prompt once more right before it is sent, whatever built it.
-- Your own name, user name, git e-mail and machine name are protected too (`logicAppBuilder.privacy.protectMyIdentity`).
-- See something in a document preview that must not leave? Type it under **Preview** and choose **Hide**: it is added to `logicAppBuilder.privacy.sensitiveTerms` and hidden in every document and prompt. Client names you list there come back as the real name in generated workflow names.
-- Only counts are logged ("3 sensitive values replaced"), never a value.
-- In Restricted Mode (an untrusted workspace), the builder ignores skills and guideline files that come with the workspace and does not run scripts.
+In Copilot Chat: `@logicapp /build` opens the builder, `/next` asks for the next step, `/catalog` searches the catalog and `/skill` shows a skill's rules.
 
-## Skill grades and guideline priorities
+## Key settings
 
-- **Skill grades (A–F)** — skills tracker ▸ *Grades*: each skill's own quality (approved, evals, rules, verified catalog entries) combined with how it worked in your builds (steps accepted, edited, refined, skipped or removed, and judge findings). Click a skill for the reasons.
-- **Guideline priority** — *Settings ▸ Project guidelines*: *Must follow* pages are always sent and binding, *High* pages are preferred, *Low* pages are background only. When pages disagree the higher priority wins; the governed skills always win.
-
-## Main settings
-
-| Setting | What it does |
+| Setting | Purpose |
 |---|---|
-| `logicAppBuilder.skillsPath` | Where your skills folder is (found automatically by default) |
+| `logicAppBuilder.skillsPath` | Your skills folder (found automatically; the bundled skills are used otherwise) |
 | `logicAppBuilder.outputRoot` | Where workflows are saved (default `src`) |
-| `logicAppBuilder.piiAllowList` | Values (or domains) that should not be masked, such as a shared mailbox |
-| `logicAppBuilder.privacy.sensitiveTerms` | Client, project, system or people names that must never leave your machine |
-| `logicAppBuilder.privacy.protectMyIdentity` | Also protect your own name, user name, e-mail and machine name (on by default) |
+| `logicAppBuilder.documents.readImages` | Whether pictures and PDFs go to the AI: `ask`, `always` or `never` |
+| `logicAppBuilder.privacy.sensitiveTerms` | Names that must never leave your machine |
 | `logicAppBuilder.guidelines.sources` | Your project guideline pages |
-| `logicAppBuilder.tokens.responseCache` | Reuse earlier answers to identical requests (on by default) |
-| `logicAppBuilder.tokens.prices` | Prices for the cost estimate, per model |
-| `logicAppBuilder.build.catalogAssembly` | Build catalog steps from the catalog entry, with the AI giving only the values (on by default) |
-| `logicAppBuilder.build.ruleSteps` | Build plain steps with no AI call when every value they need is checked in the LLD (off by default) |
-| `logicAppBuilder.ai.routineModel` | A cheaper model per engine for the judges and JSON repair (read from your user settings only) |
 
-All settings are listed under **Logic App Builder** in VS Code settings.
+You'll find every setting under **Logic App Builder** in VS Code Settings, or in the builder's **Settings** panel.
 
-## Limits
+## Good to know
 
-- PDF files are not read. Save the LLD as `.docx` or `.md`.
-- The builder creates new workflows. It does not update existing ones.
-- Suggestions are recommendations. Review the TODO and unverified items in the report before deploying.
+- Suggestions are recommendations. Check the TODOs and unverified items in the report before you deploy.
+- Saving never deletes anything. The previous version of a workflow moves to `src/<project>.versions/`, which is not deployed.
+- Legacy `.doc`, `.ppt` and `.xls` files aren't supported. Save them as `.docx`, `.pptx` or `.xlsx` first.

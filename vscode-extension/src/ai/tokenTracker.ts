@@ -76,11 +76,14 @@ function classify(title: string): { id: string; title: string } {
 
 /**
  * Splits a prompt at its "=== TITLE ===" headers into sections (same-id sections of one part are
- * merged). Text before the first header is the core rules; a prompt without headers is one section.
+ * merged). Text before the first header is the core rules; a prompt without any header is one
+ * 'whole' section (it cannot be split, so it is not reported as "other").
  * `tokens` is filled in proportionally to `totalTokens`.
  */
 export function promptSections(prompt: PromptInput, totalTokens?: number): TokenSectionView[] {
     const parts: Array<{ text: string; stable: boolean }> = isPrompt(prompt) ? [{ text: prompt.stable, stable: true }, { text: prompt.dynamic, stable: false }] : [{ text: prompt, stable: false }];
+    const header = /^=== (.+?) ===[ \t]*$/gm;
+    const sectioned = parts.some(part => new RegExp(header.source, 'm').test(part.text));
     const out: TokenSectionView[] = [];
     const add = (id: string, title: string, chars: number, stable: boolean) => {
         if (chars <= 0) { return; }
@@ -88,7 +91,8 @@ export function promptSections(prompt: PromptInput, totalTokens?: number): Token
         if (same) { same.chars += chars; } else { out.push({ id, title, chars, tokens: 0, stable }); }
     };
     parts.forEach((part, pi) => {
-        const heads = [...part.text.matchAll(/^=== (.+?) ===[ \t]*$/gm)];
+        if (!sectioned) { add('whole', 'Whole prompt', part.text.trim() ? part.text.length : 0, part.stable); return; }
+        const heads = [...part.text.matchAll(header)];
         const firstAt = heads.length ? heads[0].index! : part.text.length;
         const pre = part.text.slice(0, firstAt);
         if (pre.trim()) { add(pi === 0 && heads.length ? 'core' : 'other', pi === 0 && heads.length ? 'Core rules' : 'Prompt', pre.length, part.stable); }
@@ -108,12 +112,42 @@ function scaleTokens(sections: TokenSectionView[], total: number): void {
 }
 
 function zeroTotals(): TokenTotalsView {
-    return { requests: 0, localHits: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, savedTokens: 0, estimated: false, costUsd: 0, savedUsd: 0, unpricedCalls: 0 };
+    return { requests: 0, localHits: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, savedTokens: 0, estimated: false, costUsd: 0, savedUsd: 0, unpricedCalls: 0, unpricedHits: 0 };
 }
 
 const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
+const finite = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
 
-export interface TokenSnapshot { v: 1; calls: TokenCallView[]; totals: TokenTotalsView; seq: number; sessionId?: string; startedAt?: number }
+type KindTotals = TokenUsageView['byKind'][number];
+
+/** Per-activity totals recomputed from a call list (snapshots from before they were kept). */
+function kindsOf(calls: TokenCallView[]): Map<TokenCallKind, KindTotals> {
+    const kinds = new Map<TokenCallKind, KindTotals>();
+    for (const c of calls) {
+        if (c.status === 'running') { continue; }
+        const sent = !c.fromCache && (c.status === 'done' || c.source !== 'estimate');
+        if (!c.fromCache && !sent) { continue; }
+        const k = kinds.get(c.kind) ?? { kind: c.kind, requests: 0, localHits: 0, inputTokens: 0, outputTokens: 0, costUsd: 0 };
+        if (c.fromCache) { k.localHits++; } else {
+            k.requests++;
+            k.inputTokens += c.inputTokens;
+            k.outputTokens += c.outputTokens ?? 0;
+            k.costUsd += c.costUsd ?? 0;
+        }
+        kinds.set(c.kind, k);
+    }
+    return kinds;
+}
+
+/** Only one-step recommendations size the next step (not plan-first batches nor repair calls). */
+const isStepCall = (c: TokenCallView) => c.kind === 'recommend' && c.status === 'done' && !c.fromCache && (c.purpose === undefined || c.purpose === 'recommend');
+
+export interface TokenSnapshot {
+    v: 1; calls: TokenCallView[]; totals: TokenTotalsView; seq: number; sessionId?: string; startedAt?: number;
+    /** Kept apart from `calls`: the call list holds only the latest MAX_CALLS calls. */
+    byKind?: KindTotals[];
+    engines?: string[];
+}
 
 export interface CallResult {
     fromCache: boolean;
@@ -125,6 +159,9 @@ export interface CallResult {
 export class TokenTracker {
     private calls: TokenCallView[] = [];
     private totals: TokenTotalsView = zeroTotals();
+    /** Per activity and engines used, for the whole session (the call list is capped at MAX_CALLS). */
+    private kinds = new Map<TokenCallKind, KindTotals>();
+    private engines = new Set<string>();
     private seq = 0;
     /** The build session the numbers belong to. */
     public sessionId = '';
@@ -135,7 +172,7 @@ export class TokenTracker {
     public pricer: (provider: string, model: string) => PriceInfo = () => ({ ttl: 'off' });
 
     /** Starts a call: the prompt size and its sections are known before anything is sent. */
-    begin(kind: TokenCallKind, label: string, engine: { provider: string; modelId: string }, prompt: PromptInput, extra: { lldMode?: 'full' | 'relevant' } = {}): TokenCallView {
+    begin(kind: TokenCallKind, label: string, engine: { provider: string; modelId: string }, prompt: PromptInput, extra: { lldMode?: 'full' | 'relevant'; purpose?: string } = {}): TokenCallView {
         const text = promptText(prompt);
         const call: TokenCallView = {
             id: `t${++this.seq}`,
@@ -150,6 +187,7 @@ export class TokenTracker {
             inputTokens: estimateTokens(text.length),
             source: 'estimate',
             ...(extra.lldMode ? { lldMode: extra.lldMode } : {}),
+            ...(extra.purpose ? { purpose: extra.purpose } : {}),
             sections: promptSections(prompt),
         };
         this.calls.unshift(call);
@@ -170,13 +208,14 @@ export class TokenTracker {
             this.totals.savedTokens += call.inputTokens;
             const pr = this.pricer(call.provider, call.model);
             const avoided = call.provider === 'copilot' && pr.requestPrice ? pr.requestPrice
-                : pr.price ? costUsd(pr.price, { inputTokens: call.inputTokens, outputTokens: call.outputTokens ?? 0 }, pr.ttl) : 0;
-            this.totals.savedUsd += avoided;
+                : pr.price ? costUsd(pr.price, { inputTokens: call.inputTokens, outputTokens: call.outputTokens ?? 0 }, pr.ttl) : undefined;
+            // No price: nothing is known about the dollars saved (not "$0 saved").
+            if (avoided === undefined) { this.totals.unpricedHits = (this.totals.unpricedHits ?? 0) + 1; } else { this.totals.savedUsd += avoided; }
             call.costUsd = 0;
+            this.kindTotals(call.kind).localHits++;
         } else {
             this.applyUsage(call, r.usage, r.answerChars);
-            this.totals.requests++;
-            this.priceCall(call);
+            this.countSent(call);
         }
         this.onChange();
     }
@@ -188,10 +227,27 @@ export class TokenTracker {
         if (detail) { call.detail = detail.slice(0, 300); }
         if (usage && ((usage.inputTokens ?? 0) + (usage.cacheReadTokens ?? 0) + (usage.cacheWriteTokens ?? 0)) > 0) {
             this.applyUsage(call, usage, undefined);
-            this.totals.requests++;
-            this.priceCall(call);
+            this.countSent(call);
         }
         this.onChange();
+    }
+
+    private kindTotals(kind: TokenCallKind): KindTotals {
+        let k = this.kinds.get(kind);
+        if (!k) { k = { kind, requests: 0, localHits: 0, inputTokens: 0, outputTokens: 0, costUsd: 0 }; this.kinds.set(kind, k); }
+        return k;
+    }
+
+    /** A request that reached the engine: session, per-activity and engine totals. */
+    private countSent(call: TokenCallView): void {
+        this.totals.requests++;
+        this.priceCall(call);
+        const k = this.kindTotals(call.kind);
+        k.requests++;
+        k.inputTokens += call.inputTokens;
+        k.outputTokens += call.outputTokens ?? 0;
+        k.costUsd += call.costUsd ?? 0;
+        this.engines.add(`${call.provider}/${call.model}`);
     }
 
     private priceCall(call: TokenCallView): void {
@@ -230,6 +286,8 @@ export class TokenTracker {
     reset(): void {
         this.calls = this.calls.filter(c => c.status === 'running');
         this.totals = zeroTotals();
+        this.kinds.clear();
+        this.engines.clear();
         this.startedAt = Date.now();
         this.onChange();
     }
@@ -254,38 +312,27 @@ export class TokenTracker {
             ...meta,
             startedAt: Math.min(this.startedAt, ...done.map(c => c.startedAt)),
             totals: { ...this.totals },
-            engines: [...new Set(done.filter(c => !c.fromCache).map(c => `${c.provider}/${c.model}`))],
+            engines: [...this.engines],
             calls: done.length,
         };
     }
 
     view(forecast?: ForecastInput): TokenUsageView {
-        const kinds = new Map<TokenCallKind, { kind: TokenCallKind; requests: number; localHits: number; inputTokens: number; outputTokens: number; costUsd: number }>();
-        for (const c of this.calls) {
-            if (c.status === 'running') { continue; }
-            const k = kinds.get(c.kind) ?? { kind: c.kind, requests: 0, localHits: 0, inputTokens: 0, outputTokens: 0, costUsd: 0 };
-            if (c.fromCache) { k.localHits++; } else if (c.status === 'done' || c.source !== 'estimate') {
-                k.requests++;
-                k.inputTokens += c.inputTokens;
-                k.outputTokens += c.outputTokens ?? 0;
-                k.costUsd += c.costUsd ?? 0;
-            }
-            kinds.set(c.kind, k);
-        }
         return {
             session: { id: this.sessionId, startedAt: this.startedAt },
             calls: this.calls.map(c => ({ ...c, sections: c.sections.map(s => ({ ...s })) })),
             runningId: this.calls.find(c => c.status === 'running')?.id,
             totals: { ...this.totals },
-            byKind: [...kinds.values()].sort((a, b) => b.inputTokens - a.inputTokens),
+            byKind: [...this.kinds.values()].map(k => ({ ...k })).sort((a, b) => b.inputTokens - a.inputTokens),
             ...(forecast ? { forecast: this.forecast(forecast) } : {}),
         };
     }
 
     /**
-     * Next step and rest of the build for the active engine, from the latest recommend calls (the
-     * same model's when there are any). With Claude prompt caching on, the stable prefix is
-     * assumed to be served from the cache (a warm cache: steps less than the TTL apart).
+     * Next step and rest of the build for the active engine, from the latest one-step recommend calls
+     * (the same model's when there are any). With Claude prompt caching on, the stable prefix is
+     * assumed to be served from the cache (a warm cache: steps less than the TTL apart). With no
+     * request left there is no next step: remaining is zero and the total is the session's.
      */
     forecast(f: ForecastInput): TokenForecastView {
         const pr = this.pricer(f.provider, f.model);
@@ -299,30 +346,34 @@ export class TokenTracker {
             ...(pr.price ? { price: { input: pr.price.input, output: pr.price.output, cacheRead: pr.price.cacheRead, basis: pr.price.basis, key: pr.price.key, asOf: PRICES_AS_OF } } : {}),
             ...(f.provider === 'copilot' && pr.requestPrice ? { requestPriceUsd: pr.requestPrice } : {}),
         };
-        const recent = this.calls.filter(c => c.kind === 'recommend' && c.status === 'done' && !c.fromCache);
+        const recent = this.calls.filter(isStepCall);
         const same = recent.filter(c => c.provider === f.provider && c.model === f.model);
         const basis = (same.length ? same : recent).slice(0, 3);
         if (!basis.length) { return out; }
         const tokens = Math.round(mean(basis.map(c => c.inputTokens)));
-        const outputTokens = Math.round(mean(basis.map(c => c.outputTokens ?? estimateTokens(1200))));
+        // Only calls that have an output count; no made-up size for the others.
+        const outputs = basis.flatMap(c => (c.outputTokens === undefined ? [] : [c.outputTokens]));
+        const outputTokens = Math.round(mean(outputs));
         const stableShare = mean(basis.map(c => (c.promptChars ? c.stableChars / c.promptChars : 0)));
         const cached = assumesPrefixCache ? Math.round(tokens * stableShare) : 0;
+        // With no known output size the dollars would be too low, so none are shown.
         const stepCost = f.provider === 'copilot' && pr.requestPrice ? pr.requestPrice
-            : pr.price ? costUsd(pr.price, { inputTokens: tokens - cached, outputTokens, cacheReadTokens: cached }, pr.ttl) : undefined;
-        out.next = { tokens, outputTokens, cachedShare: assumesPrefixCache ? stableShare : 0, ...(stepCost !== undefined ? { costUsd: stepCost } : {}) };
+            : pr.price && outputs.length ? costUsd(pr.price, { inputTokens: tokens - cached, outputTokens, cacheReadTokens: cached }, pr.ttl) : undefined;
         const n = out.remainingSteps;
-        out.remaining = { tokens: tokens * n, outputTokens: outputTokens * n, ...(stepCost !== undefined ? { costUsd: stepCost * n } : {}) };
-        const priced = stepCost !== undefined && this.totals.unpricedCalls === 0;
+        if (n > 0) { out.next = { tokens, outputTokens, cachedShare: assumesPrefixCache ? stableShare : 0, ...(stepCost !== undefined ? { costUsd: stepCost } : {}) }; }
+        out.remaining = { tokens: tokens * n, outputTokens: outputTokens * n, ...(stepCost !== undefined || n === 0 ? { costUsd: (stepCost ?? 0) * n } : {}) };
+        // Nothing left: the total is what the session spent, priced when every sent call was.
+        const priced = (stepCost !== undefined || n === 0) && this.totals.unpricedCalls === 0;
         out.total = {
             tokens: this.totals.inputTokens + this.totals.outputTokens + (tokens + outputTokens) * n,
-            ...(priced ? { costUsd: this.totals.costUsd + stepCost! * n } : {}),
+            ...(priced ? { costUsd: this.totals.costUsd + (stepCost ?? 0) * n } : {}),
         };
         return out;
     }
 
     /** For workspace persistence: totals and recent calls survive a window reload. */
     snapshot(): TokenSnapshot {
-        return { v: 1, calls: this.calls.filter(c => c.status !== 'running'), totals: { ...this.totals }, seq: this.seq, sessionId: this.sessionId, startedAt: this.startedAt };
+        return { v: 1, calls: this.calls.filter(c => c.status !== 'running'), totals: { ...this.totals }, seq: this.seq, sessionId: this.sessionId, startedAt: this.startedAt, byKind: [...this.kinds.values()].map(k => ({ ...k })), engines: [...this.engines] };
     }
 
     restore(s: unknown): void {
@@ -333,5 +384,10 @@ export class TokenTracker {
         this.seq = typeof x.seq === 'number' ? x.seq : this.calls.length;
         this.sessionId = typeof x.sessionId === 'string' ? x.sessionId : '';
         this.startedAt = typeof x.startedAt === 'number' ? x.startedAt : Math.min(Date.now(), ...this.calls.map(c => c.startedAt));
+        this.kinds = Array.isArray(x.byKind)
+            ? new Map(x.byKind.filter(k => k && typeof k.kind === 'string').map(k => [k.kind, { kind: k.kind, requests: finite(k.requests), localHits: finite(k.localHits), inputTokens: finite(k.inputTokens), outputTokens: finite(k.outputTokens), costUsd: finite(k.costUsd) }]))
+            : kindsOf(this.calls);
+        this.engines = new Set(Array.isArray(x.engines) ? x.engines.filter((e): e is string => typeof e === 'string')
+            : this.calls.filter(c => !c.fromCache && c.status !== 'running').map(c => `${c.provider}/${c.model}`));
     }
 }

@@ -408,3 +408,17 @@ test('project guidelines: a workspace page is read, PII-redacted, cited beside t
     assert.equal(s.guidelines.sources.length, 0);
     __test.config.delete('guidelines.sources');
 });
+
+test('Settings → Build controls: the switches show the VS Code settings and write them; unknown keys are refused', async () => {
+    let s = await api('init') as SessionView;
+    assert.deepEqual(s.buildControls, { slimPrompt: true, repairFindings: true, ruleSteps: true, chooseEntryByRule: true, factReferences: false, strictValues: false, autoFix: true, autoReview: false }, 'package.json defaults');
+    s = await api('buildSetting', { key: 'strictValues', value: true }) as SessionView;
+    assert.equal(s.buildControls.strictValues, true);
+    assert.equal(__test.config.get('build.strictValues'), true);
+    s = await api('buildSetting', { key: 'factReferences', value: true }) as SessionView;
+    s = await api('buildSetting', { key: 'chooseEntryByRule', value: false }) as SessionView;
+    assert.deepEqual([s.buildControls.factReferences, s.buildControls.chooseEntryByRule], [true, false]);
+    await assert.rejects(api('buildSetting', { key: 'skillsPath', value: true }), /Unknown build setting/);
+    await assert.rejects(api('buildSetting', { key: '__proto__', value: true }), /Unknown build setting/);
+    for (const k of ['build.strictValues', 'build.factReferences', 'build.chooseEntryByRule']) { __test.config.delete(k); }
+});

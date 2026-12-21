@@ -32,7 +32,8 @@
 
   "selfDefending":                   true,
 
-  "debugProtection":                 false,
+  "debugProtection":                 true,
+  "debugProtectionInterval":         0,
   "disableConsoleOutput":            false,
 
   "unicodeEscapeSequence":           false,

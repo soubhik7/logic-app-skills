@@ -90,7 +90,7 @@
         {
             "id": "CON-06",
             "level": "must",
-            "text": "Complete only after the downstream side effect succeeded. Order: side effect -> Complete -> Logger(success).",
+            "text": "Complete only after the downstream side effect succeeded. Order: side effect -> Complete, with Logger(success) in parallel to Complete (both runAfter the side effect, LOG-14).",
             "profiles": [
                 "A"
             ]

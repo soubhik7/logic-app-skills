@@ -1,14 +1,16 @@
 /**
- * An outline step built without an AI call (opt-in: logicAppBuilder.build.ruleSteps).
+ * An outline step built without an AI call (logicAppBuilder.build.ruleSteps, on by default).
  *
- * Only for the plainest case: the next outline step (not the trigger) has exactly one catalog
- * candidate that is built from parameters, no LLD branching (dependsOn), goes into the container
- * the cursor is on, and every required parameter has a VERIFIED fact of the LLD (its quote was found
- * in the documents) — nothing from a reference project, a guess or a skill default. The caller still
- * runs every check of a normal recommendation and asks the AI instead on any warning or TODO.
+ * Only for a plain case: the next outline item (the trigger or a step) has one catalog candidate that is
+ * built from parameters — or several, of which the tool can choose one from the evidence (candidateChoice,
+ * logicAppBuilder.build.chooseEntryByRule) — a step has no LLD branching (no dependencies, or only the step
+ * before it) and goes into the container the cursor is on, and every required parameter has a VERIFIED fact
+ * of the LLD (its quote was found in the documents) — nothing from a reference project, a guess or a skill
+ * default. The caller still runs every check of a normal recommendation and asks the AI instead on any
+ * warning or TODO.
  *
  * What this cannot know: anything the LLD says about the step beyond the fact sheet. That is why it
- * is off by default and the rationale says how the step was made.
+ * is only for the plainest case, the rationale says how the step was made, and Refine asks the AI.
  * Pure logic (no vscode import).
  */
 import type { SkillsLibrary } from '../skills/skillsLibrary';
@@ -16,6 +18,8 @@ import type { ContainerView, LldFact, OutlineWorkflow } from '../shared/types';
 import type { RawRecommendation } from '../ai/prompts';
 import { assemble, assemblyPlan } from './assemble';
 import { stepFacts } from '../ai/facts';
+import { isSequentialStep } from '../ai/prompts';
+import { chooseCandidate } from './candidateChoice';
 
 export type ActionStyle = 'Snake_Case' | 'PascalCase' | 'camelCase' | 'kebab-case';
 
@@ -42,23 +46,41 @@ export interface RuleStepInput {
     cursor: string;
     actionStyle?: ActionStyle;
     connectionKeys?: (serviceProviderId: string | undefined, managed: boolean | undefined) => string[];
+    /** Choose between several candidates from the evidence (build.chooseEntryByRule). */
+    choose?: boolean;
 }
 
 /** The rule-built recommendation for the next outline step, or undefined when the AI must decide. */
 export function ruleStep(p: RuleStepInput): RawRecommendation | undefined {
     const o = p.outline;
-    if (!o || o.trigger.status === 'pending') { return undefined; }
-    const step = o.steps.find(s => s.status === 'pending');
-    if (!step || step.stale || step.candidates.length !== 1 || step.dependsOn?.length) { return undefined; }
+    if (!o) { return undefined; }
+    // The trigger first; then the next pending step.
+    const isTrigger = o.trigger.status === 'pending';
+    const step = isTrigger ? undefined : o.steps.find(s => s.status === 'pending');
+    const item = isTrigger
+        ? { id: 'TRIGGER', title: o.trigger.title, candidates: o.trigger.candidates, notes: undefined as string | undefined, lldRef: o.trigger.lldRef }
+        : step && { id: step.id, title: step.title, candidates: step.candidates, notes: step.notes, lldRef: step.lldRef };
+    if (!item || !item.candidates.length) { return undefined; }
+    if (step && (step.stale || (step.dependsOn?.length && !isSequentialStep(o, step)))) { return undefined; }
     const cursor = p.containers.find(c => c.id === p.cursor);
-    if (!cursor) { return undefined; }
-    if (step.container && step.container !== '$root' && ![cursor.id, cursor.label, cursor.owner].some(x => x && x.toLowerCase() === step.container!.toLowerCase())) { return undefined; }
-    if (step.container === '$root' && cursor.depth > 0) { return undefined; }
-    const plan = assemblyPlan(p.lib, step.candidates[0]);
-    if (typeof plan !== 'object' || plan.entryKind === 'trigger') { return undefined; }
+    if (step) {
+        if (!cursor) { return undefined; }
+        if (step.container && step.container !== '$root' && ![cursor.id, cursor.label, cursor.owner].some(x => x && x.toLowerCase() === step.container!.toLowerCase())) { return undefined; }
+        if (step.container === '$root' && cursor.depth > 0) { return undefined; }
+    }
+    const facts = stepFacts(p.facts, o.name, item.id);
+    let entryId = item.candidates[0];
+    let chosen: string | undefined;
+    if (item.candidates.length > 1) {
+        const c = p.choose ? chooseCandidate({ lib: p.lib, candidates: item.candidates, text: `${item.title} ${item.notes ?? ''}`, facts }) : undefined;
+        if (!c) { return undefined; }
+        entryId = c.id;
+        chosen = c.reason;
+    }
+    const plan = assemblyPlan(p.lib, entryId);
+    if (typeof plan !== 'object' || (plan.entryKind === 'trigger') !== isTrigger) { return undefined; }
     // Lists (variables, headers …) need the step's own reading of the LLD.
     if (plan.arrays.some(a => a.fields.some(f => f.required))) { return undefined; }
-    const facts = stepFacts(p.facts, o.name, step.id);
     const parameters: Record<string, unknown> = {};
     const used: LldFact[] = [];
     for (const s of plan.slots) {
@@ -75,15 +97,15 @@ export function ruleStep(p: RuleStepInput): RawRecommendation | undefined {
     const built = assemble(plan, { parameters }, { connectionKeys: p.connectionKeys?.(plan.connection?.serviceProviderId, plan.connection?.managed) ?? [] });
     if (built.warnings.length || built.missing.length || JSON.stringify(built.definition).includes('<TODO')) { return undefined; }
     return {
-        kind: 'action',
+        kind: isTrigger ? 'trigger' : 'action',
         mode: 'add',
-        name: actionNameFrom(step.title, p.actionStyle),
-        container: cursor.id,
+        name: actionNameFrom(item.title, p.actionStyle),
+        ...(cursor && !isTrigger ? { container: cursor.id } : {}),
         catalogId: plan.entryId,
-        stepRef: step.id,
-        title: step.title,
-        rationale: `Built without an AI call: catalog entry ${plan.entryId} with the values the LLD states (${used.map(f => `${f.key} — ${f.lldRef ?? 'LLD'}`).join('; ')}). The AI did not read the LLD section for this step — use Refine if it says more.`,
-        ...(step.lldRef ? { lldRef: step.lldRef } : {}),
+        stepRef: item.id,
+        title: item.title,
+        rationale: `Built without an AI call: catalog entry ${plan.entryId}${chosen ? ` (chosen by the tool: ${chosen})` : ''} with the values the LLD states (${used.map(f => `${f.key} — ${f.lldRef ?? 'LLD'}`).join('; ')}). The AI did not read the LLD section for this ${isTrigger ? 'trigger' : 'step'} — use Refine if it says more.`,
+        ...(item.lldRef ? { lldRef: item.lldRef } : {}),
         slots: { parameters },
         appSettings: [],
         connections: [],

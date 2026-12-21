@@ -114,6 +114,12 @@
         "category": "Logic App Builder"
       },
       {
+        "command": "logicAppBuilder.findSkillsHub",
+        "title": "Find Skills Hub on GitHub…",
+        "category": "Logic App Builder",
+        "icon": "$(search)"
+      },
+      {
         "command": "logicAppBuilder.showSharedObservations",
         "title": "Show Observations Shared with the Skills Hub",
         "category": "Logic App Builder"
@@ -149,9 +155,38 @@
         "command": "logicAppBuilder.clearAiCache",
         "title": "Clear AI Response Cache (token saver)",
         "category": "Logic App Builder"
+      },
+      {
+        "command": "logicAppBuilder.clearHistory",
+        "title": "Clear History",
+        "category": "Logic App Builder",
+        "icon": "$(trash)"
+      },
+      {
+        "command": "logicAppBuilder.refreshHistory",
+        "title": "Refresh History",
+        "category": "Logic App Builder",
+        "icon": "$(refresh)"
       }
     ],
     "menus": {
+      "view/title": [
+        {
+          "command": "logicAppBuilder.refreshHistory",
+          "when": "view == logicAppBuilder.history",
+          "group": "navigation@1"
+        },
+        {
+          "command": "logicAppBuilder.clearHistory",
+          "when": "view == logicAppBuilder.history",
+          "group": "navigation@2"
+        },
+        {
+          "command": "logicAppBuilder.showTokenTracker",
+          "when": "view == logicAppBuilder.history",
+          "group": "navigation@3"
+        }
+      ],
       "explorer/context": [
         {
           "when": "resourceExtname =~ /^\\.(md|markdown|txt|docx)$/",
@@ -181,13 +216,21 @@
         {
           "id": "logicAppBuilder.launcher",
           "name": "Get Started"
+        },
+        {
+          "id": "logicAppBuilder.history",
+          "name": "History"
         }
       ]
     },
     "viewsWelcome": [
       {
         "view": "logicAppBuilder.launcher",
-        "contents": "Turn an LLD into a Logic Apps Standard workflow one step at a time. GitHub Copilot, Claude, IBM watsonx, IBM Bob or Gemini recommends each trigger and action from your governed skills; you decide what goes in.\n[Open Workflow Builder](command:logicAppBuilder.open)\nTip: right-click an LLD (.md, .docx, .txt) in the Explorer and choose **Build Logic App Workflow from this LLD**.\nIn Copilot Chat, ask **@logicapp** about triggers, actions and project rules.\n[Select AI Engine](command:logicAppBuilder.selectAiEngine) · [Skills Tracker](command:logicAppBuilder.showSkillsTracker) · [Settings](command:logicAppBuilder.openSettings)\n[Select Skills Folder…](command:logicAppBuilder.selectSkillsFolder)"
+        "contents": "Turn your LLD into a Logic Apps Standard workflow.\n[Open Workflow Builder](command:logicAppBuilder.open)\n[Start New Build Session](command:logicAppBuilder.newSession)\n[Select AI Engine](command:logicAppBuilder.selectAiEngine) · [Skills Tracker](command:logicAppBuilder.showSkillsTracker) · [Settings](command:logicAppBuilder.openSettings)"
+      },
+      {
+        "view": "logicAppBuilder.history",
+        "contents": "No recent build sessions.\n[Open Workflow Builder](command:logicAppBuilder.open)"
       }
     ],
     "configuration": {
@@ -262,11 +305,11 @@
           ],
           "enumDescriptions": [
             "Ask before a picture, screenshot or PDF is sent to the AI engine to be read.",
-            "Send pictures, screenshots and PDFs to the AI engine to be read without asking.",
+            "Send pictures, screenshots and PDFs to the AI engine to be read without asking. Honoured from your user settings only: a workspace or folder value of \"always\" still asks.",
             "Never send pictures or PDFs; they are left out of the documents (draw.io, Visio and PowerPoint diagrams are still read locally)."
           ],
           "default": "ask",
-          "markdownDescription": "Pictures in the documents (screenshots, exported diagrams, pictures inside Word / PowerPoint) and PDF files are read by the AI engine, which turns them into text: boxes, arrows and labels. **Pictures cannot be redacted before they are sent** — the text the AI writes back is protected before it is stored. Diagrams saved as `.drawio`, `.vsdx`, draw.io PNG/SVG or PowerPoint shapes are always read on this machine without the AI."
+          "markdownDescription": "Pictures in the documents (screenshots, exported diagrams, pictures inside Word / PowerPoint) and PDF files are read by the AI engine, which turns them into text: boxes, arrows and labels. **Pictures cannot be redacted before they are sent** — the text the AI writes back is protected before it is stored. `always` counts only in your user settings (a repository cannot switch the question off); `never` counts at any level. Diagrams saved as `.drawio`, `.vsdx`, draw.io PNG/SVG or PowerPoint shapes are always read on this machine without the AI."
         },
         "logicAppBuilder.tokens.lldContext": {
           "type": "string",
@@ -364,10 +407,50 @@
           "default": "auto",
           "markdownDescription": "**Token saver — full auto build.** The next plain outline items (a catalog candidate, no parallel branches, an existing container, not changed in the LLD) are recommended in one request instead of one request each. Every planned item is still checked against the workflow as it is when its turn comes; an item that does not fit — and everything after it — is recommended step by step, as before. Step-by-step building is never affected."
         },
-        "logicAppBuilder.build.ruleSteps": {
+        "logicAppBuilder.tokens.slimPrompt": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "**Token saver — slim prompt for plain steps.** When the LLD analysis chose catalog entries for the next step, the request carries those entries only (not the whole catalog id list) and sends the placement, logger and shared-component rules only when the step needs them (about 40% fewer characters per step). If the answer does not stay within those entries, the request is sent again with the full prompt, so accuracy does not drop. Off = always the full prompt."
+        },
+        "logicAppBuilder.ai.copilotStructuredOutput": {
           "type": "boolean",
           "default": false,
-          "markdownDescription": "**Build plain steps without an AI call (opt-in).** When the next outline step has exactly one catalog candidate that is built from parameters, goes into the container the cursor is on, and every required parameter has a **verified** LLD fact (its quote was found in the documents), the step is built from the catalog and those facts with no AI request. Any check finding, TODO or doubt and the AI is asked, as usual. The AI does not read that step's LLD section in this case — use Refine when the LLD says more about it."
+          "markdownDescription": "**Experimental.** Ask GitHub Copilot models to return each answer as the input of a forced tool call whose schema is the answer's JSON schema, instead of free text. This avoids answers wrapped in prose or code fences on models that tend to do that. If a model makes no tool call, the plain-text request is used. Not every Copilot model supports tool calls — leave off when answers stop coming back."
+        },
+        "logicAppBuilder.build.repairFindings": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "**Fix a recommendation's own mistakes once.** When a recommended step has an expression that cannot parse, or refers to an action or variable the workflow does not have, one small request (only that step and its findings, to the routine model when one is set) asks for a corrected definition. It is used only when it keeps the step's type and operation and has fewer findings; otherwise the findings stay as warnings. At most 2 such requests per recommendation request."
+        },
+        "logicAppBuilder.build.autoFix": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "**Full auto: correct a step once.** When the primary recommendation reads an action that would not run before it (`REF-ORDER`) or has a value that contradicts a verified LLD fact for that step (`FACT-CONFLICT`), full auto build asks once more with only those findings added, on the same prompt tier and with one recommendation. The new answer is used only when it is for the same outline item and has fewer such findings; otherwise the first one is kept, with its warnings. Off = the first answer is accepted with its warnings."
+        },
+        "logicAppBuilder.build.autoReview": {
+          "type": "boolean",
+          "default": false,
+          "markdownDescription": "**Full auto: stop for review.** Full auto build stops before accepting a step that is not built on a `verifiedInRepo` or `coreWdl` catalog entry, or that still reads out of order or contradicts an LLD fact after the correction. The step stays on the canvas: accept, refine or skip it, then *Build the remaining automatically* continues the same workflow from there. Off = full auto accepts every primary recommendation and lists these steps in the run summary and the report."
+        },
+        "logicAppBuilder.build.chooseEntryByRule": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "**Let the tool choose the catalog entry.** When the analysis names several catalog entries for a step and the evidence clearly points to one — only one has the parameters the LLD facts give, or the step's words match only one entry's title, tags or decision-table row (e.g. *topic*, *batch*) — the tool chooses it: the AI is shown only that entry, and a plain step with verified facts is built without an AI call. When the evidence is not clear, or the two signs disagree, the AI chooses as before. Refine always shows every candidate."
+        },
+        "logicAppBuilder.build.factReferences": {
+          "type": "boolean",
+          "default": false,
+          "markdownDescription": "**Values by fact reference.** The AI sees the LLD fact sheet with ids (`[F12] orders.sourceQueue = Orders-In`) and writes `{{F12}}` where a value is a fact; the tool then puts in the value the analysis read from the documents (its quote checked in code). The AI chooses *which* fact, it never retypes the text, so a fact value cannot be misspelt or changed. A reference to an id the fact sheet does not have becomes a `<TODO:…>`. Off = the AI writes every value as text, as before."
+        },
+        "logicAppBuilder.build.strictValues": {
+          "type": "boolean",
+          "default": false,
+          "markdownDescription": "**Strict values.** A value no source has (not in the LLD, the answers, the facts, the catalog or the workflow), an unverified LLD fact, and an expression that still refers to an action or variable that does not exist after the automatic correction are replaced by `<TODO:…>` instead of being shown as a warning, so an invented value never reaches the workflow. Full auto build does not stop for them: a step from a batch plan is asked for again on its own, and the TODO stays in the workflow, counted in the run summary and listed in the report for Gate B. Off = these stay in the step, with a warning."
+        },
+        "logicAppBuilder.build.ruleSteps": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "**Build plain steps without an AI call.** When the next outline step has exactly one catalog candidate that is built from parameters, goes into the container the cursor is on, and every required parameter has a **verified** LLD fact (its quote was found in the documents), the step is built from the catalog and those facts with no AI request. Any check finding, TODO or doubt and the AI is asked, as usual. The AI does not read that step's LLD section in this case — use Refine when the LLD says more about it."
         },
         "logicAppBuilder.analysis.staged": {
           "type": "boolean",
@@ -494,7 +577,7 @@
           "type": "string",
           "default": "",
           "pattern": "^$|^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$",
-          "markdownDescription": "`owner/repo` of the skills hub when `hub.kind` is `github`."
+          "markdownDescription": "`owner/repo` of the skills hub when `hub.kind` is `github`. **Logic App Builder: Find Skills Hub on GitHub…** (or **Configure** on the Learning card) fills in this, `hub.branch`, `hub.path` and `hub.account` for you: it looks in these settings and the workspace's Git remotes, then lets you pick a GitHub account signed in to VS Code and one of its repositories."
         },
         "logicAppBuilder.hub.branch": {
           "type": "string",
@@ -708,7 +791,7 @@
     ]
   },
   "scripts": {
-    "vscode:prepublish": "npm run clean && npm run build-all && npm run obfuscate",
+    "vscode:prepublish": "npm run clean && npm run build-all && npm run pack-skills && npm run obfuscate && npm run obfuscate:webview",
     "build-all": "npm run copy-skills && npm run build-webview && npm run bundle",
     "build": "npm run build-all",
     "build-webview": "cd webview-ui-src && npm install && npm run build",
@@ -718,8 +801,11 @@
     "clean": "shx rm -rf out",
     "copy-skills": "node scripts/copy-skills.js",
     "obfuscate": "javascript-obfuscator out/extension.js --output out/extension.js --config .obfuscatorrc.json",
+    "obfuscate:webview": "javascript-obfuscator media/webview/assets/index.js --output media/webview/assets/index.js --config .obfuscatorrc.webview.json",
+    "pack-skills": "node scripts/pack-skills.js",
     "typecheck": "tsc -p ./ --noEmit",
     "test": "node test/run.js",
+    "harness": "node scripts/skills-harness.js",
     "package": "vsce package --allow-missing-repository",
     "test:ui": "npm run build-webview && node test/ui/ui-smoke.mjs",
     "test:vscode": "node esbuild.js && node test/vscode/run.js",
@@ -761,7 +847,10 @@
         "logicAppBuilder.hub.branch",
         "logicAppBuilder.hub.path",
         "logicAppBuilder.hub.account",
-        "logicAppBuilder.hub.auth"
+        "logicAppBuilder.hub.auth",
+        "logicAppBuilder.piiAllowList",
+        "logicAppBuilder.documents.readImages",
+        "logicAppBuilder.privacy.protectMyIdentity"
       ]
     },
     "virtualWorkspaces": false

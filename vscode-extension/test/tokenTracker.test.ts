@@ -22,7 +22,9 @@ test('prompt sections: classified, split into the cacheable prefix and the per-s
     assert.deepEqual(ids, ['core:S', 'governance:S', 'routedSkills:S', 'catalogIndex:S', 'task:S', 'output:S', 'catalogShapes:D', 'workflowJson:D', 'instruction:D']);
     assert.equal(secs.reduce((n, s) => n + s.tokens, 0) >= 995, true);
     assert.equal(promptSections('no headers at all').length, 1);
-    assert.equal(promptSections('no headers at all')[0].id, 'other');
+    assert.equal(promptSections('no headers at all')[0].id, 'whole', 'a prompt with no headers is not "other" (shown as "Feedback & other 100%")');
+    assert.deepEqual(promptSections({ stable: 'rules, no headers', dynamic: 'step, no headers' }).map(x => x.id), ['whole', 'whole']);
+    assert.deepEqual(promptSections({ stable: '=== SKILL RULES ===\nx', dynamic: 'no header here' }).map(x => x.id), ['governance', 'other'], 'a sectioned prompt keeps "other" for its unnamed text');
     assert.equal(estimateTokens(3000), 1000);
 });
 
@@ -126,6 +128,18 @@ test('forecast: next step and the rest of the build from this model\'s latest re
     assert.deepEqual([cop.requestPriceUsd, cop.next!.costUsd, cop.remaining!.costUsd], [0.04, 0.04, 0.04 * 3]);
 });
 
+test('forecast: a call with no known output size is not given an invented one', () => {
+    const tr = new TokenTracker();
+    tr.pricer = claudePricer();
+    const c = tr.begin('recommend', 'R', claude, PROMPT);
+    tr.end(c, { fromCache: false, usage: { inputTokens: 1000, cacheReadTokens: 9000 } });
+    c.outputTokens = undefined;
+    const f = tr.view({ provider: 'claude', model: 'claude-opus-5-5', remainingSteps: 2 }).forecast!;
+    assert.equal(f.next!.outputTokens, 0);
+    assert.equal(f.next!.costUsd, undefined, 'no dollars from a missing output size');
+    assert.equal(f.total!.costUsd, undefined);
+});
+
 test('tracker survives a reload (snapshot / restore) and clears', () => {
     const tr = new TokenTracker();
     const c = tr.begin('recommend', 'R', claude, PROMPT);
@@ -192,4 +206,87 @@ test('sessions: the tracker remembers its session across a reload; stored histor
     assert.deepEqual(r.engines, ['a/b']);
     h.clear();
     assert.equal(h.view().sessions.length, 0);
+});
+
+test('local-cache hits on a model with no price save tokens, not "$0"', () => {
+    const tr = new TokenTracker();
+    tr.pricer = () => ({ ttl: 'off' });
+    const hit = tr.begin('judge', 'LLM judge', { provider: 'copilot', modelId: 'auto' }, 'x'.repeat(3000));
+    tr.end(hit, { fromCache: true, answerChars: 300 });
+    const x = tr.view().totals;
+    assert.deepEqual([x.localHits, x.savedTokens, x.savedUsd, x.unpricedHits], [1, 1000, 0, 1]);
+    tr.pricer = claudePricer();
+    const priced = tr.begin('analyze', 'LLD', claude, 'y'.repeat(3000));
+    tr.end(priced, { fromCache: true, answerChars: 0 });
+    const y = tr.view().totals;
+    assert.ok(y.savedUsd > 0);
+    assert.equal(y.unpricedHits, 1, 'the priced hit is in savedUsd, the unpriced one is counted apart');
+});
+
+test('by activity and engines cover the whole session, not only the latest 60 calls', () => {
+    const tr = new TokenTracker();
+    const old = tr.begin('analyze', 'LLD', { provider: 'claude', modelId: 'claude-opus-5-5' }, 'a');
+    tr.end(old, { fromCache: false, usage: { inputTokens: 5000, outputTokens: 500 } });
+    for (let i = 0; i < 70; i++) {
+        const c = tr.begin('recommend', `R${i}`, { provider: 'copilot', modelId: 'auto' }, 'b');
+        tr.end(c, { fromCache: false, usage: { inputTokens: 100, outputTokens: 10, source: 'tokenizer' } });
+    }
+    const hit = tr.begin('judge', 'J', { provider: 'copilot', modelId: 'auto' }, 'c');
+    tr.end(hit, { fromCache: true, answerChars: 3 });
+    const cancelled = tr.begin('judge', 'J2', { provider: 'copilot', modelId: 'auto' }, 'c');
+    tr.fail(cancelled, 'cancelled', 'Cancelled');
+    const v = tr.view();
+    assert.equal(v.calls.length, 60, 'the call list is capped');
+    const sum = (f: (k: typeof v.byKind[number]) => number) => v.byKind.reduce((n, k) => n + f(k), 0);
+    assert.equal(sum(k => k.requests), v.totals.requests);
+    assert.equal(sum(k => k.localHits), v.totals.localHits);
+    assert.equal(sum(k => k.inputTokens), v.totals.inputTokens);
+    assert.equal(v.byKind.find(k => k.kind === 'analyze')!.inputTokens, 5000, 'an activity that left the call list still counts');
+    assert.deepEqual(tr.sessionRecord({ title: 'x' }).engines.sort(), ['claude/claude-opus-5-5', 'copilot/auto']);
+    // Survives a reload; an older snapshot (no byKind) is rebuilt from its calls.
+    const back = new TokenTracker();
+    back.restore(JSON.parse(JSON.stringify(tr.snapshot())));
+    assert.deepEqual(back.view().byKind, v.byKind);
+    assert.deepEqual(back.sessionRecord({ title: 'x' }).engines.sort(), ['claude/claude-opus-5-5', 'copilot/auto']);
+    const legacy = JSON.parse(JSON.stringify(tr.snapshot()));
+    delete legacy.byKind; delete legacy.engines;
+    const old2 = new TokenTracker();
+    old2.restore(legacy);
+    assert.equal(old2.view().byKind.find(k => k.kind === 'recommend')!.requests, 58, 'rebuilt from the 58 recommendations still in the list');
+    tr.reset();
+    assert.deepEqual([tr.view().byKind.length, tr.sessionRecord({ title: 'x' }).engines.length], [0, 0]);
+});
+
+test('forecast: no "next step" when nothing is left; the total is then the session', () => {
+    const tr = new TokenTracker();
+    tr.pricer = claudePricer();
+    const c = tr.begin('recommend', 'R', claude, PROMPT);
+    tr.end(c, { fromCache: false, usage: { inputTokens: 1000, outputTokens: 100 } });
+    const done = tr.view({ provider: 'claude', model: 'claude-opus-5-5', remainingSteps: 0 }).forecast!;
+    assert.equal(done.next, undefined);
+    assert.deepEqual([done.remaining!.tokens, done.remaining!.outputTokens, done.remaining!.costUsd], [0, 0, 0]);
+    assert.equal(done.total!.tokens, 1100);
+    assert.ok(Math.abs(done.total!.costUsd! - c.costUsd!) < 1e-12, 'every call priced: the session cost');
+    // A model with no price: the total has no dollars (the panel shows "—", not "$0").
+    const cop = new TokenTracker();
+    const k = cop.begin('recommend', 'R', { provider: 'copilot', modelId: 'auto' }, PROMPT);
+    cop.end(k, { fromCache: false, usage: { inputTokens: 1000, outputTokens: 100, source: 'tokenizer' } });
+    const f = cop.view({ provider: 'copilot', model: 'auto', remainingSteps: 0 }).forecast!;
+    assert.equal(f.next, undefined);
+    assert.equal(f.total!.costUsd, undefined);
+    assert.equal(cop.view({ provider: 'copilot', model: 'auto', remainingSteps: 2 }).forecast!.total!.costUsd, undefined);
+});
+
+test('forecast: plan-first batches and repair calls do not size the next step', () => {
+    const tr = new TokenTracker();
+    tr.pricer = claudePricer();
+    const step = tr.begin('recommend', 'Recommend S2', claude, PROMPT, { purpose: 'recommend' });
+    tr.end(step, { fromCache: false, usage: { inputTokens: 10_000, outputTokens: 1500 } });
+    const plan = tr.begin('recommend', 'Plan outline items 3, 4, 5', claude, PROMPT, { purpose: 'recommend-plan' });
+    tr.end(plan, { fromCache: false, usage: { inputTokens: 30_000, outputTokens: 9000 } });
+    const repair = tr.begin('recommend', 'Repair S2', claude, 'fix', { purpose: 'repair-step' });
+    tr.end(repair, { fromCache: false, usage: { inputTokens: 800, outputTokens: 120 } });
+    const f = tr.view({ provider: 'claude', model: 'claude-opus-5-5', remainingSteps: 3 }).forecast!;
+    assert.deepEqual([f.next!.tokens, f.next!.outputTokens], [10_000, 1500]);
+    assert.equal(tr.view().byKind.find(k => k.kind === 'recommend')!.requests, 3, 'they still count as spent');
 });

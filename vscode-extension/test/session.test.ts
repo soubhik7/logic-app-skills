@@ -192,3 +192,22 @@ test('project writer is create-only and scaffolds Profile A files from the catal
         fs.rmSync(root, { recursive: true, force: true });
     }
 });
+
+test('A-2: for an assemblable entry the catalog values win over a model-written definition', () => {
+    const s = new BuilderSession(newSessionData('LogicApp'));
+    const raw = parseRecommendations({ recommendations: [{
+        kind: 'action', name: 'Send_Order', catalogId: 'op.serviceBus.sendMessage', title: 'Send', rationale: 'LLD 4',
+        parameters: { entityName: "@appsetting('Orders-TargetQueue')", message: { contentData: "@body('Map_Order')" } },
+        definition: { type: 'ServiceProvider', inputs: { serviceProviderConfiguration: { operationId: 'sendMessages', serviceProviderId: '/serviceProviders/wrong', connectionName: 'serviceBus' } } },
+    }] }).items;
+    assert.ok(raw[0].definition && raw[0].slots, 'both are parsed');
+    const [rec] = s.normalizeRecommendations(lib(), raw, 'r');
+    const d = rec.definition as any;
+    assert.equal(rec.builtBy, 'catalog');
+    assert.equal(d.inputs.serviceProviderConfiguration.operationId, 'sendMessage');
+    assert.equal(d.inputs.serviceProviderConfiguration.serviceProviderId, '/serviceProviders/serviceBus');
+    assert.ok(rec.assumptions.some(a => /definition written by the model was ignored/.test(a)));
+    // No catalog values: the definition is used as before.
+    const [r2] = s.normalizeRecommendations(lib(), parseRecommendations({ recommendations: [{ kind: 'action', name: 'C', definition: { type: 'Compose', inputs: 1 } }] }).items, 'r2');
+    assert.equal(r2.builtBy, 'model');
+});

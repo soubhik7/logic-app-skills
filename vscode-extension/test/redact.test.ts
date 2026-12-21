@@ -64,8 +64,11 @@ test('bare "name:" labels that name workflows, queues or interfaces are kept', (
     const md = 'Name: Inspection Lot Request\nname: sbq-orders\nName: LA-S4-LIMS-InspectionLotReq\nname: order sync';
     const r = redactPii(md);
     assert.equal(r.total, 0);
-    // "name" in JSON stays technical even when the value looks like a person
-    assert.equal(redactPii('{"name": "Jane Doe"}').total, 0);
+    // "name" in JSON stays technical when the value is not a person ("Order Sync", an action name)…
+    assert.equal(redactPii('{"name": "Order Sync"}').total, 0);
+    assert.equal(redactPii('{"name": "Initialize_Variables"}').total, 0);
+    // …but a known given name with a surname is a person wherever it is (privacy review 2026-12-21).
+    assert.equal(redactPii('{"name": "Jane Doe"}').counts.PERSON, 1);
 });
 
 test('keyed card fields that describe the format, not a number, are kept', () => {

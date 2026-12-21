@@ -1,0 +1,17 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Read|Grep|Glob|Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/lld-read-guard.js\"",
+            "timeout": 15,
+            "statusMessage": "LLD read guard"
+          }
+        ]
+      }
+    ]
+  }
+}

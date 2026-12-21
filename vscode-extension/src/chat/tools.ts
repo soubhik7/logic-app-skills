@@ -82,7 +82,7 @@ export function registerTools(controller: BuilderController): vscode.Disposable[
                     '', 'workflow.json (values marked [HIDDEN:…] stay on the user\'s machine — copy them unchanged, only into the same action):', controller.workflowForAgent(),
                 ];
                 // The agent is a model too: the same egress guard as every other prompt.
-                return text(clip(guardPrompt(lines.filter(Boolean).join('\n'), privacyOptions()).prompt as string));
+                return text(clip(guardPrompt(lines.filter(Boolean).join('\n'), privacyOptions(), s.vault.knownValues()).prompt as string));
             },
             prepareInvocation() {
                 return { invocationMessage: 'Reading the workflow being built' };

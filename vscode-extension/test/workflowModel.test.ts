@@ -114,3 +114,16 @@ test('scanners find settings, TODOs and connections', () => {
     assert.deepEqual(findTodos(v), ['<TODO:queue name>']);
     assert.deepEqual(findConnections(v), ['serviceBus']);
 });
+
+test('logger Http call is a side branch: business steps never chain after it (LOG-14)', () => {
+    const wf = emptyWorkflow();
+    const logger = (m: string) => ({ type: 'Http', inputs: { method: 'POST', uri: "@appsetting('loggerApimURL')", body: m } });
+    insertAction(wf, '$root', 'Set_CorrelationId', { type: 'SetVariable', inputs: { name: 'c', value: '1' } });
+    insertAction(wf, '$root', 'Calling_Logger_Function_Inbound_Start', logger('start'));
+    insertAction(wf, '$root', 'Send_Order', { type: 'ServiceProvider', inputs: {} });
+    insertAction(wf, '$root', 'Calling_Logger_Function_Inbound_Complete', logger('complete'));
+    const a = wf.definition.actions as JsonObject;
+    assert.deepEqual((a.Calling_Logger_Function_Inbound_Start as JsonObject).runAfter, { Set_CorrelationId: ['SUCCEEDED'] });
+    assert.deepEqual((a.Send_Order as JsonObject).runAfter, { Set_CorrelationId: ['SUCCEEDED'] });
+    assert.deepEqual((a.Calling_Logger_Function_Inbound_Complete as JsonObject).runAfter, { Send_Order: ['SUCCEEDED'] });
+});

@@ -76,12 +76,17 @@ const PERSON_LABELS = new Set(['author', 'authors', 'owner', 'owners', 'business
     'documentedby', 'compiledby', 'draftedby', 'editedby', 'contributor', 'contributors', 'teammembers', 'members', 'deliveryteam', 'deliverylead',
     'technicalarchitect', 'integrationarchitect', 'enterprisearchitect', 'dataarchitect', 'leadarchitect', 'leaddeveloper', 'solutionowner',
     'productlead', 'businessprocessowner', 'itowner', 'appowner', 'applicationowner', 'servicemanager', 'releasemanager', 'changemanager',
-    'programmanager', 'programmemanager', 'documentowner', 'signoff', 'signoffs', 'approvals', 'reviewersandapprovers']);
+    'programmanager', 'programmemanager', 'documentowner', 'signoff', 'signoffs', 'approvals', 'reviewersandapprovers',
+    // Other languages (German, French, Spanish, Portuguese, Chinese, Japanese, Korean).
+    'autor', 'verantwortlich', 'verantwortlicher', 'ansprechpartner', 'erstelltvon', 'genehmigtvon', 'geprüftvon', 'auteur', 'responsable',
+    'approuvépar', 'approuvepar', 'rédigépar', 'redigepar', 'contacto', 'aprobadopor', 'elaboradopor', 'revisadopor', 'responsável',
+    'responsavel', 'aprovadopor', '负责人', '联系人', '作者', '审批人', '审核人', '批准人', '对接人', '经办人', '担当者', '担当', '作成者',
+    '承認者', '담당자', '작성자', '승인자', '검토자']);
 const PERSON_NAME_KEYS = new Set(['firstname', 'lastname', 'fullname', 'givenname', 'familyname', 'middlename', 'surname', 'forename', 'maidenname',
     'preferredname', 'employeename', 'customername', 'contactname', 'personname', 'recipientname', 'sendername', 'holdername',
     'cardholdername', 'accountholdername', 'accountholder', 'beneficiaryname', 'payeename', 'payername', 'patientname', 'studentname',
     'membername', 'username_full', 'nameofperson', 'vorname', 'nachname', 'nombre', 'apellido', 'prenom', 'nom']);
-const CLIENT_LABELS = new Set(['client', 'clientname', 'customer', 'company', 'companyname', 'organisation', 'organization', 'organisationname',
+const CLIENT_LABELS = new Set(['client', 'clientname', 'preparedfor', 'forclient', 'clientorganisation', 'clientorganization', 'customer', 'company', 'companyname', 'organisation', 'organization', 'organisationname',
     'organizationname', 'orgname', 'employer', 'legalentity', 'legalentityname', 'legalname', 'businessname', 'tradingname', 'enduser', 'endcustomer']);
 
 const PII_EXACT: Array<[RegExp, string]> = [
@@ -262,6 +267,52 @@ const TECH = new Set(('sap ecc s4 s/4hana hana erp crm api apis edi sftp ftp ftp
     + 'inbound outbound feed extract export import sync journal entry entries order orders payment payments shipment shipments catalog catalogue product '
     + 'products customer customers supplier suppliers vendor vendors master records record file files folder report reports dashboard analytics '
     + 'notification notifications alert alerts email mailbox webhook trigger workflow workflows schema mapping transform transformation message messages').split(' '));
+/**
+ * Common given names (lower case) across the regions this builder is used in: "<Given> <Surname>" in prose is
+ * a person even without a label. Names that are also everyday words (Will, Mark, Grace, May…), places (Jordan,
+ * Victoria, Austin, Sydney…) or technology (Julia) are left out on purpose.
+ */
+const GIVEN_NAMES = new Set(`james john robert michael william david richard joseph thomas charles christopher daniel matthew anthony donald steven stephen paul andrew
+joshua kenneth kevin brian timothy ronald edward jason jeffrey ryan jacob gary nicholas eric jonathan larry justin scott brandon benjamin
+samuel gregory alexander patrick raymond dennis jerry tyler aaron henry douglas peter adam nathan zachary walter kyle harold carl jeremy
+keith roger gerald ethan arthur terry christian sean lawrence noah jesse bryan billy albert dylan bruce willie gabriel alan juan logan
+wayne ralph eugene randy vincent russell louis philip bobby johnny bradley oliver harry charlie freddie alfie archie oscar theo lucas
+mason liam elijah aiden jackson sebastian owen luke isaac caleb mary patricia jennifer linda elizabeth barbara susan jessica sarah
+karen lisa nancy betty margaret sandra ashley kimberly emily donna michelle carol amanda dorothy melissa deborah stephanie rebecca
+sharon laura cynthia kathleen amy angela shirley anna brenda pamela emma nicole helen samantha katherine christine debra rachel
+carolyn janet catherine maria heather diane olivia julie joyce kelly christina lauren joan evelyn judith megan andrea cheryl hannah
+jacqueline martha gloria teresa sara frances kathryn janice jean abigail alice judy sophia denise doris marilyn danielle beverly
+isabella theresa diana natalie brittany marie kayla alexis lori sophie chloe mia ava isla ella poppy freya jane lucy ellie amelia
+harper evie scarlett zoe aarav vivaan aditya vihaan arjun reyansh ayaan krishna ishaan shaurya atharv rahul rohit amit ankit sumit
+vikram vikas vivek rajesh ramesh suresh mahesh dinesh ganesh naresh mukesh rakesh sanjay ajay vijay manoj anil sunil kapil nikhil
+sachin saurabh gaurav pankaj deepak prakash pradeep sandeep kuldeep navdeep harpreet gurpreet manpreet jaspreet amandeep arvind
+ashok anand abhishek akash alok aman ankur anurag arun ashish avinash deepika divya kavya ananya aditi pooja priya priyanka neha
+sneha swati shweta shruti nisha anjali anita sunita kavita meena rekha seema geeta sita radha lakshmi saraswati parvati kiran asha
+usha ritu payal komal kajal sonal pallavi rupali madhuri sushma rajni ravi rajiv sanjeev sameer salman imran irfan farhan arif asif
+aamir aisha ayesha fatima zainab yasmin subhash sourav saurav souvik debashis debasish arnab anirban abhijit indranil partha
+prasenjit tanmay tanushree sayan sayantan subhajit sudip sudipta arijit rupam rituparna moumita sanchita sreya shreya srinivas
+venkat venkatesh srikanth sridhar balaji karthik karthick vignesh senthil murali gopal krishnan raghav raghu harish girish satish
+naveen praveen pavan lakshman bharat chetan darshan hemant jatin lalit mohit naman pranav rohan sahil tarun varun yogesh jose
+luis carlos jorge miguel pedro manuel francisco antonio javier fernando ricardo alejandro diego sergio rafael andres pablo eduardo
+roberto alberto raul enrique mario hector ruben adriana alejandra beatriz camila carmen catalina claudia daniela elena gabriela
+isabel juana lucia luisa marcela mariana marta monica natalia paula rosa valentina veronica ximena joao tiago rodrigo thiago
+gustavo leonardo matheus vinicius felipe fernanda juliana leticia larissa bianca lukas leon finn jonas elias maximilian niklas
+tobias florian stefan andreas markus klaus jurgen jürgen dieter wolfgang helmut uwe sven lars nils erik henrik magnus anders johan
+bjorn björn olaf karin ingrid astrid sigrid annika anja birgit petra sabine ursula monika katrin lena johanna pieter jeroen daan
+sander thijs joost maarten wouter femke sanne anouk lotte pierre jacques michel philippe alain nicolas francois françois laurent
+olivier christophe sebastien sébastien julien guillaume antoine mathieu thierry bernard didier yves remi rémi isabelle nathalie
+sylvie valerie valérie sandrine celine céline aurelie aurélie camille manon giuseppe giovanni francesco alessandro marco matteo
+lorenzo luca davide simone federico riccardo stefano paolo massimo giulia chiara francesca martina alessia elisa silvia federica
+mohammed muhammad mohamed ahmed ahmad omar umar hassan hussein hussain ibrahim youssef yusuf khalid abdullah tariq faisal karim
+hamza bilal mustafa mehmet ahmet emre burak zeynep fatma ayse ayşe leila layla mariam maryam reza hossein mehdi parisa shirin
+kwame kofi chinedu chukwuemeka oluwaseun olumide tunde adebayo ngozi chiamaka thandiwe sipho themba thabo lerato nomvula ayodele
+babajide emeka ifeoma obinna xiaoming jianguo haruto hiroshi takashi kenji satoshi daisuke naoki kenta yuto akira yuki sakura minjun
+jiwoo seoyeon jisoo jihoon minseo`.split(/\s+/).filter(Boolean));
+export function isGivenName(w: string): boolean { return GIVEN_NAMES.has(w.toLowerCase()); }
+
+/** Role words: "Jane Doe (Product Owner)", "Priya Sharma — Integration Lead". */
+export const ROLE_PHRASE = /^(?:[\p{L}&/-]+\s+){0,3}(?:owner|lead|manager|architect|developer|engineer|analyst|sponsor|approver|reviewer|sme|contact|consultant|tester|director|head|officer|administrator|admin|pm|po|ba|qa|specialist|coordinator|contractor|stakeholder|scrum master|product owner|vp|cto|cio|ceo|cfo|ciso|author|requester|requestor|assignee|member)s?$/iu;
+
 /** Lowercase words that make a phrase prose, not a name ("to be confirmed"). */
 const FILLER = new Set('to be the a an of and or is are was will with by for see per as in on at not yet decided confirmed defined known available assigned required pending later same above below this that'.split(' '));
 const LEGAL_SUFFIX = /^(?:plc|ltd|limited|gmbh|inc|inc\.|llc|llp|bv|b\.v\.|ag|sa|s\.a\.|nv|srl|spa|s\.p\.a\.|oy|ab|as|a\/s|pty|co|co\.|corp|corp\.|corporation|company|group|holding|holdings|kg|kgaa|se|sarl|sas|bhd|pte|pvt|private|public|&|and|of|the|de|la|van|der)$/i;
@@ -271,6 +322,9 @@ const HONORIFIC = /^(?:mr|mrs|ms|miss|mx|dr|prof|sir|dame|herr|frau|mme|mlle|m|s
 export const NAME_LABEL_TECH = /\b(?:request|response|message|queue|topic|event|order|invoice|lot|workflow|flow|process|interface|api|app|application|connector|adapter|file|batch|job|schema|map|mapping|table|field|endpoint|trigger|action|report|record|master|data|sync|notification|alert|error|status|type|logic|function|storage|blob|database|server|gateway|bus|hub|feed|export|import|inbound|outbound|transfer|transform|update|create|delete|lookup|test)\b/i;
 
 export function stripHonorific(s: string): string { return s.replace(HONORIFIC, ''); }
+
+/** A lowercase word that makes a phrase prose ("to", "the", "pending"…). */
+export function isFillerWord(w: string): boolean { return FILLER.has(w.toLowerCase()); }
 
 export function hasTechWord(s: string): boolean {
     return s.toLowerCase().split(/[\s/&,-]+/).some(w => TECH.has(w));

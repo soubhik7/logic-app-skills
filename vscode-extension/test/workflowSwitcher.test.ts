@@ -24,6 +24,7 @@ let root = '';
 let hubDir = '';
 let storage = '';
 let panel: any;
+let controller: any;
 let nextId = 1;
 const agentPrompts: string[] = [];
 
@@ -103,7 +104,8 @@ before(() => {
         globalStorageUri: Uri.file(storage),
         workspaceState: { store: new Map(), get(k: string) { return this.store.get(k); }, async update(k: string, v: unknown) { this.store.set(k, v); } },
     };
-    activate(ctx);
+    process.env.LOGICAPP_BUILDER_TEST = '1';
+    controller = activate({ ...ctx, extensionMode: 3 } as any)?.controller;
     __test.commands.get('logicAppBuilder.open')!();
     panel = __test.panels[0];
     panel.send({ type: 'ready' });
@@ -227,4 +229,76 @@ test('"learn from it": the pasted actual workflow goes to the learning agent at 
     // Without a hub there is nowhere to push to.
     __test.config.set('hub.kind', 'none');
     await assert.rejects(api('replaceWorkflow', { text: JSON.stringify(doc), learn: true }), /Connect the skills hub first/);
+});
+
+test('designer commands: redo through the API, discard goes back to the saved workflow (undoable), unit test cases never overwrite', async () => {
+    let s = await api('openWorkflow', { name: 'wf-hand' }) as SessionView;
+    assert.equal(s.settings.workflowName, 'wf-hand');
+    assert.equal(s.canRedo, false);
+    await assert.rejects(api('discard'), /no unsaved changes/, 'a workflow that equals the saved one has nothing to discard');
+
+    // Change the workflow, undo it, redo it.
+    const doc = JSON.parse(JSON.stringify(s.workflowJson));
+    doc.definition.actions.Compose_Note.inputs = 'changed';
+    await api('replaceWorkflow', { text: JSON.stringify(doc) });
+    s = await api('init') as SessionView;
+    assert.equal(s.saved, undefined);
+    assert.equal(s.canUndo, true);
+    s = await api('undo') as SessionView;
+    assert.equal(s.canRedo, true);
+    assert.match(JSON.stringify(s.workflowJson), /"inputs":"x"/);
+    s = await api('redo') as SessionView;
+    assert.equal(s.canRedo, false);
+    assert.match(JSON.stringify(s.workflowJson), /"inputs":"changed"/);
+
+    // Discard asks first; "no" changes nothing.
+    __test.warningChoice = undefined;
+    s = await api('discard') as SessionView;
+    assert.match(JSON.stringify(s.workflowJson), /"inputs":"changed"/, 'declined: unchanged');
+    // Confirmed: back to what is on disk, shown as saved, and Undo brings the discarded change back.
+    __test.warningChoice = 'Discard changes';
+    s = await api('discard') as SessionView;
+    __test.warningChoice = undefined;
+    assert.match(JSON.stringify(s.workflowJson), /"inputs":"x"/);
+    assert.ok(s.saved?.opened, 'it is the saved workflow again');
+    s = await api('undo') as SessionView;
+    assert.match(JSON.stringify(s.workflowJson), /"inputs":"changed"/);
+
+    // Unit test cases: written under docs/test, a second request never overwrites the first.
+    const first = await api('unitTestCases');
+    assert.equal(first.path.split(path.sep).join('/'), 'docs/test/wf-hand.unit-test-cases.md');
+    const file = path.join(root, first.path);
+    fs.writeFileSync(file, 'MY EDITS');
+    const second = await api('unitTestCases');
+    assert.equal(second.path.split(path.sep).join('/'), 'docs/test/wf-hand.unit-test-cases-2.md');
+    assert.equal(fs.readFileSync(file, 'utf8'), 'MY EDITS', 'the first file is untouched (UT-01)');
+    assert.match(fs.readFileSync(path.join(root, second.path), 'utf8'), /\| TC01 \| manual \| Happy path \|/);
+});
+
+test('fix all: one call fills every <TODO:…> in the workflow and is undone in one step', async () => {
+    let s = await api('openWorkflow', { name: 'wf-hand' }) as SessionView;
+    const doc = JSON.parse(JSON.stringify(s.workflowJson));
+    doc.definition.actions.Compose_Note.inputs = 'queue <TODO:queue name> / <TODO:queue name> / <TODO:path>';
+    await api('replaceWorkflow', { text: JSON.stringify(doc) });
+    const r = await api('fixAll', { todos: { '<TODO:queue name>': 'orders', '<TODO:path>': '  ' }, questions: {} });
+    assert.equal(r.todos, 2, 'both occurrences of the same placeholder');
+    s = await api('init') as SessionView;
+    assert.match(JSON.stringify(s.workflowJson), /queue orders \/ orders \/ <TODO:path>/, 'the blank answer stays open');
+    s = await api('undo') as SessionView;
+    assert.match(JSON.stringify(s.workflowJson), /queue <TODO:queue name> \/ <TODO:queue name>/, 'one undo restores them all');
+});
+
+test('switching workflow while a step is being recommended stops that call and opens the other workflow', async () => {
+    let s = await api('openWorkflow', { name: 'wf-hand' }) as SessionView;
+    const other = s.projectWorkflows.find(w => !w.current)?.name;
+    assert.ok(other, 'another workflow to switch to');
+    // A running "recommend": busy until the test's token is cancelled — as the AI call is.
+    assert.ok(controller, 'the test hook returns the controller');
+    let stopped = false;
+    const done = controller.run('recommend', 'Choosing S2…', (token: any) => new Promise<void>(res => { token.onCancellationRequested(() => { stopped = true; res(); }); }));
+    await new Promise(r => setTimeout(r, 20));
+    s = await api('openWorkflow', { name: other! }) as SessionView;
+    await done;
+    assert.equal(stopped, true, 'the running call was cancelled');
+    assert.equal(s.settings.workflowName, other);
 });

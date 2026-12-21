@@ -85,7 +85,12 @@ function drawingRef(block: string): DocxRef {
  * `resolve`, pictures / objects / SmartArt are replaced by what `resolve` returns for them.
  */
 export function docxXmlToText(xml: string, resolve?: (ref: DocxRef) => string): string {
-    let s = xml;
+    // Only what the document says now: tracked deletions and moved-away text (an old password, a removed
+    // client name) and field codes (HYPERLINK "mailto:…", hidden instructions) are not part of it.
+    let s = xml
+        .replace(/<w:(del|moveFrom)\b[^>]*\/>/g, '')
+        .replace(/<w:(del|moveFrom)\b[^>]*>[\s\S]*?<\/w:\1>/g, '')
+        .replace(/<w:(delText|instrText|delInstrText)\b[^>]*>[\s\S]*?<\/w:\1>/g, '');
     const slots: string[] = [];
     if (resolve) {
         // Placeholders first: resolved text can contain "<env>" and must not meet the tag stripping below.

@@ -3,11 +3,15 @@
  * time. Pure logic (no vscode import) so it can be unit tested; the controller adds Copilot calls,
  * dialogs, persistence and file output on top.
  */
+import { checkStepDefinition, todoFindings } from './stepCheck';
+import { factIndex, newFactUse, resolveFactRefs, todoLiterals } from './valueControl';
+import { chooseCandidate, type CandidateChoice } from './candidateChoice';
+import { stepFacts } from '../ai/facts';
 import { createHash, randomBytes } from 'crypto';
 import type { SkillsLibrary } from '../skills/skillsLibrary';
 import type {
     AcceptedStep, Analysis, DecisionEntry, DocRole, DocView, OutlineWorkflow, PendingRecommendation, Phase,
-    Profile, Recommendation, SavedView, SettingsView, ContainerView, JudgeView,
+    Profile, Recommendation, SavedView, SettingsView, ContainerView, JudgeView, InsertAtView,
 } from '../shared/types';
 import { redactDocument } from '../docs/redact';
 import { plainText } from '../shared/plainText';
@@ -16,13 +20,16 @@ import { PlaceholderVault, ANY_PLACEHOLDER } from '../security/vault';
 import { type RawRecommendation, placementHint, pickGuidelines, GUIDELINE_BUDGET } from '../ai/prompts';
 import { splitSections, type ContextDoc, type DocSection } from '../ai/lldContext';
 import { routeSkills, type RoutedSkill } from '../ai/skillRouter';
-import { assemblyPlan, assemble, applyInvariants, checkAgainstEntry, unsupportedLiterals, leafPaths, getAt, type AssemblyPlan } from './assemble';
+import { factFindings, factsForStep } from './factCheck';
+import { assemblyPlan, assemble, applyInvariants, checkAgainstEntry, unsupportedLiterals, leafPaths, getAt, outOfOrderReferences, type AssemblyPlan } from './assemble';
 import {
-    type JsonObject, type WorkflowDoc, ROOT, clone, emptyWorkflow, listContainers, insertAction, updateAction, removeAction,
+    type JsonObject, type WorkflowDoc, type Placement, ROOT, clone, emptyWorkflow, listContainers, insertAction, updateAction, removeAction, moveAction,
     setTrigger, removeTrigger, triggerName, findAction, defaultCursor, sanitizeName, uniqueName, isContainerType, isObject,
     findTodos, findAppSettings, findConnections, serializeWorkflow, ancestorsOf, writtenVariables,
     renameAction, parseWorkflowText, parseNodesText, duplicateNames, triggersOf, walkActions, orderKeys,
+    catchScopes, isInsideCatch, errorHandlingComplete, duplicateOf,
 } from './workflowModel';
+import { notesOf, DEFAULT_NOTE_COLOR, DEFAULT_NOTE_SIZE, type Note } from '../shared/notes';
 
 /** A trigger or action the user changed by hand — `before`/`after` exclude runAfter and child actions. */
 export interface NodeChange {
@@ -81,10 +88,14 @@ export interface SessionData {
     activeWorkflowIndex: number;
     workflow: WorkflowDoc;
     cursor: string;
+    /** The connector "+" the engineer picked: where the next step goes inside `cursor` (cleared once used or stale). */
+    insertAt?: InsertAtView;
     steps: AcceptedStep[];
     decisions: DecisionEntry[];
     pending?: PendingRecommendation;
     history: Snapshot[];
+    /** Undone changes that Redo can bring back; any new change clears it. */
+    redo?: Snapshot[];
     saved?: SavedView;
     seq: number;
     lastAdded?: string;
@@ -161,8 +172,27 @@ export interface NormalizeExtras {
     corpus?: string[];
     /** False = skip the "value no source has" check (e.g. a proposal the engineer typed). */
     checkLiterals?: boolean;
-    /** Collects why a recommendation was left out (catalog values that could not be built). */
+    /** Collects why a recommendation was left out (catalog values that could not be built, an extra step). */
     dropped?: string[];
+    /**
+     * A step the user asked for (the Copilot agent's proposal): an extra step after the outline is
+     * decided is flagged (OUTLINE-EXTRA) instead of left out.
+     */
+    keepExtras?: boolean;
+    /** Fact references ({{F12}}) in the answer are replaced by the fact sheet's values (build.factReferences). */
+    factRefs?: boolean;
+    /**
+     * Strict values (build.strictValues): values no source has and unverified facts become <TODO:…>, and so
+     * do expressions with findings — unless `strictReferencesLater` (the caller runs a repair call first and
+     * then `applyStrictReferences`).
+     */
+    strict?: boolean;
+    strictReferencesLater?: boolean;
+}
+
+/** The warning for a value strict mode replaced (also read by plan-first as "does not fit"). */
+export function strictNote(what: string): string {
+    return `Strict values: ${what} — replaced by a TODO`;
 }
 
 /** True for {} and for objects that hold only empty objects ({ "actions": {} }). */
@@ -227,6 +257,11 @@ export interface BuildContext {
     guidelines: { sections: DocSection[]; stable: DocSection[] };
     /** True when this call computed it (first use, or documents / analysis / skills changed). */
     fresh: boolean;
+}
+
+/** "Document 2 (LLD, Word)": what prompts call a document instead of its file name. */
+function docLabel(d: Pick<SessionDoc, 'role' | 'source'>, i: number): string {
+    return `Document ${i + 1} (${d.role === 'lld' ? 'LLD' : 'supporting'}${d.source ? `, ${d.source}` : ''})`;
 }
 
 export class BuilderSession {
@@ -310,9 +345,12 @@ export class BuilderSession {
     public addDocument(name: string, rawText: string, role: DocRole | undefined, privacy: PrivacyOptions | string[], filePath?: string, extra: { source?: string; notes?: string[]; sampleFor?: string } = {}): SessionDoc {
         if (this.data.documents.length >= MAX_DOCS) { throw new Error(`At most ${MAX_DOCS} documents per session`); }
         const text = plainText(rawText.replace(/\r\n/g, '\n')).trim();
-        name = plainText(name);
+        const opts = Array.isArray(privacy) ? { allowList: privacy } : privacy;
+        // The file name is in every prompt ("<<<DOCUMENT name"): it is protected like the text
+        // ("LLD_Jane.Doe@corp.com.docx", a configured client name, the engineer's own name).
+        name = redactDocument(plainText(name), opts, this.vault).text;
         if (!text) { throw new Error(`${name} has no text`); }
-        const red = redactDocument(text, Array.isArray(privacy) ? { allowList: privacy } : privacy, this.vault);
+        const red = redactDocument(text, opts, this.vault);
         const doc: SessionDoc = {
             id: newId('d'),
             name: name.slice(0, 200),
@@ -359,14 +397,21 @@ export class BuilderSession {
 
     /** Samples attached for components, as the prompts quote them (protected text). */
     public componentSamples(): Array<{ component: string; name: string; text: string }> {
-        return this.data.documents.filter(d => d.sampleFor).map(d => ({ component: d.sampleFor!, name: d.name, text: d.text }));
+        // The AI sees the document label, never the sample's file name.
+        return this.data.documents.map((d, i) => ({ d, i })).filter(x => x.d.sampleFor)
+            .map(({ d, i }) => ({ component: d.sampleFor!, name: docLabel(d, i), text: d.text }));
     }
 
     /** Answers (and samples) of the current analysis, for the next analysis of the same documents. */
     public givenAnswers(): Array<{ question: string; answer: string; component?: string; sample?: string }> {
         return (this.data.analysis?.openQuestions ?? [])
             .filter(q => q.answer || q.sampleName)
-            .map(q => ({ question: q.question, answer: q.answer ?? '', ...(q.component ? { component: q.component } : {}), ...(q.sampleName ? { sample: q.sampleName } : {}) }));
+            .map(q => ({ question: q.question, answer: q.answer ?? '', ...(q.component ? { component: q.component } : {}), ...(q.sampleName ? { sample: q.sampleDocId ? this.labelById(q.sampleDocId) : 'a supporting document' } : {}) }));
+    }
+
+    private labelById(id: string): string {
+        const i = this.data.documents.findIndex(d => d.id === id);
+        return i < 0 ? 'a supporting document' : docLabel(this.data.documents[i], i);
     }
 
     public setDocumentRole(id: string, role: DocRole): void {
@@ -374,8 +419,14 @@ export class BuilderSession {
         if (d) { d.role = role; }
     }
 
-    public promptDocs(): Array<{ name: string; role: DocRole; text: string }> {
-        return this.data.documents.map(d => ({ name: d.name, role: d.role, text: d.text }));
+    public promptDocs(): Array<{ name: string; role: DocRole; text: string; label: string }> {
+        return this.data.documents.map((d, i) => ({ name: d.name, role: d.role, text: d.text, label: docLabel(d, i) }));
+    }
+
+    /** The prompt label of a document by its (protected) name; documents no longer in the session have none. */
+    public docLabel(name: string): string {
+        const i = this.data.documents.findIndex(d => d.name === name);
+        return i < 0 ? 'a removed document' : docLabel(this.data.documents[i], i);
     }
 
     // ── Settings / profile ─────────────────────────────────────────────────
@@ -495,8 +546,10 @@ export class BuilderSession {
         }
         d.workflow = wf;
         d.cursor = defaultCursor(wf);
+        d.insertAt = undefined;
         d.steps = [];
         d.history = [];
+        d.redo = [];
         d.pending = undefined;
         d.saved = undefined;
         d.lastAdded = undefined;
@@ -548,7 +601,9 @@ export class BuilderSession {
         d.steps = b.steps;
         d.activeWorkflowIndex = d.analysis && b.activeWorkflowIndex >= 0 && b.activeWorkflowIndex < d.analysis.workflows.length ? b.activeWorkflowIndex : -1;
         d.cursor = b.cursor && listContainers(b.workflow.definition).some(c => c.id === b.cursor) ? b.cursor : defaultCursor(b.workflow);
+        d.insertAt = undefined;
         d.history = [];
+        d.redo = [];
         d.pending = undefined;
         d.lastAdded = undefined;
         d.saved = b.saved;
@@ -582,7 +637,71 @@ export class BuilderSession {
     public setCursor(containerId: string): boolean {
         if (!this.containers().some(c => c.id === containerId)) { return false; }
         this.data.cursor = containerId;
+        this.data.insertAt = undefined;
         return true;
+    }
+
+    /**
+     * Aims the next step at one connector of the canvas (its "+"): first in a container, right after a
+     * step, or in parallel with a step — as in the Logic Apps designer. Also moves the cursor there.
+     */
+    public setInsertAt(at: InsertAtView): boolean {
+        const c = this.containers().find(x => x.id === at.container);
+        if (!c) { return false; }
+        if (at.mode !== 'first' && !(at.anchor && c.actions.includes(at.anchor))) { return false; }
+        this.data.cursor = at.container;
+        this.data.insertAt = { container: at.container, mode: at.mode, ...(at.mode === 'first' ? {} : { anchor: at.anchor }) };
+        this.replacePending();
+        return true;
+    }
+
+    /**
+     * A recommendation already on the canvas moves to the picked connector: its container, placement and
+     * preview wiring are worked out again (a dry run of the insert), as when it was first checked.
+     */
+    private replacePending(): void {
+        const p = this.data.pending;
+        const picked = this.pickedPlacement();
+        if (!p || p.done || !picked) { return; }
+        const containers = this.containers();
+        for (const rec of p.recommendations) {
+            if (rec.kind !== 'action' || rec.mode !== 'add') { continue; }
+            const label = containers.find(c => c.id === picked.container)?.label ?? picked.container;
+            rec.container = picked.container;
+            rec.containerLabel = label;
+            rec.runAfter = undefined;
+            rec.placement = picked.placement;
+            rec.previewWiring = undefined;
+            rec.warnings = rec.warnings.filter(w => !/^(Container |Placement |No valid sibling|runAfter )/.test(w));
+            try {
+                const probe = clone(this.data.workflow);
+                const before = listContainers(probe.definition).find(c => c.id === picked.container)?.actions ?? [];
+                const res = insertAction(probe, picked.container, rec.name, clone(rec.definition) as JsonObject, undefined, picked.placement);
+                const wiring: Record<string, Record<string, string[]>> = { [res.name]: res.runAfter };
+                for (const n of before) {
+                    const was = findAction(this.data.workflow.definition, n)?.action.runAfter;
+                    const now = findAction(probe.definition, n)?.action.runAfter;
+                    if (JSON.stringify(was ?? {}) !== JSON.stringify(now ?? {})) { wiring[n] = (now ?? {}) as Record<string, string[]>; }
+                }
+                rec.previewWiring = wiring;
+            } catch { /* preview only */ }
+        }
+    }
+
+    /** The picked connector while it still exists (an undo, a removal or a rename can make it stale). */
+    public insertAt(): InsertAtView | undefined {
+        const at = this.data.insertAt;
+        if (!at) { return undefined; }
+        const c = this.containers().find(x => x.id === at.container);
+        if (!c || (at.mode !== 'first' && !(at.anchor && c.actions.includes(at.anchor)))) { this.data.insertAt = undefined; return undefined; }
+        return at;
+    }
+
+    /** The placement of the picked connector, for a new action. */
+    private pickedPlacement(): { container: string; placement: Placement } | undefined {
+        const at = this.insertAt();
+        if (!at) { return undefined; }
+        return { container: at.container, placement: { mode: at.mode, with: at.mode === 'first' ? [] : [at.anchor!] } };
     }
 
     public containers(): ContainerView[] {
@@ -592,7 +711,24 @@ export class BuilderSession {
     // ── Recommendations ────────────────────────────────────────────────────
 
     /** Catalog entries to put in the recommend prompt (exact shapes the model copies). */
-    public candidateIds(lib: SkillsLibrary, feedback?: string): string[] {
+    /**
+     * The tool's choice between the next outline item's candidates (build.chooseEntryByRule), or undefined
+     * when the evidence does not clearly point to one (see candidateChoice). Never when refining.
+     */
+    public chosenCandidate(lib: SkillsLibrary, feedback?: string): CandidateChoice | undefined {
+        const o = this.outline;
+        if (!o || feedback) { return undefined; }
+        const trigger = !triggerName(this.data.workflow) && o.trigger.status === 'pending';
+        const next = trigger ? undefined : o.steps.find(s => s.status === 'pending');
+        const item = trigger ? { id: 'TRIGGER', title: o.trigger.title, notes: '', candidates: o.trigger.candidates } : next && { id: next.id, title: next.title, notes: next.notes ?? '', candidates: next.candidates };
+        if (!item) { return undefined; }
+        return chooseCandidate({ lib, candidates: item.candidates, text: `${item.title} ${item.notes}`, facts: stepFacts(this.data.analysis?.facts, o.name, item.id) });
+    }
+
+    /** `choose`: when the tool can choose one candidate, only that one (the AI can still say none fits). */
+    public candidateIds(lib: SkillsLibrary, feedback?: string, choose = false): string[] {
+        const chosen = choose ? this.chosenCandidate(lib, feedback) : undefined;
+        if (chosen) { return [chosen.id]; }
         const ids: string[] = [];
         const add = (id?: string) => { if (id && lib.getEntry(id) && !ids.includes(id)) { ids.push(id); } };
         const profile = this.effectiveProfile();
@@ -672,13 +808,37 @@ export class BuilderSession {
         const currentTrigger = triggerName(this.data.workflow);
         let corpus: string | undefined;
         const out: Recommendation[] = [];
-        raw.forEach((r, i) => {
+        const facts = extra.factRefs ? factIndex(this.data.analysis?.facts, this.data.settings.workflowName) : undefined;
+        raw.forEach((r0, i) => {
             const warnings: string[] = [];
-            const assumptions = [...r.assumptions];
+            const assumptions = [...r0.assumptions];
+            // Fact references: the model named a fact, the tool puts in the value the analysis read.
+            let r = r0;
+            if (facts) {
+                const use = newFactUse();
+                r = { ...r0, ...(r0.slots ? { slots: resolveFactRefs(r0.slots, facts, use, extra.strict) } : {}), ...(r0.definition ? { definition: resolveFactRefs(r0.definition, facts, use, extra.strict) } : {}) };
+                if (use.used.length) { assumptions.push(`Values from the LLD fact sheet: ${use.used.join(', ')}`); }
+                if (use.unknown.length) { warnings.push(`Fact reference ${use.unknown.join(', ')} is not in the fact sheet — written as a TODO`); }
+                if (use.unverified.length) { warnings.push(`Fact ${use.unverified.join(', ')} is UNVERIFIED (its quote was not found in the LLD)${extra.strict ? ' — written as a TODO' : ' — confirm the value'}`); }
+            }
+            // A step id the outline does not have (the model invented "S3") is ignored, not shown as an outline step.
+            const o = this.outline;
+            const ref = r.stepRef;
+            if (o && ref && ref.toUpperCase() !== 'TRIGGER' && !o.steps.some(s => s.id.toLowerCase() === ref.toLowerCase())) {
+                warnings.push(`Step "${ref}" is not in the outline (${o.steps.map(s => s.id).join(', ') || 'it has no steps'}) — the reference was ignored (OUTLINE-REF)`);
+                r = { ...r, stepRef: undefined };
+            }
+            // An extra step: there is an outline and the step implements none of its open items.
+            const refStep = o && r.stepRef ? o.steps.find(s => s.id.toLowerCase() === r.stepRef!.toLowerCase()) : undefined;
+            const extraStep = !!o && r.stepRef?.toUpperCase() !== 'TRIGGER'
+                && (refStep ? refStep.status !== 'pending' : !o.steps.some(s => s.status === 'pending'));
             let builtBy: Recommendation['builtBy'] = 'model';
             let definition: JsonObject;
             let plan: AssemblyPlan | undefined;
-            if (r.definition) {
+            // For an assemblable entry the catalog values win over a model-written definition (the type, the
+            // operation identity and the connection are then right by construction); "update" always uses the definition.
+            const assemblable = !!(lib && r.catalogId && r.slots && r.mode !== 'update' && typeof assemblyPlan(lib, r.catalogId) === 'object');
+            if (r.definition && !assemblable) {
                 definition = clone(r.definition) as JsonObject;
             } else {
                 const p = lib && r.catalogId && r.slots ? assemblyPlan(lib, r.catalogId) : 'no catalog entry';
@@ -690,6 +850,7 @@ export class BuilderSession {
                 const built = assemble(p, r.slots, { connectionKeys: extra.connectionKeys?.(p.connection?.serviceProviderId, p.connection?.managed) ?? [] });
                 definition = built.definition;
                 builtBy = 'catalog';
+                if (r.definition) { assumptions.push('A definition written by the model was ignored: the step was built from the catalog values'); }
                 warnings.push(...built.warnings);
                 assumptions.push(...built.defaults.map(x => `ASSUMED-DEFAULT ${x}`));
             }
@@ -717,11 +878,28 @@ export class BuilderSession {
                     if (!warnings.includes(f.message)) { warnings.push(f.message); }
                 }
             }
+            // Expressions that cannot parse, references to actions or variables that do not exist (A-3).
+            const own = { name: r.mode === 'update' && r.targetAction ? r.targetAction : r.name };
+            if (extra.strict && !extra.strictReferencesLater) {
+                for (const m of todoFindings(definition, this.data.workflow, lib?.registry, own)) { warnings.push(strictNote(m)); }
+            }
+            for (const f of checkStepDefinition(definition, this.data.workflow, lib?.registry, own)) {
+                if (!warnings.includes(f.message)) { warnings.push(f.message); }
+            }
             if (extra.checkLiterals !== false) {
                 corpus ??= this.sourceCorpus(extra.corpus);
-                for (const v of unsupportedLiterals(definition, corpus)) {
-                    warnings.push(`"${v.slice(0, 80)}" is not in the LLD, the answers, the facts or the catalog — check that it is not invented (governance-grounding)`);
+                const literals = unsupportedLiterals(definition, corpus);
+                if (extra.strict) {
+                    for (const v of todoLiterals(definition, literals)) { warnings.push(strictNote(`"${v.slice(0, 80)}" — no source has this value (not in the LLD, the answers, the facts or the catalog)`)); }
+                } else {
+                    for (const v of literals) {
+                        warnings.push(`"${v.slice(0, 80)}" is not in the LLD, the answers, the facts or the catalog — check that it is not invented (governance-grounding)`);
+                    }
                 }
+            }
+            // FACT-CONFLICT: a literal that contradicts the verified LLD fact for this step's parameter.
+            for (const f of factFindings(definition, factsForStep(factIndex(this.data.analysis?.facts, this.data.settings.workflowName).values(), r.kind, r.stepRef))) {
+                if (f.kind === 'conflict' && !warnings.includes(f.message)) { warnings.push(f.message); }
             }
             const text = JSON.stringify(definition);
             if (text.includes('[PII:')) { warnings.push('Contains a redacted [PII:…] placeholder — replace it with an app setting (LBO-12)'); }
@@ -762,11 +940,29 @@ export class BuilderSession {
                 if (mode === 'add') {
                     // A new container owns its (empty) children objects: actions, an If's else, a Switch's cases / default.
                     applyInvariants(definition);
+                    const picked = this.pickedPlacement();
                     container = r.container && containers.some(c => c.id === r.container) ? r.container : this.data.cursor;
-                    if (r.container && container !== r.container) { warnings.push(`Container "${r.container}" does not exist — placed in "${container}"`); }
+                    if (picked) { container = picked.container; }
+                    else if (r.container && container !== r.container) { warnings.push(`Container "${r.container}" does not exist — placed in "${container}"`); }
                     const unique = uniqueName(def, name);
                     if (unique !== name) { warnings.push(`"${name}" already exists — will be named "${unique}"`); name = unique; }
-                    if (isObject(r.runAfter)) {
+                    // The same action again: same type, inputs and settings as one already in the workflow.
+                    const dup = duplicateOf(def, definition);
+                    if (dup) { warnings.push(`Same configuration as the existing action "${dup}" — this adds a duplicate (DUPLICATE)`); }
+                    if (extraStep) {
+                        // Every outline item is decided: a repeat, or another container inside the error handling, is never what the LLD asks for.
+                        const isContainer = isContainerType(String(definition.type ?? ''));
+                        const why = dup ? `it repeats "${dup}"`
+                            : isContainer && isInsideCatch(def, container) ? `it would nest another ${String(definition.type)} inside the error handling (${container})`
+                            : undefined;
+                        if (why && extra.keepExtras) {
+                            warnings.push(`No open outline step asks for this and ${why} (OUTLINE-EXTRA)`);
+                        } else if (why) {
+                            extra.dropped?.push(`"${name}": no open outline step asks for it and ${why} (OUTLINE-EXTRA)`);
+                            return;
+                        } else if (isContainer) { warnings.push(`New ${String(definition.type)} "${name}" implements no open outline step — check that the LLD asks for it (OUTLINE-EXTRA)`); }
+                    }
+                    if (!picked && isObject(r.runAfter)) {
                         const siblings = containers.find(c => c.id === container)?.actions ?? [];
                         const kept: Record<string, string[]> = {};
                         for (const [k, v] of Object.entries(r.runAfter as Record<string, unknown>)) {
@@ -775,7 +971,9 @@ export class BuilderSession {
                         }
                         runAfter = Object.keys(kept).length ? kept : undefined;
                     }
-                    if (r.placement) {
+                    if (picked) {
+                        placement = picked.placement;
+                    } else if (r.placement) {
                         const siblings = containers.find(c => c.id === container)?.actions ?? [];
                         const anchors = r.placement.with.filter(x => siblings.includes(x));
                         const lost = r.placement.with.filter(x => !siblings.includes(x));
@@ -803,6 +1001,10 @@ export class BuilderSession {
                             const was = findAction(def, n)?.action.runAfter;
                             const now = findAction(probe.definition, n)?.action.runAfter;
                             if (JSON.stringify(was ?? {}) !== JSON.stringify(now ?? {})) { previewWiring[n] = (now ?? {}) as Record<string, string[]>; }
+                        }
+                        // REF-ORDER: an action it reads that would not run before it at this place.
+                        for (const o of outOfOrderReferences(probe.definition).filter(x => x.from === res.name)) {
+                            warnings.push(`Reads "${o.name}", which is not on this step's runAfter path where it would be placed — place it after "${o.name}" or read another action (REF-ORDER)`);
                         }
                     } catch { /* preview only */ }
                 }
@@ -839,6 +1041,21 @@ export class BuilderSession {
             });
         });
         return out;
+    }
+
+    /**
+     * Strict values, after the repair call: expressions that still have findings become <TODO:fix …>; their
+     * warnings say so and the TODOs join the recommendation's list.
+     */
+    public applyStrictReferences(lib: SkillsLibrary | undefined, recs: Recommendation[]): void {
+        for (const r of recs) {
+            const def = r.definition as JsonObject;
+            const own = { name: r.mode === 'update' && r.targetAction ? r.targetAction : r.name };
+            const replaced = todoFindings(def, this.data.workflow, lib?.registry, own);
+            if (!replaced.length) { continue; }
+            r.warnings = [...r.warnings.filter(w => !replaced.includes(w)), ...replaced.map(strictNote)];
+            r.todos = unique([...findTodos(def), ...r.todos]);
+        }
     }
 
     public setPending(p: PendingRecommendation | undefined): void {
@@ -882,6 +1099,7 @@ export class BuilderSession {
             finalName = rec.targetAction;
         } else {
             const res = insertAction(wf, container || this.data.cursor, name, definition, rec.runAfter, rec.placement);
+            this.data.insertAt = undefined;
             finalName = res.name;
             containerId = res.containerId;
             notes.push(...res.notes);
@@ -909,12 +1127,14 @@ export class BuilderSession {
             ...(rec.builtBy ? { builtBy: rec.builtBy } : {}),
         };
         this.data.steps.push(step);
-        this.markOutline(rec.kind, rec.stepRef, 'done');
+        const implemented = this.markOutline(rec.kind, rec.stepRef, 'done');
         this.log('accepted', `${rec.kind === 'trigger' ? 'Trigger' : 'Action'} ${finalName}`,
             [index > 0 ? `alternative ${index}` : 'primary', rec.catalogId ? `catalog ${rec.catalogId}` : 'no catalog entry', isEdited ? 'edited before accepting' : '', ...notes].filter(Boolean).join('; '));
 
-        // Container steps (Scope / If / Foreach / Until / Switch): the next step usually goes inside.
-        if (rec.kind === 'action' && rec.mode === 'add' && isContainerType(step.type)) {
+        // Container steps (Scope / If / Foreach / Until / Switch): the next step usually goes inside —
+        // but only for a container an outline item asked for. An extra one (every item already decided)
+        // leaves the cursor where it is, so extra steps can never nest one inside the other.
+        if (rec.kind === 'action' && rec.mode === 'add' && isContainerType(step.type) && (implemented || !this.outline)) {
             this.data.cursor = finalName;
         }
         this.data.pending = undefined;
@@ -955,6 +1175,99 @@ export class BuilderSession {
         if (!this.containers().some(c => c.id === this.data.cursor)) { this.data.cursor = defaultCursor(wf); }
         this.log('removed', name);
         this.data.saved = undefined;
+    }
+
+    /**
+     * Removes several steps at once (a multi-selection on the canvas). A step inside a selected scope goes
+     * with the scope. One Undo brings them all back. Returns the accepted steps that were removed.
+     */
+    public removeSteps(names: string[]): AcceptedStep[] {
+        const removed: AcceptedStep[] = [];
+        let count = 0;
+        for (const n of [...new Set(names)]) {
+            const wf = this.data.workflow;
+            if (n !== triggerName(wf) && !findAction(wf.definition, n)) { continue; }
+            const step = [...this.data.steps].reverse().find(s => s.name === n);
+            this.removeStep(n);
+            count++;
+            if (step) { removed.push(step); }
+        }
+        // Each removal took its own snapshot: keep the first (the state before any of them).
+        if (count > 1) { this.data.history.splice(this.data.history.length - (count - 1), count - 1); }
+        return removed;
+    }
+
+    // ── Sticky notes (definition.metadata.notes, as the Logic Apps designer keeps them) ──
+
+    /**
+     * Creates a note (`id` undefined) or changes one: its text, colour, position or width. Returns the id.
+     * Other entries under `metadata.notes`, and the rest of `metadata`, are left as they are.
+     */
+    public setNote(id: string | undefined, patch: { content?: string; color?: string; x?: number; y?: number; width?: number }): string {
+        const finite = (v: unknown, lo: number, hi: number): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v))) : undefined);
+        if (patch.content !== undefined && (typeof patch.content !== 'string' || patch.content.length > 5000)) { throw new Error('A note holds at most 5000 characters'); }
+        if (patch.color !== undefined && !/^#[0-9a-fA-F]{6}$/.test(patch.color)) { throw new Error('The note colour must be like #FFFBCC'); }
+        const wf = this.data.workflow;
+        const existing = id ? notesOf(wf.definition)[id] : undefined;
+        if (id && !existing) { throw new Error('That note no longer exists'); }
+        const noteId = id ?? `note-${randomBytes(4).toString('hex')}`;
+        const base: Note = existing ?? { content: '', color: DEFAULT_NOTE_COLOR, metadata: { position: { x: 0, y: 0 }, width: DEFAULT_NOTE_SIZE.width, height: DEFAULT_NOTE_SIZE.height } };
+        const next: Note = {
+            content: patch.content ?? base.content,
+            color: patch.color ?? base.color,
+            metadata: {
+                position: { x: finite(patch.x, -100000, 100000) ?? base.metadata.position.x, y: finite(patch.y, -100000, 100000) ?? base.metadata.position.y },
+                width: finite(patch.width, 120, 1200) ?? base.metadata.width,
+                height: base.metadata.height,
+            },
+        };
+        this.snapshot();
+        const def = wf.definition;
+        const meta = isObject(def.metadata) ? def.metadata : (def.metadata = {});
+        const notes = isObject(meta.notes) ? meta.notes : (meta.notes = {});
+        notes[noteId] = next as unknown as JsonObject;
+        this.data.saved = undefined;
+        if (!id) { this.log('added', `Note ${noteId}`, 'sticky note'); }
+        return noteId;
+    }
+
+    public removeNote(id: string): void {
+        const def = this.data.workflow.definition;
+        const meta = isObject(def.metadata) ? def.metadata : undefined;
+        const notes = meta && isObject(meta.notes) ? meta.notes : undefined;
+        if (!meta || !notes || !(id in notes)) { throw new Error('That note no longer exists'); }
+        this.snapshot();
+        delete notes[id];
+        // Leave no empty shells behind in workflow.json.
+        if (!Object.keys(notes).length) { delete meta.notes; }
+        if (!Object.keys(meta).length) { delete def.metadata; }
+        this.data.saved = undefined;
+        this.log('removed', `Note ${id}`);
+    }
+
+    /**
+     * Drag and drop on the canvas: moves a step (with its inner steps) to a connector — first in a
+     * container, right after a step, or in parallel with a step. The steps that followed it close the
+     * gap. Throws when the place is not valid; the workflow stays as it was.
+     */
+    public moveStep(name: string, at: InsertAtView): void {
+        if (name === triggerName(this.data.workflow)) { throw new Error('The trigger cannot be moved'); }
+        const c = this.containers().find(x => x.id === at.container);
+        if (!c) { throw new Error('That place on the canvas no longer exists'); }
+        if (at.mode !== 'first' && !(at.anchor && c.actions.includes(at.anchor))) { throw new Error('That place on the canvas no longer exists'); }
+        const wf = clone(this.data.workflow);
+        const res = moveAction(wf, name, at.container, { mode: at.mode, with: at.mode === 'first' ? [] : [at.anchor!] });
+        if (!res) { throw new Error(`"${name}" cannot be moved there`); }
+        const dup = duplicateNames(wf.definition);
+        if (dup.length) { throw new Error(`Names must be unique across the workflow — used twice: ${dup.slice(0, 5).join(', ')}`); }
+        this.snapshot();
+        this.data.workflow = wf;
+        for (const s of this.data.steps) { if (s.name === name) { s.containerId = res.containerId; } }
+        this.data.cursor = this.containers().some(x => x.id === res.containerId) ? res.containerId : defaultCursor(wf);
+        this.data.insertAt = undefined;
+        this.data.lastAdded = name;
+        this.data.saved = undefined;
+        this.log('edited', name, `moved to ${this.containers().find(x => x.id === res.containerId)?.label ?? res.containerId}`);
     }
 
     // ── Hand edits (inspector, judges card, workflow.json tab, canvas slot) ──
@@ -1033,9 +1346,14 @@ export class BuilderSession {
             added.push({ name: setTrigger(wf, nodes[0].name, nodes[0].definition), kind: 'trigger', containerId: '', def: nodes[0].definition });
         } else {
             const cid = this.containers().some(c => c.id === containerId) ? containerId : this.data.cursor;
+            const picked = this.pickedPlacement();
+            const here = picked && picked.container === cid ? picked.placement : undefined;
+            let anchor = here;
             for (const n of nodes) {
                 const ra = isObject(n.definition.runAfter) && Object.keys(n.definition.runAfter).length ? n.definition.runAfter : undefined;
-                const res = insertAction(wf, cid, n.name, n.definition, ra);
+                const res = insertAction(wf, cid, n.name, n.definition, ra, ra ? undefined : anchor);
+                // Several pasted steps: the next one follows the one just added (a sequence), not the same anchor again.
+                if (anchor) { anchor = { mode: 'after', with: [res.name] }; }
                 added.push({ name: res.name, kind: 'action', containerId: res.containerId, def: n.definition });
             }
         }
@@ -1055,6 +1373,7 @@ export class BuilderSession {
             out.push({ name: a.name, kind: a.kind, after: ownShape(a.def), step });
         }
         this.data.lastAdded = added[added.length - 1]?.name;
+        this.data.insertAt = undefined;
         this.data.saved = undefined;
         this.log('added', added.map(a => a.name).join(', '), 'from JSON');
         return out;
@@ -1151,6 +1470,23 @@ export class BuilderSession {
     public undo(): boolean {
         const snap = this.data.history.pop();
         if (!snap) { return false; }
+        (this.data.redo ??= []).push(this.capture());
+        this.restore(snap);
+        this.log('undone', 'Last change');
+        return true;
+    }
+
+    /** Brings back the change the last Undo reverted. */
+    public redo(): boolean {
+        const snap = this.data.redo?.pop();
+        if (!snap) { return false; }
+        this.data.history.push(this.capture());
+        this.restore(snap);
+        this.log('replaced', 'Redo', 'Last undone change');
+        return true;
+    }
+
+    private restore(snap: Snapshot): void {
         this.data.workflow = snap.workflow;
         this.data.steps = snap.steps;
         this.data.cursor = snap.cursor;
@@ -1160,37 +1496,61 @@ export class BuilderSession {
         }
         this.data.pending = undefined;
         this.data.saved = undefined;
-        this.log('undone', 'Last change');
-        return true;
     }
 
-    private snapshot(): void {
-        this.data.history.push({
+    private capture(): Snapshot {
+        return {
             workflow: clone(this.data.workflow),
             steps: clone(this.data.steps),
             cursor: this.data.cursor,
             outline: this.outline ? clone(this.outline) : undefined,
             lastAdded: this.data.lastAdded,
-        });
+        };
+    }
+
+    private snapshot(): void {
+        this.data.history.push(this.capture());
+        this.data.redo = [];
         if (this.data.history.length > MAX_HISTORY) { this.data.history.shift(); }
     }
 
-    private markOutline(kind: 'trigger' | 'action', stepRef: string | undefined, status: 'done' | 'skipped' | 'pending'): void {
+    /** Marks the outline item a step implements. True when an open (pending) item was decided by it. */
+    private markOutline(kind: 'trigger' | 'action', stepRef: string | undefined, status: 'done' | 'skipped' | 'pending'): boolean {
         const o = this.outline;
-        if (!o) { return; }
+        if (!o) { return false; }
         if (kind === 'trigger' || stepRef?.toUpperCase() === 'TRIGGER') {
+            const was = o.trigger.status;
             o.trigger.status = status;
             // Built again after an LLD change: the change marker has been dealt with.
             if (status !== 'pending' && o.stale?.endsWith('the trigger changed')) { delete o.stale; }
-            return;
+            return was === 'pending';
         }
         const s = stepRef ? o.steps.find(x => x.id.toLowerCase() === stepRef.toLowerCase()) : undefined;
-        if (s) { s.status = status; if (status !== 'pending') { delete s.stale; } return; }
+        if (s) {
+            const was = s.status;
+            s.status = status;
+            if (status !== 'pending') { delete s.stale; }
+            return was === 'pending';
+        }
         if (status !== 'pending') {
             // No (valid) stepRef: the step implements the next pending outline item.
             const next = o.steps.find(x => x.status === 'pending');
-            if (next) { next.status = status; }
+            if (next) { next.status = status; return true; }
         }
+        return false;
+    }
+
+    /**
+     * Why the workflow is complete without asking the AI, or undefined: there is an outline, the
+     * trigger is built, every outline item is decided and every catch scope holds its error handling.
+     */
+    public outlineFinished(): string | undefined {
+        const o = this.outline;
+        if (!o || o.trigger.status === 'pending' || !triggerName(this.data.workflow)) { return undefined; }
+        if (o.steps.some(s => s.status === 'pending')) { return undefined; }
+        const def = this.data.workflow.definition;
+        if (!errorHandlingComplete(def)) { return undefined; }
+        return `Every outline item is decided (${o.steps.length} step${o.steps.length === 1 ? '' : 's'}) and the error handling is in place (${catchScopes(def).join(', ')}) — nothing is left to add.`;
     }
 
     public log(action: DecisionEntry['action'], subject: string, detail?: string): void {

@@ -1,18 +1,25 @@
-import { useMemo, useState, type ReactNode } from 'react';
-import { Copy, Check, Github, Zap, Square, Loader2, CheckCircle2, AlertTriangle, FileText, Workflow as WfIcon, X, PanelsTopLeft as Workflow2, FileDiff, ShieldAlert, Boxes, Cpu, Sparkles } from 'lucide-react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Copy, Check, ChevronDown, Github, Zap, Square, Loader2, CheckCircle2, AlertTriangle, FileText, Workflow as WfIcon, X, PanelsTopLeft as Workflow2, FileDiff, ShieldAlert, Boxes, Cpu, Sparkles, Info } from 'lucide-react';
 import type { Confidence, ProviderId, Recommendation, SessionView } from '@shared/types';
 import { act, call } from '../api';
 import { highlightJson, tierInfo, cx } from '../util';
 import { useT, type Key } from '../i18n';
+import { collapseEl, expandEl } from '../motion';
+
+/** A quiet (i) that shows the detail on hover or keyboard focus — the way to keep a screen free of explanatory text. */
+export function InfoTip({ text, size = 13 }: { text?: ReactNode; size?: number }) {
+    if (!text || typeof text !== 'string') { return null; }
+    return <span className="info-tip" data-tip={text} tabIndex={0} role="img" aria-label={text}><Info size={size} /></span>;
+}
 
 export function Toggle({ on, onChange, title, desc }: { on: boolean; onChange: (v: boolean) => void; title: string; desc?: string }) {
     return (
         <label className="toggle" onClick={e => { e.preventDefault(); onChange(!on); }}>
             <span className={cx('switch', on && 'on')} role="switch" aria-checked={on} tabIndex={0}
                 onKeyDown={e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); onChange(!on); } }} />
-            <span>
-                <div className="strong">{title}</div>
-                {desc && <div className="hint" style={{ marginTop: 1 }}>{desc}</div>}
+            <span className="toggle-text">
+                <span className="strong">{title}</span>
+                <InfoTip text={desc} />
             </span>
         </label>
     );
@@ -56,6 +63,88 @@ export function ConfidenceMeter({ level }: { level: Confidence }) {
         <span className="row small muted" title={t('rec.confidence', { level: label })} style={{ gap: 5 }}>
             <span className={cx('conf', level)}><i /><i /><i /></span>{label}
         </span>
+    );
+}
+
+/** Open or closed, by id, so a section keeps its state when the view around it is drawn again. */
+const collapsed = new Map<string, boolean>();
+/** The sections on screen now, and whether each is open. */
+const mounted = new Map<string, boolean>();
+const listeners = new Set<(open: boolean) => void>();
+const watchers = new Set<() => void>();
+const changed = () => watchers.forEach(f => f());
+
+/** Opens or folds every section drawn right now (and remembers it for the ones drawn later). */
+export function setAllSections(open: boolean): void {
+    for (const k of collapsed.keys()) { collapsed.set(k, open); }
+    listeners.forEach(f => f(open));
+}
+
+/** One quiet control for all sections: folds them while any is open, opens them when all are folded. */
+export function SectionsToggle() {
+    const t = useT();
+    const [, tick] = useState(0);
+    useEffect(() => {
+        const f = () => tick(n => n + 1);
+        watchers.add(f);
+        return () => { watchers.delete(f); };
+    }, []);
+    if (!mounted.size) { return null; }
+    const anyOpen = [...mounted.values()].some(Boolean);
+    return (
+        <button type="button" className="sections-toggle" onClick={() => setAllSections(!anyOpen)}>
+            {t(anyOpen ? 'coll.collapseAll' : 'coll.expandAll')}
+        </button>
+    );
+}
+
+/**
+ * A section whose heading folds it. The body stays mounted while folded (hidden), so a half-typed
+ * field or a scroll position survives. `card` draws it as a card, `sub` is the line under the title.
+ */
+export function Collapsible({ id, title, meta, sub, card, defaultOpen = true, className, children }: {
+    id: string; title: ReactNode; meta?: ReactNode; sub?: ReactNode; card?: boolean; defaultOpen?: boolean; className?: string; children: ReactNode;
+}) {
+    const t = useT();
+    const body = useId();
+    const [open, setOpen] = useState(() => collapsed.get(id) ?? defaultOpen);
+    const toggle = () => setOpen(o => !o);
+    // `shown` lags `open` on the way shut, so the body can slide closed before it is hidden.
+    const [shown, setShown] = useState(open);
+    const bodyRef = useRef<HTMLDivElement>(null);
+    const first = useRef(true);
+    useLayoutEffect(() => {
+        if (first.current) { first.current = false; return; }
+        const el = bodyRef.current;
+        if (open) {
+            if (shown && el) { el.hidden = false; expandEl(el); } else { setShown(true); }
+        } else if (el) {
+            collapseEl(el, () => setShown(false));
+        } else { setShown(false); }
+    }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+    // Opening from hidden: the body is in the page now, so grow it from zero.
+    useLayoutEffect(() => { if (shown && open && !first.current && bodyRef.current) { expandEl(bodyRef.current, true); } }, [shown]); // eslint-disable-line react-hooks/exhaustive-deps
+    useEffect(() => { collapsed.set(id, open); mounted.set(id, open); changed(); }, [id, open]);
+    useEffect(() => {
+        const f = (v: boolean) => setOpen(v);
+        listeners.add(f);
+        return () => { listeners.delete(f); mounted.delete(id); changed(); };
+    }, [id]);
+    return (
+        <div className={cx('coll', card && 'card', open && 'open', className)} data-coll={id}>
+            <div className="coll-head">
+                <button type="button" className="coll-toggle" aria-expanded={open} aria-controls={body} onClick={toggle}
+                    title={t(open ? 'coll.collapse' : 'coll.expand')}>
+                    <ChevronDown size={15} className="chev" />
+                    {title}
+                </button>
+                <InfoTip text={sub} />
+                {meta}
+            </div>
+            <div id={body} ref={bodyRef} className="coll-body" hidden={!shown}>
+                {children}
+            </div>
+        </div>
     );
 }
 
@@ -123,6 +212,8 @@ export function AutoRunCard({ s }: { s: SessionView }) {
                                 {x.profile && <span className="pill">{t('auto.profile', { p: x.profile })}</span>}
                                 <span className="muted">{t('auto.counts', { steps: x.steps, todos: x.todos })}</span>
                                 {x.errors > 0 && <span className="pill err">{t('auto.errors', { n: x.errors })}</span>}
+                                {!!x.unverified && <span className="pill warn" title={t('auto.unverifiedTitle')}>{t('auto.unverified', { n: x.unverified })}</span>}
+                                {!!x.skipped && <span className="pill warn" title={t('auto.skippedTitle')}>{t('auto.skipped', { n: x.skipped })}</span>}
                                 {x.saved && <button className="btn sm ghost" onClick={() => void act('openFile', { path: x.saved })} title={x.saved}><WfIcon size={12} />{t('saved.openWf')}</button>}
                                 {x.report && <button className="btn sm ghost" onClick={() => void act('openFile', { path: x.report })} title={x.report}><FileText size={12} />{t('saved.openReport')}</button>}
                                 {(() => {
@@ -228,9 +319,10 @@ export function ResumeBuild({ s }: { s: SessionView }) {
     if (!s.canResumeBuild || s.phase === 'build') { return null; }
     return (
         <div className="banner info resume-build" style={{ marginBottom: 14, alignItems: 'center' }}>
-            <div style={{ flex: 1 }}>
-                <div className="strong mono" dir="ltr">{s.settings.workflowName || 'workflow'}</div>
-                <div className="small">{t('nav.resumeDesc', { n: s.steps.length })}{s.saved ? ` · ${t('nav.saved')}` : ''}</div>
+            <div style={{ flex: 1, minWidth: 0 }} className="row" title={`${t('nav.resumeDesc', { n: s.steps.length })}${s.saved ? ` · ${t('nav.saved')}` : ''}`}>
+                <span className="strong mono ellipsis" dir="ltr">{s.settings.workflowName || 'workflow'}</span>
+                <span className="pill">{s.steps.length}</span>
+                {s.saved && <span className="pill ok"><Check size={11} />{t('nav.saved')}</span>}
             </div>
             <button className="btn primary" onClick={() => void act('backToBuild')}>{t('nav.resume')}</button>
         </div>

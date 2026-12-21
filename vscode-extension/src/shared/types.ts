@@ -49,7 +49,11 @@ export interface AutoRunView {
     /** Steps accepted in the current workflow. */
     step: number;
     /** One row per workflow started: saved = workspace-relative workflow.json; stopped = why it was not finished. */
-    results: Array<{ workflow: string; profile?: string; steps: number; todos: number; errors: number; warnings?: number; saved?: string; report?: string; stopped?: string }>;
+    /**
+     * unverified = accepted steps not built on a verifiedInRepo / coreWdl catalog entry (the report's UNVERIFIED
+     * list: what a person checks first at Gate B); skipped = outline items left out because no catalog entry fits.
+     */
+    results: Array<{ workflow: string; profile?: string; steps: number; todos: number; errors: number; warnings?: number; unverified?: number; skipped?: number; saved?: string; report?: string; stopped?: string }>;
     startedAt: number;
     endedAt?: number;
     stoppedReason?: string;
@@ -95,7 +99,7 @@ export interface AiView {
 
 // ── UI preferences (theme, accent, language) ────────────────────────────────
 
-export type ThemeId = 'auto' | 'dark' | 'midnight' | 'dark-cool' | 'dark-warm' | 'glass-dark' | 'light' | 'light-cool' | 'light-warm' | 'glass-light';
+export type ThemeId = 'auto' | 'dark' | 'midnight' | 'dark-cool' | 'dark-warm' | 'glass-dark' | 'light' | 'light-cool' | 'light-warm' | 'glass-light' | 'light-studio' | 'dark-studio';
 export type LanguageCode = 'en' | 'zh-CN' | 'zh-TW' | 'es' | 'fr' | 'de' | 'ja' | 'ko' | 'pt-BR' | 'ar';
 
 export interface UiPrefs {
@@ -173,7 +177,7 @@ export interface SkillUsageView {
 
 /** One prompt section of an AI call, e.g. governance rules, routed skills, workflow JSON. */
 export interface TokenSectionView {
-    /** Stable id for known sections (UI translates it), e.g. 'governance', 'workflowJson'; 'other' otherwise. */
+    /** Stable id for known sections (UI translates it), e.g. 'governance', 'workflowJson'; 'other' otherwise; 'whole' for a prompt with no section headers at all. */
     id: string;
     /** English title as it appears in the prompt. */
     title: string;
@@ -210,6 +214,8 @@ export interface TokenCallView {
     /** Where the numbers come from. */
     source: 'provider' | 'tokenizer' | 'estimate';
     lldMode?: 'full' | 'relevant';
+    /** What the call is for within its kind (e.g. recommend, recommend-plan, repair-step): only one-step recommendations feed the forecast. */
+    purpose?: string;
     sections: TokenSectionView[];
     detail?: string;
     /** USD for this call (undefined = no price known for the model). */
@@ -243,6 +249,8 @@ export interface TokenTotalsView {
     savedUsd: number;
     /** Sent calls with no known price (their cost is not in costUsd). */
     unpricedCalls: number;
+    /** Local-cache hits with no known price (their saving is not in savedUsd); absent in older records. */
+    unpricedHits?: number;
 }
 
 /** Forecast for the active engine, like Copilot Chat's context meter plus the rest of the build. */
@@ -285,6 +293,38 @@ export interface TokenSessionView {
     skillsSeen?: number;
     entriesSeen?: number;
     steps?: number;
+    /** A snapshot of this session is kept in this workspace: it can be opened (view only, not stored in the history). */
+    snapshot?: boolean;
+}
+
+/** One workflow of an earlier session, as it was when the session ended. */
+export interface SessionReplayWorkflow {
+    name: string;
+    workflowJson: { definition: JsonObj; kind: string };
+    containers: ContainerView[];
+    triggerName?: string;
+    steps: AcceptedStep[];
+    saved?: SavedView;
+    judges?: JudgeView[];
+    /** It was on the canvas when the session ended. */
+    current: boolean;
+}
+
+/** An earlier build session, opened read-only from the token history (or the sidebar). */
+export interface SessionReplayView {
+    sessionId: string;
+    title: string;
+    project?: string;
+    workspace?: string;
+    savedAt: number;
+    settings: SettingsView;
+    documents: DocView[];
+    analysis?: Analysis;
+    workflows: SessionReplayWorkflow[];
+    decisions: DecisionEntry[];
+    skillsSeen: string[];
+    /** Its token numbers, from the history. */
+    record?: TokenSessionView;
 }
 
 export interface TokenHistoryView {
@@ -319,6 +359,8 @@ export interface DocView {
     sha256: string;
     /** Format it was read from ("Word", "draw.io", "picture", "PDF", …). */
     source?: string;
+    /** What the AI calls this document ("Document 2 (LLD, Word)"): its file name is never sent. */
+    aiLabel?: string;
     /** What was read from it and what was skipped (pictures described, pictures not read, …). */
     notes?: string[];
     /** A sample the user attached for a component ("Sample — <component>"). */
@@ -628,7 +670,13 @@ export interface GuidelinesView {
 }
 
 /** Where a recommended action goes relative to its siblings (pattern P1 fan-out / fan-in). */
-export interface PlacementView { mode: 'append' | 'after' | 'parallel' | 'join'; with: string[] }
+export interface PlacementView { mode: 'append' | 'after' | 'parallel' | 'join' | 'first'; with: string[] }
+
+/**
+ * The connector the engineer picked with its "+" (as in the designer): the next step goes first in
+ * the container, right after `anchor`, or in parallel with `anchor`.
+ */
+export interface InsertAtView { container: string; mode: 'first' | 'after' | 'parallel'; anchor?: string }
 
 export interface IssueView {
     severity: 'error' | 'warning' | 'info';
@@ -679,6 +727,20 @@ export interface BusyView {
     startedAt: number;
 }
 
+/** The build and token switches shown in Settings → Build controls (VS Code settings logicAppBuilder.*). */
+export interface BuildControlsView {
+    slimPrompt: boolean;
+    repairFindings: boolean;
+    ruleSteps: boolean;
+    chooseEntryByRule: boolean;
+    factReferences: boolean;
+    strictValues: boolean;
+    /** Full auto: one correction request when a step reads out of order or contradicts an LLD fact (build.autoFix). */
+    autoFix: boolean;
+    /** Full auto: stop before a step that is not on a verified catalog entry or still has such a finding (build.autoReview). */
+    autoReview: boolean;
+}
+
 export interface SessionView {
     sessionId: string;
     phase: Phase;
@@ -692,6 +754,7 @@ export interface SessionView {
     tokenUsage: TokenUsageView;
     guidelines: GuidelinesView;
     prefs: UiPrefs;
+    buildControls: BuildControlsView;
     /** VS Code display language (for language 'auto'). */
     vscodeLanguage: string;
     extensionVersion: string;
@@ -703,6 +766,8 @@ export interface SessionView {
     triggerName?: string;
     containers: ContainerView[];
     cursor: string;
+    /** Set when the next step was aimed at one connector ("+" between two cards); absent = the end of the cursor container. */
+    insertAt?: InsertAtView;
     steps: AcceptedStep[];
     decisions: DecisionEntry[];
     pending?: PendingRecommendation;
@@ -713,6 +778,7 @@ export interface SessionView {
     /** Not saved, and the workflow exists on disk: Save makes this its new live version (the current one is kept in <project>.versions). */
     saveAsNewVersion: boolean;
     canUndo: boolean;
+    canRedo: boolean;
     /** A workflow exists that the user can go back to (Stepper / "Back to the workflow"). */
     canResumeBuild: boolean;
     /** Full auto build in progress or just finished. */
@@ -824,7 +890,8 @@ export interface LearningView {
      * account: the GitHub login the hub is reached with.
      * via: 'vscode' = VS Code's GitHub sign-in (full learning loop); 'git' = the user's Git login (download-only).
      */
-    hub: { kind: 'none' | 'folder' | 'github'; label: string; configured: boolean; connected: boolean; needsSignIn: boolean; error?: string; ssoRequired?: boolean; account?: string; via?: 'vscode' | 'git' };
+    /** detected: a hub checkout found in a GitHub clone of the workspace (or of the hub folder) while the hub is not connected; "Use it" connects it. */
+    hub: { kind: 'none' | 'folder' | 'github'; label: string; configured: boolean; connected: boolean; needsSignIn: boolean; error?: string; ssoRequired?: boolean; account?: string; via?: 'vscode' | 'git'; detected?: { repository: string; path: string; source: 'workspace' | 'folder' } };
     /** Skills come from the hub: read-only, verified, changed only by the learning agent. */
     managed: boolean;
     /** skillCount / entryCount: skill folders and catalog entries in the synced copy (from logicapps-catalog/assets/index.json). */
@@ -849,4 +916,5 @@ export type HostMessage =
     | { type: 'state'; state: SessionView }
     | { type: 'progress'; text: string }
     | { type: 'toast'; level: 'info' | 'warning' | 'error'; text: string }
-    | { type: 'ui'; open: 'settings' | 'skills' | 'tokens'; tab?: 'appearance' | 'ai' | 'guidelines' | 'learning' | 'language' | 'about' };
+    | { type: 'ui'; open: 'settings' | 'skills' | 'tokens'; tab?: 'appearance' | 'ai' | 'guidelines' | 'learning' | 'language' | 'about' }
+    | { type: 'ui'; open: 'session'; sessionId: string };

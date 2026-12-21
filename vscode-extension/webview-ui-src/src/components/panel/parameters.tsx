@@ -4,7 +4,7 @@
  * and for connectors (no manifest here) their connection and every input as an editable field.
  */
 import { useEffect, useId, useState } from 'react';
-import { Plus, Trash2 } from 'lucide-react';
+import { ChevronDown, ChevronRight, Plus, Trash2 } from 'lucide-react';
 import type { Key } from '../../i18n';
 import { FluentIcon } from '../../util';
 import { asText, getAt, humanize, isObj, paramSpecs, setAt, type Obj, type ParamSpec, type Path } from './model';
@@ -19,32 +19,59 @@ const numberOrText = (s: string): unknown => (s.trim() === '' ? undefined : /^-?
 
 const VAR_TYPES = ['array', 'boolean', 'float', 'integer', 'object', 'string'] as const;
 
+/** The designer's variable list: each variable is a heading row (chevron, name, type) that opens its fields. */
 function Variables({ pctx, value, apply, path }: { pctx: PanelCtx; value: unknown; apply: Apply; path: Path }) {
     const t = pctx.t;
     const list = Array.isArray(value) ? value as Obj[] : [];
     const base = useId();
+    // Explicit choices by index; otherwise a lone variable is open and the rest are folded.
+    const [open, setOpen] = useState<Record<number, boolean>>({});
+    const isOpen = (i: number) => open[i] ?? list.length === 1;
     return (
         <div className="stack" style={{ gap: 10 }}>
-            {list.map((v, i) => (
-                <div key={i} className="p-group">
-                    {list.length > 1 && !pctx.readOnly && (
-                        <button type="button" className="p-row-del p-group-del" title={t('panel.delete')} aria-label={`${t('panel.delete')} ${asText(v.name)}`}
-                            onClick={() => apply(d => { setAt(d, [...path, i], undefined); })}><Trash2 size={13} /></button>
-                    )}
-                    <Field id={`${base}-n${i}`} label={t('p.name')} required>
-                        <TokenInput id={`${base}-n${i}`} pctx={pctx} value={asText(v.name)} label={t('p.name')} placeholder={t('p.ph.varName')} onCommit={at(apply, [...path, i, 'name'])} />
-                    </Field>
-                    <Field id={`${base}-t${i}`} label={t('p.type')} required>
-                        <SelectInput id={`${base}-t${i}`} t={t} label={t('p.type')} readOnly={pctx.readOnly} value={asText(v.type).toLowerCase()} placeholder={t('p.ph.choose')}
-                            options={VAR_TYPES.map(x => ({ value: x, label: `p.vt.${x}` as Key }))} onChange={at(apply, [...path, i, 'type'])} />
-                    </Field>
-                    <Field id={`${base}-v${i}`} label={t('p.value')}>
-                        <AnyInput id={`${base}-v${i}`} pctx={pctx} value={v.value} label={t('p.value')} placeholder={t('p.ph.varValue')} onCommit={at(apply, [...path, i, 'value'])} />
-                    </Field>
-                </div>
-            ))}
+            {list.map((v, i) => {
+                const expanded = isOpen(i);
+                const name = asText(v.name);
+                const shown = name || t('p.newVariable');
+                return (
+                    <div key={i} className={`p-group p-var${expanded ? ' open' : ''}`}>
+                        <div className="p-var-head">
+                            <button type="button" className="p-var-toggle" aria-expanded={expanded} aria-controls={`${base}-b${i}`}
+                                title={t(expanded ? 'canvas.collapse' : 'canvas.expand', { name: shown })}
+                                onClick={() => setOpen(o => ({ ...o, [i]: !expanded }))}>
+                                {expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                                <span className={`p-var-name${name ? '' : ' empty'}`}>{shown}</span>
+                            </button>
+                            {asText(v.type) && <span className="p-var-type">{asText(v.type).toLowerCase()}</span>}
+                            {!pctx.readOnly && (
+                                <button type="button" className="p-row-del" disabled={list.length <= 1}
+                                    title={list.length <= 1 ? t('p.cannotDeleteLastVariable') : t('panel.delete')} aria-label={`${t('panel.delete')} ${shown}`}
+                                    onClick={() => { setOpen({}); apply(d => { setAt(d, [...path, i], undefined); }); }}><Trash2 size={13} /></button>
+                            )}
+                        </div>
+                        {expanded && (
+                            <div id={`${base}-b${i}`} className="p-var-body">
+                                <Field id={`${base}-n${i}`} label={t('p.name')} required>
+                                    <TokenInput id={`${base}-n${i}`} pctx={pctx} value={name} label={t('p.name')} placeholder={t('p.ph.varName')} onCommit={at(apply, [...path, i, 'name'])} />
+                                </Field>
+                                <Field id={`${base}-t${i}`} label={t('p.type')} required>
+                                    <SelectInput id={`${base}-t${i}`} t={t} label={t('p.type')} readOnly={pctx.readOnly} value={asText(v.type).toLowerCase()} placeholder={t('p.ph.choose')}
+                                        options={VAR_TYPES.map(x => ({ value: x, label: `p.vt.${x}` as Key }))} onChange={at(apply, [...path, i, 'type'])} />
+                                </Field>
+                                <Field id={`${base}-v${i}`} label={t('p.value')}>
+                                    <AnyInput id={`${base}-v${i}`} pctx={pctx} value={v.value} label={t('p.value')} placeholder={t('p.ph.varValue')} onCommit={at(apply, [...path, i, 'value'])} />
+                                </Field>
+                            </div>
+                        )}
+                    </div>
+                );
+            })}
             {!pctx.readOnly && (
-                <button type="button" className="p-link" onClick={() => apply(d => { setAt(d, [...path, list.length], { name: '', type: 'string' }); })}>
+                <button type="button" className="p-link" onClick={() => {
+                    // A new variable opens expanded; the others keep their current state.
+                    setOpen(Object.fromEntries([...list.keys()].map(i => [i, isOpen(i)]).concat([[list.length, true]])));
+                    apply(d => { setAt(d, [...path, list.length], { name: '', type: 'string' }); });
+                }}>
                     <Plus size={12} />{t('p.addVariable')}
                 </button>
             )}

@@ -277,6 +277,11 @@
             "id": "LOG-13",
             "level": "must",
             "text": "The logger stores searchable fields as blob index tags: at most 10 tags per blob, tag key 1-128 characters, tag value 0-256 characters - a longer value fails the log write (TagsTooLarge). Keep additionalProperties to the few facts that are searched, and cut free text to 256 characters, e.g. take(coalesce(<error message>, 'unknown'), 256)."
+        },
+        {
+            "id": "LOG-14",
+            "level": "must",
+            "text": "Logger Http calls run in parallel with the business flow whenever possible. Received: same runAfter as the first business action (Set_LoggingData). Delivered: runAfter the last business action (the side effect), parallel to Complete/Response, not after them. Error: parallel to the Catch settlement (Condition-Check_Recoverable_Error), both runAfter Format_Errors; Terminate waits for both. No business action ever runs after a logger or its Handle_Logger_Function_Error-* Compose. Exception: a logger that needs the output of an action (e.g. a transformed message at Delivered) runs after that action only."
         }
     ],
     "checklist": [
@@ -295,6 +300,10 @@
         {
             "id": "LOG-CL-4",
             "text": "Each logger isolated with Handle_Logger_Function_Error-*"
+        },
+        {
+            "id": "LOG-CL-5",
+            "text": "Every logger Http call is parallel to the business flow (LOG-14); no business action runs after a logger"
         }
     ],
     "next": [

@@ -18,7 +18,7 @@ integration-skills (this repo, signed tags)  --Sync-Skills.ps1-->  project repo 
 - **Project repos** get `skills/` (without `evals/`), `agents/`, `instructions/`, `prompts/`, `hooks/` and `skills-manifest.json` in `.github/`. Start one from [`templates/integration-scaffold/`](templates/integration-scaffold/README.md).
 - **Inner loop** (in the session): agent [`orchestrator`](agents/orchestrator.agent.md), prompt `build-from-lld`, decision store `docs/integrations/<ID>/decisions.md` (skill [`governance-decision-log`](skills/governance-decision-log/SKILL.md)). The agent proposes, a person approves.
 - **Hooks** ([`hooks/integration-governance.json`](hooks/integration-governance.json)): guard (preToolUse, fails closed), validate-on-write (postToolUse), completion gate (agentStop), integrity + pending decisions (sessionStart), judge output check (subagentStop), ledger. CI + CODEOWNERS remain the real enforcement.
-- **Outer loop** (CI, steps 8-9 of the roadmap - not built yet): reasoning-model judge, calibration, failure clustering, Skill Change Proposal PRs.
+- **Outer loop** (CI, steps 8-9, [`tools/learn/`](tools/learn/README.md), workflow `outer-loop.yml`): calibrated reasoning-model judge, failure clustering, draft Skill Change Proposal PRs. Tooling and tests are built; the judge runner and the human-labelled calibration set are not, so no judge score counts yet.
 
 ## Layout
 
@@ -29,17 +29,17 @@ integration-skills (this repo, signed tags)  --Sync-Skills.ps1-->  project repo 
 | `instructions/` | `*.instructions.md` with `applyTo` (workflows, settings, Bicep, maps, APIM policies, Functions) |
 | `prompts/` | build-from-lld, readiness-check, judge-build, review-workflow, reconcile |
 | `hooks/` | hook config + `scripts/*.ps1` |
-| `evals/` | golden cases (`golden/<ID>/`, `_template/`), judges, `baseline.json`, `results/` (git-ignored) |
+| `evals/` | golden cases (`golden/<ID>/`, `_template/`), `judges/calibration/`, `regressions/`, `baseline.json`, `results/` (git-ignored) |
 | `learning/` | `proposals/`, `failure-clusters/`, `promoted-decisions/` |
 | `tools/` | `build/` (index, manifest), `eval/`, `governance/` (lint, security, SKILL.md render), `reconcile/`, `sync/`, `learn/` |
-| `tests/` | `validator/` fixtures, `hooks/` suite |
+| `tests/` | `validator/` fixtures, `hooks/` suite, `learn/` suite (outer-loop tools) |
 | `templates/` | `decision-entry.md`, `integration-scaffold/`, `consumer/` |
 | `docs/governance/` | assessment, centralization, release and rollback, audit log, [3.0.0 migration](docs/governance/MIGRATION-3.0.0.md) |
 
 ## Changing a skill
 
 1. Branch `proposal/<slug>`, edit `skills/<name>/assets/rules.json` (or a hand-written reference / script), add an eval case that reproduces the problem.
-2. Run `tools/governance/ConvertTo-SkillMd.ps1`, `tools/build/New-SkillsCatalogIndex.ps1`, `tools/build/New-SkillsManifest.ps1`, then `tools/governance/Test-SkillsLint.ps1`, `Test-SkillsSecurity.ps1` (+ `-SelfTest`), `tests/hooks/Test-Hooks.ps1`, `tools/eval/Invoke-SkillsEval.ps1`.
+2. Run `tools/governance/ConvertTo-SkillMd.ps1`, `tools/build/New-SkillsCatalogIndex.ps1`, `tools/build/New-SkillsManifest.ps1`, then `tools/governance/Test-SkillsLint.ps1`, `Test-SkillsSecurity.ps1` (+ `-SelfTest`), `tests/hooks/Test-Hooks.ps1`, `tests/learn/Test-OuterLoop.ps1`, `tools/eval/Invoke-SkillsEval.ps1`.
 3. PR with the Skill Change Proposal template; a skill owner approves; signed tag `vX.Y.Z`; projects re-sync.
 
 ## Skills (59)

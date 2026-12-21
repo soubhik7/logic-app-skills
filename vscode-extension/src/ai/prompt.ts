@@ -51,15 +51,41 @@ export interface CallUsage {
  * configured sensitive terms that are still in it are replaced. Both halves share one numbering and
  * the stable half never depends on the dynamic one, so the cacheable prefix stays byte-identical.
  */
-export function guardPrompt(p: PromptInput, privacy: PrivacyOptions = {}): { prompt: PromptInput; counts: Record<string, number>; total: number } {
+export function guardPrompt(p: PromptInput, privacy: PrivacyOptions = {}, known: readonly KnownValue[] = []): { prompt: PromptInput; counts: Record<string, number>; total: number } {
     const vault = new PlaceholderVault();
+    const one = (t: string) => {
+        const r = guardText(t, privacy, vault);
+        const w = tripwire(r.text, known);
+        if (w.n) { r.counts.KNOWN = (r.counts.KNOWN ?? 0) + w.n; }
+        return { text: w.text, counts: r.counts, total: r.total + w.n };
+    };
     if (!isPrompt(p)) {
-        const r = guardText(p, privacy, vault);
+        const r = one(p);
         return { prompt: r.text, counts: r.counts, total: r.total };
     }
-    const s = guardText(p.stable, privacy, vault);
-    const d = guardText(p.dynamic, privacy, vault);
+    const s = one(p.stable);
+    const d = one(p.dynamic);
     const counts: Record<string, number> = { ...s.counts };
     for (const [k, v] of Object.entries(d.counts)) { counts[k] = (counts[k] ?? 0) + v; }
     return { prompt: { stable: s.text, dynamic: d.text }, counts, total: s.total + d.total };
+}
+
+/** A value the session already protected, and its placeholder (PlaceholderVault.knownValues). */
+export interface KnownValue { value: string; placeholder: string }
+
+const escapeRx = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * Tripwire: a value the session already protected somewhere (a name found in a table, an e-mail in the
+ * LLD) that turns up unprotected anywhere in a prompt — typed feedback, a pasted answer, a restored name
+ * — gets the same placeholder. Exact values only, so governed skill text is never touched.
+ */
+export function tripwire(text: string, known: readonly KnownValue[]): { text: string; n: number } {
+    let n = 0;
+    for (const k of known) {
+        const body = k.value.split(/\s+/).map(escapeRx).join('\\s+');
+        const rx = new RegExp(`(?<![\\p{L}\\p{N}_@.-])${body}(?![\\p{L}\\p{N}_@-])`, 'giu');
+        text = text.replace(rx, () => { n++; return k.placeholder; });
+    }
+    return { text, n };
 }

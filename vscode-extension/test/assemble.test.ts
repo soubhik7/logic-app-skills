@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import * as assert from 'node:assert/strict';
 import { lib } from './helpers';
 import {
-    assemblyPlan, assemble, applyInvariants, checkAgainstEntry, entryForNode, missingReferences, unsupportedLiterals,
+    assemblyPlan, assemble, applyInvariants, checkAgainstEntry, entryForNode, missingReferences, outOfOrderReferences, unsupportedLiterals,
     slotEntryForPrompt, leafPaths, type AssemblyPlan,
 } from '../src/builder/assemble';
 import { catalogIssues } from '../src/builder/catalogCheck';
@@ -22,7 +22,7 @@ test('assemblyPlan: common entries are assemblable, the rest say why', () => {
     const buildable = l.entriesOfKind('trigger', 'action', 'connectorOperation');
     const ok = buildable.filter(e => typeof assemblyPlan(l, e.id) === 'object');
     // The share depends on the catalog version; the entries below are the ones builds use most.
-    assert.ok(ok.length >= 10, `only ${ok.length} of ${buildable.length} assemblable`);
+    assert.ok(ok.length >= 60, `only ${ok.length} of ${buildable.length} assemblable`);
     for (const id of ['trigger.recurrence', 'action.initializeVariable', 'action.response', 'op.serviceBus.sendMessage', 'op.serviceBus.completeQueueMessageV2']) { plan(id); }
     const why = assemblyPlan(l, 'connection.serviceBus');
     assert.equal(typeof why, 'string');
@@ -147,6 +147,16 @@ test('checkAgainstEntry / entryForNode: identity, allowed values and copied samp
     assert.ok(f.some(x => x.rule === 'CAT-SAMPLE'));
 });
 
+test('checkAgainstEntry: a pattern\'s contract values (Common Logger) are not flagged as reference-project samples', () => {
+    const l = lib();
+    const e = l.getEntry('pattern.logging.commonLogger');
+    assert.ok(e, 'pattern.logging.commonLogger is in the catalog');
+    const cv = l.codeViewObject(e.id)!.value as Record<string, any>;
+    const shape = JSON.parse(JSON.stringify(Object.values(cv)[0]));
+    delete shape.runAfter;
+    assert.deepEqual(checkAgainstEntry(l, e.id, shape).filter(x => x.rule === 'CAT-SAMPLE'), []);
+});
+
 test('missingReferences: unknown actions and variables, placeholders and existing names ignored', () => {
     const def: any = {
         triggers: { manual: { type: 'Request', kind: 'Http' } },
@@ -162,6 +172,32 @@ test('missingReferences: unknown actions and variables, placeholders and existin
     assert.ok(issues.some(i => i.severity === 'error' && i.rule === 'REF-ACTION'));
 });
 
+test('outOfOrderReferences: reads of later or parallel actions are reported, upstream and enclosing ones are not', () => {
+    const def: any = {
+        triggers: { manual: { type: 'Request', kind: 'Http' } },
+        actions: {
+            Get: { type: 'Http', inputs: { method: 'GET', uri: "@appsetting('U')" } },
+            Early: { type: 'Compose', inputs: "@body('Late')", runAfter: { Get: ['SUCCEEDED'] } },
+            Side: { type: 'Compose', inputs: "@body('Get')", runAfter: { Get: ['SUCCEEDED'] } },
+            Late: { type: 'Compose', inputs: "@{body('Get')} @{triggerBody()}", runAfter: { Early: ['SUCCEEDED'] } },
+            Peer: { type: 'Compose', inputs: "@outputs('Side')", runAfter: { Get: ['SUCCEEDED'] } },
+            Try: {
+                type: 'Scope', runAfter: { Late: ['SUCCEEDED'] },
+                actions: {
+                    Loop: { type: 'Foreach', foreach: "@body('Get')", actions: { Each: { type: 'Compose', inputs: "@{items('Loop')} @{body('Late')} @{body('Try')}" } } },
+                },
+            },
+            Catch: { type: 'Scope', runAfter: { Try: ['FAILED'] }, actions: { Log: { type: 'Compose', inputs: "@{result('Try')} @{body('Each')}" } } },
+            Wait: { type: 'Until', expression: "@equals(body('Poll'), 'done')", limit: { count: 5, timeout: 'PT1H' }, runAfter: { Catch: ['SUCCEEDED'] }, actions: { Poll: { type: 'Compose', inputs: 'x' } } },
+        },
+    };
+    const r = outOfOrderReferences(def).map(x => `${x.from}>${x.name}`).sort();
+    // Early reads Late (downstream); Peer reads Side (parallel branch). Each inside Try reads its own Scope: enclosing, fine.
+    assert.deepEqual(r, ['Early>Late', 'Peer>Side']);
+    const issues = catalogIssues(undefined, { definition: def, kind: 'Stateful' }).filter(i => i.rule === 'REF-ORDER');
+    assert.deepEqual(issues.map(i => [i.severity, i.target]).sort(), [['warning', 'Early'], ['warning', 'Peer']]);
+});
+
 test('unsupportedLiterals: names and endpoints no source has are reported', () => {
     const def: any = { type: 'ServiceProvider', inputs: { parameters: { queueName: 'orders-in', topicName: 'partner-topic', uri: 'https://api.example.org/v1/orders' } } };
     const corpus = 'the orders are read from queue orders-in and sent on.';
@@ -171,4 +207,19 @@ test('unsupportedLiterals: names and endpoints no source has are reported', () =
 
 test('leafPaths: arrays of objects use []', () => {
     assert.deepEqual(leafPaths({ a: { b: [{ c: 1 }, { d: 2 }] }, e: [1, 2] }).map(l => l.path), ['a.b[].c', 'a.b[].d', 'e']);
+});
+
+test('assemblyPlan: derived ServiceProvider shape, defaulted parameter paths and multi-shape scope (A-1)', () => {
+    const l = lib();
+    // Entries that used to be rejected (no path / unexplained leaves / extra shapes) are now assemblable.
+    for (const id of ['op.sql.insertRow', 'op.azureBlob.deleteBlob', 'trigger.sftp.fileAdded', 'trigger.serviceBus.queueSession', 'action.http.childWorkflow', 'op.visualstudioteamservices.getWorkItemDetails', 'action.function', 'action.flatFileDecoding']) { plan(id); }
+    // Identity is built from the entry, never from the model.
+    const p = plan('op.sql.insertRow');
+    const r = assemble(p, { parameters: { tableName: 'dbo.Orders', setColumns: { Id: "@triggerBody()?['id']" } } });
+    const d = r.definition as any;
+    assert.equal(d.type, 'ServiceProvider');
+    assert.equal(d.inputs.serviceProviderConfiguration.operationId, 'insertRow');
+    assert.equal(d.inputs.parameters.tableName, 'dbo.Orders');
+    // Entries with no recorded parameters stay free-form (nothing is invented).
+    assert.equal(typeof assemblyPlan(l, 'op.sql.getRows'), 'string');
 });

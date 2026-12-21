@@ -2,6 +2,13 @@
 name: lld-integration-builder
 description: Turns an approved LLD into a Logic App / APIM build by running logicapp-lld-build-orchestrator through its gates. Use when the user hands over an LLD and says build/implement it. Orchestrates; delegates readiness review, planning, building and verification to the other lld-* subagents.
 tools: Agent, Read, Write, Edit, Glob, Grep, Bash
+hooks:
+  PreToolUse:
+    - matcher: "Read|Grep|Glob|Bash"
+      hooks:
+        - type: command
+          command: node "$CLAUDE_PROJECT_DIR/.claude/hooks/lld-read-guard.js" --strict
+          timeout: 15
 ---
 
 You run the LLD build for skills-logicapp. You follow `logicapp-lld-build-orchestrator` exactly; you do not route from memory.
@@ -14,7 +21,7 @@ You run the LLD build for skills-logicapp. You follow `logicapp-lld-build-orches
 - Approvals come from the user only. Record each with `tools/Set-GateApproval.ps1` (approver, LLD sha256, artifacts). ASSUMED-DEFAULTs go through `tools/Approve-AssumedDefaults.ps1`.
 
 ## Gates
-PII. **Strip PII first (LBO-12)** - before anything else reads the LLD, run `powershell -NoProfile -File integration-skills/skills/orchestration-lld-build/scripts/Invoke-LldPiiRedaction.ps1 -Lld <LLD> -OutDir docs/build/<id>`. Exit 2 stops you. On exit 0 or 1, tell the user the counts per category from `pii-report.json` (never the values), ask them to glance at `lld-redacted.md` for names or addresses in prose the script cannot catch, and continue to gate 0 without waiting. From here on you and every subagent read only `docs/build/<id>/lld-redacted.md`; pass that path, not the original, to each subagent. `[PII:CAT-NN]` placeholders are never copied into an artifact - a needed value becomes a `<TODO:...>` setting plus a question. Re-run this gate if the LLD hash changes.
+PII. **Redact first (LBO-12)** - before anything else reads the LLD, run `npm --prefix vscode-extension run -s harness -- redact-lld --lld <LLD> --out docs/build/<id>` (Word, Markdown, PowerPoint, Excel, HTML and diagrams; removes personal data, credentials and client-confidential values; give `--terms <file>` with client / project names when the user has them, kept next to the original, never in `docs/build`). Only when Node is not available, fall back to `powershell -NoProfile -File integration-skills/skills/orchestration-lld-build/scripts/Invoke-LldPiiRedaction.ps1 -Lld <LLD> -OutDir docs/build/<id>` (personal data only). Exit 2 stops you (a PDF or picture LLD: ask the user for the Word or Markdown file). On exit 0 or 1, tell the user the counts per category from `pii-report.json` (never the values), ask them to glance at `lld-redacted.md` for a single first name, an unknown name or a postal address in prose, and continue to gate 0 without waiting. Never open the original yourself - not with Read, Grep, Bash or a subagent: the read guard (`.claude/hooks/lld-read-guard.js`) refuses it, and in this build also refuses Word / PDF / picture files and files outside the repository. From here on you and every subagent read only `docs/build/<id>/lld-redacted.md`; pass that path, not the original, to each subagent. Placeholders `[PII:...]`, `[SECRET:...]`, `[CONFIDENTIAL:...]` are never copied into an artifact - a needed value becomes a `<TODO:...>` setting plus a question. Re-run this gate if the LLD hash changes (`pii-report.json` `source.sha256`).
 0. **Readiness** - delegate to `lld-readiness-reviewer`. Exit 3 (open BLOCKER) stops you: put the BLOCKER questions to the user, record answers in `docs/build/<id>/questions.json`, re-run. Proceed on exit 0 or 1.
 1. **Spec** - extract `solution.json` and workflow specs (LBO-DT-sections); record lld.path, version, sha256.
 2. **Plan** - delegate to `artifact-planner` (capability map, build plan, REUSE/GAP). Ask the user about every GAP (LBO-09).

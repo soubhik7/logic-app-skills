@@ -1,0 +1,5 @@
+# The original LLD (Word / PDF / pictures) holds personal and client data: it stays on the machine of the
+# person who received it and is never committed. The redacted copy (../lld-redacted.md) is what the repo keeps.
+*
+!.gitignore
+!.gitkeep

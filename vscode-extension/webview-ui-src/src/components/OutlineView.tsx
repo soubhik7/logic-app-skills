@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { Zap, Play, RefreshCw, HelpCircle, Check, Workflow as WfIcon, Layers, Puzzle, Paperclip, GitBranch, AlertTriangle, X, ListChecks, FileDiff } from 'lucide-react';
+import { Zap, Play, RefreshCw, HelpCircle, Check, Workflow as WfIcon, Layers, Puzzle, Paperclip, GitBranch, AlertTriangle, X, ListChecks, FileDiff, Square, Sparkles } from 'lucide-react';
+import { suggestQuestionValue } from '@shared/fixAll';
 import type { SessionView, OpenQuestion, OutlineWorkflow, Analysis } from '@shared/types';
 import { act } from '../api';
 import { cx } from '../util';
 import { useT } from '../i18n';
-import { ResumeBuild, AutoRunCard, unsavedWorkflows, LldChangeBanner, CatalogDriftBanner } from './common';
+import { ResumeBuild, AutoRunCard, unsavedWorkflows, LldChangeBanner, CatalogDriftBanner, Collapsible, InfoTip } from './common';
 
 /** "Reviewed": the engineer checked a changed item against the new documents. */
 function ReviewedButton({ wf, step, busy }: { wf: string; step?: string; busy: boolean }) {
@@ -21,9 +22,7 @@ function FactsCard({ a, wf }: { a: Analysis; wf: OutlineWorkflow }) {
     const verified = facts.filter(f => f.verified).length;
     const shown = all ? facts : facts.slice(0, 8);
     return (
-        <div className="card">
-            <div className="card-title"><ListChecks size={17} />{t('facts.title')} <span className="count">{t('facts.count', { v: verified, n: facts.length })}</span></div>
-            <div className="card-sub">{t('facts.sub')}</div>
+        <Collapsible id="outline.facts" card sub={t('facts.sub')} title={<span className="card-title"><ListChecks size={17} />{t('facts.title')} <span className="count">{t('facts.count', { v: verified, n: facts.length })}</span></span>}>
             <div className="stack" style={{ gap: 4 }}>
                 {shown.map(f => (
                     <div key={f.id} className="row wrap small" style={{ gap: 6 }} title={f.quote ? `“${f.quote}”` : undefined}>
@@ -38,7 +37,7 @@ function FactsCard({ a, wf }: { a: Analysis; wf: OutlineWorkflow }) {
                 ))}
             </div>
             {facts.length > 8 && <button className="btn sm ghost" style={{ marginTop: 6 }} onClick={() => setAll(!all)}>{all ? t('facts.showLess') : t('facts.showAll', { n: facts.length })}</button>}
-        </div>
+        </Collapsible>
     );
 }
 
@@ -49,11 +48,33 @@ function CoverageNote({ a }: { a: Analysis }) {
     if (!c || !c.total) { return null; }
     if (!c.uncovered.length) { return <div className="small" style={{ marginTop: 6, color: 'var(--ok)' }}><Check size={12} style={{ verticalAlign: '-2px' }} /> {t('coverage.full', { n: c.total })}</div>; }
     return (
-        <div className="banner warn small" style={{ marginTop: 8 }} title={t('coverage.title')}>
-            <AlertTriangle size={15} />
-            <div style={{ flex: 1, minWidth: 0 }}>
-                <div>{t('coverage.partial', { c: c.covered, n: c.total })}</div>
-                <div className="muted" dir="auto">{c.uncovered.slice(0, 6).map(u => u.path).join(' · ')}{c.uncovered.length > 6 ? ` · ${t('lld.more', { n: c.uncovered.length - 6 })}` : ''}</div>
+        <div className="privacy-note warn-text" style={{ marginTop: 6 }} title={`${t('coverage.title')}\n\n${c.uncovered.map(u => u.path).join('\n')}`}>
+            <AlertTriangle size={13} style={{ color: 'var(--warn)' }} />{t('coverage.partialShort', { c: c.covered, n: c.total })}
+        </div>
+    );
+}
+
+/** Shown while the LLD is being (re-)analyzed: same look as the setup page's analysis bar, plus placeholder lines. */
+function AnalyzingCard({ s }: { s: SessionView }) {
+    const t = useT();
+    return (
+        <div className="card elevated analyzing-card" style={{ marginBottom: 16 }}>
+            <div className="analysis-progress-track">
+                <div className="analysis-progress-bar" />
+            </div>
+            <div className="row" style={{ gap: 10, alignItems: 'center' }}>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                    <div className="strong">{t('busy.analyze')}</div>
+                    <div className="small muted ellipsis" dir="auto">{s.busy?.text ?? t('setup.analyzingDesc')}</div>
+                </div>
+                <div className="pulse-indicator" title={t('busy.analyze')}>
+                    <span className="pulse-dot" />
+                    <Sparkles size={16} className="sparkle-pulse" />
+                </div>
+                <button className="btn" onClick={() => void act('cancel')}><Square size={13} />{t('common.stop')}</button>
+            </div>
+            <div style={{ marginTop: 12 }}>
+                <div className="sk" style={{ width: '70%' }} /><div className="sk" style={{ width: '90%' }} /><div className="sk" style={{ width: '55%' }} />
             </div>
         </div>
     );
@@ -62,6 +83,7 @@ function CoverageNote({ a }: { a: Analysis }) {
 function Question({ q }: { q: OpenQuestion }) {
     const t = useT();
     const [val, setVal] = useState(q.answer ?? '');
+    const suggestion = suggestQuestionValue(q.question, q.proposedDefault);
     const dirty = val.trim() !== (q.answer ?? '');
     const component = q.kind === 'component';
     const save = () => void act('answerQuestion', { id: q.id, answer: val });
@@ -70,8 +92,7 @@ function Question({ q }: { q: OpenQuestion }) {
             <div className="row" style={{ alignItems: 'flex-start' }}>
                 <span className={cx('pill', `sev-${q.severity}`)}>{q.severity}</span>
                 <div style={{ flex: 1 }}>
-                    <div><span className="mono muted small">{q.id}</span> {component && q.component && <b>{q.component}: </b>}{q.question}</div>
-                    {(q.lldRef || q.proposedDefault) && <div className="small muted" style={{ marginTop: 2 }}>{q.lldRef && <>{component || q.kind === 'workflow' ? q.lldRef : <>LLD {q.lldRef}</>}</>}{q.lldRef && q.proposedDefault && ' · '}{q.proposedDefault && <>{t('q.proposedDefault')}: <i>{q.proposedDefault}</i></>}</div>}
+                    <div title={[q.id, q.lldRef && (component || q.kind === 'workflow' ? q.lldRef : `LLD ${q.lldRef}`), q.proposedDefault && `${t('q.proposedDefault')}: ${q.proposedDefault}`].filter(Boolean).join('\n')}>{component && q.component && <b>{q.component}: </b>}{q.question}</div>
                     {q.sampleName && <div className="small" style={{ marginTop: 4, color: 'var(--ok)' }}><Paperclip size={12} /> {t('q.sample', { n: q.sampleName })}</div>}
                 </div>
                 {(q.answer || q.sampleName) && !dirty && <Check size={15} style={{ color: 'var(--ok)' }} />}
@@ -87,9 +108,9 @@ function Question({ q }: { q: OpenQuestion }) {
                 </div>
             ) : (
                 <div className="row" style={{ marginTop: 8 }}>
-                    <input className="input" placeholder={q.proposedDefault ? t('q.answerDefaultPh', { d: q.proposedDefault }) : t('q.answerPh')} dir="auto" value={val} onChange={e => setVal(e.target.value)}
+                    <input className="input" placeholder={suggestion ? t('q.answerDefaultPh', { d: suggestion }) : t('q.answerPh')} dir="auto" value={val} onChange={e => setVal(e.target.value)}
                         onKeyDown={e => { if (e.key === 'Enter' && dirty) { save(); } }} />
-                    {q.proposedDefault && !val && <button className="btn sm" onClick={() => setVal(q.proposedDefault ?? '')}>{t('q.useDefault')}</button>}
+                    {suggestion && !val && <button className="btn sm" onClick={() => setVal(suggestion)}>{t('q.useDefault')}</button>}
                     <button className="btn sm" disabled={!dirty} onClick={save}>{t('common.save')}</button>
                 </div>
             )}
@@ -103,9 +124,8 @@ function PlanCard({ a }: { a: Analysis }) {
     const plan = a.workflowPlan;
     if (!plan) { return null; }
     return (
-        <div className="card" style={{ marginBottom: 18 }}>
-            <div className="card-title"><GitBranch size={17} />{t('outline.planTitle')} <span className="count">{t('outline.planCount', { n: plan.count })}</span></div>
-            <div className="small" style={{ whiteSpace: 'pre-wrap', marginTop: 6 }} dir="auto">{plan.reasoning}</div>
+        <Collapsible id="outline.plan" card className="mb18" defaultOpen={false} title={<span className="card-title"><GitBranch size={17} />{t('outline.planTitle')} <span className="count">{t('outline.planCount', { n: plan.count })}</span></span>}>
+            <div className="small clamp-3" style={{ marginTop: 6 }} dir="auto" title={plan.reasoning}>{plan.reasoning}</div>
             <div className="row wrap" style={{ marginTop: 8, gap: 6 }}>
                 {a.workflows.map((w, i) => (
                     <button key={w.name + i} className="pill mono" style={{ cursor: 'pointer' }} title={w.evidence} onClick={() => void act('selectWorkflow', { index: i })}>
@@ -113,8 +133,8 @@ function PlanCard({ a }: { a: Analysis }) {
                     </button>
                 ))}
             </div>
-            {plan.sources.length > 0 && <div className="small muted" style={{ marginTop: 6 }}>{plan.sources.join(' · ')}</div>}
-        </div>
+            {plan.sources.length > 0 && <div className="small muted ellipsis" style={{ marginTop: 6 }} title={plan.sources.join(' · ')}>{plan.sources.join(' · ')}</div>}
+        </Collapsible>
     );
 }
 
@@ -126,27 +146,25 @@ function ComponentsCard({ a }: { a: Analysis }) {
     const known = comps.filter(c => c.known);
     if (!asks.length && !known.length) { return null; }
     return (
-        <div className="card" style={{ marginBottom: 18 }}>
-            <div className="card-title"><Puzzle size={17} />{t('outline.compTitle')} {asks.length > 0 && <span className="count">{asks.length}</span>}</div>
-            {asks.length > 0 && <div className="card-sub">{t('outline.compSub')}</div>}
+        <Collapsible id="outline.components" card className="mb18" sub={asks.length > 0 ? t('outline.compSub') : undefined} title={<span className="card-title"><Puzzle size={17} />{t('outline.compTitle')} {asks.length > 0 && <span className="count">{asks.length}</span>}</span>}>
             {asks.map(q => {
                 const c = comps.find(x => x.questionId === q.id);
                 return (
                     <div key={q.id}>
-                        {c && (c.role || c.usedBy.length > 0 || c.how) && <div className="small muted" style={{ marginTop: 10 }}>{[c.role, c.how, c.usedBy.length ? t('outline.compUsedBy', { w: c.usedBy.join(', ') }) : ''].filter(Boolean).join(' · ')}</div>}
+                        {c && (c.role || c.usedBy.length > 0 || c.how) && <div className="small muted clamp-2" style={{ marginTop: 10 }} title={[c.role, c.how, c.usedBy.length ? t('outline.compUsedBy', { w: c.usedBy.join(', ') }) : ''].filter(Boolean).join(' · ')}>{[c.role, c.how, c.usedBy.length ? t('outline.compUsedBy', { w: c.usedBy.join(', ') }) : ''].filter(Boolean).join(' · ')}</div>}
                         <Question q={q} />
                     </div>
                 );
             })}
             {known.length > 0 && (
                 <div style={{ marginTop: asks.length ? 12 : 4 }}>
-                    <div className="small muted">{t('outline.compKnown')}</div>
+                    <div className="small muted ellipsis" title={t('outline.compKnown')}>{t('outline.compKnown')}</div>
                     <div className="row wrap" style={{ gap: 5, marginTop: 6 }}>
                         {known.map(c => <span key={c.name} className="pill" title={[c.role, c.usedBy.length ? t('outline.compUsedBy', { w: c.usedBy.join(', ') }) : ''].filter(Boolean).join(' · ')}><Check size={11} style={{ color: 'var(--ok)' }} />{c.name} <span className="mono muted">{c.knownAs}</span></span>)}
                     </div>
                 </div>
             )}
-        </div>
+        </Collapsible>
     );
 }
 
@@ -177,7 +195,7 @@ function Timeline({ wf, busy }: { wf: OutlineWorkflow; busy: boolean }) {
                         <div className="row wrap" style={{ marginTop: 6, gap: 5 }}>
                             {st.candidates.map(c => <span key={c} className="pill mono">{c}</span>)}
                             {st.candidates.length === 0 && <span className="pill warn" title={t('outline.gapTitle')}>{t('outline.gap')}</span>}
-                            {st.notes && <span className="small muted">{st.notes}</span>}
+                            {st.notes && <InfoTip text={st.notes} />}
                         </div>
                     )}
                 </div>
@@ -217,27 +235,27 @@ export function OutlineView({ s }: { s: SessionView }) {
             <LldChangeBanner s={s} />
             <CatalogDriftBanner s={s} />
             <div className="row" style={{ alignItems: 'flex-start', marginBottom: 16, gap: 16 }}>
-                <div style={{ flex: 1 }}>
-                    <h2 style={{ margin: '0 0 6px', fontSize: '1.35em' }}>{t('outline.title')}</h2>
-                    <div className="muted">{a.summary}</div>
-                    <CoverageNote a={a} />
-                    <div className="row wrap" style={{ marginTop: 8, gap: 6 }}>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                    <div className="page-head" style={{ marginBottom: 6 }}>
+                        <h2>{t('outline.title')}</h2>
                         {forced ? (
                             <span className="pill accent" title={t('outline.profileForced')}>{profileLabel(forced)} · {t('outline.profileForcedShort')}</span>
                         ) : profiles.length > 0 ? (
-                            profiles.map(([p, n]) => <span key={p} className="pill accent">{profileLabel(p)}{profiles.length > 1 || a.workflows.length > 1 ? ` ×${n}` : ''}</span>)
+                            profiles.map(([p, n]) => <span key={p} className="pill accent" title={profiles.length <= 1 ? a.profileReason : undefined}>{profileLabel(p)}{profiles.length > 1 || a.workflows.length > 1 ? ` ×${n}` : ''}</span>)
                         ) : a.profile && <span className="pill accent" title={a.profileReason}>{profileLabel(a.profile)}</span>}
-                        {!forced && profiles.length <= 1 && a.profileReason && <span className="small muted">{a.profileReason}</span>}
                     </div>
+                    <div className="muted clamp-3" title={a.summary}>{a.summary}</div>
+                    <CoverageNote a={a} />
                 </div>
-                <div className="stack" style={{ alignItems: 'flex-end', gap: 4 }}>
-                    {/* fresh: always ask the model again — a cached answer would return the same outline. */}
-                    <button className={answered ? 'btn primary' : 'btn'} disabled={analyzing || running || !!s.busy || !s.skills.ok || !s.ai.ready} title={!s.ai.ready ? s.ai.reason : undefined}
+                {/* fresh: always ask the model again — a cached answer would return the same outline. */}
+                <div className="row" style={{ gap: 6 }}>
+                    <button className={answered ? 'btn primary' : 'btn'} disabled={analyzing || running || !!s.busy || !s.skills.ok || !s.ai.ready}
+                        title={!s.ai.ready ? s.ai.reason : answered > 0 && !analyzing ? t('outline.reanalyzeHint', { n: answered }) : undefined}
                         onClick={() => void act('analyze', { fresh: true })}><RefreshCw size={14} className={analyzing ? 'spark' : undefined} />{analyzing ? t('outline.analyzing') : t('outline.reanalyze')}</button>
                     {analyzing && <button className="btn ghost sm" onClick={() => void act('cancel')}>{t('common.cancel')}</button>}
-                    {answered > 0 && !analyzing && <div className="small muted">{t('outline.reanalyzeHint', { n: answered })}</div>}
                 </div>
             </div>
+            {analyzing && <AnalyzingCard s={s} />}
             {/* A failed Re-analyze keeps the old outline: say why, here, instead of failing silently. */}
             {s.lastError && !analyzing && (
                 <div className="banner err small" style={{ marginBottom: 16 }}>
@@ -251,9 +269,7 @@ export function OutlineView({ s }: { s: SessionView }) {
             <ComponentsCard a={a} />
 
             <div className="grid-2">
-                <div className="card">
-                    <div className="card-title"><WfIcon size={17} />{t('outline.workflows')}</div>
-                    <div className="card-sub">{t('outline.workflowsSub')}</div>
+                <Collapsible id="outline.workflows" card sub={t('outline.workflowsSub')} title={<span className="card-title"><WfIcon size={17} />{t('outline.workflows')}</span>}>
                     {a.workflows.length > 1 && (
                         <div className="wf-tabs">
                             {a.workflows.map((w, i) => (
@@ -266,13 +282,11 @@ export function OutlineView({ s }: { s: SessionView }) {
                     <div style={{ marginBottom: 12 }}>
                         <div className="row wrap" style={{ gap: 6 }}>
                             <span className="strong mono">{wf.name}</span>
-                            {wfProfile && <span className="pill accent" title={forced ? t('outline.profileForced') : wf.profileReason}>{profileLabel(wfProfile)}</span>}
+                            {wfProfile && <span className="pill accent" title={forced ? t('outline.profileForced') : [wf.profileReason && t('outline.profileWhy', { why: wf.profileReason }), wf.skeletonId].filter(Boolean).join('\n')}>{profileLabel(wfProfile)}</span>}
                             {wf.origin && <span className={cx('pill', wf.origin === 'implied' && 'warn')}>{wf.origin === 'implied' ? t('outline.originImplied') : t('outline.originNamed')}</span>}
                             {wf.savedPath && <span className="pill ok mono" title={wf.savedPath}><Check size={11} />{t('outline.saved')}</span>}
+                            <InfoTip text={[wf.title, wf.summary, wf.evidence].filter(Boolean).join('\n\n')} />
                         </div>
-                        {(wf.title || wf.summary) && <div className="small muted">{wf.title}{wf.title && wf.summary ? ' — ' : ''}{wf.summary}</div>}
-                        {!forced && wf.profileReason && <div className="small muted" style={{ marginTop: 2 }}>{t('outline.profileWhy', { why: wf.profileReason })}{wf.skeletonId ? <> · <span className="mono">{wf.skeletonId}</span></> : null}</div>}
-                        {wf.evidence && <div className="small muted" style={{ marginTop: 2 }}><i>{wf.evidence}</i></div>}
                         {wf.stale && (
                             <div className="banner warn small" style={{ marginTop: 8 }}>
                                 <FileDiff size={15} />
@@ -282,32 +296,32 @@ export function OutlineView({ s }: { s: SessionView }) {
                         )}
                     </div>
                     <Timeline wf={wf} busy={!!s.busy || running} />
-                </div>
+                </Collapsible>
 
                 <div className="stack">
-                    <div className="card">
-                        <div className="card-title"><HelpCircle size={17} />{t('outline.questions')} <span className="count">{otherQuestions.length}</span></div>
-                        <div className="card-sub">{t('outline.questionsSub')}</div>
+                    <Collapsible id="outline.questions" card sub={t('outline.questionsSub')} title={<span className="card-title"><HelpCircle size={17} />{t('outline.questions')} <span className="count">{otherQuestions.length}</span></span>}>
                         {otherQuestions.length === 0 ? <div className="small muted">{t('outline.noQuestions')}</div>
                             : otherQuestions.map(q => <Question key={q.id} q={q} />)}
-                    </div>
+                    </Collapsible>
                     <FactsCard a={a} wf={wf} />
                     {(a.appSettings.length > 0 || a.connections.length > 0) && (
-                        <div className="card">
-                            <div className="card-title">{t('outline.implied')}</div>
-                            <div className="row wrap" style={{ gap: 5, marginTop: 8 }}>
+                        <Collapsible id="outline.implied" card defaultOpen={false} title={<span className="card-title">{t('outline.implied')}</span>}>
+                            <div className="row wrap" style={{ gap: 5 }}>
                                 {a.connections.map(c => <span key={c} className="pill mono accent">{c}</span>)}
                                 {a.appSettings.map(c => <span key={c} className="pill mono">{c}</span>)}
                             </div>
-                        </div>
+                        </Collapsible>
                     )}
                 </div>
             </div>
 
-            <div className="card elevated" style={{ marginTop: 18, display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
-                <div style={{ flex: 1, minWidth: 240 }}>
-                    <div className="strong">{autoMode ? t('outline.autoTitle', { n: autoCount }) : t('outline.buildTitle', { wf: wf.name })}</div>
-                    <div className="small muted">{blockers ? t('outline.blockers', { n: blockers }) : autoMode ? t('outline.autoDesc') : t('outline.count', { n: wf.steps.length })}</div>
+            <div className="card elevated action-bar">
+                <div className="action-bar-text">
+                    <div className="row" style={{ gap: 6 }}>
+                        <span className="strong">{autoMode ? t('outline.autoTitle', { n: autoCount }) : t('outline.buildTitle', { wf: wf.name })}</span>
+                        {autoMode && <InfoTip text={t('outline.autoDesc')} />}
+                    </div>
+                    <div className={cx('small ellipsis', blockers ? 'warn-text' : 'muted')} title={blockers ? t('outline.blockers', { n: blockers }) : t('outline.count', { n: wf.steps.length })}>{blockers ? t('outline.blockersShort', { n: blockers }) : t('outline.countShort', { n: wf.steps.length })}</div>
                 </div>
                 {s.canResumeBuild && !autoMode && <button className="btn primary lg" disabled={running} onClick={() => void act('backToBuild')}>{t('nav.resume')}</button>}
                 {autoMode ? (

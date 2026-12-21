@@ -27,6 +27,17 @@ export interface WorkflowDoc {
 export const ROOT = '$root';
 export const RUN_AFTER_STATUSES = ['SUCCEEDED', 'FAILED', 'SKIPPED', 'TIMEDOUT'];
 const TERMINAL_TYPES = new Set(['response', 'terminate']);
+
+/**
+ * A common-logger Http call (pattern.logging.commonLogger). It is a side branch (LOG-14): it runs in
+ * parallel with the business flow, so it is never the tail a business step chains after and never an
+ * open parallel branch a later step has to join.
+ */
+export function isLoggerCall(name: string, a: unknown): boolean {
+    if (!isObject(a) || String(a.type ?? '').toLowerCase() !== 'http') { return false; }
+    const uri = isObject(a.inputs) ? String((a.inputs as JsonObject).uri ?? '') : '';
+    return /loggerApimURL/i.test(uri) || /logger_function/i.test(name);
+}
 const NAME_MAX = 80;
 
 export interface ContainerInfo {
@@ -43,7 +54,7 @@ export interface ContainerInfo {
 }
 
 /** Where a new action goes relative to its siblings (pattern P1 fan-out / fan-in). */
-export type PlacementMode = 'append' | 'after' | 'parallel' | 'join';
+export type PlacementMode = 'append' | 'after' | 'parallel' | 'join' | 'first';
 export interface Placement { mode: PlacementMode; with: string[] }
 
 export interface ActionLocation {
@@ -240,10 +251,10 @@ export function successTail(siblings: JsonObject): string | undefined {
     }
     let tail: string | undefined;
     for (const n of order) {
-        if (!onChain.has(n)) { continue; }
+        if (!onChain.has(n) || isLoggerCall(n, siblings[n])) { continue; }
         const hasSuccessor = order.some(m => {
             const ra = runAfterOf(siblings[m] as JsonObject);
-            return onChain.has(m) && m !== n && hasSuccess(ra[n]);
+            return onChain.has(m) && m !== n && !isLoggerCall(m, siblings[m]) && hasSuccess(ra[n]);
         });
         if (!hasSuccessor) { tail = n; }
     }
@@ -277,7 +288,7 @@ export function successEnds(siblings: JsonObject): string[] {
         const preds = Object.keys(ra).filter(p => p in siblings);
         if (preds.length === 0 || preds.some(p => onChain.has(p) && hasSuccess(ra[p]))) { onChain.add(n); }
     }
-    return order.filter(n => onChain.has(n) && !order.some(m => m !== n && onChain.has(m) && hasSuccess(runAfterOf(siblings[m] as JsonObject)[n])));
+    return order.filter(n => onChain.has(n) && !isLoggerCall(n, siblings[n]) && !order.some(m => m !== n && onChain.has(m) && !isLoggerCall(m, siblings[m]) && hasSuccess(runAfterOf(siblings[m] as JsonObject)[n])));
 }
 
 /** All siblings `name` runs after, directly or through other siblings (any status). */
@@ -295,17 +306,92 @@ export function ancestorsOf(siblings: JsonObject, name: string): Set<string> {
     return seen;
 }
 
-/** Makes `name` unique across the workflow by suffixing _2, _3… */
+/**
+ * Makes `name` unique across the workflow by suffixing _2, _3… A name that already ends in counter
+ * suffixes is counted on, not suffixed again: "Scope-Catch_2" taken → "Scope-Catch_3", never
+ * "Scope-Catch_2_2" (a chain like "Scope-Catch_2_3" collapses to "Scope-Catch_4").
+ */
 export function uniqueName(def: JsonObject, name: string, ignore?: string): string {
     const taken = new Set(allActionNames(def).filter(n => n !== ignore));
     for (const t of Object.keys(triggersOf(def))) { if (t !== ignore) { taken.add(t); } }
     if (!taken.has(name)) { return name; }
-    for (let i = 2; i < 1000; i++) {
+    // Counters are 1-3 digits; a longer number (a year, an id) is part of the name.
+    const m = /^(.+?)((?:_\d{1,3})+)$/.exec(name);
+    const base = m ? m[1] : name;
+    const start = m ? Math.max(2, Number(m[2].slice(m[2].lastIndexOf('_') + 1)) + 1) : 2;
+    for (let i = start; i < start + 1000; i++) {
         const suffix = `_${i}`;
-        const candidate = name.slice(0, NAME_MAX - suffix.length) + suffix;
+        const candidate = base.slice(0, NAME_MAX - suffix.length) + suffix;
         if (!taken.has(candidate)) { return candidate; }
     }
-    return `${name.slice(0, NAME_MAX - 9)}_${Date.now().toString(36)}`;
+    return `${base.slice(0, NAME_MAX - 9)}_${Date.now().toString(36)}`;
+}
+
+const CATCH_NAMES = ['Catch', 'Scope-Catch', 'Scope_Catch'];
+
+/**
+ * Top-level scopes that handle a failure: a scope that runs after a sibling FAILED or TIMEDOUT,
+ * or one of the skeleton's catch names.
+ */
+export function catchScopes(def: JsonObject): string[] {
+    const top = actionsOf(def);
+    return Object.entries(top).filter(([n, a]) => {
+        if (!isObject(a) || String(a.type ?? '').toLowerCase() !== 'scope') { return false; }
+        if (CATCH_NAMES.includes(n)) { return true; }
+        return Object.entries(runAfterOf(a)).some(([p, st]) => p in top && (Array.isArray(st) ? st : []).some(s => /^(FAILED|TIMEDOUT)$/i.test(String(s))));
+    }).map(([n]) => n);
+}
+
+/** True when `containerId` is a catch scope or lies anywhere inside one. */
+export function isInsideCatch(def: JsonObject, containerId: string): boolean {
+    const catches = new Set(catchScopes(def));
+    let id = containerId;
+    for (let guard = 0; id && id !== ROOT && guard < 100; guard++) {
+        const owner = id.includes('#') ? id.slice(0, id.indexOf('#')) : id;
+        if (catches.has(owner)) { return true; }
+        const loc = findAction(def, owner);
+        if (!loc) { return false; }
+        id = loc.containerId;
+    }
+    return false;
+}
+
+/** Error handling is in place: the workflow has a catch scope and none of its catch scopes is empty. */
+export function errorHandlingComplete(def: JsonObject): boolean {
+    const top = actionsOf(def);
+    const catches = catchScopes(def);
+    return catches.length > 0 && catches.every(n => {
+        const a = top[n];
+        return isObject(a) && isObject(a.actions) && Object.keys(a.actions).length > 0;
+    });
+}
+
+/** Stable text of a value with object keys sorted (key order never makes two definitions differ). */
+function canonical(v: unknown): string {
+    if (Array.isArray(v)) { return `[${v.map(canonical).join(',')}]`; }
+    if (isObject(v)) { return `{${Object.keys(v).sort().map(k => `${JSON.stringify(k)}:${canonical(v[k])}`).join(',')}}`; }
+    return JSON.stringify(v ?? null);
+}
+
+/** What an action does, without where it sits: no runAfter, description or tracking metadata. */
+function configSignature(a: JsonObject): string {
+    const { runAfter: _r, description: _d, metadata: _m, trackedProperties: _t, ...rest } = a;
+    return canonical(rest);
+}
+
+/**
+ * The existing action with exactly the same configuration as `action` (type, inputs, settings —
+ * not its runAfter or description), or undefined. Containers are left out: an empty Scope / If
+ * has no configuration to compare. `ignore` = the action being updated.
+ */
+export function duplicateOf(def: JsonObject, action: JsonObject, ignore?: string): string | undefined {
+    if (isContainerType(String(action.type ?? '')) || isObject(action.actions)) { return undefined; }
+    const sig = configSignature(action);
+    let found: string | undefined;
+    walkActions(def, (n, a) => {
+        if (!found && n !== ignore && !isContainerType(String(a.type ?? '')) && configSignature(a) === sig) { found = n; }
+    });
+    return found;
 }
 
 function normalizeRunAfter(raw: unknown, siblings: JsonObject, self: string): RunAfter | undefined {
@@ -339,6 +425,7 @@ export interface InsertResult {
  * Adds an action to a container and wires runAfter (GEN-06):
  *  - append (default): after the end of the success chain, before a trailing Response/Terminate;
  *    when parallel branches are open, the new action joins all of them (fan-in);
+ *  - first: the first step of the container — the steps that started it now run after the new action;
  *  - after X: inserted right after X — X's success successors now run after the new action;
  *  - parallel with X: same runAfter as X, nothing re-wired — a new branch beside X (P1 fan-out);
  *  - join A, B…: runs after all of them on success; a Response/Terminate that followed one of
@@ -361,6 +448,15 @@ export function insertAction(doc: WorkflowDoc, containerId: string, rawName: str
     delete a.runAfter;
     const anchors = (placement?.with ?? []).filter(x => x !== name && x in siblings && isObject(siblings[x]));
 
+    if (placement?.mode === 'first') {
+        // The connector under the trigger / a scope header: the steps that started the container follow the new one.
+        const starts = Object.entries(siblings).filter(([, sa]) => isObject(sa) && !Object.keys(runAfterOf(sa)).some(k => k in siblings)).map(([n]) => n);
+        for (const s of starts) { (siblings[s] as JsonObject).runAfter = { [name]: ['SUCCEEDED'] }; }
+        if (starts.length) { notes.push(`Inserted first — ${starts.map(x => `"${x}"`).join(', ')} now run${starts.length === 1 ? 's' : ''} after "${name}".`); }
+        a.runAfter = {} as unknown as Json;
+        siblings[name] = orderKeys(a);
+        return { name, containerId: cid, runAfter: {}, notes };
+    }
     if (placement?.mode === 'parallel' && anchors.length) {
         const runAfter = clone(runAfterOf(siblings[anchors[0]] as JsonObject));
         notes.push(`Runs in parallel with "${anchors[0]}" (same runAfter — pattern P1).`);
@@ -406,11 +502,14 @@ export function insertAction(doc: WorkflowDoc, containerId: string, rawName: str
         const ends = successEnds(siblings);
         const open = ends.filter(e => !TERMINAL_TYPES.has(String((siblings[e] as JsonObject).type ?? '').toLowerCase()));
         const tail = open.length > 1 ? undefined : successTail(siblings);
+        // A logger call is a side branch (LOG-14): it hangs off the business chain and nothing is re-pointed after it.
+        const logger = isLoggerCall(name, a);
         if (open.length > 1) {
             // Parallel branches are open: the next step waits for all of them.
             runAfter = Object.fromEntries(open.map(e => [e, ['SUCCEEDED']]));
             notes.push(`Joins the parallel branches ${open.map(e => `"${e}"`).join(' + ')}.`);
             for (const e of ends.filter(x => !open.includes(x))) {
+                if (logger) { continue; }
                 (siblings[e] as JsonObject).runAfter = { [name]: ['SUCCEEDED'] };
                 notes.push(`Inserted before "${e}" (it stays last).`);
             }
@@ -421,8 +520,12 @@ export function insertAction(doc: WorkflowDoc, containerId: string, rawName: str
             const tailType = String(tailAction.type ?? '').toLowerCase();
             if (TERMINAL_TYPES.has(tailType)) {
                 runAfter = clone(runAfterOf(tailAction));
-                tailAction.runAfter = { [name]: ['SUCCEEDED'] };
-                notes.push(`Inserted before "${tail}" (${tailAction.type} stays last).`);
+                if (logger) {
+                    notes.push(`Logger runs in parallel with "${tail}" (LOG-14).`);
+                } else {
+                    tailAction.runAfter = { [name]: ['SUCCEEDED'] };
+                    notes.push(`Inserted before "${tail}" (${tailAction.type} stays last).`);
+                }
             } else {
                 runAfter = { [tail]: ['SUCCEEDED'] };
             }
@@ -461,6 +564,36 @@ export function removeAction(doc: WorkflowDoc, name: string): boolean {
         sa.runAfter = ra as unknown as Json;
     }
     return true;
+}
+
+/**
+ * Moves an action (with everything inside it) to another connector — drag and drop on the canvas.
+ * The step leaves its place like a removal (its successors inherit its runAfter, so the chain stays
+ * connected) and is inserted at `placement` in `containerId`; its runAfter becomes that place's.
+ * Returns the insert result, or undefined — with the workflow unchanged — when the move is not
+ * possible (the step, the container or the anchor is missing, the target lies inside the step
+ * itself, or the step would stay exactly where it is).
+ */
+export function moveAction(doc: WorkflowDoc, name: string, containerId: string, placement: Placement): InsertResult | undefined {
+    const loc = findAction(doc.definition, name);
+    if (!loc) { return undefined; }
+    // Not into itself, one of its branches or a scope nested in it.
+    const inside = new Set<string>();
+    walkActions({ actions: { [name]: loc.action } } as unknown as JsonObject, n => inside.add(n));
+    if (inside.has(containerId.split('#')[0])) { return undefined; }
+    const target = getContainer(doc.definition, containerId, false);
+    if (!target) { return undefined; }
+    if (placement.mode !== 'first' && placement.with.length === 0) { return undefined; }
+    for (const w of placement.with) { if (w === name || !isObject(target[w])) { return undefined; } }
+    // Dropped right where it is: after its only predecessor.
+    const own = Object.keys(runAfterOf(loc.action));
+    if (target === loc.siblings && placement.mode === 'after' && own.length === 1 && own[0] === placement.with[0]) { return undefined; }
+    const before = clone(doc.definition);
+    const moved = clone(loc.action);
+    removeAction(doc, name);
+    const res = insertAction(doc, containerId, name, moved, undefined, placement);
+    if (res.name !== name) { doc.definition = before; return undefined; }
+    return res;
 }
 
 const REF_FUNCTIONS = ['actions', 'body', 'outputs', 'result', 'items', 'iterationIndexes', 'actionBody', 'actionOutputs'];

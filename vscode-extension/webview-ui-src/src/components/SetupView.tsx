@@ -5,7 +5,7 @@ import { act } from '../api';
 import { cx } from '../util';
 import { useT } from '../i18n';
 import { openSettings } from '../ui';
-import { Toggle, ProviderMark, ResumeBuild, LldChangeBanner, CatalogDriftBanner } from './common';
+import { Toggle, ProviderMark, ResumeBuild, LldChangeBanner, CatalogDriftBanner, Collapsible, InfoTip } from './common';
 
 /** "Auto" plus every profile the loaded skills define — the extension has no profile of its own. */
 function profileChoices(s: SessionView): Array<{ id: ProfileChoice; summary: string; tip?: string }> {
@@ -27,9 +27,8 @@ function HideWord() {
     };
     return (
         <div className="stack" style={{ marginTop: 8 }}>
-            <div className="small muted">{t('doc.hideHint')}</div>
             <div className="row" style={{ gap: 6 }}>
-                <input className="input" placeholder={t('doc.hidePh')} value={term} onChange={e => setTerm(e.target.value)}
+                <input className="input" placeholder={t('doc.hidePh')} value={term} onChange={e => setTerm(e.target.value)} title={t('doc.hideHint')}
                     onKeyDown={e => { if (e.key === 'Enter') { void hide(); } }} dir="auto" aria-label={t('doc.hidePh')} />
                 <button className="btn sm" disabled={term.trim().length < 2} onClick={() => void hide()}><EyeOff size={13} />{t('doc.hide')}</button>
             </div>
@@ -51,6 +50,7 @@ function DocRow({ d }: { d: DocView }) {
                         <button className={cx('pill', lld && 'accent')} style={{ cursor: 'pointer' }} title={t('doc.roleTitle')}
                             onClick={() => void act('setDocumentRole', { id: d.id, role: lld ? 'supporting' : 'lld' })}>{lld ? t('doc.lld') : t('doc.supporting')}</button>
                         {d.source && d.source !== 'text' && <span className="pill">{d.source}</span>}
+                        {d.aiLabel && <span className="pill" title={t('doc.aiLabelTitle', { label: d.aiLabel })}>{d.aiLabel.replace(/\s*\(.*$/, '')}</span>}
                         {d.sampleFor && <span className="pill accent"><Paperclip size={11} />{t('doc.sampleFor', { c: d.sampleFor })}</span>}
                     </div>
                     {d.notes && d.notes.length > 0 && (
@@ -89,9 +89,9 @@ export function SetupView({ s }: { s: SessionView }) {
             <ResumeBuild s={s} />
             <LldChangeBanner s={s} />
             <CatalogDriftBanner s={s} />
-            <div style={{ marginBottom: 18 }}>
-                <h2 style={{ margin: '0 0 4px', fontSize: '1.45em' }}>{t('setup.title')}</h2>
-                <div className="muted">{t('setup.intro', { engine })}</div>
+            <div className="page-head">
+                <h2>{t('setup.title')}</h2>
+                <InfoTip text={t('setup.intro', { engine })} size={15} />
             </div>
 
             {!s.ai.ready && (
@@ -106,17 +106,14 @@ export function SetupView({ s }: { s: SessionView }) {
             )}
 
             <div className="grid-2">
-                <div className="card">
-                    <div className="card-title"><span className="badge-num">1</span>{t('setup.docsTitle')}</div>
-                    <div className="card-sub">{t('setup.docsSub')}</div>
+                <Collapsible id="setup.docs" card sub={t('setup.docsSub')} title={<span className="card-title"><span className="badge-num">1</span>{t('setup.docsTitle')}</span>}>
 
-                    <div className="drop">
-                        <FileText size={26} style={{ color: 'var(--accent-text)' }} />
+                    <div className="drop" title={`${t('setup.formats')}\n\n${t('setup.picturesHint')}`}>
+                        <FileText size={24} style={{ color: 'var(--accent-text)' }} />
                         <div className="big">{hasLld ? t('setup.addMore') : t('setup.addLld')}</div>
-                        <div className="small muted" style={{ marginBottom: 4 }}>{t('setup.formats')}</div>
-                        <div className="small muted" style={{ marginBottom: 12, opacity: 0.8 }}>{t('setup.picturesHint')}</div>
-                        <div className="row wrap" style={{ justifyContent: 'center' }}>
-                            <button className="btn primary" onClick={() => void act('pickDocuments', { role: hasLld ? 'supporting' : 'lld' })}><FolderOpen size={15} />{hasLld ? t('setup.addDocs') : t('setup.chooseLld')}</button>                            <button className="btn" onClick={() => setPaste(!paste)}><ClipboardPaste size={15} />{t('setup.paste')}</button>
+                        <div className="row wrap" style={{ justifyContent: 'center', marginTop: 10 }}>
+                            <button className="btn primary" onClick={() => void act('pickDocuments', { role: hasLld ? 'supporting' : 'lld' })}><FolderOpen size={15} />{hasLld ? t('setup.addDocs') : t('setup.chooseLld')}</button>
+                            <button className="btn" onClick={() => setPaste(!paste)}><ClipboardPaste size={15} />{t('setup.paste')}</button>
                         </div>
                     </div>
 
@@ -144,23 +141,18 @@ export function SetupView({ s }: { s: SessionView }) {
 
                     {s.documents.length > 0 && <div className="stack" style={{ marginTop: 14 }}>{s.documents.map(d => <DocRow key={d.id} d={d} />)}</div>}
 
-                    <div className="banner info small" style={{ marginTop: 14 }}>
-                        <ShieldCheck size={15} />
-                        <div>{t('setup.pii')}</div>
-                    </div>
-                </div>
+                    <div className="privacy-note" title={t('setup.pii')}><ShieldCheck size={13} />{t('setup.piiShort')}</div>
+                </Collapsible>
 
-                <div className="card">
-                    <div className="card-title"><span className="badge-num">2</span>{t('setup.settingsTitle')}</div>
-                    <div className="card-sub">{t('setup.settingsSub')}</div>
+                <Collapsible id="setup.settings" card sub={t('setup.settingsSub')} title={<span className="card-title"><span className="badge-num">2</span>{t('setup.settingsTitle')}</span>}>
 
                     <div className="field">
                         <span className="label">{t('setup.profile')}</span>
                         <div className="segmented">
                             {profileChoices(s).map(p => (
-                                <button key={p.id} className={cx('seg', s.settings.profile === p.id && 'on')} title={p.tip} onClick={() => void act('updateSettings', { profile: p.id })}>
+                                <button key={p.id} className={cx('seg', s.settings.profile === p.id && 'on')}
+                                    title={[p.id === 'auto' ? t('profile.autoDesc') : p.summary, p.tip].filter(Boolean).join('\n\n')} onClick={() => void act('updateSettings', { profile: p.id })}>
                                     <div className="t">{p.id === 'auto' ? t('profile.auto') : t('outline.profile', { p: p.id })}</div>
-                                    <div className="d">{p.id === 'auto' ? t('profile.autoDesc') : p.summary}</div>
                                 </button>
                             ))}
                         </div>
@@ -170,40 +162,48 @@ export function SetupView({ s }: { s: SessionView }) {
                         <span className="label">{t('setup.buildMode')}</span>
                         <div className="segmented">
                             {(['step', 'auto'] as const).map(m => (
-                                <button key={m} className={cx('seg', (s.settings.buildMode ?? 'step') === m && 'on')} onClick={() => void act('updateSettings', { buildMode: m })}>
+                                <button key={m} className={cx('seg', (s.settings.buildMode ?? 'step') === m && 'on')} title={t(m === 'auto' ? 'mode.autoDesc' : 'mode.stepDesc')} onClick={() => void act('updateSettings', { buildMode: m })}>
                                     <div className="t">{m === 'auto' ? <><Zap size={12} style={{ marginInlineEnd: 4 }} />{t('mode.auto')}</> : t('mode.step')}</div>
-                                    <div className="d">{t(m === 'auto' ? 'mode.autoDesc' : 'mode.stepDesc')}</div>
                                 </button>
                             ))}
                         </div>
                     </div>
-                    <div className="row" style={{ gap: 12, alignItems: 'flex-start' }}>
-                        <div className="field" style={{ flex: 1 }}>
+                    <div className="row fields-2">
+                        <div className="field">
                             <label className="label" htmlFor="proj">{t('setup.project')}</label>
-                            <input id="proj" className="input" defaultValue={s.settings.projectName} onBlur={e => void act('updateSettings', { projectName: e.target.value })} dir="ltr" />
-                            <div className="hint" dir="ltr">src/&lt;project&gt;/&lt;workflow&gt;/workflow.json</div>
+                            <input id="proj" className="input" defaultValue={s.settings.projectName} onBlur={e => void act('updateSettings', { projectName: e.target.value })} dir="ltr" title="src/<project>/<workflow>/workflow.json" />
                         </div>
-                        <div className="field" style={{ flex: 1 }}>
+                        <div className="field">
                             <label className="label" htmlFor="wf">{t('setup.workflow')}</label>
-                            <input id="wf" className="input" placeholder={t('setup.workflowPh')} defaultValue={s.settings.workflowName} key={s.settings.workflowName} onBlur={e => void act('updateSettings', { workflowName: e.target.value })} dir="ltr" />
-                            <div className="hint" dir="ltr">wf-&lt;Source&gt;to&lt;Target&gt;-&lt;Entity&gt;</div>
+                            <input id="wf" className="input" placeholder={t('setup.workflowPh')} defaultValue={s.settings.workflowName} key={s.settings.workflowName} onBlur={e => void act('updateSettings', { workflowName: e.target.value })} dir="ltr" title="wf-<Source>to<Target>-<Entity>" />
                         </div>
                     </div>
                     <Toggle on={s.settings.useSkeleton} onChange={v => void act('updateSettings', { useSkeleton: v })} title={t('setup.skeleton')} desc={t('setup.skeletonDesc')} />
                     <Toggle on={s.settings.autoAdvance} onChange={v => void act('updateSettings', { autoAdvance: v })} title={t('setup.auto')} desc={t('setup.autoDesc')} />
-                </div>
+                </Collapsible>
             </div>
 
-            <div className="card elevated" style={{ marginTop: 18, display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
-                <div style={{ flex: 1, minWidth: 260 }}>
-                    <div className="strong" style={{ fontSize: '1.05em' }}>{analyzing ? t('busy.analyze') : t('setup.ready')}</div>
-                    <div className="small muted">{analyzing ? (s.busy?.text ?? t('setup.analyzingDesc')) : t('setup.readyDesc')}</div>
+            <div className={cx('card elevated action-bar', analyzing && 'analyzing')}>
+                {analyzing && (
+                    <div className="analysis-progress-track">
+                        <div className="analysis-progress-bar" />
+                    </div>
+                )}
+                <div className="action-bar-text">
+                    <div className="row" style={{ gap: 6 }}>
+                        <span className="strong">{analyzing ? t('busy.analyze') : t('setup.ready')}</span>
+                        {!analyzing && <InfoTip text={t('setup.readyDesc')} />}
+                    </div>
+                    {analyzing && <div className="small muted ellipsis">{s.busy?.text ?? t('setup.analyzingDesc')}</div>}
                 </div>
                 {analyzing ? (
-                    <>
-                        <Loader2 size={20} className="spark" />
+                    <div className="row" style={{ gap: 10, alignItems: 'center' }}>
+                        <div className="pulse-indicator" title={t('busy.analyze')}>
+                            <span className="pulse-dot" />
+                            <Sparkles size={16} className="sparkle-pulse" />
+                        </div>
                         <button className="btn" onClick={() => void act('cancel')}><Square size={13} />{t('common.stop')}</button>
-                    </>
+                    </div>
                 ) : (
                     <>
                         {s.canResumeBuild && <button className="btn primary lg" onClick={() => void act('backToBuild')}>{t('nav.resume')}<ArrowRight size={14} className="flip-rtl" /></button>}

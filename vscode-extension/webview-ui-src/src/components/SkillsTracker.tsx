@@ -1,10 +1,12 @@
 import { useState } from 'react';
-import { BookOpen, X, Trash2, FolderOpen, ChevronDown, ChevronRight, FileJson, Loader2, CheckCircle2, AlertCircle, CircleSlash, Activity, Layers, Eye, Award, RotateCcw } from 'lucide-react';
+import { BookOpen, Trash2, FolderOpen, ChevronDown, ChevronRight, FileJson, Loader2, CheckCircle2, AlertCircle, CircleSlash, Activity, Layers, Eye, Award, RotateCcw } from 'lucide-react';
 import type { SessionView, SkillActivityView, SkillGradeView, SkillUseView } from '@shared/types';
 import { act, call, toast } from '../api';
 import { cx, timeAgo } from '../util';
 import { useT, type Key, type T } from '../i18n';
 import { closeSkills } from '../ui';
+import { Collapsible } from './common';
+import { CountUp, Drawer, HeroStat, Reveal, SlidePill } from './Motion';
 
 /** Host purposes are English ids; map the known ones to translations. */
 const PURPOSES: Array<[RegExp, Key]> = [
@@ -109,20 +111,19 @@ function SeenSummary({ s, t }: { s: SessionView; t: T }) {
     const sk = s.skills;
     const share = (n: number, total: number) => (total > 0 ? Math.min(100, (100 * n) / total) : 0);
     return (
-        <div className="tok-card" style={{ marginBottom: 12 }}>
-            <div className="row small" style={{ gap: 6, marginBottom: 8 }}>
-                {s.skillUsage.runningId ? <span className="live-dot" /> : <Eye size={13} className="muted" />}
-                <span className="strong">{t('skills.seenTitle')}</span>
-            </div>
+        <Collapsible id="skills.seen" card className="tok-card" title={<span className="row small" style={{ gap: 6 }}>
+            {s.skillUsage.runningId ? <span className="live-dot" /> : <Eye size={13} className="muted" />}
+            <span className="strong">{t('skills.seenTitle')}</span>
+        </span>}>
             <div className="tok-tiles" style={{ marginBottom: 8 }}>
                 <div className="tok-tile">
                     <div className="tiny muted">{t('skills.seenSkillsLabel')}</div>
-                    <div className="tok-tile-value">{seen.skills.length}<span className="small muted"> / {sk.skillCount}</span></div>
+                    <div className="tok-tile-value"><CountUp value={seen.skills.length} /><span className="small muted"> / {sk.skillCount}</span></div>
                     <div className="bar" style={{ marginTop: 6 }}><i style={{ width: `${share(seen.skills.length, sk.skillCount)}%` }} /></div>
                 </div>
                 <div className="tok-tile">
                     <div className="tiny muted">{t('skills.seenEntriesLabel')}</div>
-                    <div className="tok-tile-value">{seen.entries}<span className="small muted"> / {sk.entryCount}</span></div>
+                    <div className="tok-tile-value"><CountUp value={seen.entries} /><span className="small muted"> / {sk.entryCount}</span></div>
                     <div className="bar" style={{ marginTop: 6 }}><i style={{ width: `${share(seen.entries, sk.entryCount)}%` }} /></div>
                 </div>
             </div>
@@ -132,7 +133,7 @@ function SeenSummary({ s, t }: { s: SessionView; t: T }) {
                 </div>
             )}
             <div className="tiny muted" style={{ marginTop: 8 }}>{t('skills.seenRead', { skills: seen.readSkills, entries: seen.readEntries })}</div>
-        </div>
+        </Collapsible>
     );
 }
 
@@ -157,7 +158,7 @@ function ActivityRow({ a, t, open, onToggle }: { a: SkillActivityView; t: T; ope
     );
 }
 
-export function SkillsTracker({ s, embedded }: { s: SessionView; embedded?: boolean }) {
+export function SkillsTracker({ s, embedded, closing }: { s: SessionView; embedded?: boolean; closing?: boolean }) {
     const t = useT();
     const u = s.skillUsage;
     const [openIds, setOpenIds] = useState<Set<string>>(new Set());
@@ -183,6 +184,7 @@ export function SkillsTracker({ s, embedded }: { s: SessionView; embedded?: bool
             ) : (
                 <>
                     {focus && (
+                        <Collapsible id="skills.latest" title={<span className="strong small">{focus.status === 'running' ? t('skills.now') : t('skills.latest')}</span>}>
                         <div className={cx('act', focus.status === 'running' && 'running')} style={{ marginBottom: 14 }}>
                             <div className="act-head" style={{ cursor: 'default' }}>
                                 {focus.status === 'running' ? <span className="live-dot" /> : <StatusIcon status={focus.status} />}
@@ -198,12 +200,16 @@ export function SkillsTracker({ s, embedded }: { s: SessionView; embedded?: bool
                                 <Uses uses={focus.uses} t={t} />
                             </div>
                         </div>
+                        </Collapsible>
                     )}
+                    <Collapsible id="skills.list" title={<span className="small strong">{t('skills.activity')} · {t('skills.bySkill')} · {t('skills.grades')}</span>}>
                     <div className="tabs" style={{ padding: 0, marginBottom: 10 }}>
+                        <SlidePill line radius={2} />
                         <button className={cx('tab', tab === 'activity' && 'on')} onClick={() => setTab('activity')}><Activity size={13} />{t('skills.activity')}<span className="count">{u.activities.length}</span></button>
                         <button className={cx('tab', tab === 'skills' && 'on')} onClick={() => setTab('skills')}><Layers size={13} />{t('skills.bySkill')}<span className="count">{u.skills.length}</span></button>
                         <button className={cx('tab', tab === 'grades' && 'on')} onClick={() => setTab('grades')}><Award size={13} />{t('skills.grades')}<span className="count">{s.skillGrades.length}</span></button>
                     </div>
+                    <Reveal k={tab}>
                     {tab === 'grades' && <Grades s={s} t={t} openIds={openIds} toggle={toggle} />}
                     {tab === 'activity' && u.activities.map(a => <ActivityRow key={a.id} a={a} t={t} open={openIds.has(a.id)} onToggle={() => toggle(a.id)} />)}
                     {tab === 'skills' && u.skills.map(sk => (
@@ -232,6 +238,8 @@ export function SkillsTracker({ s, embedded }: { s: SessionView; embedded?: bool
                             )}
                         </div>
                     ))}
+                    </Reveal>
+                    </Collapsible>
                 </>
             )}
         </>
@@ -249,23 +257,21 @@ export function SkillsTracker({ s, embedded }: { s: SessionView; embedded?: bool
             </div>
         );
     }
+    const seen = u.seen;
+    const share = (n: number, total: number) => (total > 0 ? (100 * n) / total : 0);
     return (
-        <>
-            <div className="drawer-backdrop" onClick={closeSkills} />
-            <aside className="drawer" role="dialog" aria-label={t('skills.title')}>
-                <div className="drawer-head">
-                    <div className="logo" style={{ width: 30, height: 30 }}><BookOpen size={15} /></div>
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                        <div className="strong">{t('skills.title')}</div>
-                        <div className="small muted">{t('skills.sub')}</div>
-                        <div className="tiny muted" style={{ marginTop: 2 }}>{t('skills.total', { n: u.totalReads })}</div>
-                    </div>
-                    <button className="btn ghost sm" onClick={() => void act('selectSkillsFolder')} title={t('skills.changeFolder')}><FolderOpen size={13} /></button>
-                    <button className="btn ghost sm" onClick={() => void act('clearSkillUsage')}><Trash2 size={13} />{t('skills.clear')}</button>
-                    <button className="btn ghost icon" onClick={closeSkills} title={t('common.close')}><X size={15} /></button>
-                </div>
-                <div className="drawer-body">{body}</div>
-            </aside>
-        </>
+        <Drawer closing={closing} onClose={closeSkills} label={t('skills.title')} icon={<BookOpen size={16} />}
+            title={t('skills.title')} sub={t('skills.sub')}
+            actions={<>
+                <button className="btn ghost sm" onClick={() => void act('selectSkillsFolder')} title={t('skills.changeFolder')}><FolderOpen size={13} /></button>
+                <button className="btn ghost sm" onClick={() => void act('clearSkillUsage')}><Trash2 size={13} />{t('skills.clear')}</button>
+            </>}
+            hero={<>
+                <HeroStat label={t('skills.seenSkillsLabel')} value={seen.skills.length} unit={` / ${s.skills.skillCount}`} meter={share(seen.skills.length, s.skills.skillCount)} />
+                <HeroStat label={t('skills.seenEntriesLabel')} value={seen.entries} unit={` / ${s.skills.entryCount}`} meter={share(seen.entries, s.skills.entryCount)} />
+                <HeroStat label={t('tok.session')} value={u.totalReads} format={n => t('skills.reads', { n: Math.round(n) })} sub={u.runningId ? <span className="row" style={{ gap: 6 }}><span className="live-dot" />{t('skills.now')}</span> : undefined} />
+            </>}>
+            {body}
+        </Drawer>
     );
 }

@@ -212,7 +212,9 @@
             "skills": ["logicapps-triggers", "logicapps-actions-connector"],
             "related": ["op.sftp.getFileContent", "connection.sftp"],
             "about": { "designerName": "When a file is added or modified", "connector": "SFTP", "connectorType": "In-app", "type": "ServiceProvider", "serviceProviderId": "/serviceProviders/Sftp", "operationId": "whenFilesAreAdded", "operationIdAlternatives": ["whenFilesAreAddedOrModified"], "labelsVerified": false },
-            "parameters": [ { "name": "folderPath", "path": "inputs.parameters.folderPath", "type": "string", "required": true, "projectStandard": "@appsetting('<Entity>-InboundFolder')" } ],
+            "parameters": [ { "name": "folderPath", "path": "inputs.parameters.folderPath", "type": "string", "required": true, "projectStandard": "@appsetting('<Entity>-InboundFolder')" },
+                { "name": "frequency", "path": "recurrence.frequency", "type": "string", "required": false, "allowed": ["Second", "Minute", "Hour", "Day", "Week", "Month"], "default": "Minute", "description": "how often the trigger polls" },
+                { "name": "interval", "path": "recurrence.interval", "type": "integer", "required": false, "default": 5, "description": "polling interval in units of frequency" } ],
             "settings": { "applicable": ["setting.splitOn", "setting.concurrency.trigger"] },
             "codeView": {
                 "When_a_file_is_added_or_modified": {
@@ -275,7 +277,9 @@
             "skills": ["logicapps-triggers", "logicapps-error-handling", "logicapps-actions-connector"],
             "related": ["op.serviceBus.completeMessageInSession", "op.serviceBus.deadLetterMessageInSession", "connection.serviceBus", "pattern.sbDisposition"],
             "about": { "designerName": "When a message is received in a queue session", "designerGroup": "Service Bus", "connector": "Service Bus", "connectorType": "In-app", "type": "ServiceProvider", "serviceProviderId": "/serviceProviders/serviceBus", "operationId": "onSingleNewMessageFromQueueSession", "labelsVerified": false, "labelEvidence": "operationId from the reference build; designer label not captured" },
-            "parameters": [ { "name": "queueName", "path": "inputs.parameters.queueName", "type": "string", "required": true, "projectStandard": "@appsetting('<Entity>-ProcessQueue')" } ],
+            "parameters": [ { "name": "queueName", "path": "inputs.parameters.queueName", "type": "string", "required": true, "projectStandard": "@appsetting('<Entity>-ProcessQueue')" },
+                { "name": "frequency", "path": "recurrence.frequency", "type": "string", "required": false, "allowed": ["Second", "Minute", "Hour", "Day", "Week", "Month"], "default": "Second", "description": "how often the trigger polls" },
+                { "name": "interval", "path": "recurrence.interval", "type": "integer", "required": false, "default": 5, "description": "polling interval in units of frequency" } ],
             "settings": { "applicable": ["setting.concurrency.trigger"], "projectDefaults": { "recurrence": "interval 5, frequency Second", "concurrency": "runs 5 (<= host.json MaximumRunConcurrency)" } },
             "codeView": {
                 "When_a_message_is_received_in_a_queue_session": {
@@ -295,6 +299,94 @@
                 { "expression": "@triggerBody()?['userProperties']", "description": "custom properties" }
             ],
             "standards": ["No splitOn: the trigger already delivers one message per run.", "Settle on every path with the session operations (rule R4).", "Use when the producer sets a SessionId (e.g. de-batched messages that must stay in order per key)."]
+        },
+        {
+            "id": "trigger.azureBlob.whenABlobIsAddedOrModified",
+            "kind": "trigger",
+            "title": "Azure Blob - When a blob is Added or Modified in Azure Storage",
+            "summary": "When a Blob is Added or Modified in Azure Storage",
+            "tags": ["added", "azure", "azureblob", "blob", "is", "modified", "or", "when"],
+            "profiles": ["A", "B"],
+            "verification": {"tier": "documentedUnverified", "evidence": ["designer:ref/LogicAppsUX-main builtInOperationResponse.ts (/serviceProviders/AzureBlob / whenABlobIsAddedOrModified)"], "verifyBeforeUse": true, "notes": "Identity (serviceProviderId + operationId) comes from the designer operation list; parameter names are not recorded yet - take them from a designer export before use."},
+            "skills": ["logicapps-triggers", "logicapps-actions-connector"],
+            "about": {"connector": "Azure Blob", "connectorType": "In-app", "type": "ServiceProvider", "serviceProviderId": "/serviceProviders/AzureBlob", "operationId": "whenABlobIsAddedOrModified", "labelsVerified": false, "triggerKind": "Single"}
+        },
+        {
+            "id": "trigger.azureCosmosDB.whenADocumentIsCreatedOrModified",
+            "kind": "trigger",
+            "title": "Azure Cosmos DB - When an item is created or modified",
+            "summary": "When an item is created or modified.",
+            "tags": ["azure", "azurecosmosdb", "created", "document", "is", "modified", "or", "when"],
+            "profiles": ["A", "B"],
+            "verification": {"tier": "documentedUnverified", "evidence": ["designer:ref/LogicAppsUX-main builtInOperationResponse.ts (/serviceProviders/AzureCosmosDB / whenADocumentIsCreatedOrModified)"], "verifyBeforeUse": true, "notes": "Identity (serviceProviderId + operationId) comes from the designer operation list; parameter names are not recorded yet - take them from a designer export before use."},
+            "skills": ["logicapps-triggers", "logicapps-actions-connector"],
+            "about": {"connector": "Azure Cosmos DB", "connectorType": "In-app", "type": "ServiceProvider", "serviceProviderId": "/serviceProviders/AzureCosmosDB", "operationId": "whenADocumentIsCreatedOrModified", "labelsVerified": false, "triggerKind": "Batch"}
+        },
+        {
+            "id": "trigger.eventHub.receiveEvents",
+            "kind": "trigger",
+            "title": "Event Hubs - When events are available in Event hub",
+            "summary": "When events are available in Event Hub.",
+            "tags": ["event", "eventhub", "events", "receive"],
+            "profiles": ["A", "B"],
+            "verification": {"tier": "documentedUnverified", "evidence": ["designer:ref/LogicAppsUX-main builtInOperationResponse.ts (/serviceProviders/eventHub / receiveEvents)"], "verifyBeforeUse": true, "notes": "Identity (serviceProviderId + operationId) comes from the designer operation list; parameter names are not recorded yet - take them from a designer export before use."},
+            "skills": ["logicapps-triggers", "logicapps-actions-connector"],
+            "about": {"connector": "Event Hubs", "connectorType": "In-app", "type": "ServiceProvider", "serviceProviderId": "/serviceProviders/eventHub", "operationId": "receiveEvents", "labelsVerified": false, "triggerKind": "Batch"}
+        },
+        {
+            "id": "trigger.ftp.whenFtpFilesAreAddedOrModified",
+            "kind": "trigger",
+            "title": "FTP - When a file is added or updated",
+            "summary": "This trigger fires when a new file is created or an existing file is updated in the watch folder.",
+            "tags": ["added", "are", "files", "ftp", "modified", "or", "when"],
+            "profiles": ["A", "B"],
+            "verification": {"tier": "documentedUnverified", "evidence": ["designer:ref/LogicAppsUX-main builtInOperationResponse.ts (/serviceProviders/Ftp / whenFtpFilesAreAddedOrModified)"], "verifyBeforeUse": true, "notes": "Identity (serviceProviderId + operationId) comes from the designer operation list; parameter names are not recorded yet - take them from a designer export before use."},
+            "skills": ["logicapps-triggers", "logicapps-actions-connector"],
+            "about": {"connector": "FTP", "connectorType": "In-app", "type": "ServiceProvider", "serviceProviderId": "/serviceProviders/Ftp", "operationId": "whenFtpFilesAreAddedOrModified", "labelsVerified": false, "triggerKind": "Batch"}
+        },
+        {
+            "id": "trigger.mq.pollAvailable",
+            "kind": "trigger",
+            "title": "MQ - When message is available in a queue",
+            "summary": "Triggers a flow when a message is available in a queue.",
+            "tags": ["available", "mq", "poll"],
+            "profiles": ["A", "B"],
+            "verification": {"tier": "documentedUnverified", "evidence": ["designer:ref/LogicAppsUX-main builtInOperationResponse.ts (/serviceProviders/mq / pollAvailable)"], "verifyBeforeUse": true, "notes": "Identity (serviceProviderId + operationId) comes from the designer operation list; parameter names are not recorded yet - take them from a designer export before use."},
+            "skills": ["logicapps-triggers", "logicapps-actions-connector"],
+            "about": {"connector": "MQ", "connectorType": "In-app", "type": "ServiceProvider", "serviceProviderId": "/serviceProviders/mq", "operationId": "pollAvailable", "labelsVerified": false, "triggerKind": "Single"}
+        },
+        {
+            "id": "trigger.mq.pollMessages",
+            "kind": "trigger",
+            "title": "MQ - When one or more messages are received from a queue (auto-complete)",
+            "summary": "Triggers a flow when one or more messages are received from a queue using auto-complete. The received messages are deleted from the queue.",
+            "tags": ["messages", "mq", "poll"],
+            "profiles": ["A", "B"],
+            "verification": {"tier": "documentedUnverified", "evidence": ["designer:ref/LogicAppsUX-main builtInOperationResponse.ts (/serviceProviders/mq / pollMessages)"], "verifyBeforeUse": true, "notes": "Identity (serviceProviderId + operationId) comes from the designer operation list; parameter names are not recorded yet - take them from a designer export before use."},
+            "skills": ["logicapps-triggers", "logicapps-actions-connector"],
+            "about": {"connector": "MQ", "connectorType": "In-app", "type": "ServiceProvider", "serviceProviderId": "/serviceProviders/mq", "operationId": "pollMessages", "labelsVerified": false, "triggerKind": "Batch"}
+        },
+        {
+            "id": "trigger.serviceBus.receiveQueueMessages",
+            "kind": "trigger",
+            "title": "Service Bus - When messages are available in a queue",
+            "summary": "This operation triggers a run when messages are available in a queue.",
+            "tags": ["messages", "queue", "receive", "service", "servicebus"],
+            "profiles": ["A", "B"],
+            "verification": {"tier": "documentedUnverified", "evidence": ["designer:ref/LogicAppsUX-main builtInOperationResponse.ts (/serviceProviders/serviceBus / receiveQueueMessages)"], "verifyBeforeUse": true, "notes": "Identity (serviceProviderId + operationId) comes from the designer operation list; parameter names are not recorded yet - take them from a designer export before use."},
+            "skills": ["logicapps-triggers", "logicapps-actions-connector"],
+            "about": {"connector": "Service Bus", "connectorType": "In-app", "type": "ServiceProvider", "serviceProviderId": "/serviceProviders/serviceBus", "operationId": "receiveQueueMessages", "labelsVerified": false, "triggerKind": "Batch"}
+        },
+        {
+            "id": "trigger.serviceBus.receiveTopicMessages",
+            "kind": "trigger",
+            "title": "Service Bus - When messages are available in a topic subscription",
+            "summary": "The operation triggers a run when a message is available in topic subscription.",
+            "tags": ["messages", "receive", "service", "servicebus", "topic"],
+            "profiles": ["A", "B"],
+            "verification": {"tier": "documentedUnverified", "evidence": ["designer:ref/LogicAppsUX-main builtInOperationResponse.ts (/serviceProviders/serviceBus / receiveTopicMessages)"], "verifyBeforeUse": true, "notes": "Identity (serviceProviderId + operationId) comes from the designer operation list; parameter names are not recorded yet - take them from a designer export before use."},
+            "skills": ["logicapps-triggers", "logicapps-actions-connector"],
+            "about": {"connector": "Service Bus", "connectorType": "In-app", "type": "ServiceProvider", "serviceProviderId": "/serviceProviders/serviceBus", "operationId": "receiveTopicMessages", "labelsVerified": false, "triggerKind": "Batch"}
         }
     ]
 }

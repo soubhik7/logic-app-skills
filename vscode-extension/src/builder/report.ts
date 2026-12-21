@@ -10,7 +10,7 @@ import type { Issue } from './validate';
 import type { SkillUsageView } from '../shared/types';
 import { findTodos, findAppSettings, findConnections, triggerName } from './workflowModel';
 
-const VERIFIED = new Set(['verifiedInRepo', 'coreWdl']);
+export const VERIFIED = new Set(['verifiedInRepo', 'coreWdl']);
 
 function esc(s: string | undefined): string {
     return String(s ?? '').replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');

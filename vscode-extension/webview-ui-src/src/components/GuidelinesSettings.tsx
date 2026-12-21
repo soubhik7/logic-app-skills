@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { BookMarked, Plus, RefreshCw, Trash2, Loader2, CheckCircle2, XCircle, AlertTriangle, KeyRound, Eye, EyeOff, FileText, ShieldAlert, Clock } from 'lucide-react';
+import { Plus, RefreshCw, Trash2, Loader2, CheckCircle2, XCircle, AlertTriangle, KeyRound, Eye, EyeOff, FileText, ShieldAlert, Clock } from 'lucide-react';
 import type { SessionView, GuidelineSourceView } from '@shared/types';
 import { act, call, toast } from '../api';
 import { cx, timeAgo } from '../util';
 import { useT, type Key, type T } from '../i18n';
+import { InfoTip } from './common';
 
 const PRIORITIES: GuidelineSourceView['priority'][] = ['must', 'high', 'normal', 'low'];
 const PRIO_TONE: Record<GuidelineSourceView['priority'], string> = { must: 'err', high: 'warn', normal: '', low: '' };
@@ -40,8 +41,8 @@ function CredentialForm({ host, onDone, t }: { host: string; onDone: () => void;
     };
     return (
         <div className="gl-cred">
-            <div className="small strong row" style={{ gap: 6 }}><KeyRound size={13} />{t('gl.credFor', { host })}</div>
-            <div className="tiny muted" style={{ margin: '2px 0 8px' }}>{t('gl.credHelp')}</div>
+            <div className="small strong row" style={{ gap: 6, marginBottom: 8 }}><KeyRound size={13} />{t('gl.credFor', { host })}<InfoTip text={t('gl.credHelp')} /></div>
+
             <div className="row wrap" style={{ gap: 8 }}>
                 <input className="input mono" style={{ flex: '1 1 160px' }} placeholder={t('gl.credUser')} aria-label={t('gl.credUser')} value={user} onChange={e => setUser(e.target.value)} dir="ltr" autoComplete="off" />
                 <div className="row" style={{ flex: '2 1 220px', gap: 4 }}>
@@ -69,9 +70,7 @@ export function GuidelinesSettings({ s }: { s: SessionView }) {
     };
     return (
         <div>
-            <h3>{t('gl.title')}</h3>
-            <div className="muted small">{t('gl.desc')}</div>
-            <div className="banner info small" style={{ margin: '12px 0' }}><BookMarked size={15} /><div>{t('gl.howUsed')}</div></div>
+            <h3 className="h-info">{t('gl.title')}<InfoTip text={`${t('gl.desc')}\n\n${t('gl.howUsed')}`} size={14} /></h3>
             {g.restricted && <div className="banner warn small" style={{ marginBottom: 12 }}><ShieldAlert size={15} /><div>{t('gl.restricted')}</div></div>}
 
             <label className="row small" style={{ gap: 8, marginBottom: 12, cursor: 'pointer' }}>
@@ -81,10 +80,8 @@ export function GuidelinesSettings({ s }: { s: SessionView }) {
 
             <div className="card" style={{ background: 'var(--bg)', marginBottom: 14 }}>
                 <div className="field">
-                    <label className="label" htmlFor="gl-url">{t('gl.addLabel')}</label>
-                    <input id="gl-url" className="input mono" placeholder="https://mycompany.atlassian.net/wiki/spaces/INT/pages/123456/Standards" value={url} onChange={e => setUrl(e.target.value)} dir="ltr" />
-                    <div className="hint">{t('gl.addHint')}</div>
-                    <div className="hint">{t('gl.prioHint')}</div>
+                    <label className="label row" htmlFor="gl-url" style={{ gap: 5, display: 'inline-flex', alignItems: 'center' }}>{t('gl.addLabel')}<InfoTip text={`${t('gl.addHint')}\n\n${t('gl.prioHint')}`} /></label>
+                    <input id="gl-url" className="input mono" placeholder="https://mycompany.atlassian.net/wiki/spaces/INT/pages/123456/Standards" value={url} onChange={e => setUrl(e.target.value)} dir="ltr" title={`${t('gl.addHint')}\n\n${t('gl.prioHint')}`} />
                 </div>
                 <div className="row wrap" style={{ gap: 8 }}>
                     <input className="input" style={{ flex: '1 1 200px' }} placeholder={t('gl.titlePh')} aria-label={t('gl.titlePh')} value={title} onChange={e => setTitle(e.target.value)} />

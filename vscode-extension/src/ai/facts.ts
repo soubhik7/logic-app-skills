@@ -105,13 +105,14 @@ export function versionFacts(before: LldFact[] | undefined, after: LldFact[], ve
 }
 
 /** The facts of one workflow (its own and the global ones) for a prompt: verified first, unverified marked. */
-export function factsText(facts: LldFact[] | undefined, workflow?: string): string {
+/** `withIds`: each line starts with the fact's id ([F12]), for fact references (build.factReferences). */
+export function factsText(facts: LldFact[] | undefined, workflow?: string, withIds = false): string {
     const list = (facts ?? []).filter(f => f.scope === 'global' || (workflow && f.scope.toLowerCase() === workflow.toLowerCase()));
     if (!list.length) { return ''; }
     const lines: string[] = [];
     let used = 0;
     for (const f of [...list].sort((a, b) => Number(b.verified) - Number(a.verified))) {
-        const line = `- ${f.key} = ${f.value}${f.step ? ` [step ${f.step}${f.param ? `, parameter ${f.param}` : ''}]` : ''}${f.lldRef ? ` (${f.lldRef})` : ''}${f.verified ? '' : ' (UNVERIFIED: not found in the LLD as quoted — confirm before use)'}`;
+        const line = `- ${withIds ? `[${f.id}] ` : ''}${f.key} = ${f.value}${f.step ? ` [step ${f.step}${f.param ? `, parameter ${f.param}` : ''}]` : ''}${f.lldRef ? ` (${f.lldRef})` : ''}${f.verified ? '' : ' (UNVERIFIED: not found in the LLD as quoted — confirm before use)'}`;
         if (used + line.length > FACTS_PROMPT_CHARS) { lines.push(`- … ${list.length - lines.length} more facts`); break; }
         lines.push(line);
         used += line.length + 1;

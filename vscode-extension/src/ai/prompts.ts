@@ -15,7 +15,7 @@ import { GOVERNANCE_SKILLS, stepExtraSkills } from './skillRouter';
 import { factsText, parseFacts } from './facts';
 import { assemblyPlan, slotEntryForPrompt } from '../builder/assemble';
 
-export interface PromptDoc { name: string; role: 'lld' | 'supporting'; text: string }
+export interface PromptDoc { name: string; role: 'lld' | 'supporting'; text: string; /** Name in prompts ("Document 1"), see ContextDoc.label. */ label?: string }
 
 const CORE_RULES = `You are the Logic Apps Standard build agent inside the "Logic App Workflow Builder" VS Code extension.
 An integration engineer reviews and decides every step you propose. Follow the governed integration skills quoted below exactly; they override your general knowledge.
@@ -60,9 +60,9 @@ export function packDocuments(docs: PromptDoc[], budget: number): string {
     let used = 0;
     const add = (d: PromptDoc, cap: number) => {
         const room = Math.max(0, Math.min(cap, budget - used));
-        if (room < 200) { parts.push(`<<<DOCUMENT ${d.name} (${d.role.toUpperCase()}) — omitted: no room left in this request>>>`); return; }
+        if (room < 200) { parts.push(`<<<DOCUMENT ${d.label ?? d.name} (${d.role.toUpperCase()}) — omitted: no room left in this request>>>`); return; }
         const text = d.text.length > room ? `${d.text.slice(0, room)}\n[... truncated: ${d.text.length - room} more characters not shown ...]` : d.text;
-        parts.push(`<<<DOCUMENT ${d.name} (${d.role === 'lld' ? 'LLD — the only source of business tokens' : 'supporting document'})\n${text}\n>>>`);
+        parts.push(`<<<DOCUMENT ${d.label ?? d.name} (${d.role === 'lld' ? 'LLD — the only source of business tokens' : 'supporting document'})\n${text}\n>>>`);
         used += text.length;
     };
     for (const d of lld) { add(d, Math.floor(lldBudget / Math.max(1, lld.length))); }
@@ -200,7 +200,7 @@ function analyzeParts(p: AnalyzeInput, extraOutput = ''): { rules: string; taskR
     const { lib } = p;
     for (const g of p.guidelines ?? []) { p.onGuideline?.(g); }
     const answers = (p.answers ?? []).filter(a => a.answer.trim() || a.sample)
-        .map(a => `- ${a.component ? `[component ${a.component}] ` : ''}${a.question}\n  → ANSWER: ${a.answer.trim() || '(see sample)'}${a.sample ? ` (sample attached as supporting document "${a.sample}")` : ''}`)
+        .map(a => `- ${a.component ? `[component ${a.component}] ` : ''}${a.question}\n  → ANSWER: ${a.answer.trim() || '(see sample)'}${a.sample ? ` (sample attached as ${a.sample})` : ''}`)
         .join('\n');
     const rules = `${CORE_RULES}
 ${section('SKILL RULES', governanceRules(lib, p.profile))}
@@ -222,8 +222,9 @@ ${section('DIAGRAMS', DIAGRAM_RULES)}
 - For each workflow: the trigger, then the ordered business steps (step id = the LLD step number when there is one, else S1, S2, …). The build starts from the workflow's skeleton — PROFILES lists what each skeleton already holds — so do not list those actions; do list what the profile's aspects require inside it (its logging, how the catch ends, message settlement when the trigger needs it, responses) and say which container each step belongs in (a scope of the skeleton, or "$root").
 - candidates = 1-3 catalog ids from the CATALOG list that could implement the step, best first. Use [] if nothing in the catalog fits (that is a GAP — say so in notes).
 - dependsOn = ids of earlier steps (or "TRIGGER") whose output or completion this step needs. Leave it out when the step simply follows the previous one. When the LLD says steps run in parallel / at the same time / independently (fan-out), or two steps do not use each other's output, give them the same dependsOn; the step that waits for them (fan-in) lists all of them. Never parallelise what the LLD orders, and keep message settlement (Service Bus Complete / Dead-letter) after the side effects it confirms (pattern.sbDisposition).
+- Logger calls (pattern.logging.commonLogger) are side branches, never links of the business chain (LOG-14). The start / received logger and the first business step after it get the SAME dependsOn (the step before the logger); the business step after that depends on the business step, never on a logger. The delivered / complete logger depends on the last business step and runs in parallel with the Response / settlement; nothing business-related lists a logger in dependsOn.
 ${COMPONENT_RULES}
-- openQuestions = every other fact the build needs that the documents do not give (BLOCKER = cannot build without it; MAJOR = can build with a <TODO>; MINOR = cosmetic), with a proposedDefault where a skill gives one. Ask about anything you are unsure of now, before the build — including whether the number of workflows is right when the documents leave it open.
+- openQuestions = every other fact the build needs that the documents do not give (BLOCKER = cannot build without it; MAJOR = can build with a <TODO>; MINOR = cosmetic), each with a proposedDefault: the value a skill gives, otherwise your best recommendation from the documents and the profile (a concrete value, never "<TODO…>" or "to confirm"). Ask about anything you are unsure of now, before the build — including whether the number of workflows is right when the documents leave it open.
 - ANSWERS ALREADY GIVEN (when present) are the engineer's answers from an earlier pass: use them, and do not ask those questions again. A sample attached for a component tells you how it is called — the component then counts as answered.
 ${FACT_RULES}
 `;
@@ -558,6 +559,8 @@ export interface RecommendContext {
     openQuestions: OpenQuestion[];
     decisions: DecisionEntry[];
     feedback?: string;
+    /** Full auto: `feedback` is the tool's own check findings on the last answer — one corrected recommendation, no alternatives. */
+    autoFix?: boolean;
     candidateIds: string[];
     budgetChars: number;
     /** UI language (English name) for human-readable text; undefined = English. */
@@ -599,6 +602,14 @@ export interface RecommendContext {
      * recommendation per item, in order. The stable prefix is the same as for a single step.
      */
     planSteps?: OutlineStep[];
+    /**
+     * Slim tier for a plain step (see `isPlainStep`): the catalog id list is left out (the step's catalog
+     * entries are shown in full) and the logger and component rules are sent only when the step needs them.
+     * The caller asks again with the full prompt when the answer does not fit.
+     */
+    slim?: boolean;
+    /** Values that are LLD facts are answered as {{F12}} references, filled in by the tool (build.factReferences). */
+    factRefs?: boolean;
 }
 
 export interface ComponentSample { component: string; name: string; text: string }
@@ -613,7 +624,7 @@ function componentsText(c: RecommendContext, stepQuery: string): { list: string;
     const list = comps.map(k => {
         const q = answers.get(k.name.toLowerCase());
         const state = k.known ? `known to the skills as ${k.knownAs}` : q?.answer || q?.sampleName ? 'described by the engineer (UNVERIFIED by the catalog)' : 'UNKNOWN — not answered: reference it with <TODO:…>, never invent its endpoint';
-        return `- ${k.name}${k.role ? ` — ${k.role}` : ''}${k.usedBy.length ? ` (used by ${k.usedBy.join(', ')})` : ''}${k.how ? `; called: ${k.how}` : ''}; ${state}${q?.answer ? `\n  ENGINEER: ${q.answer}` : ''}${q?.sampleName ? `\n  SAMPLE: "${q.sampleName}"` : ''}`;
+        return `- ${k.name}${k.role ? ` — ${k.role}` : ''}${k.usedBy.length ? ` (used by ${k.usedBy.join(', ')})` : ''}${k.how ? `; called: ${k.how}` : ''}; ${state}${q?.answer ? `\n  ENGINEER: ${q.answer}` : ''}${q?.sampleName ? `\n  SAMPLE: attached — see SAMPLE for ${k.name}` : ''}`;
     }).join('\n');
     const all = c.samples ?? [];
     const words = new Set(tokenizeLoose(stepQuery));
@@ -663,6 +674,21 @@ export function placementHint(o: OutlineWorkflow | undefined, stepId: string | u
         return { text: `the LLD has ${step.id} need ${depText} — if that is not the last action of its container use placement after "${builtDeps[0]}"`, placement: { mode: 'after', with: builtDeps } };
     }
     return undefined;
+}
+
+/**
+ * True when the LLD dependencies of a step are just the plain sequence: none, or only the step (or the trigger)
+ * right before it in the outline, with no other step sharing them (that would be a parallel branch). Such a step
+ * needs no placement, so it may be planned together with its neighbours (plan-first).
+ */
+export function isSequentialStep(o: OutlineWorkflow, step: OutlineStep): boolean {
+    const deps = step.dependsOn ?? [];
+    if (!deps.length) { return true; }
+    const i = o.steps.findIndex(x => x.id === step.id);
+    if (i < 0 || deps.length !== 1) { return false; }
+    const before = i === 0 ? 'TRIGGER' : o.steps[i - 1].id;
+    if (deps[0] !== before) { return false; }
+    return !o.steps.some(x => x.id !== step.id && sameSet(x.dependsOn, deps));
 }
 
 export function nextPendingStep(outline: OutlineWorkflow | undefined): { kind: 'trigger' | 'step'; id?: string; title: string; candidates: string[]; container?: string; notes?: string; lldRef?: string } | undefined {
@@ -730,6 +756,21 @@ function perStepSkillsText(lib: SkillsLibrary, candidateIds: string[], ranked: s
     return { names, text: parts.join('\n\n') };
 }
 
+/**
+ * A plain step: the analysis chose catalog entries for it (actions / triggers / connector operations, no
+ * pattern to interpret) and nothing asks for more than a normal recommendation (no refine feedback, no plan).
+ * Only such a step may use the slim prompt.
+ */
+export function isPlainStep(lib: SkillsLibrary, outline: OutlineWorkflow | undefined, opts: { plan?: boolean; feedback?: string } = {}): boolean {
+    if (opts.plan || opts.feedback) { return false; }
+    const next = nextPendingStep(outline);
+    if (!next || !next.candidates.length) { return false; }
+    return next.candidates.every(id => {
+        const e = lib.getEntry(id);
+        return !!e && (e.kind === 'trigger' || e.kind === 'action' || e.kind === 'connectorOperation');
+    });
+}
+
 /** The catalog entries of a step: assemblable ones as parameter lists (slot mode), the rest as their codeView. */
 function stepEntries(c: RecommendContext): Array<Record<string, unknown>> {
     return c.candidateIds.map(id => {
@@ -739,14 +780,25 @@ function stepEntries(c: RecommendContext): Array<Record<string, unknown>> {
 }
 
 /** Verified facts of the next outline item, as one line for NEXT PENDING OUTLINE ITEM. */
-function nextStepFacts(facts: LldFact[] | undefined, workflow: string, step: string | undefined): string {
+function nextStepFacts(facts: LldFact[] | undefined, workflow: string, step: string | undefined, withIds = false): string {
     if (!facts?.length || !step) { return ''; }
     const mine = facts.filter(f => f.verified && f.step === step && (f.scope === 'global' || f.scope.toLowerCase() === workflow.toLowerCase()));
-    return mine.length ? `\nLLD facts for this item (checked against the documents): ${mine.slice(0, 12).map(f => `${f.param ?? f.key} = ${f.value}`).join('; ')}` : '';
+    return mine.length ? `\nLLD facts for this item (checked against the documents): ${mine.slice(0, 12).map(f => `${f.param ?? f.key} = ${withIds ? `{{${f.id}}} (${f.value})` : f.value}`).join('; ')}` : '';
 }
 
+const FACT_REF_RULE = `- FACT REFERENCES: every LLD FACT has an id [F…]. Where a value is, or contains, a fact, write its reference {{F12}} instead of the text — "entityName": "{{F3}}", "@appsetting('{{F7}}')", "Orders-{{F2}}" — and the tool puts in the value read from the documents. Never retype a fact's text; write text only for what no fact holds (expressions, @appsetting names from the PROJECT CONVENTIONS, <TODO:…>), and numbers or true/false as plain values.`;
+
 const SLOT_RULES = `- CATALOG ENTRIES marked "answerWith": "parameters" are built by the tool from the catalog. For one of them give "parameters" (parameter name → value; a list as an array of objects with its itemFields), "settings" (setting path, id or short name → one of its "shapes" names or a value; null leaves the setting out) and "connection" (a connection key) — and NO "definition". The tool adds the type, the operation identity and the connection, applies a setting's "appliedWhenOmitted" shape when you do not mention it, and writes <TODO:…> for a required value you do not give. Mention every setting the step needs, in particular those with "usedByReference": true. Values follow the same rules as everywhere: LLD values, @appsetting('<Name>') for environment values, <TODO:…> when unknown.
-- Give a full "definition" instead only when the step needs a property the parameters cannot hold (say which in "notes"), for an entry without "answerWith", and always for mode "update".`;
+- Give a full "definition" instead only when the step needs a property the parameters cannot hold (say which in "notes"), for an entry without "answerWith" or marked "answerWith": "definition" (a pattern, for example: copy its codeView, replace the "<...>" placeholders, and give NO "parameters"), and always for mode "update".`;
+
+const PLACEMENT_RULES = `- Placement (GEN-06, pattern P1). Omit "placement" to append in sequence: the tool wires runAfter, keeps a Response/Terminate last, and when CONTAINERS shows open parallel branches a plain append joins all of them. Use {"mode":"parallel","with":["<sibling>"]} to start a branch that runs at the same time as that sibling (fan-out), {"mode":"join","with":["<branch end>", …]} for the step that waits for several branches (fan-in), {"mode":"after","with":["<sibling>"]} to insert after a specific sibling.
+- Parallel only when the LLD says so (outline {after …} dependencies, "in parallel", "at the same time", independent calls) or the step needs nothing from the sibling it runs beside — sequence is the safe default. Never parallelise message settlement (Service Bus Complete / Dead-letter runs after the side effects — pattern.sbDisposition) or a Response/Terminate. Two parallel branches never set the same variable (CPX-03); the Catch scope runs after the scope that holds every branch, so it covers each failed branch (CPX-04).`;
+const PLACEMENT_SHORT = '- Placement: omit "placement" to append in sequence (the tool wires runAfter and keeps a Response/Terminate last); sequence is the safe default.';
+const LOGGER_RULE = `- Logger Http calls (pattern.logging.commonLogger) always run in parallel with the business flow (LOG-14), never in sequence with it: the start / received logger shares the runAfter of the first business action it logs (e.g. both run after Set_CorrelationId…), so when that action already exists use placement parallel with it, and when it does not exist yet build the logger after the last action and give the first business step placement parallel with the logger. The step after a logger-branch pair uses placement "after" the business action (not a plain append, which would join the logger). The delivered / complete logger uses placement parallel with the Response / Complete step, or "after" the last business action; no business action ever runs after a logger.`;
+const COMPONENT_RULE = `- A step that calls a shared component (SHARED COMPONENTS) uses its catalog entry / shared asset when it is known. Otherwise follow the engineer's answer and copy the call shape of their SAMPLE (method, headers, body, how the result is read) with environment values as @appsetting('<Name>') and secrets as Key Vault references; set "catalogId" null, "confidence" no higher than "medium", and add "UNVERIFIED sample: <component>" to assumptions. A component nobody described gets <TODO:…> values — never an invented endpoint.`;
+
+const ONE_RECOMMENDATION_RULE = '- Give ONE recommendation. Add alternatives (at most 2, genuinely different: another catalog entry, pattern or placement) only when your confidence is not "high" or the LLD leaves a real choice open; no cosmetic variants.';
+const SLIM_CATALOG_RULE = '- CATALOG ENTRIES below are the candidates the analysis chose for this step: cite one of their ids as "catalogId". If none of them fits, say so in "noneFits" — the tool then asks again with the whole catalog.';
 
 const NONE_FITS_RULE = '- When no catalog entry fits the step, say so in "noneFits": {"reason": "why none of the entries fits", "need": "what kind of entry or pattern would"}; then give the closest safe shape with <TODO:…> values, "catalogId" null and "confidence" "low" — or no recommendation. Never force an unrelated entry to fit.';
 
@@ -771,6 +823,16 @@ export function buildRecommendPrompt(c: RecommendContext): Prompt {
     const { names: routed, text: routedText } = c.perStepRules ? { names: [] as string[], text: '' } : routedSkillsText(lib, c.routedSkills ?? [], c.profile);
     const lldMode = c.lldMode ?? 'full';
     const next = nextPendingStep(c.outline);
+    // Slim tier: the stable prefix carries the short rules only (so it is the same on every slim step); the
+    // placement, logger and component rules follow in the per-step part, and only when this step needs them.
+    const stepText = `${next?.title ?? ''} ${next?.notes ?? ''} ${c.candidateIds.join(' ')} ${c.cursor} ${c.containers.flatMap(k => k.actions).join(' ')}`;
+    const wantsLogger = !!c.slim && (/\blog(ger|ging)?\b|logging/i.test(stepText) || !!c.components?.some(k => /log/i.test(`${k.name} ${k.role ?? ''}`) && k.usedBy.length));
+    const wantsPlacement = !!c.slim && (!!(next?.kind === 'step' && c.outline?.steps.find(x => x.id === next.id)?.dependsOn?.length) || c.containers.some(k => !!k.openEnds?.length) || wantsLogger);
+    const wantsComponents = !!c.slim && !!c.components?.length;
+    const needsLogger = !c.slim;
+    const needsPlacement = !c.slim;
+    const needsComponents = !c.slim;
+    const extraRules = [wantsPlacement ? PLACEMENT_RULES : '', wantsLogger ? LOGGER_RULE : '', wantsComponents ? COMPONENT_RULE : ''].filter(Boolean).join('\n');
     const slotLines = c.slotMode ? `
     "parameters": { "<parameter name>": "<value> — for an entry with answerWith parameters, instead of definition" },
     "settings": { "<setting>": "<shape name or value>" },
@@ -817,25 +879,23 @@ ${section('SKILL RULES', governanceRules(lib, c.profile))}
 ${section('BUILD SKILL RULES (chosen from the LLD for this whole build)', routedText)}
 ${section('PROJECT GUIDELINES (team pages, sensitive values protected — sections for this build)', guidelinesText(gStable, true))}
 ${section('GUIDELINE MAP — every section of the team pages (more are quoted per step when they apply)', gMap)}
-${section('CATALOG IDS you may cite (id | title | tier)', lib.compactIndex(['trigger', 'action', 'connectorOperation'], c.profile))}
+${c.slim ? '' : section('CATALOG IDS you may cite (id | title | tier)', lib.compactIndex(['trigger', 'action', 'connectorOperation'], c.profile))}
 ${section('PROFILE', profileText(lib, c.profile))}
 ${section('PROJECT CONVENTIONS — names that already exist in the engineer\'s Logic App project (reuse them for the same resource; never invent a second name for it)', c.conventions ?? '')}
-${section(`LLD FACTS for ${c.workflowName} — values the analysis read from the documents (quotes checked by the tool; use them as values)`, factsText(c.facts, c.workflowName))}
+${section(`LLD FACTS for ${c.workflowName} — values the analysis read from the documents (quotes checked by the tool; use them as values)`, factsText(c.facts, c.workflowName, !!c.factRefs))}
 === TASK ===
 You recommend the next single step of ${c.workflowName}, one step per request; the engineer decides each one. The current state of the build and the step to work on follow after the documents.
-- Give one primary recommendation and at most 2 alternatives that are genuinely different (another catalog entry, pattern or placement). No cosmetic variants; if there is no real alternative return just one.
+${ONE_RECOMMENDATION_RULE}
 - Follow the outline order. Never re-propose a step the engineer skipped or a step already in the workflow.
 - Put the step in the CURSOR container unless the skills clearly require another container (error handling → Catch / Scope-Catch); explain any change in the rationale.
-- Placement (GEN-06, pattern P1). Omit "placement" to append in sequence: the tool wires runAfter, keeps a Response/Terminate last, and when CONTAINERS shows open parallel branches a plain append joins all of them. Use {"mode":"parallel","with":["<sibling>"]} to start a branch that runs at the same time as that sibling (fan-out), {"mode":"join","with":["<branch end>", …]} for the step that waits for several branches (fan-in), {"mode":"after","with":["<sibling>"]} to insert after a specific sibling.
-- Parallel only when the LLD says so (outline {after …} dependencies, "in parallel", "at the same time", independent calls) or the step needs nothing from the sibling it runs beside — sequence is the safe default. Never parallelise message settlement (Service Bus Complete / Dead-letter runs after the side effects — pattern.sbDisposition) or a Response/Terminate. Two parallel branches never set the same variable (CPX-03); the Catch scope runs after the scope that holds every branch, so it covers each failed branch (CPX-04).
-- Give runAfter only to run on FAILED/TIMEDOUT/SKIPPED.
-- Copy the codeView shape of the chosen catalog entry (CATALOG ENTRIES below); fill values from the LLD and answers; <TODO:...> for the rest. Apply project defaults and standards of the entry (retryPolicy, Chunked, splitOn, concurrency, secureData…). The codeView values come from a reference project: keep its structure, never its names, queues, URLs or field names.
-${c.slotMode ? `${SLOT_RULES}\n` : ''}${NONE_FITS_RULE}
+${needsPlacement ? PLACEMENT_RULES : PLACEMENT_SHORT}
+${needsLogger ? LOGGER_RULE + '\n' : ''}- Give runAfter only to run on FAILED/TIMEDOUT/SKIPPED.
+${c.slim ? SLIM_CATALOG_RULE + '\n' : ''}- Copy the codeView shape of the chosen catalog entry (CATALOG ENTRIES below); fill values from the LLD and answers; <TODO:...> for the rest. Apply project defaults and standards of the entry (retryPolicy, Chunked, splitOn, concurrency, secureData…). The codeView values come from a reference project: keep its structure, never its names, queues, URLs or field names.
+${c.slotMode ? `${SLOT_RULES}\n` : ''}${c.factRefs && c.facts?.length ? `${FACT_REF_RULE}\n` : ''}${NONE_FITS_RULE}
 - For Scope / If / Foreach / Until / Switch give an empty "actions": {} (and "else": {"actions": {}} for If) — the children come as later steps.
 - To change an existing action (e.g. add a variable to Initialize_variables) use "mode": "update" with "targetAction" and the full new definition.
 - Names: Verb_Noun_With_Underscores, unique, at most 80 characters, no . ' " (standard.naming.actions).
-- A step that calls a shared component (SHARED COMPONENTS) uses its catalog entry / shared asset when it is known. Otherwise follow the engineer's answer and copy the call shape of their SAMPLE (method, headers, body, how the result is read) with environment values as @appsetting('<Name>') and secrets as Key Vault references; set "catalogId" null, "confidence" no higher than "medium", and add "UNVERIFIED sample: <component>" to assumptions. A component nobody described gets <TODO:…> values — never an invented endpoint.
-- When every outline item is done or skipped and error handling is complete, return "done": true and no recommendations.
+${needsComponents ? COMPONENT_RULE + '\n' : ''}- When every outline item is done or skipped and error handling is complete, return "done": true and no recommendations.
 ${lldMode === 'relevant' ? '- The LLD is quoted per step: LLD SECTIONS FOR THIS STEP holds the sections this step needs, LLD MAP lists every section. A value that sits in a section you were not shown is written "<TODO:see LLD <section>>" — never guessed.\n' : ''}${languageAndOutput}`;
 
     // ── Per-step part ──────────────────────────────────────────────────────
@@ -856,9 +916,9 @@ ${lldMode === 'relevant' ? '- The LLD is quoted per step: LLD SECTIONS FOR THIS 
     const decisions = c.decisions.slice(-DECISIONS_IN_PROMPT).map(d => `- ${d.action.toUpperCase()} ${d.subject}${d.detail ? ` — ${d.detail}` : ''}`).join('\n');
     const plan = c.planSteps?.length ? c.planSteps : undefined;
     const nextText = plan
-        ? plan.map(s => `${s.id}: ${s.title}${s.lldRef ? ` (${s.lldRef})` : ''}${s.container ? ` — container ${s.container}` : ''}${s.notes ? ` — ${s.notes}` : ''}${s.candidates.length ? ` — candidates: ${s.candidates.join(', ')}` : ''}${nextStepFacts(c.facts, c.workflowName, s.id)}`).join('\n')
+        ? plan.map(s => `${s.id}: ${s.title}${s.lldRef ? ` (${s.lldRef})` : ''}${s.container ? ` — container ${s.container}` : ''}${s.notes ? ` — ${s.notes}` : ''}${s.candidates.length ? ` — candidates: ${s.candidates.join(', ')}` : ''}${nextStepFacts(c.facts, c.workflowName, s.id, !!c.factRefs)}`).join('\n')
         : next
-            ? `${next.kind === 'trigger' ? 'TRIGGER' : next.id}: ${next.title}${next.lldRef ? ` (${next.lldRef})` : ''}${next.container ? ` — container ${next.container}` : ''}${next.notes ? ` — ${next.notes}` : ''}${hint ? `\nPlacement: ${hint.text}.` : ''}${nextStepFacts(c.facts, c.workflowName, next.kind === 'trigger' ? 'TRIGGER' : next.id)}`
+            ? `${next.kind === 'trigger' ? 'TRIGGER' : next.id}: ${next.title}${next.lldRef ? ` (${next.lldRef})` : ''}${next.container ? ` — container ${next.container}` : ''}${next.notes ? ` — ${next.notes}` : ''}${hint ? `\nPlacement: ${hint.text}.` : ''}${nextStepFacts(c.facts, c.workflowName, next.kind === 'trigger' ? 'TRIGGER' : next.id, !!c.factRefs)}`
             : (c.outline ? 'All outline items are done or skipped — only error handling / completeness gaps remain, or the workflow is done.' : '');
 
     const stepQuery = [...(plan ? plan.flatMap(s => [s.title, s.notes, s.container]) : [next?.title, next?.notes, next?.container, next?.kind === 'trigger' ? 'trigger' : '']), entries.map(e => String((e as Record<string, unknown>).title ?? '')).join(' '), c.cursor, c.feedback].filter(Boolean).join(' ');
@@ -866,9 +926,10 @@ ${lldMode === 'relevant' ? '- The LLD is quoted per step: LLD SECTIONS FOR THIS 
     const gStep = gRest.length && stepQuery ? selectSections(gRest, { text: `${stepQuery} ${CONSTRAINT_WORDS}`, lldRef: undefined }, GUIDELINE_BUDGET.step) : [];
     for (const g of gStep) { c.onGuideline?.(g); }
     const comps = componentsText(c, stepQuery);
-    const dynamicHead = `${section('STEP SKILL RULES (for this step\'s catalog shapes)', stepRules)}
+    const dynamicHead = `${section('EXTRA RULES FOR THIS STEP (placement / logger / shared components)', extraRules)}
+${section('STEP SKILL RULES (for this step\'s catalog shapes)', stepRules)}
 ${section('PROJECT GUIDELINES FOR THIS STEP (team pages, sensitive values protected)', guidelinesText(gStep, false))}
-${section(`CATALOG ENTRIES — exact shapes to copy (codeView); tier = verification tier${c.slotMode && entries.some(e => e.answerWith) ? '; "answerWith": "parameters" = the tool builds it from your values' : ''}`, JSON.stringify(entries))}
+${section(`CATALOG ENTRIES — exact shapes to copy (codeView); tier = verification tier${c.slotMode && entries.some(e => e.answerWith === 'parameters') ? '; "answerWith": "parameters" = the tool builds it from your values' : ''}`, JSON.stringify(entries))}
 ${section('SHARED COMPONENTS (from the analysis and the engineer\'s answers)', comps.list)}
 ${section('COMPONENT SAMPLES — the team\'s working examples (sensitive values protected; UNVERIFIED by the catalog)', comps.samples)}
 ${section('BUILD OUTLINE (from the LLD analysis; [x] = done, {after …} = LLD dependencies, → = action built)', outlineText(c.outline, c.stepActions))}
@@ -879,7 +940,9 @@ ${section('ENGINEER DECISIONS SO FAR (latest)', decisions)}
 ${section('CONTAINERS (where a step can go)', containerLines)}
 ${section(`CURRENT ${c.workflowName}/workflow.json${c.workflowNote ? ` — ${c.workflowNote}` : ''}`, c.workflowJson)}
 `;
-    const feedback = c.feedback ? section('ENGINEER FEEDBACK FOR THIS RECOMMENDATION (highest priority)', c.feedback) : '';
+    const feedback = !c.feedback ? ''
+        : c.autoFix ? section('CHECK FINDINGS ON YOUR LAST ANSWER FOR THIS STEP (highest priority)', `${c.feedback}\n(Found by the tool's checks. Correct exactly these — the placement, the action read or the value — and give ONE recommendation, no alternatives. Never invent a name or a value: use <TODO:...> when none fits.)`)
+        : section('ENGINEER FEEDBACK FOR THIS RECOMMENDATION (highest priority)', `${c.feedback}\n(The engineer is refining: give your best recommendation first and up to 2 genuinely different alternatives.)`);
     const now = plan ? `
 === NOW ===
 Full auto build: this request covers ${plan.length} outline items of ${c.workflowName} at once — ${plan.map(s => s.id).join(', ')}. Instead of one step with alternatives, return ONE recommendation per item, in this order, each with "stepRef" = the item id and mode "add". The tool adds them one after the other into the containers you name (existing ones from CONTAINERS), so a later item comes after an earlier one in the same container. Stop before an item that needs something that does not exist yet (a new container, an answer, a component nobody described) — it is recommended on its own later. Apply the TASK rules and return ONLY the JSON object described in OUTPUT.` : `
@@ -991,8 +1054,10 @@ export function parseRecommendations(raw: unknown, max = 3): { done: boolean; do
             title: asString(r.title, 200) || asString(r.name, 120),
             rationale: asString(r.rationale, 3000),
             lldRef: asString(r.lldRef, 200) || undefined,
-            // A definition the model wrote wins: it chose to write one (e.g. a property the parameters lack).
-            ...(definition ? { definition } : { slots }),
+            // Both are kept: the session builds from the catalog values when the entry is assemblable (the
+            // model's definition is then ignored), and from the definition otherwise.
+            ...(definition ? { definition } : {}),
+            ...(slots ? { slots } : {}),
             appSettings: asStringArray(r.appSettings, 40, 200),
             connections: asStringArray(r.connections, 20, 200),
             todos: asStringArray(r.todos, 40, 500),

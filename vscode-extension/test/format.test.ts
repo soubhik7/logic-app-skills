@@ -1,7 +1,7 @@
 /** Token tracker number formatting: dollars down to fractions of a cent, compact token counts. */
 import { test } from 'node:test';
 import * as assert from 'node:assert/strict';
-import { usd, compact, rate } from '../webview-ui-src/src/format';
+import { usd, usdSaved, usdSpent, compact, rate } from '../webview-ui-src/src/format';
 
 test('dollars keep fractions of a cent: a single cheap call never shows as $0', () => {
     assert.equal(usd(0), '$0');
@@ -28,4 +28,18 @@ test('dollars keep fractions of a cent: a single cheap call never shows as $0', 
 test('token counts and per-1M prices', () => {
     assert.deepEqual([compact(999), compact(1500), compact(16_000), compact(1_000_000), compact(1_250_000)], ['999', '1.5K', '16K', '1M', '1.25M']);
     assert.deepEqual([rate(4), rate(0.2), rate(0.025)], ['4', '0.20', '0.025']);
+});
+
+test('the spent dollars never claim more than is known', () => {
+    assert.equal(usdSpent(0.0518, 0), '$0.0518', 'every call priced: the plain amount');
+    assert.equal(usdSpent(0, 0), '$0', 'priced and really free');
+    assert.equal(usdSpent(0, 20), '—', 'nothing priced: not "$0"');
+    assert.equal(usdSpent(0.5, 2), '≥ $0.5000', 'some calls unpriced: a lower bound');
+});
+
+test('the saved dollars are shown only when a saving was priced', () => {
+    assert.equal(usdSaved(0, 23), undefined, 'hits with no price: no "$0 saved"');
+    assert.equal(usdSaved(0, 0), undefined, 'older records without the unpriced count');
+    assert.equal(usdSaved(0.31, 0), '$0.3100');
+    assert.equal(usdSaved(0.31, 2), '≥ $0.3100', 'some hits unpriced: a lower bound');
 });

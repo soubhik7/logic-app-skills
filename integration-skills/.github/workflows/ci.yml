@@ -1,7 +1,7 @@
 # Central integration-skills repo gate. Make "ci" a required status check on main (ruleset) and require CODEOWNERS review.
-# Order: skills-ref validate -> lint (incl. SKILL.md render check) -> security (+ self-test) -> hook tests -> validator fixtures
+# Order: skills-ref validate -> lint (incl. SKILL.md render check) -> security (+ self-test) -> hook tests -> outer-loop tool tests -> validator fixtures
 #        -> manifest current -> integrity -> golden evals (regression vs evals/baseline.json).
-# Skill evals (activation / product / nfr / uplift / stability) and judges are added in steps 6 and 8.
+# Skill evals (activation / product / nfr / uplift / stability) are added in step 6; the outer judge, calibration and Skill Change Proposal drafting run in outer-loop.yml.
 # Hardening: actions are pinned to a full commit SHA (release tag in the comment) - a moved tag cannot change what runs.
 name: ci
 on:
@@ -43,6 +43,7 @@ jobs:
           & ./tools/governance/Test-SkillsSecurity.ps1;           if ($LASTEXITCODE -ne 0) { $failed++ }
           & ./tools/governance/Test-SkillsSecurity.ps1 -SelfTest; if ($LASTEXITCODE -ne 0) { $failed++ }
           & ./tests/hooks/Test-Hooks.ps1;                         if ($LASTEXITCODE -ne 0) { $failed++ }
+          & ./tests/learn/Test-OuterLoop.ps1;                     if ($LASTEXITCODE -ne 0) { $failed++ }
           & ./tools/eval/Test-ValidatorFixtures.ps1;              if ($LASTEXITCODE -ne 0) { $failed++ }
           & ./tools/build/New-SkillsManifest.ps1 -Check;          if ($LASTEXITCODE -ne 0) { $failed++ }
           & ./skills/governance-skills/scripts/Test-SkillsIntegrity.ps1 -Root .; if ($LASTEXITCODE -ne 0) { $failed++ }

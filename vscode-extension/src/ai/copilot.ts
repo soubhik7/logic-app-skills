@@ -4,6 +4,7 @@
  * the user once for consent to let this extension use Copilot models.
  */
 import * as vscode from 'vscode';
+import { modelTier, tierRank } from './modelTier';
 
 const TIMEOUT_MS = 5 * 60_000;
 const JUSTIFICATION = 'Logic App Workflow Builder uses Copilot to analyze your LLD and recommend workflow triggers and actions from your integration skills.';
@@ -16,11 +17,16 @@ export async function listCopilotModels(): Promise<vscode.LanguageModelChat[]> {
     }
 }
 
-/** Picks the requested model, else the preferred id/family from settings, else the first one. */
+/**
+ * Picks the requested model, else the preferred id/family from settings, else the most capable one
+ * (by modelTier, then the largest input window) — never just the first the API lists, which may be a
+ * small model whose accuracy is much lower.
+ */
 export function chooseModel(models: vscode.LanguageModelChat[], requested?: string, preferred?: string): vscode.LanguageModelChat | undefined {
     if (models.length === 0) { return undefined; }
     const byIdOrFamily = (key?: string) => key ? models.find(m => m.id === key) ?? models.find(m => m.family === key) ?? models.find(m => m.family.startsWith(key)) : undefined;
-    return byIdOrFamily(requested) ?? byIdOrFamily(preferred) ?? models[0];
+    const best = [...models].sort((a, b) => tierRank(modelTier(a.id, a.family)) - tierRank(modelTier(b.id, b.family)) || (b.maxInputTokens ?? 0) - (a.maxInputTokens ?? 0))[0];
+    return byIdOrFamily(requested) ?? byIdOrFamily(preferred) ?? best;
 }
 
 export function unavailableMessage(): string {
@@ -102,4 +108,42 @@ export async function completeText(model: vscode.LanguageModelChat, prompt: stri
         outer?.dispose();
         cts.dispose();
     }
+}
+
+/**
+ * M-3 (opt-in spike, `logicAppBuilder.ai.copilotStructuredOutput`): the answer as the forced input of one tool
+ * whose input schema is the answer's JSON schema, so a model that tends to wrap the JSON in prose or fences
+ * returns the object itself. Returns undefined when the model made no tool call (the caller then asks for
+ * plain text, as before); an API error is rethrown for the caller to treat the same way.
+ */
+export async function completeStructured(model: vscode.LanguageModelChat, prompt: string, schema: Record<string, unknown>, token?: vscode.CancellationToken): Promise<string | undefined> {
+    const cts = new vscode.CancellationTokenSource();
+    const outer = token?.onCancellationRequested(() => cts.cancel());
+    const timer = setTimeout(() => cts.cancel(), TIMEOUT_MS);
+    try {
+        const response = await model.sendRequest([vscode.LanguageModelChatMessage.User(prompt)], {
+            justification: JUSTIFICATION,
+            tools: [{ name: 'answer', description: 'Return the answer as the input of this tool (the JSON object described in the prompt).', inputSchema: schema }],
+            toolMode: vscode.LanguageModelChatToolMode.Required,
+        }, cts.token);
+        const parts: unknown[] = [];
+        for await (const part of response.stream) { parts.push(part); }
+        return toolInputOf(parts);
+    } catch (err) {
+        if ((err as Error)?.message === 'Cancelled' || token?.isCancellationRequested) { throw new Error('Cancelled'); }
+        throw new Error(`Copilot request failed: ${describeLmError(err)}`);
+    } finally {
+        clearTimeout(timer);
+        outer?.dispose();
+        cts.dispose();
+    }
+}
+
+/** The JSON text of the first tool call named "answer" in a response stream (undefined when there is none). */
+export function toolInputOf(parts: unknown[]): string | undefined {
+    for (const p of parts) {
+        const c = p as { name?: unknown; input?: unknown };
+        if (c && typeof c === 'object' && c.name === 'answer' && c.input && typeof c.input === 'object') { return JSON.stringify(c.input); }
+    }
+    return undefined;
 }

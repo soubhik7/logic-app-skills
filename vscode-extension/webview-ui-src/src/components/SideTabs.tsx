@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { CheckCircle2, Circle, CircleSlash, AlertCircle, AlertTriangle, Info, BookOpen, Coins } from 'lucide-react';
-import type { SessionView } from '@shared/types';
+import type { DecisionEntry, SessionView } from '@shared/types';
 import { cx, timeAgo } from '../util';
 import { useT, type Key } from '../i18n';
 import { SkillsTracker } from './SkillsTracker';
 import { TokenTracker } from './TokenTracker';
 import { WorkflowJsonEditor } from './NodeEditor';
 import { useUi } from '../ui';
+import { Reveal, SlidePill } from './Motion';
 
 // A step's details open in the node panel (NodePanel), which replaces this column, as in the designer.
 type Tab = 'outline' | 'json' | 'checks' | 'log' | 'skills' | 'tokens';
@@ -49,7 +50,7 @@ function Checks({ s, onOpen }: { s: SessionView; onOpen: (n: string) => void }) 
     const order = { error: 0, warning: 1, info: 2 } as const;
     return (
         <div>
-            <div className="small muted" style={{ marginBottom: 8 }}>{t('checks.desc')}</div>
+            <div className="small muted row" style={{ marginBottom: 8, gap: 5 }}>{t('tabs.checks')}<span className="info-tip" tabIndex={0} role="img" aria-label={t('checks.desc')} data-tip={t('checks.desc')}><Info size={12} /></span></div>
             {[...s.issues].sort((a, b) => order[a.severity] - order[b.severity]).map((i, k) => (
                 <div key={k} className={cx('issue', i.target && 'clickable')} role={i.target ? 'button' : undefined} tabIndex={i.target ? 0 : undefined}
                     onClick={() => i.target && onOpen(i.target)}
@@ -62,16 +63,18 @@ function Checks({ s, onOpen }: { s: SessionView; onOpen: (n: string) => void }) 
     );
 }
 
-function DecisionLog({ s }: { s: SessionView }) {
+/** The decision log, newest first (also used for an earlier session's decisions). */
+/** at: how to show each entry's time; the live log says how long ago, a past session's log the clock time. */
+export function DecisionLog({ decisions, at = timeAgo }: { decisions: DecisionEntry[]; at?: (ms: number) => string }) {
     const t = useT();
-    if (!s.decisions.length) { return <div className="muted small">{t('log.none')}</div>; }
+    if (!decisions.length) { return <div className="muted small">{t('log.none')}</div>; }
     return (
-        <div>
-            {[...s.decisions].reverse().map((d, i) => (
+        <div className="log-list">
+            {[...decisions].reverse().map((d, i) => (
                 <div key={i} className="log">
                     <span className={cx('log-act', d.action)}>{t(`log.${d.action}` as Key)}</span>
                     <div>
-                        <div dir="auto">{d.subject} <span className="muted tiny">· {timeAgo(d.at)}</span></div>
+                        <div dir="auto">{d.subject} <span className="muted tiny">· {at(d.at)}</span></div>
                         {d.detail && <div className="small muted" dir="auto">{d.detail}</div>}
                     </div>
                 </div>
@@ -114,21 +117,22 @@ export function SideTabs({ s, onOpen }: { s: SessionView; onOpen: (n: string) =>
     return (
         <div style={{ marginTop: 16 }} ref={root}>
             <div className="tabs" role="tablist">
+                <SlidePill line radius={2} />
                 {tabs.map(tb => (
                     <button key={tb.id} role="tab" aria-selected={tab === tb.id} className={cx('tab', tab === tb.id && 'on')} onClick={() => setTab(tb.id)}>
                         {tb.icon}{tb.label}{tb.count ? <span className={cx('count', tb.cls)}>{tb.count}</span> : null}
                     </button>
                 ))}
             </div>
-            <div style={{ paddingTop: 12 }}>
+            <Reveal k={tab} style={{ paddingTop: 12 }}>
                 {tab === 'outline' && <OutlineProgress s={s} />}
                 {/* Stays mounted so a half-edited or pasted workflow survives switching tabs. */}
                 <div hidden={tab !== 'json'}><WorkflowJsonEditor s={s} /></div>
                 {tab === 'checks' && <Checks s={s} onOpen={onOpen} />}
-                {tab === 'log' && <DecisionLog s={s} />}
+                {tab === 'log' && <DecisionLog decisions={s.decisions} />}
                 {tab === 'skills' && <SkillsTracker s={s} embedded />}
                 {tab === 'tokens' && <TokenTracker s={s} embedded />}
-            </div>
+            </Reveal>
         </div>
     );
 }

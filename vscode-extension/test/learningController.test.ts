@@ -109,6 +109,7 @@ before(async () => {
 after(() => {
     for (const d of [root, hubDir]) { fs.rmSync(d, { recursive: true, force: true }); }
     try { require('../src/learning/fsutil').rmrf(storage); } catch { /* */ }
+    try { require('../src/skills/secureCache').wipeSessionWork(); } catch { /* */ }
 });
 
 test('with a hub configured the skills are the managed, read-only copy', async () => {
@@ -119,7 +120,12 @@ test('with a hub configured the skills are the managed, read-only copy', async (
     assert.equal(s.learning.sharing.enabled, true);
     assert.equal(s.learning.policy!.approval, 'auto');
     assert.ok(s.learning.policy!.protectedSkills.includes('governance-*'));
-    assert.ok(s.skills.root.startsWith(storage), s.skills.root);
+    // Encryption at rest: the managed skills are decrypted into a temp work dir, never left in the
+    // extension's data folder — which now holds only the encrypted mirror (wiped plaintext on exit).
+    assert.ok(!s.skills.root.startsWith(storage), s.skills.root);
+    assert.ok(s.skills.root.startsWith(os.tmpdir()), s.skills.root);
+    assert.ok(fs.existsSync(path.join(storage, 'skills-cache.enc')), 'encrypted mirror present in storage');
+    assert.ok(!fs.existsSync(path.join(storage, 'skills-cache')), 'no plaintext skills-cache in storage');
 });
 
 test('using the builder shares sanitised observations; the agent learns; this client gets the new skills', async () => {

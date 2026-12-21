@@ -146,6 +146,15 @@ try {
 
     # ---- PII gate (LBO-12) ----
     Guard 'PII redaction allowed' 'bash' @{ command = 'pwsh -NoProfile -File .github/skills/orchestration-lld-build/scripts/Invoke-LldPiiRedaction.ps1 -Integration I000001-demo' } 'allow'
+    Guard 'PII redaction naming the LLD allowed' 'bash' @{ command = 'pwsh -NoProfile -File .github/skills/orchestration-lld-build/scripts/Invoke-LldPiiRedaction.ps1 -Lld docs/integrations/I000001-demo/lld/lld.md -OutDir docs/integrations/I000001-demo' } 'allow'
+    Guard 'view original LLD' 'view' @{ path = 'docs/integrations/I000001-demo/lld/lld.md' } 'deny'
+    Guard 'read original LLD (absolute path)' 'read_file' @{ filePath = (Join-Path $proj 'docs/integrations/I000001-demo/lld/original/LLD.docx') } 'deny'
+    Guard 'grep inside the LLD folder' 'grep' @{ path = 'docs/integrations/I000001-demo/lld' } 'deny'
+    Guard 'cat original LLD' 'bash' @{ command = 'cat docs/integrations/I000001-demo/lld/lld.md' } 'deny'
+    Guard 'redaction then cat original' 'bash' @{ command = 'pwsh -NoProfile -File x/Invoke-LldPiiRedaction.ps1 -Integration I000001-demo; Get-Content docs/integrations/I000001-demo/lld/lld.md' } 'deny'
+    Guard 'hash of the LLD allowed' 'bash' @{ command = 'Get-FileHash docs/integrations/I000001-demo/lld/lld.md' } 'allow'
+    Guard 'view redacted LLD allowed' 'view' @{ path = 'docs/integrations/I000001-demo/lld-redacted.md' } 'allow'
+    Guard 'view scaffold template allowed' 'view' @{ path = 'docs/integrations/_template/lld/README.md' } 'allow'
     $pii = Join-Path $root 'skills/orchestration-lld-build/scripts/Invoke-LldPiiRedaction.ps1'
     $lldFile = Join-Path $intDir 'lld/lld.md'
     $null = & $shell -NoProfile -File $pii -Integration I000001-demo -RepoRoot $proj

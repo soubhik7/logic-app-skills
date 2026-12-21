@@ -88,6 +88,8 @@ export function normalizePolicy(p: Partial<LearningPolicy> | undefined): Learnin
     // Governance skills stay protected whatever the policy file says.
     if (!out.protectedSkills.includes('governance-*')) { out.protectedSkills = ['governance-*', ...out.protectedSkills]; }
     if (!Array.isArray(out.allowedOperations)) { out.allowedOperations = DEFAULT_POLICY.allowedOperations; }
+    const reviewed = Math.floor(Number(out.minReviewedGolden));
+    out.minReviewedGolden = Number.isFinite(reviewed) && reviewed >= 0 ? reviewed : DEFAULT_POLICY.minReviewedGolden;
     return out;
 }
 
@@ -97,7 +99,9 @@ export function inCheckout(rel: string, mode: 'full' | 'light'): boolean {
     if (['VERSION', 'CHANGELOG.md', 'skills-manifest.json', 'learning/policy.json'].includes(rel)) { return true; }
     if (rel.startsWith('learning/proposals/') && rel.endsWith('.json')) { return true; }
     if (mode === 'light') { return false; }
-    return (rel.startsWith('evals/') && !rel.startsWith('evals/results/')) || rel.startsWith('tests/validator/') || rel === 'docs/governance/AUDIT-LOG.md' || rel.startsWith('learning/releases/') || rel.startsWith('learning/proposals/');
+    return (rel.startsWith('evals/') && !rel.startsWith('evals/results/')) || rel.startsWith('tests/validator/') || rel === 'docs/governance/AUDIT-LOG.md' || rel.startsWith('learning/releases/') || rel.startsWith('learning/proposals/')
+        // Part of the judge calibration hash (calibration.ts, JDG-06).
+        || rel === 'agents/outer-judge.agent.md';
 }
 
 const obsName = (b: ObservationBatch) => `learning/observations/${b.createdAt.slice(0, 7)}/${b.installId.slice(0, 12)}-${b.createdAt.replace(/[^0-9]/g, '').slice(0, 14)}-${b.id.slice(-6)}.json`;

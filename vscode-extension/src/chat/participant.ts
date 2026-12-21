@@ -130,7 +130,7 @@ export function registerParticipant(context: vscode.ExtensionContext, controller
                     skills: sk,
                     workflowJson: d.phase === 'build' ? controller.protectedWorkflow().json.slice(0, 30000) : undefined,
                     guidelines: controller.chatGuidelines(q),
-                }), privacy).prompt as string,
+                }), privacy, controller.current.vault.knownValues()).prompt as string,
             };
         });
         if (hits.length) { stream.progress(`Grounding on ${hits.slice(0, 3).map(h => h.entry.id).join(', ')}…`); }

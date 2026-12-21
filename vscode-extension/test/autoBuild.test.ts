@@ -233,6 +233,7 @@ test('full auto builds and saves every workflow, each with its own profile, keep
     assert.deepEqual(run.results.map(r => r.profile), ['A', 'B']);
     assert.deepEqual(run.results.map(r => r.saved?.split(path.sep).join('/')), [`src/${project}/wf-one/workflow.json`, `src/${project}/wf-two/workflow.json`]);
     assert.ok(run.results.every(r => r.steps === 2), JSON.stringify(run.results));
+    assert.ok(run.results.every(r => r.unverified === 0 && r.skipped === 0), 'every step is on a verifiedInRepo entry and nothing was skipped: nothing to check first');
     assert.equal(fs.readFileSync(path.join(root, 'src', `${project}.versions`, 'wf-one', 'v1', 'workflow.json'), 'utf8'), '{"hand":"made"}', 'the earlier version is kept, not deleted');
     assert.deepEqual(fs.readdirSync(path.join(root, 'src', project)).filter(n => n.startsWith('wf-')).sort(), ['wf-one', 'wf-two'], 'one live folder per workflow');
 
@@ -267,4 +268,56 @@ test('full auto stops on an error and keeps the unfinished workflow on the canva
     const v = await api('updateSettings', { buildMode: 'step' }) as SessionView;
     assert.equal(v.settings.buildMode, 'step');
     failSecond = false;
+});
+
+test('full auto asks once to correct a read out of order; with review on it stops before an ungrounded step and then continues the same workflow', async () => {
+    const base = __test.modelReply;
+    const l = lib();
+    const http = (inputs: Record<string, unknown>, catalogId?: string) => JSON.stringify({ recommendations: [
+        { kind: 'action', name: 'Post_Order', container: 'Try', stepRef: '1', title: 'Post', rationale: 'LLD Section 4', confidence: 'high', ...(catalogId ? { catalogId } : {}),
+            definition: { type: 'Http', inputs: { method: 'POST', uri: "@{appsetting('Order-ApiBaseUrl')}/orders", retryPolicy: { type: 'fixed', count: 3, interval: 'PT10S' }, ...inputs } } },
+    ] });
+    let mode: 'order' | 'ungrounded' = 'order';
+    let corrections = 0;
+    __test.modelReply = (prompt: string) => {
+        const wfOneStep = prompt.includes('NEXT single step of wf-one') && !prompt.includes('next step IS the trigger') && !prompt.includes('"Post_Order"');
+        if (!wfOneStep) { return base(prompt); }
+        if (mode === 'ungrounded') { return http({}); }
+        if (prompt.includes('CHECK FINDINGS ON YOUR LAST ANSWER')) {
+            corrections++;
+            assert.match(prompt, /REF-ORDER/, 'the correction names the finding');
+            assert.doesNotMatch(prompt, /up to 2 genuinely different alternatives/, 'one recommendation, no alternatives');
+            return http({}, 'action.http');
+        }
+        // Reads the Catch scope, which runs after Try: a read out of order.
+        return http({ headers: { 'x-prior': "@{result('Catch')}" } }, 'action.http');
+    };
+    try {
+        assert.ok(l.skeleton('A'));
+        await api('autoBuild', { index: 0 });
+        let s = await waitFor(x => !!x.autoRun && !x.autoRun.running, 'auto run end');
+        assert.equal(s.autoRun!.stoppedReason, undefined, JSON.stringify(s.autoRun));
+        assert.equal(corrections, 1, 'one correction request');
+        const saved = JSON.parse(fs.readFileSync(path.join(root, s.autoRun!.results[0].saved!), 'utf8'));
+        assert.doesNotMatch(JSON.stringify(saved.definition.actions.Try.actions.Post_Order), /result\('Catch'\)/, 'the corrected answer was taken');
+
+        // Review on: a step not built on a catalog entry stops the run before it is accepted.
+        __test.config.set('build.autoReview', true);
+        mode = 'ungrounded';
+        await api('autoBuild', { index: 0 });
+        s = await waitFor(x => !!x.autoRun && !x.autoRun.running, 'review stop');
+        assert.match(s.autoRun!.stoppedReason ?? '', /stopped for review at "Post_Order" because it is not built on a catalog entry/);
+        assert.equal(s.pending?.recommendations[0]?.name, 'Post_Order', 'the step waits on the canvas');
+        assert.equal(s.autoRun!.results[0].saved, undefined);
+        // The engineer accepts it; the next run continues this workflow instead of starting it again.
+        await api('accept', { index: 0 });
+        await api('autoBuild', { index: 0 });
+        s = await waitFor(x => !!x.autoRun && !x.autoRun.running, 'resumed run end');
+        assert.equal(s.autoRun!.stoppedReason, undefined, JSON.stringify(s.autoRun));
+        assert.ok(s.autoRun!.results[0].saved, 'saved after the review');
+        assert.equal(s.autoRun!.results[0].unverified, 1, 'the accepted ungrounded step is counted for Gate B');
+    } finally {
+        __test.modelReply = base;
+        __test.config.delete('build.autoReview');
+    }
 });

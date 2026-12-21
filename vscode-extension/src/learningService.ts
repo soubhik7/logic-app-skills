@@ -14,12 +14,15 @@ import * as os from 'os';
 import * as path from 'path';
 import { randomBytes } from 'crypto';
 import { FolderHub, GitHubHub, SsoRequiredError, readProposals, type Hub } from './learning/hub';
-import { GitCliHub } from './learning/gitCliHub';
+import { BRANCH, GitCliHub, LOGIN, REPO, SUBPATH } from './learning/gitCliHub';
+import { GitHubDiscovery, hubNameScore, localHubHints, rankRepos, type HubHint, type HubHintSource, type HubLocation, type RepoInfo } from './learning/hubDiscovery';
 import { SkillSync, type SyncState } from './learning/skillSync';
 import { ObservationRecorder } from './learning/recorder';
 import { learningDue, runLearning } from './learning/learner';
 import { initFolderHub, isHub } from './learning/hubInit';
-import { tryReadJson, writeFileAtomic } from './learning/fsutil';
+import { bundledSkillsDir } from './skills/skillsPack';
+import { SecureMirror, sessionWorkDir, sweepStaleWork, wipeSessionWork } from './skills/secureCache';
+import { makeReadOnly, tryReadJson, writeFileAtomic } from './learning/fsutil';
 import type { LearningPolicy, LearningRunReport, ObservationBatch, ProposalRecord } from './learning/types';
 import type { JudgeView, LearnFromWorkflowView, LearningProposalView, LearningView } from './shared/types';
 
@@ -31,12 +34,28 @@ export interface AgentModel { complete: (prompt: string) => Promise<unknown>; mo
 
 interface Stats { uploaded: number; lastUploadAt?: number; lastRun?: LearningRunReport }
 
+/**
+ * current.json stores the synced copy's absolute path. The cache now lives in a per-session temp dir
+ * whose name differs each run, so after restoring the encrypted mirror we repoint `dir` at this
+ * session's cacheRoot (the version sub-folder name is unchanged).
+ */
+function rebaseSyncState(cacheRoot: string): void {
+    const stateFile = path.join(cacheRoot, 'current.json');
+    const s = tryReadJson<Record<string, unknown>>(stateFile);
+    if (!s || typeof s.dir !== 'string') { return; }
+    const rebased = path.join(cacheRoot, path.basename(s.dir));
+    if (rebased !== s.dir) { s.dir = rebased; writeFileAtomic(stateFile, JSON.stringify(s)); }
+}
+
 export class LearningService implements vscode.Disposable {
     readonly recorder: ObservationRecorder;
     readonly installId: string;
     private readonly sync: SkillSync;
     private readonly storage: string;
+    private readonly work: string;
     private readonly outbox: string;
+    private readonly skillsMirror: SecureMirror;
+    private readonly outboxMirror: SecureMirror;
     private stats: Stats;
     private syncing = false;
     private lastSyncAt: number | undefined;
@@ -70,8 +89,19 @@ export class LearningService implements vscode.Disposable {
         },
     ) {
         this.storage = context.globalStorageUri?.fsPath ?? path.join(os.tmpdir(), 'logicapp-builder-storage');
-        this.outbox = path.join(this.storage, 'learning', 'outbox');
-        this.sync = new SkillSync(path.join(this.storage, 'skills-cache'));
+        // Skills are decrypted only into a per-session temp dir; globalStorage keeps encrypted mirrors.
+        sweepStaleWork();
+        this.work = sessionWorkDir();
+        const cacheRoot = path.join(this.work, 'skills-cache');
+        this.outbox = path.join(this.work, 'learning', 'outbox');
+        this.sync = new SkillSync(cacheRoot);
+        this.skillsMirror = new SecureMirror(cacheRoot, path.join(this.storage, 'skills-cache.enc'));
+        this.outboxMirror = new SecureMirror(this.outbox, path.join(this.storage, 'outbox.enc'));
+        if (this.skillsMirror.restore()) {
+            rebaseSyncState(cacheRoot);                 // repoint current.json at this session's dir
+            try { const sk = this.sync.skillsDir(); if (sk) { makeReadOnly(sk); } } catch { /* ignore */ }
+        }
+        this.outboxMirror.restore();
         let id = context.globalState.get<string>(INSTALL_KEY);
         if (!id) { id = `inst-${randomBytes(8).toString('hex')}`; void context.globalState.update(INSTALL_KEY, id); }
         this.installId = id;
@@ -81,6 +111,8 @@ export class LearningService implements vscode.Disposable {
             if (e.affectsConfiguration('logicAppBuilder.hub') || e.affectsConfiguration('logicAppBuilder.learning')) {
                 this.policyCache = undefined;
                 this.metaCache = undefined;
+                // A hub picked in the finder is saved as several settings: it syncs once, when all of them are written.
+                if (this.applyingHub) { return; }
                 if (e.affectsConfiguration('logicAppBuilder.hub')) { this.triedOtherAccounts = false; this.signedInAs = undefined; }
                 this.schedule();
                 // Hub switched off or changed: load the right skills now, then again once the new hub is synced.
@@ -94,7 +126,9 @@ export class LearningService implements vscode.Disposable {
         if (this.timer) { clearInterval(this.timer); }
         this.cancelRun = true;
         this.saveRecorderToOutbox();
+        this.outboxMirror.persist();   // keep pending observations across a restart
         this.disposables.forEach(d => d.dispose());
+        wipeSessionWork();             // remove the decrypted skills from the temp dir
     }
 
     private config() { return vscode.workspace.getConfiguration('logicAppBuilder'); }
@@ -227,7 +261,7 @@ export class LearningService implements vscode.Disposable {
                     branch: this.config().get<string>('hub.branch', 'main') || 'main',
                     path: this.config().get<string>('hub.path', ''),
                     account: this.config().get<string>('hub.account', '').trim() || undefined,
-                    cacheDir: path.join(this.storage, 'hub-git', repository.replace(/[^A-Za-z0-9._-]/g, '_')),
+                    cacheDir: path.join(this.work, 'hub-git', repository.replace(/[^A-Za-z0-9._-]/g, '_')),
                 });
             }
             return new GitHubHub({
@@ -291,6 +325,7 @@ export class LearningService implements vscode.Disposable {
             this.ssoError = undefined;
             try { this.policyCache = await hub.policy(); } catch { /* keep the old one */ }
             if (res.changed || res.restored) {
+                this.skillsMirror.persist();   // refresh the encrypted at-rest copy
                 this.deps.reloadSkills();
                 if (res.restored) {
                     void vscode.window.showWarningMessage(`Logic App Builder: the managed skills had been changed locally (${res.restored.length} file(s)). The published copy ${res.state.version} was restored — skills change only through the learning agent.`);
@@ -339,7 +374,7 @@ export class LearningService implements vscode.Disposable {
     private saveRecorderToOutbox(meta?: Omit<ObservationBatch, 'schemaVersion' | 'id' | 'createdAt' | 'events'>): ObservationBatch | undefined {
         if (!this.recorder.count) { return undefined; }
         const batch = this.recorder.take(meta ?? this.lastMeta ?? { installId: this.installId, extensionVersion: '', skillsVersion: 'unknown', provider: '', model: '' });
-        if (batch) { writeFileAtomic(path.join(this.outbox, `${batch.id}.json`), JSON.stringify(batch)); }
+        if (batch) { writeFileAtomic(path.join(this.outbox, `${batch.id}.json`), JSON.stringify(batch)); this.outboxMirror.persist(); }
         return batch;
     }
 
@@ -385,6 +420,7 @@ export class LearningService implements vscode.Disposable {
             void this.context.globalState.update(STATS_KEY, this.stats);
             this.deps.log(`[learning] shared ${n} observation batch(es) with ${hub.label}`);
         }
+        this.outboxMirror.persist();   // reflect removed/uploaded batches in the at-rest copy
         this.changed();
     }
 
@@ -577,7 +613,7 @@ export class LearningService implements vscode.Disposable {
         const pick = await vscode.window.showOpenDialog({ canSelectFolders: true, canSelectFiles: false, canSelectMany: false, openLabel: 'Use as skills hub', title: 'Pick an empty shared folder (or an existing skills hub)' });
         const target = pick?.[0]?.fsPath;
         if (!target) { return; }
-        const res = initFolderHub(target, path.join(this.context.extensionPath, 'skills'), path.join(this.context.extensionPath, 'hub-seed'));
+        const res = initFolderHub(target, bundledSkillsDir(this.context), path.join(this.context.extensionPath, 'hub-seed'));
         await this.config().update('hub.kind', 'folder', vscode.ConfigurationTarget.Global);
         await this.config().update('hub.folder', target, vscode.ConfigurationTarget.Global);
         void vscode.window.showInformationMessage(res.created ? `Skills hub created in ${target} (${res.files} files). Point every user's "logicAppBuilder.hub.folder" at it.` : `${target} is already a skills hub — connected.`);
@@ -588,6 +624,302 @@ export class LearningService implements vscode.Disposable {
         await this.token(true);
         this.changed();
         await this.syncNow(true);
+    }
+
+    // ── Finding the hub on GitHub ──────────────────────────────────────────
+
+    /**
+     * Where the hub may be, without the network: the saved settings, the workspace folders' Git clones and the
+     * clone the folder hub points into. Workspace folders count only in a trusted workspace: a repository the user
+     * just opened must never choose the skills source by itself (and nothing is ever applied without a click).
+     */
+    private hubHints(): HubHint[] {
+        const cfg = this.config();
+        const trusted = vscode.workspace.isTrusted !== false;
+        const folders = trusted ? (vscode.workspace.workspaceFolders ?? []).map(f => f.uri.fsPath).filter(Boolean).slice(0, 10) : [];
+        const f = cfg.get<string>('hub.folder', '').trim();
+        const root = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+        const folderHub = this.hubKind() === 'folder' && f && (path.isAbsolute(f) || (root && trusted)) ? (path.isAbsolute(f) ? f : path.join(root!, f)) : undefined;
+        const repository = cfg.get<string>('hub.repository', '').trim();
+        return localHubHints({
+            settings: repository ? { repository, branch: cfg.get<string>('hub.branch', ''), path: cfg.get<string>('hub.path', '') } : undefined,
+            folders,
+            folderHub,
+        });
+    }
+
+    private detectedCache: { key: string; hint?: HubHint } | undefined;
+
+    /** A checkout of a hub found on disk, in a GitHub clone of the workspace, that is not the hub in use (for the card). */
+    private detectedHint(): HubHint | undefined {
+        const cfg = this.config();
+        const key = [vscode.workspace.isTrusted !== false, ...(vscode.workspace.workspaceFolders ?? []).map(f => f.uri.fsPath), this.hubKind(),
+            cfg.get<string>('hub.folder', ''), cfg.get<string>('hub.repository', ''), cfg.get<string>('hub.path', '')].join('\n');
+        if (this.detectedCache?.key !== key) {
+            let hint: HubHint | undefined;
+            try {
+                const inUse = this.hubKind() === 'github' ? `${cfg.get<string>('hub.repository', '').trim().toLowerCase()}|${cfg.get<string>('hub.path', '').replace(/^\/+|\/+$/g, '')}` : '';
+                hint = this.hubHints().find(h => h.source !== 'settings' && h.localCheckout && `${h.repository.toLowerCase()}|${h.path ?? ''}` !== inUse);
+            } catch { /* nothing found */ }
+            this.detectedCache = { key, hint };
+        }
+        return this.detectedCache.hint;
+    }
+
+    /** The GitHub accounts already signed in to VS Code that this extension may use without asking (no prompt, no browser). */
+    private async silentSessions(): Promise<Array<{ login: string; token: string }>> {
+        let accounts: readonly vscode.AuthenticationSessionAccountInformation[] = [];
+        try { accounts = await vscode.authentication.getAccounts('github'); } catch { /* none */ }
+        const preferred = this.config().get<string>('hub.account', '').trim().toLowerCase();
+        const out: Array<{ login: string; token: string }> = [];
+        const add = (s: vscode.AuthenticationSession | undefined) => { if (s && !out.some(x => x.login === s.account.label)) { out.push({ login: s.account.label, token: s.accessToken }); } };
+        for (const a of [...accounts].sort((x, y) => Number(y.label.toLowerCase() === preferred) - Number(x.label.toLowerCase() === preferred)).slice(0, 5)) {
+            try { add(await vscode.authentication.getSession('github', ['repo'], { account: a, silent: true })); } catch { /* not granted to this extension */ }
+        }
+        if (!accounts.length) { try { add(await vscode.authentication.getSession('github', ['repo'], { silent: true })); } catch { /* signed out */ } }
+        return out;
+    }
+
+    private discovery(token: string): GitHubDiscovery { return new GitHubDiscovery({ token, fetchImpl: this.deps.fetchImpl }); }
+
+    /** Repository lists of this finder run, per account (fetched once). */
+    private repoLists = new Map<string, Promise<{ repos: RepoInfo[]; ssoHidden: boolean; more: boolean }>>();
+    private reposOf(login: string, token: string): Promise<{ repos: RepoInfo[]; ssoHidden: boolean; more: boolean }> {
+        let p = this.repoLists.get(login);
+        if (!p) {
+            p = this.discovery(token).listRepos(500);
+            p.catch(() => this.repoLists.delete(login));
+            this.repoLists.set(login, p);
+        }
+        return p;
+    }
+
+    /**
+     * Finds hubs the accounts already signed in to VS Code can open: first where the local hints point, then
+     * (only when they find nothing) among each account's repositories named like a hub. Read-only GitHub calls.
+     */
+    private async discoverHubs(cancelled: () => boolean, report: (m: string) => void): Promise<FoundHub[] | undefined> {
+        const sessions = await this.silentSessions();
+        const found: FoundHub[] = [];
+        const add = (l: HubLocation, login: string, source: FoundHub['source'], isPrivate: boolean) => {
+            if (!found.some(f => f.location.repository.toLowerCase() === l.repository.toLowerCase() && f.location.path === l.path)) { found.push({ location: l, login, source, private: isPrivate }); }
+        };
+        for (const h of this.hubHints().slice(0, 6)) {
+            report(h.repository);
+            for (const s of sessions) {
+                if (cancelled()) { return undefined; }
+                try {
+                    const r = await this.discovery(s.token).findHub(h.repository, { branch: h.branch, path: h.path });
+                    if (r.found) { add(r.location, s.login, h.source, r.repo.private); break; }
+                    if (r.reason !== 'no-access') { break; }   // visible but not a hub: every account sees the same
+                } catch (e) { this.deps.log(`[skills] hub finder: ${h.repository} with ${s.login}: ${(e as Error).message}`); }
+            }
+        }
+        if (!found.length) {
+            for (const s of sessions) {
+                if (cancelled()) { return undefined; }
+                report(s.login);
+                let repos: RepoInfo[] = [];
+                try { repos = (await this.reposOf(s.login, s.token)).repos; } catch (e) { this.deps.log(`[skills] hub finder: repositories of ${s.login}: ${(e as Error).message}`); continue; }
+                for (const r of rankRepos(repos).filter(x => !x.archived && hubNameScore(x.fullName.split('/')[1]) > 0).slice(0, 6)) {
+                    if (cancelled()) { return undefined; }
+                    report(r.fullName);
+                    try {
+                        const c = await this.discovery(s.token).findHub(r.fullName);
+                        if (c.found) { add(c.location, s.login, 'account', c.repo.private); }
+                    } catch { /* not readable with this account */ }
+                }
+            }
+        }
+        return found;
+    }
+
+    /**
+     * Configure ▸ finds the hub and lets the user choose: the hubs found (saved settings, the workspace's Git
+     * remotes, the repositories of the GitHub accounts already signed in to VS Code), or any account and then any
+     * of its repositories. Nothing found: straight to the account list. Only VS Code's own GitHub sign-in is used
+     * (the same one GitHub Copilot uses); nothing but the hub settings is saved, never a token.
+     * prefer: the hub found in the workspace (the card's "Use it") — applied at once when an account can open it.
+     */
+    async setupHub(opts: { prefer?: HubHint } = {}): Promise<void> {
+        this.repoLists.clear();
+        const found = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: 'Logic App Builder: looking for the skills hub', cancellable: true },
+            (p, token) => this.discoverHubs(() => !!token?.isCancellationRequested, m => p.report({ message: m })));
+        if (!found) { return; }
+        const prefer = opts.prefer;
+        if (prefer) {
+            const hit = found.find(f => f.location.repository.toLowerCase() === prefer.repository.toLowerCase() && f.location.path === (prefer.path ?? f.location.path));
+            if (hit) { await this.applyGitHubHub(hit.location, hit.login); return; }
+        }
+        if (!found.length) {
+            await this.pickAccountAndRepo(prefer
+                ? `No GitHub account signed in to VS Code can open ${prefer.repository} yet. Pick the account to use`
+                : 'No skills hub was found automatically. Pick the GitHub account that can open it', prefer);
+            return;
+        }
+        const repo = this.config().get<string>('hub.repository', '').trim().toLowerCase();
+        const sub = this.config().get<string>('hub.path', '').replace(/^\/+|\/+$/g, '');
+        type Item = vscode.QuickPickItem & { hub?: FoundHub; action?: 'choose' | 'folder' | 'settings' };
+        const items: Item[] = [
+            { label: 'Found', kind: vscode.QuickPickItemKind.Separator },
+            ...found.map((f): Item => ({
+                label: `$(${f.private ? 'lock' : 'repo'}) ${f.location.repository}${f.location.path ? `/${f.location.path}` : ''}`,
+                description: `${f.location.branch} · ${f.login}${this.hubKind() === 'github' && f.location.repository.toLowerCase() === repo && f.location.path === sub ? ' · in use' : ''}`,
+                detail: SOURCE_TEXT[f.source],
+                hub: f,
+            })),
+            { label: 'More', kind: vscode.QuickPickItemKind.Separator },
+            { label: '$(account) Choose a GitHub account and repository…', action: 'choose' },
+            { label: '$(folder) Use a shared folder instead…', action: 'folder' },
+            { label: '$(gear) Open the hub settings', action: 'settings' },
+        ];
+        const pick = await vscode.window.showQuickPick(items, { title: 'Skills hub', placeHolder: 'Pick the skills hub to use', matchOnDescription: true, ignoreFocusOut: true });
+        if (!pick) { return; }
+        if (pick.hub) { await this.applyGitHubHub(pick.hub.location, pick.hub.login); return; }
+        if (pick.action === 'choose') { await this.pickAccountAndRepo(undefined, prefer); return; }
+        if (pick.action === 'folder') { await this.createFolderHub(); return; }
+        if (pick.action === 'settings') { await this.openHubSettings(); }
+    }
+
+    /** The card's "Use it": the hub checkout found in the workspace's GitHub clone. */
+    async useDetectedHub(): Promise<void> {
+        await this.setupHub({ prefer: this.detectedHint() });
+    }
+
+    async openHubSettings(): Promise<void> {
+        await vscode.commands.executeCommand('workbench.action.openSettings', 'logicAppBuilder.hub');
+    }
+
+    /** Account list, then that account's repositories ("Another GitHub account…" goes back to the accounts). */
+    private async pickAccountAndRepo(note?: string, prefer?: HubHint): Promise<void> {
+        for (let i = 0; i < 20; i++) {
+            const account = await this.pickAccount(note);
+            if (!account) { return; }
+            if (await this.pickRepo(account, prefer) !== 'back') { return; }
+            note = undefined;
+        }
+    }
+
+    private async pickAccount(note?: string): Promise<{ login: string; token: string } | undefined> {
+        let accounts: readonly vscode.AuthenticationSessionAccountInformation[] = [];
+        try { accounts = await vscode.authentication.getAccounts('github'); } catch { /* none */ }
+        const current = (this.signedInAs ?? this.config().get<string>('hub.account', '')).trim().toLowerCase();
+        type Item = vscode.QuickPickItem & { account?: vscode.AuthenticationSessionAccountInformation; add?: boolean; settings?: boolean };
+        const items: Item[] = [
+            ...accounts.map((a): Item => ({ label: `$(github) ${a.label}`, description: current && a.label.toLowerCase() === current ? 'in use' : undefined, account: a })),
+            { label: '$(add) Sign in with another GitHub account…', detail: 'VS Code\'s own GitHub sign-in (the one GitHub Copilot uses). Your organization\'s single sign-on opens in the browser if it needs one.', add: true },
+            { label: '', kind: vscode.QuickPickItemKind.Separator },
+            { label: '$(gear) Open the hub settings', settings: true },
+        ];
+        const pick = await vscode.window.showQuickPick(items, { title: 'Skills hub — GitHub account', placeHolder: note ?? 'Pick the GitHub account that can open the hub repository', ignoreFocusOut: true });
+        if (!pick) { return undefined; }
+        if (pick.settings) { await this.openHubSettings(); return undefined; }
+        try {
+            // VS Code asks for consent itself the first time this extension uses the account.
+            const s = pick.account
+                ? await vscode.authentication.getSession('github', ['repo'], { account: pick.account, createIfNone: true })
+                : await vscode.authentication.getSession('github', ['repo'], { createIfNone: true, clearSessionPreference: true });
+            return s ? { login: s.account.label, token: s.accessToken } : undefined;
+        } catch (e) {
+            void vscode.window.showWarningMessage(`Logic App Builder: GitHub sign-in was not completed (${(e as Error).message}).`);
+            return undefined;
+        }
+    }
+
+    private async pickRepo(account: { login: string; token: string }, prefer?: HubHint): Promise<'done' | 'back' | 'cancel'> {
+        type Item = vscode.QuickPickItem & { repo?: string; want?: { branch?: string; path?: string }; back?: boolean; manual?: boolean };
+        for (let i = 0; i < 50; i++) {
+            const items = (async (): Promise<Item[]> => {
+                const head: Item[] = [
+                    { label: '$(arrow-left) Another GitHub account…', back: true },
+                    { label: '$(edit) Enter owner/repo…', manual: true },
+                ];
+                if (prefer) { head.push({ label: `$(search) ${prefer.repository}${prefer.path ? `/${prefer.path}` : ''}`, description: 'found in this workspace', repo: prefer.repository, want: { branch: prefer.branch, path: prefer.path } }); }
+                let list: { repos: RepoInfo[]; ssoHidden: boolean; more: boolean };
+                try { list = await this.reposOf(account.login, account.token); } catch (e) {
+                    return [...head, { label: `Could not list the repositories of ${account.login}: ${(e as Error).message}`, kind: vscode.QuickPickItemKind.Separator }];
+                }
+                const ranked = rankRepos(list.repos.filter(r => !r.archived));
+                const toItem = (r: RepoInfo): Item => ({ label: `$(${r.private ? 'lock' : 'repo'}) ${r.fullName}`, description: r.defaultBranch, detail: r.description || undefined, repo: r.fullName });
+                const likely = ranked.filter(r => hubNameScore(r.fullName.split('/')[1]) > 0);
+                const rest = ranked.filter(r => hubNameScore(r.fullName.split('/')[1]) === 0);
+                return [
+                    ...head,
+                    ...(likely.length ? [{ label: 'Named like a skills hub', kind: vscode.QuickPickItemKind.Separator } as Item, ...likely.map(toItem)] : []),
+                    { label: `Repositories ${account.login} can open`, kind: vscode.QuickPickItemKind.Separator },
+                    ...rest.map(toItem),
+                    ...(list.ssoHidden ? [{ label: 'Some organizations hide their repositories until single sign-on approves this sign-in: use Enter owner/repo…', kind: vscode.QuickPickItemKind.Separator } as Item] : []),
+                    ...(list.more ? [{ label: 'Only the 500 most recently pushed are listed: use Enter owner/repo… for others', kind: vscode.QuickPickItemKind.Separator } as Item] : []),
+                ];
+            })();
+            const pick = await vscode.window.showQuickPick(items, { title: `Skills hub — repository (${account.login})`, placeHolder: 'Pick the repository that holds the skills hub', matchOnDescription: true, matchOnDetail: true, ignoreFocusOut: true });
+            if (!pick) { return 'cancel'; }
+            if (pick.back) { return 'back'; }
+            let repo = pick.repo;
+            if (pick.manual) {
+                repo = (await vscode.window.showInputBox({
+                    title: 'Skills hub — repository', prompt: 'owner/repo of the GitHub repository that holds the skills hub', placeHolder: 'contoso/integration-skills', ignoreFocusOut: true,
+                    validateInput: v => (REPO.test(v.trim()) && !v.includes('..') ? undefined : 'Expected owner/repo'),
+                }))?.trim();
+            }
+            if (!repo || !REPO.test(repo)) { continue; }
+            const name = repo;
+            const check = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `Logic App Builder: checking ${name}` },
+                () => this.discovery(account.token).findHub(name, pick.want ?? {}).catch((e: Error) => e));
+            if (check instanceof Error) { void vscode.window.showWarningMessage(`Logic App Builder: ${check.message}`); continue; }
+            if (check.found) { await this.applyGitHubHub(check.location, account.login); return 'done'; }
+            void vscode.window.showWarningMessage(check.reason === 'no-access'
+                ? `Logic App Builder: ${account.login} cannot open ${name} (or it does not exist). Pick another repository or account.`
+                : check.reason === 'empty'
+                    ? `Logic App Builder: ${name} is empty. Pick another repository.`
+                    : `Logic App Builder: ${name} has no skills hub (no folder with skills-manifest.json and skills/ at its root or in a folder named like one). Pick another repository, or set logicAppBuilder.hub.path in the settings.`);
+        }
+        return 'cancel';
+    }
+
+    /** Set while the finder writes the hub settings (the change listener then waits for the last one). */
+    private applyingHub = false;
+
+    /** Where a hub setting is saved: the workspace settings when they already set it (trusted workspace), else the user settings. */
+    private settingTarget(key: string): vscode.ConfigurationTarget {
+        const i = this.config().inspect(key);
+        return vscode.workspace.isTrusted !== false && i?.workspaceValue !== undefined ? vscode.ConfigurationTarget.Workspace : vscode.ConfigurationTarget.Global;
+    }
+
+    /** Saves a hub found by the finder (checked against GitHub's name rules again) and syncs it. */
+    private async applyGitHubHub(loc: HubLocation, login: string): Promise<void> {
+        if (!REPO.test(loc.repository) || loc.repository.includes('..') || !BRANCH.test(loc.branch) || (loc.path !== '' && !SUBPATH.test(loc.path)) || !LOGIN.test(login)) {
+            throw new Error('The skills hub found is not a valid GitHub location — nothing was saved');
+        }
+        const cfg = this.config();
+        const values: Array<[string, string]> = [['hub.repository', loc.repository], ['hub.branch', loc.branch], ['hub.path', loc.path], ['hub.account', login], ['hub.kind', 'github']];
+        this.applyingHub = true;
+        try {
+            for (const [key, value] of values) {
+                if (cfg.get<string>(key) !== value) { await cfg.update(key, value, this.settingTarget(key)); }
+            }
+        } finally {
+            this.applyingHub = false;
+        }
+        this.policyCache = undefined;
+        this.metaCache = undefined;
+        this.detectedCache = undefined;
+        this.triedOtherAccounts = false;
+        this.ssoPrompted = false;
+        this.ssoError = undefined;
+        this.signedInAs = undefined;
+        this.hubError = undefined;
+        this.syncError = undefined;
+        this.deps.log(`[skills] skills hub set to github.com/${loc.repository}${loc.path ? `/${loc.path}` : ''} (${loc.branch}) with the GitHub account ${login}`);
+        this.schedule();
+        this.deps.reloadSkills();
+        await this.syncNow(true);
+        this.deps.reloadSkills();
+        const err = this.syncError;
+        void vscode.window.showInformationMessage(err
+            ? `Logic App Builder: skills hub set to github.com/${loc.repository}${loc.path ? `/${loc.path}` : ''}, but the first sync failed: ${err}`
+            : `Logic App Builder: skills hub connected — github.com/${loc.repository}${loc.path ? `/${loc.path}` : ''} (${loc.branch}) with the GitHub account ${login}.`, 'Open settings')
+            .then(pick => (pick ? this.openHubSettings() : undefined));
     }
 
     // ── View ───────────────────────────────────────────────────────────────
@@ -613,7 +945,8 @@ export class LearningService implements vscode.Disposable {
         return {
             hub: { kind, label: hub?.label ?? '', configured: !!hub, connected: !!hub && !!s && !this.syncError, needsSignIn: kind === 'github' && !this.downloadOnly() && this.needsSignIn, error: this.hubError ?? this.syncError, ssoRequired: !!this.ssoError,
                 account: kind === 'github' ? (this.signedInAs ?? (this.config().get<string>('hub.account', '').trim() || undefined)) : undefined,
-                via: kind === 'github' ? (this.downloadOnly() ? 'git' : 'vscode') : undefined },
+                via: kind === 'github' ? (this.downloadOnly() ? 'git' : 'vscode') : undefined,
+                detected: detectedView(!!hub && !!s && !this.syncError && !this.hubError ? undefined : this.detectedHint()) },
             managed,
             skills: s ? { version: s.version, syncedAt: s.syncedAt, warnings: s.warnings, restoredAt: this.restored?.at, restored: this.restored?.files, skillCount: this.metaCache.catalog?.skills, entryCount: this.metaCache.catalog?.entries } : undefined,
             sync: { running: this.syncing, lastAt: this.lastSyncAt, lastError: this.syncError, intervalMinutes: Math.max(5, this.config().get<number>('learning.syncIntervalMinutes', 30)) },
@@ -642,6 +975,20 @@ export class LearningService implements vscode.Disposable {
         await this.config().update(key, value, vscode.ConfigurationTarget.Global);
         this.changed();
     }
+}
+
+/** A hub the finder found, with the account that can open it. */
+interface FoundHub { location: HubLocation; login: string; source: HubHintSource | 'account'; private: boolean }
+
+const SOURCE_TEXT: Record<FoundHub['source'], string> = {
+    settings: 'From your settings',
+    workspace: 'From the Git remote of this workspace',
+    folder: 'From the Git remote of the hub folder',
+    account: 'In the repositories of this GitHub account',
+};
+
+function detectedView(h: HubHint | undefined): LearningView['hub']['detected'] {
+    return h && (h.source === 'workspace' || h.source === 'folder') ? { repository: h.repository, path: h.path ?? '', source: h.source } : undefined;
 }
 
 function proposalView(p: ProposalRecord): LearningProposalView {

@@ -208,7 +208,7 @@ $text = [regex]::Replace($text, '(?m)^(?<pre>[ \t>]*(?:[-*+][ \t]+)?\**_*)(?<k>[
     })
 
 # ---------------- 2. markdown tables ----------------
-$lines = $text -split "`n", -1
+$lines = $text -split "`n", 0
 $i = 0
 while ($i -lt $lines.Count) {
     $isRow = { param($l) $l -match '^\s*\|.*\|\s*\r?$' }
@@ -230,7 +230,7 @@ while ($i -lt $lines.Count) {
             $body = $raw.Substring($lead.Length)
             $trail = if ($body.EndsWith('|')) { '|' } else { '' }
             if ($trail) { $body = $body.Substring(0, $body.Length - 1) }
-            $cells = $body -split '\|', -1
+            $cells = $body -split '\|', 0
             $changed = $false
             foreach ($c in @($cols.Keys)) {
                 if ($c -ge $cells.Count) { continue }
