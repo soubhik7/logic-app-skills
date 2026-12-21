@@ -117,6 +117,7 @@ export const ko: Partial<Dict> = {
     'doc.roleTitle': '클릭하여 LLD와 보조 문서 간 전환',
     'doc.redacted': '민감한 값 {n}개 보호됨',
     'doc.noPii': '민감한 값이 없습니다',
+    'doc.aiLabelTitle': "AI에는 이 문서가 \"{label}\"(으)로만 표시됩니다 — 파일 이름은 전송되지 않습니다",
     'doc.hideHint': 'AI가 받는 내용 그대로입니다. 이 컴퓨터를 벗어나면 안 되는 내용이 아직 보이나요? 여기서 숨기면 logicAppBuilder.privacy.sensitiveTerms에 추가되고 모든 문서와 프롬프트에서 대체됩니다.',
     'doc.hidePh': '숨길 단어 또는 이름 — 고객, 사람, 시스템…',
     'doc.hide': '숨기기',

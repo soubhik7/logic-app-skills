@@ -74,14 +74,14 @@ test('workflow names in the documents that the outline left out become questions
 test('analyze prompt: diagrams, workflow count, known components and earlier answers', () => {
     const p = buildAnalyzePrompt({
         lib: lib(), docs: [{ name: 'lld.md', role: 'lld', text: LLD }], budgetChars: 200_000,
-        answers: [{ question: 'What is BAI Lookup?', answer: 'APIM API, setting baiLookupUrl', component: 'BAI Lookup', sample: 'Sample — BAI Lookup: action.json' }],
+        answers: [{ question: 'What is BAI Lookup?', answer: 'APIM API, setting baiLookupUrl', component: 'BAI Lookup', sample: 'Document 2 (supporting)' }],
     });
     assert.match(p, /=== DIAGRAMS ===/);
     assert.match(p, /HOW MANY workflows/);
     assert.match(p, /KNOWN COMPONENTS/);
     assert.match(p, /endpoint\.commonLogger/);
     assert.match(p, /asset\.mars-global-logger-incidents/, 'shared assets are known components');
-    assert.match(p, /ANSWERS ALREADY GIVEN[\s\S]*\[component BAI Lookup\] What is BAI Lookup\?\n  → ANSWER: APIM API, setting baiLookupUrl \(sample attached as supporting document "Sample — BAI Lookup: action\.json"\)/);
+    assert.match(p, /ANSWERS ALREADY GIVEN[\s\S]*\[component BAI Lookup\] What is BAI Lookup\?\n  → ANSWER: APIM API, setting baiLookupUrl \(sample attached as Document 2 \(supporting\)\)/);
     assert.match(p, /"workflowPlan"/);
     assert.match(p, /"components"/);
 });
@@ -98,7 +98,9 @@ test('session: samples are protected documents linked to their question; answers
     assert.match(doc.name, /^Sample — BAI Lookup: lookup-action\.json$/);
     assert.equal(q.sampleDocId, doc.id);
     assert.deepEqual(s.componentSamples().map(x => x.component), ['BAI Lookup']);
-    assert.deepEqual(s.givenAnswers().map(a => [a.component, a.sample]), [['BAI Lookup', doc.name]]);
+    // Prompts name the sample by its document label, never by its file name.
+    assert.deepEqual(s.givenAnswers().map(a => [a.component, a.sample]), [['BAI Lookup', 'Document 2 (supporting)']]);
+    assert.deepEqual(s.componentSamples().map(x => x.name), ['Document 2 (supporting)']);
 
     // A second sample replaces the first.
     const doc2 = s.attachSample(q.id, 'v2.json', '{"type":"Http"}', []);
@@ -135,7 +137,9 @@ test('recommend prompt: components with answers and the matching sample; rule fo
     assert.match(text, /SHARED COMPONENTS[\s\S]*Mars AIS Common Logger[^\n]*known to the skills as endpoint\.commonLogger/);
     assert.match(text, /BAI Lookup[^\n]*described by the engineer \(UNVERIFIED by the catalog\)\n  ENGINEER: GET via APIM/);
     assert.match(text, /Solace token service[^\n]*UNKNOWN — not answered/);
-    assert.match(text, /<<<SAMPLE for BAI Lookup — "Sample — BAI Lookup: lookup\.json"\n\{"type":"Http"/);
+    assert.match(text, /<<<SAMPLE for BAI Lookup — "Document 2 \(supporting\)"\n\{"type":"Http"/);
+    assert.match(text, /SAMPLE: attached — see SAMPLE for BAI Lookup/);
+    assert.doesNotMatch(text, /lookup\.json|lld\.md/, 'no file name reaches the prompt');
     assert.match(p.stable, /UNVERIFIED sample: <component>/, 'the rule sits in the cached prefix');
     assert.doesNotMatch(p.stable, /GET via APIM/, 'answers stay out of the cached prefix');
 });

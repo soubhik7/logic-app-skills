@@ -117,6 +117,7 @@ export const ja: Partial<Dict> = {
     'doc.roleTitle': 'クリックして LLD と補足ドキュメントを切り替え',
     'doc.redacted': '{n} 件の機密値を保護',
     'doc.noPii': '機密値は見つかりません',
+    'doc.aiLabelTitle': "AI にはこの文書は「{label}」としてのみ見えます — ファイル名は送信されません",
     'doc.hideHint': 'これが AI に送られる内容そのものです。このマシンから出してはいけないものがまだ見えますか？ ここで非表示にすると logicAppBuilder.privacy.sensitiveTerms に追加され、すべてのドキュメントとプロンプトで置き換えられます。',
     'doc.hidePh': '非表示にする語や名前（顧客、人物、システムなど）',
     'doc.hide': '非表示',

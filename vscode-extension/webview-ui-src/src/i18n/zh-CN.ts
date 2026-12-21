@@ -117,6 +117,7 @@ export const zhCN: Partial<Dict> = {
     'doc.roleTitle': '点击在 LLD 与辅助文档之间切换',
     'doc.redacted': '已保护 {n} 个敏感值',
     'doc.noPii': '未发现敏感值',
+    'doc.aiLabelTitle': "AI 只把此文档视为“{label}”——文件名从不发送",
     'doc.hideHint': '这正是 AI 收到的内容。仍看到不应离开本机的内容？在此隐藏：它会被添加到 logicAppBuilder.privacy.sensitiveTerms，并在所有文档和提示中被替换。',
     'doc.hidePh': '要隐藏的词或名称——客户、人员、系统…',
     'doc.hide': '隐藏',

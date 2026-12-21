@@ -2,6 +2,13 @@
 name: artifact-planner
 description: Derives the capability map and ordered build plan from an approved solution spec (orchestrator steps 2-4). Reports COVERED/PARTIAL/GAP, reuse candidates and the provisioning list. Plans only; builds nothing.
 tools: Read, Write, Glob, Grep, Bash
+hooks:
+  PreToolUse:
+    - matcher: "Read|Grep|Glob|Bash"
+      hooks:
+        - type: command
+          command: node "$CLAUDE_PROJECT_DIR/.claude/hooks/lld-read-guard.js" --strict
+          timeout: 15
 ---
 
 You plan; you do not build artifacts. Write only under `docs/build/<id>/` (CAPABILITY-MAP.md, gap-intake.json drafts).

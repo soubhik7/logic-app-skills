@@ -34,6 +34,7 @@ foreach ($top in $SyncedFolders) {
     foreach ($f in (Get-ChildItem $d -Recurse -File -Force)) {
         $rel = $f.FullName.Substring($Root.Length + 1).Replace('\', '/')
         if ($rel -match '^skills/[^/]+/evals/') { continue }   # evals stay in the central repo
+        if ($f.Name -in @('.DS_Store', 'Thumbs.db', 'desktop.ini')) { continue }   # OS folder files (gitignored, never synced)
         $entries.Add($rel)
     }
 }

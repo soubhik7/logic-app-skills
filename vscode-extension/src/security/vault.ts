@@ -21,6 +21,11 @@ export function isPlaceholder(v: string): boolean { return PLACEHOLDER_ONLY.test
 
 interface Entry { value: string; raw: unknown; origins: Set<string> }
 
+/** Categories whose values are the same whatever their case (names, mailboxes, logins). */
+const CASELESS = new Set(['PERSON', 'CLIENT', 'EMAIL', 'USERNAME']);
+/** Categories the egress guard looks for by value (see knownValues). */
+const TRIPWIRE = new Set(['PERSON', 'CLIENT', 'EMAIL', 'USERNAME', 'PHONE', 'NATIONAL-ID', 'BANK', 'CARD', 'ADDRESS', 'ID', 'DOB']);
+
 export class PlaceholderVault {
     private readonly byKey = new Map<string, string>();
     private readonly byPlaceholder = new Map<string, Entry>();
@@ -47,7 +52,8 @@ export class PlaceholderVault {
     /** The placeholder for `value` of category `cat` (allocating one on first use). */
     take(cat: string, value: string, origin?: string, raw: unknown = value): string {
         const ns = this.ns(cat);
-        const k = `${ns}|${cat}|${value}`;
+        // "amit kumar" on a label line and "Amit Kumar" in a sentence are one person: one placeholder.
+        const k = `${ns}|${cat}|${CASELESS.has(cat) ? value.toLowerCase() : value}`;
         let ph = this.byKey.get(k);
         if (!ph) {
             const ck = `${ns}:${cat}`;
@@ -66,6 +72,28 @@ export class PlaceholderVault {
         const ph = `[${this.ns(cat)}:${cat}-${String(n).padStart(2, '0')}]`;
         if (!this.byPlaceholder.has(ph)) { this.byPlaceholder.set(ph, { value, raw: value, origins: new Set() }); }
         return ph;
+    }
+
+    /** The original value of a placeholder (re-identification by a person; never sent anywhere). */
+    valueOf(placeholder: string): string | undefined {
+        const v = this.byPlaceholder.get(placeholder)?.value;
+        return typeof v === 'string' ? v : undefined;
+    }
+
+    /**
+     * Values already protected in this vault that are distinctive enough to look for anywhere (the egress
+     * guard's tripwire): personal data and client names of several words, or with a digit or "@". A single
+     * word ("Grant") is left out — it could be an ordinary word in skill text.
+     */
+    knownValues(): Array<{ value: string; placeholder: string }> {
+        const out: Array<{ value: string; placeholder: string }> = [];
+        for (const [placeholder, e] of this.byPlaceholder) {
+            const cat = /^\[(?:PII|CONFIDENTIAL|HIDDEN):([A-Z][A-Z0-9-]*?)-\d{2,}\]$/.exec(placeholder)?.[1] ?? '';
+            if (!TRIPWIRE.has(cat) || typeof e.value !== 'string') { continue; }
+            const v = e.value.trim();
+            if (v.length >= 5 && v.length <= 120 && (/\s/.test(v) || /[\d@]/.test(v))) { out.push({ value: v, placeholder }); }
+        }
+        return out.sort((a, b) => b.value.length - a.value.length);
     }
 
     /**

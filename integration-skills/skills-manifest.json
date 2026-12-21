@@ -8,7 +8,7 @@
         "prompts",
         "hooks"
     ],
-    "treeHash": "21d3fc8c0ee8d2b9cc0be41f6c9d1502a9e6eb59d642c74a0550ff38f741bcab",
+    "treeHash": "61f666375d716bf50c1479827d150160934e6ad3a1acbc8027271b7293b5c671",
     "fileCount": 339,
     "files": {
         "agents/builder.agent.md": "b6e5ac244252812b6b43ea9cd8b9d563a11a7d27ce10781203ee2fe59b4b9856",
@@ -20,7 +20,7 @@
         "agents/readiness-reviewer.agent.md": "d38cb455f32173ba274d0d070b89791b0a5590f9dc2c6d78d7d191b426fbf202",
         "agents/verifier.agent.md": "68cbca47f61235eeed0ea682f1f1a546fd9c561eb8d41d5f2f20fefd478c3682",
         "hooks/integration-governance.json": "633fad8b07e98f22642f09976cbd4f05ab4c28031993e860ca4868093fcce3df",
-        "hooks/scripts/Guard-GovernedFiles.ps1": "7f5eb0ea1888b930a1cbc2225e75d97e8275b5fb55671f293cbb30db40458ad0",
+        "hooks/scripts/Guard-GovernedFiles.ps1": "d0df18241d8123ca7f3344f352a5f19f8f8f69f338cc64671058495fd964c796",
         "hooks/scripts/HookLib.ps1": "abacabd284a97c676c752c39242a4690acf6777758fdf46455d53b6f53ccacda",
         "hooks/scripts/Invoke-ValidateOnWrite.ps1": "e69d1d058c60a2192f27015229b107d4cdd72b2808a5c3929058300bae50248a",
         "hooks/scripts/Start-Session.ps1": "d0343f04dcf11a7ad166252bf8bb081507043f2e0a98a6a4916ca80cbb94ba95",
@@ -272,7 +272,7 @@
         "skills/orchestration-lld-build/scripts/Approve-AssumedDefaults.ps1": "1977cb56b3abec3cad16edbc15adaca99346242dd3297cba4ae2acef59a1d6df",
         "skills/orchestration-lld-build/scripts/Get-CapabilityMap.ps1": "779483c394c29011e2df74a1f4c19ffc0f286fb5164cf3cb255fedb0260d5bbe",
         "skills/orchestration-lld-build/scripts/Invoke-LldBuild.ps1": "428037b5d413cd87917ad8bfc67e04043f86ab947e6e59cda11c41bc4f3ecdd5",
-        "skills/orchestration-lld-build/scripts/Invoke-LldPiiRedaction.ps1": "e703d3a81f8c18c3ccb1ac5e216f020ad7983018938c7b1f8d246379a5a4867f",
+        "skills/orchestration-lld-build/scripts/Invoke-LldPiiRedaction.ps1": "a897010c4df056e34489f3644d720255014a03f2b9cbf91096853d27525ea98f",
         "skills/orchestration-lld-build/scripts/Set-GateApproval.ps1": "8d5560c029d98e0267dfb3e924a7ab0c4c775649104487ed5fa92597d19f182d",
         "skills/orchestration-sdlc/SKILL.md": "02867ba8ace74d794eb7069f65b62df0920fe0f6e7a9cd76d8ddd6ee9110b84d",
         "skills/orchestration-sdlc/assets/rules.json": "64641c2bdac37580dc27ee39f701bc008582eb8c4204fec3e9865d33b1eafdbc",

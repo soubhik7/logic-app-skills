@@ -305,11 +305,11 @@
           ],
           "enumDescriptions": [
             "Ask before a picture, screenshot or PDF is sent to the AI engine to be read.",
-            "Send pictures, screenshots and PDFs to the AI engine to be read without asking.",
+            "Send pictures, screenshots and PDFs to the AI engine to be read without asking. Honoured from your user settings only: a workspace or folder value of \"always\" still asks.",
             "Never send pictures or PDFs; they are left out of the documents (draw.io, Visio and PowerPoint diagrams are still read locally)."
           ],
           "default": "ask",
-          "markdownDescription": "Pictures in the documents (screenshots, exported diagrams, pictures inside Word / PowerPoint) and PDF files are read by the AI engine, which turns them into text: boxes, arrows and labels. **Pictures cannot be redacted before they are sent** — the text the AI writes back is protected before it is stored. Diagrams saved as `.drawio`, `.vsdx`, draw.io PNG/SVG or PowerPoint shapes are always read on this machine without the AI."
+          "markdownDescription": "Pictures in the documents (screenshots, exported diagrams, pictures inside Word / PowerPoint) and PDF files are read by the AI engine, which turns them into text: boxes, arrows and labels. **Pictures cannot be redacted before they are sent** — the text the AI writes back is protected before it is stored. `always` counts only in your user settings (a repository cannot switch the question off); `never` counts at any level. Diagrams saved as `.drawio`, `.vsdx`, draw.io PNG/SVG or PowerPoint shapes are always read on this machine without the AI."
         },
         "logicAppBuilder.tokens.lldContext": {
           "type": "string",
@@ -847,7 +847,10 @@
         "logicAppBuilder.hub.branch",
         "logicAppBuilder.hub.path",
         "logicAppBuilder.hub.account",
-        "logicAppBuilder.hub.auth"
+        "logicAppBuilder.hub.auth",
+        "logicAppBuilder.piiAllowList",
+        "logicAppBuilder.documents.readImages",
+        "logicAppBuilder.privacy.protectMyIdentity"
       ]
     },
     "virtualWorkspaces": false

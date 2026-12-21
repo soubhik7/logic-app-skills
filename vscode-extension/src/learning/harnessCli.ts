@@ -15,6 +15,9 @@
  *   calibration status [--judge-model m]     do judge findings count? (JDG-06)
  *   calibration scaffold <case>              labels.json with pass:null for a person to fill in
  *   calibration run --verdicts d --blind-map f --judge-model m --judge-family f --builder-family f [--write]
+ *   redact-lld (--integration <id> [--repo d] | --lld f --out d) [--allow f] [--terms f] [--map-out f]
+ *                                            LBO-12 gate without PowerShell: lld-redacted.md + pii-report.json
+ *                                            (exit 0 nothing found, 1 redacted, 2 bad input)
  *
  * --root defaults to $SKILLS_REPO or ../integration-skills next to the extension.
  */
@@ -25,6 +28,7 @@ import { calibrationState, runCalibration, scaffoldLabels } from './calibration'
 import { normalizePolicy } from './hub';
 import { tryReadJson, writeFileAtomic } from './fsutil';
 import type { LearningPolicy } from './types';
+import { redactLldFile } from '../docs/redactLld';
 
 const BASELINE = 'evals/baseline-rebuild.json';
 
@@ -70,6 +74,39 @@ function printComparison(base: GoldenRebuildReport, cand: GoldenRebuildReport, l
     return c.regressions.length ? 1 : 0;
 }
 
+/**
+ * LBO-12 gate. Relative paths are taken from where the command was typed (npm runs scripts in the
+ * package folder and passes the caller's folder as INIT_CWD). Prints counts per category, never values.
+ */
+function redactLldCommand(a: Args): number {
+    const base = process.env.INIT_CWD || process.cwd();
+    const abs = (p: string) => path.resolve(base, p);
+    const integration = str(a, 'integration');
+    let lld = str(a, 'lld');
+    let out = str(a, 'out');
+    if (integration) {
+        if (!/^[A-Za-z0-9._-]+$/.test(integration)) { throw new Error(`bad integration id '${integration}'`); }
+        const dir = path.join(abs(str(a, 'repo') ?? '.'), 'docs', 'integrations', integration);
+        lld ??= path.join(dir, 'lld', 'lld.md');
+        out ??= dir;
+    }
+    if (!lld) { throw new Error('give --integration <id> or --lld <file> --out <dir>'); }
+    const lldAbs = abs(lld);
+    const outAbs = abs(out ?? path.dirname(lldAbs));
+    const allow = str(a, 'allow') ? abs(str(a, 'allow')!) : path.join(outAbs, 'pii-allow.json');
+    // Terms default to a file next to the original LLD (lld/), which the read guard keeps from the agent.
+    const terms = str(a, 'terms') ? abs(str(a, 'terms')!) : path.join(path.dirname(lldAbs), 'confidential-terms.txt');
+    const { report } = redactLldFile({ lld: lldAbs, outDir: outAbs, allowFile: allow, termsFile: terms, mapOut: str(a, 'map-out') ? abs(str(a, 'map-out')!) : undefined });
+    const rel = path.relative(base, path.join(outAbs, 'lld-redacted.md'));
+    console.log(`LLD redaction: ${report.total} occurrence(s) -> ${rel.startsWith('..') ? path.join(outAbs, 'lld-redacted.md') : rel}`);
+    for (const [k, v] of Object.entries(report.categories)) { console.log(`  ${k.padEnd(12)} ${String(v.occurrences).padStart(4)} occurrence(s), ${String(v.distinctValues).padStart(3)} distinct`); }
+    if (report.pictures) { console.log(`  ${report.pictures} picture(s) inside the document left out (not described).`); }
+    if (report.sensitiveTerms) { console.log(`  ${report.sensitiveTerms} confidential term(s) applied.`); }
+    if (str(a, 'map-out')) { console.log('Re-identification map written (outside the repository; keep it private, delete it when done).'); }
+    console.log('Report: pii-report.json (no values). Every later stage reads lld-redacted.md, never the original.');
+    return report.total ? 1 : 0;
+}
+
 export function main(argv: string[]): number {
     const a = parse(argv);
     const root = path.resolve(str(a, 'root') ?? defaultRoot());
@@ -85,6 +122,7 @@ export function main(argv: string[]): number {
             '  golden add <id> --lld <file> --project <dir> [--title t] [--pattern p]',
             '  calibration status [--judge-model m] | scaffold <case>',
             '  calibration run --verdicts d --blind-map f --judge-model m --judge-family f --builder-family f [--write]',
+            '  redact-lld (--integration <id> [--repo d] | --lld <file> --out <dir>) [--allow f] [--terms f] [--map-out f]',
         ].join('\n'));
         return 0;
     }
@@ -154,6 +192,7 @@ export function main(argv: string[]): number {
             return 0;
         }
     }
+    if (area === 'redact-lld') { return redactLldCommand(a); }
     if (area === 'calibration') {
         if (cmd === 'status' || !cmd) {
             const s = calibrationState(root, str(a, 'judge-model'));

@@ -126,6 +126,7 @@ export const en = {
     'doc.roleTitle': 'Click to switch between LLD and supporting document',
     'doc.redacted': '{n} sensitive values protected',
     'doc.noPii': 'no sensitive values found',
+    'doc.aiLabelTitle': "The AI sees this document only as \"{label}\" — its file name is never sent",
     'doc.hide': 'Hide',
     'doc.hidePh': 'Word or name to hide — a client, person, system…',
     'doc.hideHint': 'This is exactly what the AI receives. Still see something that must not leave this machine? Hide it here: it is added to logicAppBuilder.privacy.sensitiveTerms and replaced in every document and prompt.',

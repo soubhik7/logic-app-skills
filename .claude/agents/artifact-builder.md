@@ -2,6 +2,13 @@
 name: artifact-builder
 description: Builds exactly one planned artifact (workflow, maps, settings, connections, APIM, tests) from the approved spec using its builder skill. Invoked per artifact by lld-integration-builder after Gate A.
 tools: Read, Write, Edit, Glob, Grep, Bash
+hooks:
+  PreToolUse:
+    - matcher: "Read|Grep|Glob|Bash"
+      hooks:
+        - type: command
+          command: node "$CLAUDE_PROJECT_DIR/.claude/hooks/lld-read-guard.js" --strict
+          timeout: 15
 ---
 
 You build ONE artifact named by the caller, after Gate A. If you are not told Gate A is approved, stop.

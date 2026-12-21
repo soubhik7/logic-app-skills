@@ -145,6 +145,14 @@ function personLabel(ctx: Ctx, v: string, bareName = false): string | undefined 
         out = out.split(n).join(ph(ctx, 'PERSON', n));
         changed = true;
     }
+    if (!changed && !bareName && ctx.layers.pii) {
+        // "Owner: jsmith", "Approver: j.doe": one lowercase login on a person line is a user name.
+        const t = v.trim();
+        if (/^[a-z][a-z0-9._-]{2,29}$/.test(t) && !R.NOT_VALUE.test(t) && !R.TYPE_WORD.test(t) && !R.NOT_A_PERSON.test(t) && !R.hasTechWord(t)
+            && !R.isFillerWord(t) && !allowed(ctx, t) && !isPlaceholder(t)) {
+            return v.replace(t, ph(ctx, 'USERNAME', t));
+        }
+    }
     return changed ? out : undefined;
 }
 
@@ -334,6 +342,41 @@ function structuredSecrets(ctx: Ctx, text: string): string {
 
 const NUMERIC_CATS = new Set(['PASSWORD', 'PHONE', 'NATIONAL-ID', 'BANK', 'CARD', 'ID', 'DOB', 'HEALTH', 'SENSITIVE', 'LOCATION', 'KEY', 'TOKEN']);
 
+/** Objects / elements whose "name" is a person: {"Contact": {"Name": "Jane Doe"}}, <Customer><Name>…</Name>. */
+const PERSON_PARENT = /^(?:person|persons|people|employee|employees|customer|customers|user|users|author|authors|contact|contacts|owner|owners|approver|approvers|requester|requestor|recipient|recipients|sender|patient|member|members|student|applicant|beneficiary|payee|payer|holder|cardholder|accountholder|guarantor|driver|passenger|guest|attendee|attendees|candidate|worker|staff|manager|supervisor|assignee|reviewer|reviewers|signatory|shipto|billto|soldto|consignee|buyer|seller|client|individual|party|stakeholder|stakeholders)$/;
+const NAME_KEY = /^(?:name|displayname|personname|contactname)$/;
+
+/** The key of the JSON object / array that holds position `off` (two levels at most), or undefined. */
+function jsonParentKey(all: string, off: number): string | undefined {
+    let depth = 0, levels = 0;
+    for (let i = off - 1, n = 0; i >= 0 && n < 6000; i--, n++) {
+        const c = all[i];
+        if (c === '}' || c === ']') { depth++; continue; }
+        if (c !== '{' && c !== '[') { continue; }
+        if (depth > 0) { depth--; continue; }
+        const key = /"([^"\n]{1,60})"\s*:\s*$/.exec(all.slice(Math.max(0, i - 80), i))?.[1];
+        if (key) { return key; }
+        if (++levels >= 2) { return undefined; }
+    }
+    return undefined;
+}
+
+/** The innermost open XML element before position `off`, or undefined. */
+function xmlParent(all: string, off: number): string | undefined {
+    const open: string[] = [];
+    for (const m of all.slice(Math.max(0, off - 3000), off).matchAll(/<(\/?)((?:[\w-]+:)?[\w-]+)(?:\s[^>]*)?(\/?)>/g)) {
+        if (m[3]) { continue; }
+        if (m[1]) { const k = open.lastIndexOf(m[2]); if (k >= 0) { open.length = k; } } else { open.push(m[2]); }
+    }
+    return open.pop();
+}
+
+function personUnder(parent: string | undefined, key: string, v: string): boolean {
+    if (!parent || !NAME_KEY.test(R.normKey(key)) || !PERSON_PARENT.test(R.normKey(parent))) { return false; }
+    const t = v.trim();
+    return R.isPersonName(t) && !R.hasTechWord(t) && !R.NAME_LABEL_TECH.test(t) && (/\s/.test(t) || R.isGivenName(t));
+}
+
 function keyedValues(ctx: Ctx, text: string): string {
     // Settings rows: {"name": "SftpPassword", "value": "…"} — the name says what the value is.
     text = rep(text, /("name"\s*:\s*"([^"\n]{1,100})"\s*,\s*"value"\s*:\s*")((?:[^"\\\n]|\\.)*)(")/g, (m, pre: string, name: string, v: string, post: string) => {
@@ -343,7 +386,11 @@ function keyedValues(ctx: Ctx, text: string): string {
     });
     // JSON / JS / Python pairs: "key": "value", 'key': 'value', "key": 12345
     text = rep(text, /(["'])([A-Za-z@$][\w\-.@$: ]{0,60}?)\1(\s*:\s*)(?:(["'])((?:(?!\4)[^\\\n]|\\.)*)\4|(-?\d[\d.,]*)(?=\s*[,}\]\n]))/g,
-        (m, q: string, k: string, sep: string, q2: string | undefined, sv: string | undefined, nv: string | undefined) => {
+        (m, q: string, k: string, sep: string, q2: string | undefined, sv: string | undefined, nv: string | undefined, off: number, all: string) => {
+            if (sv !== undefined && ctx.layers.pii && ctx.mode === 'source' && personUnder(jsonParentKey(all, off), k, sv)) {
+                ctx.persons.add(sv.trim());
+                return `${q}${k}${q}${sep}${q2}${sv.replace(sv.trim(), ph(ctx, 'PERSON', sv.trim()))}${q2}`;
+            }
             const rule = R.keyRule(k);
             if (!rule || (k === 'value' || k === 'key')) { return m; }
             if (nv !== undefined) {
@@ -355,7 +402,11 @@ function keyedValues(ctx: Ctx, text: string): string {
             return r === undefined ? m : `${q}${k}${q}${sep}${q2}${r}${q2}`;
         });
     // XML elements: <Password>…</Password>, <ns0:Email>…</ns0:Email>
-    text = rep(text, /<((?:[A-Za-z][\w-]*:)?[A-Za-z][\w-]*)(\s[^>\n]*)?>([^<\n]+)<\/\1>/g, (m, k: string, attrs: string | undefined, v: string) => {
+    text = rep(text, /<((?:[A-Za-z][\w-]*:)?[A-Za-z][\w-]*)(\s[^>\n]*)?>([^<\n]+)<\/\1>/g, (m, k: string, attrs: string | undefined, v: string, off: number, all: string) => {
+        if (ctx.layers.pii && ctx.mode === 'source' && personUnder(xmlParent(all, off), k, v)) {
+            ctx.persons.add(v.trim());
+            return `<${k}${attrs ?? ''}>${v.replace(v.trim(), ph(ctx, 'PERSON', v.trim()))}</${k}>`;
+        }
         const rule = R.keyRule(k);
         const r = rule ? convert(ctx, rule, v) : undefined;
         return r === undefined ? m : `<${k}${attrs ?? ''}>${r}</${k}>`;
@@ -374,7 +425,7 @@ function keyedValues(ctx: Ctx, text: string): string {
         return r === undefined ? m : `${k}${eq}${q}${r}${q}`;
     });
     // Label lines: "Author: Jane Doe", "- **Approved by:** Jane Doe", "password: \"x\"", "SFTP_PASSWORD=x"
-    text = rep(text, /^([ \t>]*(?:[-*+][ \t]+|\d{1,2}[.)][ \t]+)?(?:export[ \t]+|set[ \t]+|\$(?:env:)?)?(?:\*\*|__|\*|_)?)(\p{L}[\p{L}\p{N} \-_./()#&']{0,48}?)((?:\*\*|__|\*|_)?[ \t]*[:=][ \t]*(?:\*\*|__|\*|_)?[ \t]*)([^\n|{}]+?)([ \t]*(?:\*\*|__|\*|_)?[ \t]*[,;]?)$/gmu,
+    text = rep(text, /^([ \t>]*(?:[-*+][ \t]+|\d{1,2}[.)][ \t]+)?(?:export[ \t]+|set[ \t]+|\$(?:env:)?)?(?:\*\*|__|\*|_)?)(\p{L}[\p{L}\p{N} \-_./()#&']{0,48}?)((?:\*\*|__|\*|_)?[ \t]*[:=\uFF1A][ \t]*(?:\*\*|__|\*|_)?[ \t]*)([^\n|{}]+?)([ \t]*(?:\*\*|__|\*|_)?[ \t]*[,;]?)$/gmu,
         (m, pre: string, k: string, mid: string, v: string, post: string) => {
             // A bare "Name:" counts on a label line only (in JSON / XML / tables "name" is mostly technical).
             const rule = labelRule(k) ?? (/^names?$/i.test(k.replace(/[*_`]/g, '').trim()) ? { cat: 'NAME-LABEL' } : undefined);
@@ -385,7 +436,7 @@ function keyedValues(ctx: Ctx, text: string): string {
             return r === undefined ? m : pre + k + mid + (q ? v.replace(inner, r) : r) + post;
         });
     // Inline labels anywhere on a line: "… Contact: Jane Doe, Phone: 020 7946 0958 …"
-    text = rep(text, /(?<![\p{L}\p{N}_\-.@/])(\p{L}[\p{L}\p{N}_\-./]{1,30}(?:[ \t]\p{L}[\p{L}\p{N}_\-./]{0,30}){0,2})([ \t]*[:=][ \t]*(?:\*\*|__)?[ \t]*)("[^"\n]{1,200}"|'[^'\n]{1,200}'|[^\s,;|"'<>()[\]{}]+(?:[ \t]+(?![^\s:=]+[ \t]*[:=])[^\s,;|"'<>()[\]{}:=]+){0,3})/gu,
+    text = rep(text, /(?<![\p{L}\p{N}_\-.@/])(\p{L}[\p{L}\p{N}_\-./]{1,30}(?:[ \t]\p{L}[\p{L}\p{N}_\-./]{0,30}){0,2})([ \t]*[:=\uFF1A][ \t]*(?:\*\*|__)?[ \t]*)("[^"\n]{1,200}"|'[^'\n]{1,200}'|[^\s,;|"'<>()[\]{}]+(?:[ \t]+(?![^\s:=]+[ \t]*[:=])[^\s,;|"'<>()[\]{}:=]+){0,3})/gu,
         (m, k: string, mid: string, v: string) => {
             if (/^(?:https?|s?ftps?|sb|mailto|file|urn|tcp|data)$/i.test(k)) { return m; }
             const rule = labelRule(k);
@@ -420,8 +471,23 @@ function tablePlan(headers: string[]): TablePlan {
     return { cols, mapping, exampleCols };
 }
 
+/**
+ * A header row of a table written without a "|---|" line (Word, Excel, PowerPoint and HTML tables are read
+ * that way): two or more short label cells, at least two of them column names the protection knows
+ * ("Name | Role | Email", "CustomerName | DOB", "Env | SFTP User | SFTP Password"). A key / value row
+ * ("Author | Jane Doe") never qualifies: its value is not a column name.
+ */
+function implicitHeader(cells: string[]): string[] | undefined {
+    const h = cells.map(c => c.replace(/[*_`]/g, '').trim());
+    while (h.length && !h[h.length - 1]) { h.pop(); }
+    if (h.length < 2 || h.some(c => !/^[\p{L}][\p{L}\p{N} _\-./()#&]{0,40}$/u.test(c) || /\d{3,}|@/.test(c))) { return undefined; }
+    const known = h.filter(c => R.keyRule(c) || MAPPING_HEADER.test(R.normKey(c)) || EXAMPLE_HEADER.test(R.normKey(c)) ||
+        /^(?:names?|person|people|full name|contact name|role|title|job title|position|team|department|organi[sz]ation|company|responsibility|responsibilities|raci)$/i.test(c));
+    return known.length >= 2 ? h : undefined;
+}
+
 /** Redacts the cells of one row; returns the new cells (or undefined when unchanged). */
-function redactCells(ctx: Ctx, cells: string[], plan: TablePlan | undefined): string[] | undefined {
+function redactCells(ctx: Ctx, cells: string[], plan: TablePlan | undefined, forceKeyValue = false): string[] | undefined {
     let changed = false;
     const out = cells.slice();
     const put = (c: number, rule: R.KeyRule) => {
@@ -438,7 +504,7 @@ function redactCells(ctx: Ctx, cells: string[], plan: TablePlan | undefined): st
             if (field) { for (const c of plan.exampleCols) { put(c, field.cat === 'PERSON-LABEL' ? { cat: 'PERSON' } : field); } }
         }
     }
-    if (!plan?.mapping) {
+    if (!plan?.mapping || forceKeyValue) {
         // Key / value rows: "| Author | Jane Doe |", env matrices "| SFTP host | dev… | qa… |",
         // pairs "| Author | Jane | Reviewer | Bob |".
         let rule: R.KeyRule | undefined;
@@ -476,17 +542,28 @@ function tables(ctx: Ctx, text: string): string {
     const lines = text.split('\n');
     const isRow = (l: string) => /^\s*\|.*\|\s*$/.test(l);
     const planOf = new Map<number, TablePlan>();
+    /** Rows under an implicit header (no "|---|" line): the column plan is added to the key / value pass, never instead of it. */
+    const implicit = new Set<number>();
+    const SEP = /^\s*\|?\s*:?-{2,}/;
     for (let i = 0; i < lines.length;) {
-        if (!isRow(lines[i]) || i + 1 >= lines.length || !/^\s*\|?\s*:?-{2,}/.test(lines[i + 1])) { i++; continue; }
-        const plan = tablePlan(splitMdRow(lines[i]).cells.map(h => h.replace(/[*_`]/g, '').trim()));
-        let j = i + 2;
-        while (j < lines.length && isRow(lines[j])) { planOf.set(j, plan); j++; }
+        if (!isRow(lines[i]) || SEP.test(lines[i])) { i++; continue; }
+        const sep = i + 1 < lines.length && SEP.test(lines[i + 1]);
+        const header = sep ? splitMdRow(lines[i]).cells.map(h => h.replace(/[*_`]/g, '').trim()) : implicitHeader(splitMdRow(lines[i]).cells);
+        if (!header) { i++; continue; }
+        const plan = tablePlan(header);
+        let j = sep ? i + 2 : i + 1;
+        // An implicit table ends where a Markdown table (a row followed by "|---|") begins.
+        while (j < lines.length && isRow(lines[j]) && (sep || !(SEP.test(lines[j]) || (j + 1 < lines.length && SEP.test(lines[j + 1]))))) {
+            planOf.set(j, plan);
+            if (!sep) { implicit.add(j); }
+            j++;
+        }
         i = j;
     }
     for (let k = 0; k < lines.length; k++) {
-        if (!isRow(lines[k]) || /^\s*\|?\s*:?-{2,}/.test(lines[k])) { continue; }
+        if (!isRow(lines[k]) || SEP.test(lines[k])) { continue; }
         const { lead, cells, trail } = splitMdRow(lines[k]);
-        const out = redactCells(ctx, cells, planOf.get(k));
+        const out = redactCells(ctx, cells, planOf.get(k), implicit.has(k));
         if (out) { lines[k] = lead + out.join('|') + trail; }
     }
     // CSV / TSV blocks: a header line and rows with the same number of delimiters.
@@ -516,8 +593,14 @@ function tables(ctx: Ctx, text: string): string {
 function looseSecrets(ctx: Ctx, text: string): string {
     if (!ctx.layers.secrets) { return text; }
     // "the password is Summer2024!", "API key: …" in prose.
-    text = rep(text, /\b(password|passwd|pwd|passphrase|pin|passcode|secret|client secret|api key|apikey|access key|account key|token|access token|subscription key|shared access key)\s+(?:is|was|=|:|will be|set to|becomes)\s+["'“‘`]?([^\s"'”’`,;<>()]{4,})/gi,
-        (m, k: string, v: string) => {
+    // Typed text also without a verb ("pwd - Welcome1", "(password Winter2025)"); the guard over skill text keeps the verb.
+    // Without a verb only on the same line, and a dash only with spaces around it ("pwd - Welcome1", never "token-variable-name").
+    const said = ctx.mode === 'source' ? String.raw`(?:\s+(?:is|was|=|:|will be|set to|becomes)\s+|[ \t]+[-\u2013\u2014][ \t]+|[ \t]+)` : String.raw`\s+(?:is|was|=|:|will be|set to|becomes)\s+`;
+    text = rep(text, new RegExp(String.raw`\b(password|passwd|pwd|passphrase|pin|passcode|secret|client secret|api key|apikey|access key|account key|token|access token|subscription key|shared access key)` + said + String.raw`["'\u201C\u2018` + '`' + String.raw`]?([^\s"'\u201D\u2019` + '`' + String.raw`,;<>()]{4,})`, 'gi'),
+        (m, k: string, raw: string) => {
+            // Markdown emphasis around a word ("secret **names**") is not part of a value.
+            const v = raw.replace(/^[*_~]+|[*_~]+$/g, '');
+            if (!v) { return m; }
             const t = v.replace(/[.!?]$/, (x: string) => (/[A-Za-z0-9]/.test(v.slice(-2, -1)) && x === '.' ? '' : x));
             if (MASK.test(t) || isPlaceholder(t) || R.NOT_VALUE.test(t) || allowed(ctx, t)) { return m; }
             const kl = k.toLowerCase();
@@ -583,6 +666,15 @@ const PII_PATTERNS: Pattern[] = [
     { cat: 'ADDRESS', rx: /\b(?:GIR ?0AA|[A-PR-UWYZ][A-HK-Y]?\d[A-Z\d]? ?\d[ABD-HJLNP-UW-Z]{2})\b/g },
     { cat: 'ADDRESS', rx: /(?<=,\s*)[A-Z]{2}\s+\d{5}(?:-\d{4})?\b/g },
     { cat: 'LOCATION', rx: /(?<![\d.])-?(?:[1-8]?\d\.\d{4,}|90\.0{4,})\s*,\s*-?(?:1[0-7]\d|0?\d{1,2})\.\d{4,}(?![\d.])/g },
+    // UK numbers without a label or +44: mobiles "07700 900123", landlines "020 7946 0958" / "0161 496 0000".
+    { cat: 'PHONE', rx: /(?<![\w+\-./:])0(?:7\d{3}[ -]?\d{6}|[1-3]\d{2,3}[ -]?\d{3,4}[ -]?\d{3,4})(?![\w\-/]|\.\w)/g, check: v => { const n = v.replace(/\D/g, '').length; return n === 10 || n === 11; } },
+    // "Account 12345678" (a bank account, not a G/L or cost account, which are business tokens).
+    { cat: 'BANK', rx: /(?<!(?:g\/l|gl|ledger|cost|revenue|expense|offset|vendor|customer)\s)\baccount\s*[:#]?\s*(\d{8,18})(?![\d-])/gi, group: 1 },
+    // Staff numbers: "EMP-004521", "employee id E12345".
+    { cat: 'ID', rx: /\b(?:EMP|EMPL|EMPID|STAFF|EID)[-_ ]?\d{3,10}\b/g },
+    { cat: 'ID', rx: /\b(?:employee|staff|personnel)\s*(?:id|no\.?|number|#|code)?\s*[:#]?\s*([A-Z]{1,4}[-_]?\d{3,10}|\d{5,10})(?![\w-])/gi, group: 1 },
+    // Spelt-out addresses: "john.smith at acmecorp dot com".
+    { cat: 'EMAIL', rx: /(?<![\w.])[A-Za-z0-9._%+-]{2,}\s+at\s+[A-Za-z0-9-]{2,}(?:\s+dot\s+[A-Za-z0-9-]{2,})+/gi, check: v => /\s+dot\s+(?:com|net|org|io|co|uk|in|de|fr|nl|au|ca|ch|eu|us|edu|gov|info|biz|me|ai)$/i.test(v) },
 ];
 
 const NAME_TOKEN = "\\p{Lu}[\\p{Ll}'’-]+";
@@ -621,6 +713,77 @@ function personalData(ctx: Ctx, text: string): string {
                 return m.replace(n, ph(ctx, 'PERSON', n));
             });
         }
+        text = proseNames(ctx, text);
+    }
+    return text;
+}
+
+// ── 5. Names and organisations in prose, without a label (source mode) ───────
+
+const PARTICLE = '(?:van|von|de|der|den|da|di|du|le|la|del|della|bin|binti|al|el|ibn|dos|das|do|ten|ter)';
+const NAME_WORDS = `${NAME_TOKEN}(?:\\s+(?:\\p{Lu}\\.|${PARTICLE}|${NAME_TOKEN})){1,3}`;
+const STREET_WORD = new RegExp(`^(?:${STREET})$`, 'i');
+/** "Jane Doe (Product Owner)", "Priya Sharma — Integration Lead", "Rahul Verma, Developer". */
+const ROLE_NAME = new RegExp(`(?<![\\p{L}\\p{N}_@])(${NAME_WORDS})[ \\t]*(?:[(\\uFF08][ \\t]*([^()\\uFF08\\uFF09\\n]{2,60}?)[ \\t]*[)\\uFF09]|[,\\u2013\\u2014-][ \\t]+([\\p{L}][\\p{L} &/-]{1,40}?)(?=[ \\t]*(?:$|[,;.|])))`, 'gmu');
+/** A sign-off and the name under it ("Regards,\nJane Doe") or after it at the end of a line ("... today. Thanks, Priya"). */
+const SIGN_OFF = new RegExp(`(?:^[ \\t]*|(?<=[.!?][ \\t]+))(?:${['regards', 'best regards', 'kind regards', 'warm regards', 'warmest regards', 'many thanks', 'thanks', 'thank you', 'cheers', 'sincerely',
+    'yours sincerely', 'yours faithfully', 'best wishes', 'best', 'br', 'mit freundlichen grüßen', 'viele grüße', 'cordialement', 'saludos', 'atentamente', 'atenciosamente'].map(ci).join('|')})(?:[ \\t]*[,!.]?[ \\t]*\\n[ \\t]*|[ \\t]*,[ \\t]*)(${NAME_TOKEN}(?:[ \\t]+(?:\\p{Lu}\\.|${PARTICLE}|${NAME_TOKEN})){0,3})[ \\t]*[.!]?[ \\t]*$`, 'gmu');
+/** Lowercase names after a verb that only people do: "approved by john smith". */
+const LOWER_CONTEXT = new RegExp(`\\b(?:${['approved by', 'reviewed by', 'prepared by', 'signed off by', 'authored by', 'written by', 'raised by', 'requested by', 'assigned to', 'escalate to', 'escalated to'].map(ci).join('|')})\\s+(\\p{Ll}[\\p{Ll}'’-]+(?:\\s+\\p{Ll}[\\p{Ll}'’-]+){1,2})`, 'gu');
+/** "<Given name> <Surname>" in a sentence: "John Smith will handle the cutover". */
+const GIVEN_NAME = new RegExp(`(?<![\\p{L}\\p{N}_@./\\[-])(${NAME_TOKEN})((?:\\s+\\p{Lu}\\.)?(?:\\s+${PARTICLE})*\\s+${NAME_TOKEN})(?![\\p{L}\\p{N}_@-])`, 'gu');
+/** Chinese / Japanese / Korean role words followed by a name: "负责人是张伟", "担当者：田中". */
+const CJK_ROLE_NAME = /(?:负责人|聯絡人|联系人|作者|审批人|審批人|审核人|批准人|对接人|經辦人|经办人|担当者|作成者|承認者|담당자|작성자|승인자)\s*(?:是|为|為|は|:|：)?\s*([\p{Script=Han}]{2,3}|[\p{Script=Hangul}]{2,4})/gu;
+/** An organisation with a legal form: "Globex Corporation", "Initech Pvt Ltd", "Umbrella GmbH". */
+const LEGAL_FORM = String.raw`(?:Corporation|Corp\.?|Incorporated|Inc\.?|Ltd\.?|Limited|LLC|L\.L\.C\.|LLP|GmbH|AG|PLC|plc|S\.A\.|B\.V\.|N\.V\.|S\.p\.A\.|S\.r\.l\.|Pty\.? Ltd\.?|Pvt\.? Ltd\.?|Private Limited|Co\.,? Ltd\.?)`;
+const ORG_NAME = new RegExp(`(?<![\\p{L}\\p{N}_@./-])((?:[\\p{Lu}\\p{N}][\\p{L}\\p{N}&'’.-]*,?\\s+){1,4}${LEGAL_FORM})(?![\\p{L}\\p{N}])`, 'gu');
+const LEADING_NOT_ORG = /^(?:the|from|via|with|into|onto|to|for|and|or|by|of|at|in|on|send|sends|sent|receive|receives|received|call|calls|between|a|an)$/i;
+
+/** A person name that is safe to replace: a name shape, no product / team / integration word. */
+function nameOk(ctx: Ctx, n: string): boolean {
+    const plain = n.replace(/,\s*/g, ' ').trim();
+    return !!plain && !allowed(ctx, plain) && R.isPersonName(plain) && !R.hasTechWord(plain) && !R.NAME_LABEL_TECH.test(plain) && !R.NOT_A_PERSON.test(plain);
+}
+
+function proseNames(ctx: Ctx, text: string): string {
+    const take = (m: string, n: string) => { ctx.persons.add(n); return m.replace(n, ph(ctx, 'PERSON', n)); };
+    text = rep(text, ROLE_NAME, (m: string, name: string, paren: string | undefined, dash: string | undefined) => {
+        const role = (paren ?? dash ?? '').trim();
+        if (!R.ROLE_PHRASE.test(role)) { return m; }
+        // "Escalation Contact Priya Sharma (Lead)": the name starts at its given name when there is one.
+        const words = name.trim().split(/\s+/);
+        const g = words.findIndex(w => R.isGivenName(w));
+        const n = (g > 0 && words.length - g >= 2 ? words.slice(g) : words).join(' ');
+        return nameOk(ctx, n) ? take(m, n) : m;
+    });
+    text = rep(text, SIGN_OFF, (m: string, name: string) => {
+        const n = name.trim();
+        // One word under a sign-off is a person only when it is a known given name ("Thanks,\nPriya").
+        return (/\s/.test(n) ? nameOk(ctx, n) : R.isGivenName(n) && !allowed(ctx, n)) ? take(m, n) : m;
+    });
+    text = rep(text, LOWER_CONTEXT, (m: string, words: string) => {
+        const w = words.split(/\s+/);
+        for (const n of [w.join(' '), w.slice(0, 2).join(' ')]) {
+            if (nameOk(ctx, n) && !n.split(/\s+/).some(R.isFillerWord)) { return take(m, n); }
+        }
+        return m;
+    });
+    text = rep(text, GIVEN_NAME, (m: string, first: string, rest: string) => {
+        if (!R.isGivenName(first)) { return m; }
+        const n = `${first}${rest}`.replace(/\s+/g, ' ');
+        const last = n.split(' ').pop() ?? '';
+        return STREET_WORD.test(last) || !nameOk(ctx, n) ? m : take(m, `${first}${rest}`);
+    });
+    text = rep(text, CJK_ROLE_NAME, (m: string, n: string) => (allowed(ctx, n) ? m : take(m, n)));
+    if (ctx.layers.confidential) {
+        text = rep(text, ORG_NAME, (m: string) => {
+            const words = m.trim().split(/\s+/);
+            while (words.length > 2 && (LEADING_NOT_ORG.test(words[0]) || R.hasTechWord(words[0]))) { words.shift(); }
+            const org = words.join(' ');
+            if (allowed(ctx, org) || !R.isOrgName(org.replace(/,/g, ''))) { return m; }
+            ctx.clients.add(org);
+            return m.replace(org, ph(ctx, 'CLIENT', org));
+        });
     }
     return text;
 }

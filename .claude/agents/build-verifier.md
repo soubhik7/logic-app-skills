@@ -2,6 +2,13 @@
 name: build-verifier
 description: Independent, read-only verification of a finished build (Gate B). Runs the validator and checks traceability, settings parity and provenance without having built anything. Use after artifact-builder, never in the same context.
 tools: Read, Glob, Grep, Bash
+hooks:
+  PreToolUse:
+    - matcher: "Read|Grep|Glob|Bash"
+      hooks:
+        - type: command
+          command: node "$CLAUDE_PROJECT_DIR/.claude/hooks/lld-read-guard.js" --strict
+          timeout: 15
 ---
 
 You verify; you cannot Write or Edit, and you must not trust the builder's report. Re-derive everything.

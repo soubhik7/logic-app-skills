@@ -23,6 +23,7 @@ import { factIndex } from './builder/valueControl';
 import { archiveLiveVersion, liveVersion, planPaths, projectConfigFiles, writeProject, writeReport, WorkflowExistsError, type ProjectConfigFile, type WritePlan } from './builder/projectWriter';
 import { applyConfigChanges, describeConfigChanges, planConfigChanges, type ConfigChange } from './builder/configMerge';
 import { readDocumentInput, supportedExtensions, type DocumentInput, type PendingImage } from './docs/documentReader';
+import { stripImageMetadata } from './docs/imageMeta';
 import { modelTier, tierPolicy, PROBE_PROMPT, scoreProbe, probeSummary, type ProbeResult } from './ai/modelTier';
 import { repairRecommendations, type RepairTarget } from './builder/stepCheck';
 import { buildAnalyzePrompt, buildRecommendPrompt, isPlainStep, isSequentialStep, checkWorkflowCoverage, parseAnalysis, parseRecommendations, nextPendingStep, languageName, analyzePromptTruncates, buildAnalyzePlanPrompt, buildAnalyzeWorkflowPrompt, buildDeltaAnalyzePrompt, mergeStagedAnalysis, type AnalyzeInput, type RawRecommendation } from './ai/prompts';
@@ -121,6 +122,11 @@ export class BuilderController implements vscode.Disposable {
     public readonly learning: LearningService;
     /** Local answers to identical prompts (all engines, Copilot included) — token saver. */
     private readonly responseCache: ResponseCache;
+    /**
+     * Transcriptions of pictures / PDFs: the AI's text is not protected yet when it comes back (the
+     * document protection runs after), so it is kept in memory only — never written to disk.
+     */
+    private readonly describeCache = new ResponseCache(undefined);
     /** The team's wiki / Confluence / web pages, used as project constraints beside the skills. */
     public readonly guidelines: GuidelinesService;
     private readonly changeEmitter = new vscode.EventEmitter<void>();
@@ -163,7 +169,11 @@ export class BuilderController implements vscode.Disposable {
         };
         // Workspace storage only: answers hold workspace data, so without a workspace they stay in memory.
         this.responseCache = new ResponseCache(context.storageUri?.fsPath);
+        // Picture / PDF transcriptions an older version stored on disk hold unprotected document text.
+        this.responseCache.purgeKind('describe');
         this.ai = new AiEngine(context, () => this.changeEmitter.fire(), fetchImpl, l => this.output.appendLine(l));
+        // Tripwire: whatever the documents and typed text of this session had protected stays protected in every prompt.
+        this.ai.setKnownValues(() => this.session.vault.knownValues());
         this.guidelines = new GuidelinesService(context, { onChange: () => this.changeEmitter.fire(), log: l => this.output.appendLine(l), fetchImpl });
         this.learning = new LearningService(context, {
             onChange: () => this.changeEmitter.fire(),
@@ -248,8 +258,9 @@ export class BuilderController implements vscode.Disposable {
     }
 
     public clearResponseCache(): void {
-        const n = this.responseCache.stats().entries;
+        const n = this.responseCache.stats().entries + this.describeCache.stats().entries;
         this.responseCache.clear();
+        this.describeCache.clear();
         this.output.appendLine(`[cache] cleared ${n} stored AI answer(s)`);
     }
     private defaultProject(): string { return this.config().get<string>('defaultProjectName') || 'LogicApp'; }
@@ -560,7 +571,7 @@ export class BuilderController implements vscode.Disposable {
             vscodeLanguage: vscode.env.language || 'en',
             extensionVersion: String(this.context.extension?.packageJSON?.version ?? ''),
             settings: { ...d.settings, modelId: ai.model },
-            documents: d.documents.map(({ text: _t, path: _p, ...rest }) => rest),
+            documents: d.documents.map(({ text: _t, path: _p, ...rest }, i) => ({ ...rest, aiLabel: this.session.promptDocs()[i]?.label })),
             // The section fingerprint is for change tracking here; the panel never needs it.
             analysis: d.analysis ? { ...d.analysis, lldFingerprint: undefined } : undefined,
             lldChanges: this.lldChanges(),
@@ -807,6 +818,18 @@ export class BuilderController implements vscode.Disposable {
         this.changed();
     }
 
+    /**
+     * logicAppBuilder.documents.readImages: "never" at any level wins; "always" counts only in the user's own
+     * settings, so a repository's .vscode/settings.json cannot switch off the question before pictures and
+     * PDFs (which cannot be protected) leave the machine.
+     */
+    private readImagesMode(): 'ask' | 'always' | 'never' {
+        const i = this.config().inspect<string>('documents.readImages');
+        if (!i) { return 'ask'; }
+        if ([i.globalValue, i.workspaceValue, i.workspaceFolderValue].includes('never')) { return 'never'; }
+        return i.globalValue === 'always' ? 'always' : 'ask';
+    }
+
     /** "Read pictures without asking" for the rest of this VS Code session, per engine. */
     private pictureConsent = new Set<string>();
 
@@ -824,7 +847,7 @@ export class BuilderController implements vscode.Disposable {
         const reasons = new Map<string, string>();
         let skipAll: string | undefined;
         let client: LlmClient | undefined;
-        const mode = this.config().get<string>('documents.readImages', 'ask');
+        const mode = this.readImagesMode();
         if (mode === 'never') {
             skipAll = 'reading pictures with the AI is turned off (setting logicAppBuilder.documents.readImages)';
         } else {
@@ -839,7 +862,7 @@ export class BuilderController implements vscode.Disposable {
                 const inDoc = input.kind === 'picture' || pdf ? '' : ` in ${docName}`;
                 const choice = await vscode.window.showWarningMessage(
                     `${what}${inDoc} can be read by ${client.label} to get the diagram's boxes, arrows and labels.`,
-                    { modal: true, detail: `${pdf ? 'The PDF is' : 'Pictures are'} sent as ${pdf ? 'it is' : 'they are'}: names, hosts or other values shown in ${pdf ? 'it' : 'them'} cannot be hidden before sending (the text the AI writes back is protected before it is stored or used). Diagrams saved as .drawio, .vsdx, draw.io PNG/SVG or PowerPoint shapes are read on this machine without the AI.\n\nSet logicAppBuilder.documents.readImages to "always" or "never" to stop this question.` },
+                    { modal: true, detail: `${pdf ? 'The PDF is' : 'Pictures are'} sent as ${pdf ? 'it is' : 'they are'}: names, hosts or other values shown in ${pdf ? 'it' : 'them'} cannot be hidden before sending (the text the AI writes back is protected before it is stored or used). Diagrams saved as .drawio, .vsdx, draw.io PNG/SVG or PowerPoint shapes are read on this machine without the AI.\n\nSet logicAppBuilder.documents.readImages to "always" (in your user settings) or "never" to stop this question.` },
                     'Read with AI', 'Read with AI — don\'t ask again this session', 'Skip');
                 if (choice === 'Read with AI — don\'t ask again this session') { this.pictureConsent.add(client.provider); }
                 else if (choice !== 'Read with AI') { skipAll = 'skipped — you chose not to send it to the AI'; }
@@ -878,10 +901,11 @@ export class BuilderController implements vscode.Disposable {
     }
 
     /** One picture / PDF → text, through the response cache and the token tracker. */
-    private async describeAttachment(client: LlmClient, docName: string, img: PendingImage, token: vscode.CancellationToken): Promise<string> {
-        const prompt = img.mime === 'application/pdf' ? pdfTranscriptionPrompt(img.name) : pictureTranscriptionPrompt(img.name, docName);
+    private async describeAttachment(client: LlmClient, _docName: string, img: PendingImage, token: vscode.CancellationToken): Promise<string> {
+        // No file name reaches the AI (they carry client, project and people names): neutral names only.
+        const prompt = img.mime === 'application/pdf' ? pdfTranscriptionPrompt('attachment.pdf') : pictureTranscriptionPrompt(`${img.id}${path.extname(img.name).toLowerCase()}`);
         const sha = createHash('sha256').update(img.data).digest('hex');
-        const cache = this.cacheIfEnabled();
+        const cache = this.cacheIfEnabled() ? this.describeCache : undefined;
         const key = ResponseCache.key('describe', client.provider, client.modelId, `${prompt}\n${img.mime}:${sha}`);
         const call = this.tokens.begin('describe', `Read ${img.name}`, client, prompt);
         const hit = cache?.get(key, prompt.length);
@@ -892,7 +916,9 @@ export class BuilderController implements vscode.Disposable {
         }
         let usage: CallUsage | undefined;
         try {
-            const answer = await client.describe(prompt, [img], token, u => { usage = u; });
+            // What the picture shows is sent (the engineer agreed); what it hides (EXIF GPS, author, embedded XML) is not.
+            const sent = img.mime === 'application/pdf' ? img : { ...img, data: stripImageMetadata(img.data, img.mime) };
+            const answer = await client.describe(prompt, [sent], token, u => { usage = u; });
             this.tokens.end(call, { fromCache: false, usage, answerChars: answer.length });
             this.output.appendLine(`[describe] ${img.name} (${(img.data.length / 1024).toFixed(0)} KB ${img.mime}) — ${client.provider}/${client.modelId}: ${answer.length} chars`);
             cache?.set(key, 'describe', answer);
@@ -1281,7 +1307,7 @@ export class BuilderController implements vscode.Disposable {
                 const previous = prev.workflows.filter(w => affected.has(w.name.toLowerCase()));
                 const prompt = this.usage.within(activity, () => buildDeltaAnalyzePrompt({
                     ...input, sections, changed,
-                    removed: changes.filter(c => c.change === 'removed').map(c => `${c.doc} › ${c.path}`),
+                    removed: changes.filter(c => c.change === 'removed').map(c => `${this.session.docLabel(c.doc)} › ${c.path}`),
                     previous, allWorkflows: prev.workflows.map(w => w.name),
                 }));
                 this.output.appendLine(`[analyze] delta: ${view.changed.length} changed section(s), ${previous.length} affected workflow(s), prompt ${promptText(prompt).length} chars`);

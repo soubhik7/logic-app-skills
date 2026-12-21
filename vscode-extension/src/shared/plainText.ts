@@ -14,7 +14,8 @@
  *      separators become a line break.
  *
  * Letters of every script, accents, dashes, quotes, ellipsis, arrows and bullets are kept, as are the
- * zero-width joiner / non-joiner (emoji, Arabic, Persian, Indic) and direction marks.
+ * zero-width joiner / non-joiner (emoji, Arabic, Persian, Indic; not between two ASCII characters, where
+ * they only hide an address or a name from the privacy patterns) and direction marks.
  * Every special character in this file is written as an escape. Pure — no vscode import.
  */
 
@@ -31,13 +32,20 @@ const CONT = `\\u0080-\\u00BF${Object.keys(CP1252).map(hex).join('')}`;
 /** A UTF-8 lead byte read as one character, followed by continuation bytes read as characters. */
 const MOJIBAKE = new RegExp(`[\\u00C2-\\u00F4][${CONT}]{1,3}`, 'g');
 /** Fast pre-check: text without any of these is returned as it is. */
-const SUSPECT = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u00A0\u00A7\u00AD\u00B6\u00C2-\u00F4\u2000-\u200B\u2028\u2029\u202F\u205F\u2060\uE000-\uF8FF\uFEFF\uFFFD]/;
+const SUSPECT = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u00A0\u00A7\u00AD\u00B6\u00C2-\u00F4\u180E\u2000-\u200D\u2061-\u2064\u2028\u2029\u202F\u205F\u2060\uE000-\uF8FF\uFEFF\uFFFD]/;
 const SECTION_NUMBER = /\u00A7+[ \t\u00A0]*(?=\d)/g;
 const PARAGRAPH_NUMBER = /\u00B6+[ \t\u00A0]*(?=\d)/g;
 const SIGNS = /[\u00A7\u00B6]+[ \t\u00A0]?/g;
 const SEPARATORS = /[\u2028\u2029]/g;
 const SPACES = /[\u00A0\u2000-\u200A\u202F\u205F]/g;
 const INVISIBLE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u00AD\u200B\u2060\uFEFF\uFFFD\uE000-\uF8FF]/g;
+/**
+ * Zero-width joiner / non-joiner between two ASCII characters: no script or emoji needs one there, but it
+ * splits an e-mail address or a name so no pattern sees it ("jane<ZWJ>.doe@corp.com"). Invisible operators
+ * (U+2061–U+2064) and the Mongolian vowel separator are dropped everywhere.
+ */
+const ASCII_JOINER = /(?<=[\u0021-\u007E])[\u200C\u200D]+(?=[\u0021-\u007E])/g;
+const INVISIBLE_OPERATORS = /[\u2061-\u2064\u180E]/g;
 
 function byteOf(ch: string): number {
     const c = ch.charCodeAt(0);
@@ -78,7 +86,9 @@ export function plainText(text: string): string {
         .replace(SIGNS, '')
         .replace(SEPARATORS, '\n')
         .replace(SPACES, ' ')
-        .replace(INVISIBLE, '');
+        .replace(INVISIBLE, '')
+        .replace(ASCII_JOINER, '')
+        .replace(INVISIBLE_OPERATORS, '');
 }
 
 /** plainText on every string of a parsed JSON value (keys included). */

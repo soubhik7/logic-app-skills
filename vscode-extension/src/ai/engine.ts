@@ -15,7 +15,7 @@ import { repairJsonLocally, repairPrompt, outputContract, looksTruncated, normal
 import { BobBackend, BOB_DEFAULT_MAX_COST, TEAM_ID_ERROR, TEAM_ID_PATTERN, type BobOptions } from './bob';
 import { completeStructured, listCopilotModels, chooseModel, promptBudgetChars, completeText, completeWithPictures, copilotPictureSupport, countTokensSafe, unavailableMessage } from './copilot';
 import { extractJsonObject } from './jsonExtract';
-import { type CallUsage, type PromptInput, appendToPrompt, guardPrompt, promptText } from './prompt';
+import { type CallUsage, type KnownValue, type PromptInput, appendToPrompt, guardPrompt, promptText } from './prompt';
 import { privacyOptions } from '../security/privacyConfig';
 import { describeCounts } from '../security/protect';
 import { ResponseCache } from './responseCache';
@@ -317,8 +317,12 @@ export class AiEngine {
      * Egress guard: every prompt, from every code path, is checked once more right before it leaves
      * for any provider. Only counts are logged — never a value.
      */
+    /** Values the current session already protected (the egress guard's tripwire); set by the controller. */
+    private knownValues: () => readonly KnownValue[] = () => [];
+    setKnownValues(fn: () => readonly KnownValue[]): void { this.knownValues = fn; }
+
     private guard(prompt: PromptInput, provider: ProviderId): PromptInput {
-        const g = guardPrompt(prompt, privacyOptions());
+        const g = guardPrompt(prompt, privacyOptions(), this.knownValues());
         if (g.total) { this.log(`[privacy] ${provider}: ${g.total} sensitive value(s) caught by the egress guard and replaced before sending (${describeCounts(g.counts)})`); }
         return g.prompt;
     }

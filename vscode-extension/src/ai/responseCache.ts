@@ -4,7 +4,9 @@
  * the LLD analysis, restarting a workflow, the same refine), the stored answer is reused and no
  * request is sent at all — no tokens, no premium request.
  *
- * Only answers that parsed as valid JSON are stored. Keys are SHA-256 hashes of
+ * Callers store answers that parsed as valid JSON. Raw transcriptions of pictures / PDFs ("describe")
+ * hold unprotected document text and use an in-memory instance only (dir undefined); purgeKind() drops
+ * any left on disk by an older version. Keys are SHA-256 hashes of
  * (kind, provider, model, full prompt) — the prompt text itself is never stored, and any change to
  * the LLD, the skills, the workflow or the decisions log gives a new key.
  * The file lives in the extension's workspace storage (same machine-local place as the session).
@@ -119,6 +121,15 @@ export class ResponseCache {
             count--;
             chars -= e.text.length;
         }
+    }
+
+    /** Removes every stored answer of one kind (e.g. 'describe' entries an older version wrote to disk). */
+    purgeKind(kind: string): number {
+        const all = this.load();
+        const gone = Object.keys(all).filter(k => all[k].kind === kind);
+        for (const k of gone) { delete all[k]; }
+        if (gone.length) { this.save(); }
+        return gone.length;
     }
 
     clear(): void {

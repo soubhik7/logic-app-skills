@@ -259,6 +259,11 @@ export interface BuildContext {
     fresh: boolean;
 }
 
+/** "Document 2 (LLD, Word)": what prompts call a document instead of its file name. */
+function docLabel(d: Pick<SessionDoc, 'role' | 'source'>, i: number): string {
+    return `Document ${i + 1} (${d.role === 'lld' ? 'LLD' : 'supporting'}${d.source ? `, ${d.source}` : ''})`;
+}
+
 export class BuilderSession {
     private ctxMemo: { key: string; value: Omit<BuildContext, 'fresh'> } | undefined;
     /**
@@ -340,9 +345,12 @@ export class BuilderSession {
     public addDocument(name: string, rawText: string, role: DocRole | undefined, privacy: PrivacyOptions | string[], filePath?: string, extra: { source?: string; notes?: string[]; sampleFor?: string } = {}): SessionDoc {
         if (this.data.documents.length >= MAX_DOCS) { throw new Error(`At most ${MAX_DOCS} documents per session`); }
         const text = plainText(rawText.replace(/\r\n/g, '\n')).trim();
-        name = plainText(name);
+        const opts = Array.isArray(privacy) ? { allowList: privacy } : privacy;
+        // The file name is in every prompt ("<<<DOCUMENT name"): it is protected like the text
+        // ("LLD_Jane.Doe@corp.com.docx", a configured client name, the engineer's own name).
+        name = redactDocument(plainText(name), opts, this.vault).text;
         if (!text) { throw new Error(`${name} has no text`); }
-        const red = redactDocument(text, Array.isArray(privacy) ? { allowList: privacy } : privacy, this.vault);
+        const red = redactDocument(text, opts, this.vault);
         const doc: SessionDoc = {
             id: newId('d'),
             name: name.slice(0, 200),
@@ -389,14 +397,21 @@ export class BuilderSession {
 
     /** Samples attached for components, as the prompts quote them (protected text). */
     public componentSamples(): Array<{ component: string; name: string; text: string }> {
-        return this.data.documents.filter(d => d.sampleFor).map(d => ({ component: d.sampleFor!, name: d.name, text: d.text }));
+        // The AI sees the document label, never the sample's file name.
+        return this.data.documents.map((d, i) => ({ d, i })).filter(x => x.d.sampleFor)
+            .map(({ d, i }) => ({ component: d.sampleFor!, name: docLabel(d, i), text: d.text }));
     }
 
     /** Answers (and samples) of the current analysis, for the next analysis of the same documents. */
     public givenAnswers(): Array<{ question: string; answer: string; component?: string; sample?: string }> {
         return (this.data.analysis?.openQuestions ?? [])
             .filter(q => q.answer || q.sampleName)
-            .map(q => ({ question: q.question, answer: q.answer ?? '', ...(q.component ? { component: q.component } : {}), ...(q.sampleName ? { sample: q.sampleName } : {}) }));
+            .map(q => ({ question: q.question, answer: q.answer ?? '', ...(q.component ? { component: q.component } : {}), ...(q.sampleName ? { sample: q.sampleDocId ? this.labelById(q.sampleDocId) : 'a supporting document' } : {}) }));
+    }
+
+    private labelById(id: string): string {
+        const i = this.data.documents.findIndex(d => d.id === id);
+        return i < 0 ? 'a supporting document' : docLabel(this.data.documents[i], i);
     }
 
     public setDocumentRole(id: string, role: DocRole): void {
@@ -404,8 +419,14 @@ export class BuilderSession {
         if (d) { d.role = role; }
     }
 
-    public promptDocs(): Array<{ name: string; role: DocRole; text: string }> {
-        return this.data.documents.map(d => ({ name: d.name, role: d.role, text: d.text }));
+    public promptDocs(): Array<{ name: string; role: DocRole; text: string; label: string }> {
+        return this.data.documents.map((d, i) => ({ name: d.name, role: d.role, text: d.text, label: docLabel(d, i) }));
+    }
+
+    /** The prompt label of a document by its (protected) name; documents no longer in the session have none. */
+    public docLabel(name: string): string {
+        const i = this.data.documents.findIndex(d => d.name === name);
+        return i < 0 ? 'a removed document' : docLabel(this.data.documents[i], i);
     }
 
     // ── Settings / profile ─────────────────────────────────────────────────

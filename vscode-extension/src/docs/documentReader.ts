@@ -71,6 +71,14 @@ export interface DocumentInput {
 export function htmlToText(html: string): string {
     return decodeEntities(html
         .replace(/<(script|style)[\s\S]*?<\/\1>/gi, '')
+        // Table rows as "| a | b |" lines, one after the other (as Word and Excel are read), so the table
+        // protection sees them: paragraphs, breaks and source line breaks inside a cell become spaces.
+        .replace(/<tr\b[^>]*>([\s\S]*?)<\/tr>\s*/gi, (_, inner: string) => {
+            const cells = inner.replace(/<\/(?:p|div|li)>|<br\s*\/?>/gi, ' ').replace(/<\/t[dh]>/gi, '\u0001').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').split('\u0001').map(c => c.trim());
+            if (cells.length > 1 && !cells[cells.length - 1]) { cells.pop(); }
+            return `\n| ${cells.join(' | ')} |`;
+        })
+        .replace(/<\/table>/gi, '\n')
         .replace(/<h([1-6])[^>]*>/gi, (_, l: string) => `\n${'#'.repeat(Number(l))} `)
         .replace(/<\/(p|div|h[1-6]|li|tr)>/gi, '\n')
         .replace(/<\/t[dh]>/gi, ' | ')

@@ -4,13 +4,14 @@
   Denies:
     - edits to governed files: synced skills/agents/instructions/prompts/hooks, the lock + manifest, workflows,
       CODEOWNERS, copilot-instructions.md, the Sync-Skills script (project repos);
-    - edits to the LLD input docs/integrations/<ID>/lld/** (immutable to the agent, decision D11);
+    - edits to the LLD input docs/integrations/<ID>/lld/** (immutable to the agent, decision D11) - and reads of it
+      (view / grep / shell): the original holds personal and client data, the agent reads lld-redacted.md (LBO-12);
     - the agent writing an approval into decisions.md (status: approved|rejected, approved-by, approved-on);
     - hand edits to reconciliation.md and .ledger/** (written by tools / hooks only);
     - direct edits to docs/integrations/<ID>/memory/** (append with Add-MemoryEntry.ps1; facts are activated by a person);
     - secrets in written content or commands;
     - git push, destructive git / Azure commands, execution-policy bypass, download-and-execute.
-  Read-only tools are allowed without inspection. Project-owned files named project-* in agents/, instructions/,
+  Other read-only tools are allowed without inspection. Project-owned files named project-* in agents/, instructions/,
   prompts/ are allowed. In the central skills repo, skill/agent/hook sources may be edited (CODEOWNERS + CI govern them).
 .NOTES
   Speed budget < 1 s (pwsh start-up dominates). Tests: tests/hooks/Test-Hooks.ps1.
@@ -31,6 +32,28 @@ try {
     $central = Test-CentralRepo $root
     $tool = [string]$in.toolName
     $targs = ConvertTo-ToolArgs $in.toolArgs
+
+    # ---- the original LLD is not even read (LBO-12): every stage reads docs/integrations/<ID>/lld-redacted.md ----
+    # Project repos only; the scaffold's _template folder is exempt. The redaction script and hash commands may name it.
+    if (-not $central -and $targs) {
+        $lldRx = '(^|/)docs/integrations/(?!_template/)[^/\s"'']+/lld(/|$)'
+        $readWhy = 'the original LLD is not read by the agent (LBO-12) - read docs/integrations/<ID>/lld-redacted.md; if it is missing or older than lld/lld.md, run .github/skills/orchestration-lld-build/scripts/Invoke-LldPiiRedaction.ps1 -Integration <ID>'
+        if (Test-ShellTool $tool) {
+            $strs = New-Object System.Collections.Generic.List[string]
+            Get-StringValues $targs $strs
+            foreach ($seg in (($strs -join "`n") -split '\|\||&&|[;|\n]')) {
+                $s = $seg.Trim().Replace('\', '/')
+                if (-not $s) { continue }
+                if ($s -match '(?i)^(&\s*)?["'']?(pwsh|powershell)(\.exe)?["'']?\s[^`$]*Invoke-LldPiiRedaction\.ps1' -or $s -match '(?i)^(Get-FileHash|sha256sum|shasum)\b') { continue }
+                if ($s -match ($lldRx -replace '\(\^\|/\)', '(^|[\s"''=/])')) { Deny "Blocked: $readWhy." }
+            }
+        }
+        else {
+            foreach ($p in @(Get-ToolPaths $targs | ForEach-Object { ConvertTo-RepoPath $_ $root } | Where-Object { $_ })) {
+                if ($p -match $lldRx -and $p -notmatch '/\.gitkeep$') { Deny "Blocked: $readWhy." }
+            }
+        }
+    }
 
     if (Test-ReadOnlyTool $tool) { exit 0 }
     # str_replace_editor with command=view is a read

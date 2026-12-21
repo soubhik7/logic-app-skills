@@ -16,6 +16,11 @@ import { SOFT_WEIGHT, Vocabulary, extraCovered, identifierParts, queryExtras, to
 
 export interface ContextDoc {
     name: string;
+    /**
+     * What the AI is told the document is called ("Document 1"): file names carry client, project and
+     * people names, so prompts never quote them. Local code (fingerprints, coverage) keeps `name`.
+     */
+    label?: string;
     role: 'lld' | 'supporting';
     text: string;
     /** Project guideline pages only: how strongly the agent applies them (absent = normal). */
@@ -29,6 +34,8 @@ export const PRIORITY_RANK: Record<'must' | 'high' | 'normal' | 'low', number> =
 
 export interface DocSection {
     doc: string;
+    /** The document's label in prompts (ContextDoc.label); `doc` when it has none. */
+    label?: string;
     role: 'lld' | 'supporting';
     /** Breadcrumb of headings, e.g. "4. Data flow › 4.2 Mapping". */
     path: string;
@@ -119,7 +126,7 @@ export function splitSections(docs: ContextDoc[], maxChunk = MAX_CHUNK): DocSect
             const firstLine = text.split('\n')[0];
             parts.forEach((p, i) => {
                 const body = i > 0 && HEADING.test(firstLine) ? `${firstLine} (continued)\n${p}` : p;
-                out.push({ doc: d.name, role: d.role, path: currentPath, text: body, order: order++, part: parts.length > 1 ? `part ${i + 1}/${parts.length}` : undefined, ...(d.priority && d.priority !== 'normal' ? { priority: d.priority } : {}) });
+                out.push({ doc: d.name, ...(d.label ? { label: d.label } : {}), role: d.role, path: currentPath, text: body, order: order++, part: parts.length > 1 ? `part ${i + 1}/${parts.length}` : undefined, ...(d.priority && d.priority !== 'normal' ? { priority: d.priority } : {}) });
             });
         };
         for (const line of d.text.split('\n')) {
@@ -144,7 +151,7 @@ export function sectionMap(sections: DocSection[], maxChars = 3_500): string {
     const seen = new Map<string, number>();
     const keys: string[] = [];
     for (const s of sections) {
-        const k = `${s.doc} › ${s.path}`;
+        const k = `${s.label ?? s.doc} › ${s.path}`;
         if (!seen.has(k)) { keys.push(k); seen.set(k, 0); }
         seen.set(k, seen.get(k)! + s.text.length);
     }
@@ -304,5 +311,5 @@ export function selectSections(sections: DocSection[], q: StepQuery, budget: num
 
 /** Selected sections as prompt text. */
 export function renderSections(sections: DocSection[]): string {
-    return sections.map(s => `<<<SECTION ${s.doc} › ${s.path}${s.part ? ` (${s.part})` : ''} [${s.role === 'lld' ? 'LLD — the only source of business tokens' : 'supporting document'}]\n${s.text}\n>>>`).join('\n\n');
+    return sections.map(s => `<<<SECTION ${s.label ?? s.doc} › ${s.path}${s.part ? ` (${s.part})` : ''} [${s.role === 'lld' ? 'LLD — the only source of business tokens' : 'supporting document'}]\n${s.text}\n>>>`).join('\n\n');
 }

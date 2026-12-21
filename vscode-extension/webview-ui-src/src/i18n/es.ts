@@ -117,6 +117,7 @@ export const es: Partial<Dict> = {
     'doc.roleTitle': 'Haz clic para alternar entre LLD y documento de apoyo',
     'doc.redacted': '{n} valores sensibles protegidos',
     'doc.noPii': 'no se encontraron valores sensibles',
+    'doc.aiLabelTitle': "La IA ve este documento solo como \"{label}\": el nombre del archivo nunca se envía",
     'doc.hideHint': 'Esto es exactamente lo que recibe la IA. ¿Aún ve algo que no debe salir de este equipo? Ocúltelo aquí: se añade a logicAppBuilder.privacy.sensitiveTerms y se sustituye en cada documento y prompt.',
     'doc.hidePh': 'Palabra o nombre a ocultar: un cliente, una persona, un sistema…',
     'doc.hide': 'Ocultar',

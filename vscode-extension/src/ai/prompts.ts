@@ -15,7 +15,7 @@ import { GOVERNANCE_SKILLS, stepExtraSkills } from './skillRouter';
 import { factsText, parseFacts } from './facts';
 import { assemblyPlan, slotEntryForPrompt } from '../builder/assemble';
 
-export interface PromptDoc { name: string; role: 'lld' | 'supporting'; text: string }
+export interface PromptDoc { name: string; role: 'lld' | 'supporting'; text: string; /** Name in prompts ("Document 1"), see ContextDoc.label. */ label?: string }
 
 const CORE_RULES = `You are the Logic Apps Standard build agent inside the "Logic App Workflow Builder" VS Code extension.
 An integration engineer reviews and decides every step you propose. Follow the governed integration skills quoted below exactly; they override your general knowledge.
@@ -60,9 +60,9 @@ export function packDocuments(docs: PromptDoc[], budget: number): string {
     let used = 0;
     const add = (d: PromptDoc, cap: number) => {
         const room = Math.max(0, Math.min(cap, budget - used));
-        if (room < 200) { parts.push(`<<<DOCUMENT ${d.name} (${d.role.toUpperCase()}) — omitted: no room left in this request>>>`); return; }
+        if (room < 200) { parts.push(`<<<DOCUMENT ${d.label ?? d.name} (${d.role.toUpperCase()}) — omitted: no room left in this request>>>`); return; }
         const text = d.text.length > room ? `${d.text.slice(0, room)}\n[... truncated: ${d.text.length - room} more characters not shown ...]` : d.text;
-        parts.push(`<<<DOCUMENT ${d.name} (${d.role === 'lld' ? 'LLD — the only source of business tokens' : 'supporting document'})\n${text}\n>>>`);
+        parts.push(`<<<DOCUMENT ${d.label ?? d.name} (${d.role === 'lld' ? 'LLD — the only source of business tokens' : 'supporting document'})\n${text}\n>>>`);
         used += text.length;
     };
     for (const d of lld) { add(d, Math.floor(lldBudget / Math.max(1, lld.length))); }
@@ -200,7 +200,7 @@ function analyzeParts(p: AnalyzeInput, extraOutput = ''): { rules: string; taskR
     const { lib } = p;
     for (const g of p.guidelines ?? []) { p.onGuideline?.(g); }
     const answers = (p.answers ?? []).filter(a => a.answer.trim() || a.sample)
-        .map(a => `- ${a.component ? `[component ${a.component}] ` : ''}${a.question}\n  → ANSWER: ${a.answer.trim() || '(see sample)'}${a.sample ? ` (sample attached as supporting document "${a.sample}")` : ''}`)
+        .map(a => `- ${a.component ? `[component ${a.component}] ` : ''}${a.question}\n  → ANSWER: ${a.answer.trim() || '(see sample)'}${a.sample ? ` (sample attached as ${a.sample})` : ''}`)
         .join('\n');
     const rules = `${CORE_RULES}
 ${section('SKILL RULES', governanceRules(lib, p.profile))}
@@ -624,7 +624,7 @@ function componentsText(c: RecommendContext, stepQuery: string): { list: string;
     const list = comps.map(k => {
         const q = answers.get(k.name.toLowerCase());
         const state = k.known ? `known to the skills as ${k.knownAs}` : q?.answer || q?.sampleName ? 'described by the engineer (UNVERIFIED by the catalog)' : 'UNKNOWN — not answered: reference it with <TODO:…>, never invent its endpoint';
-        return `- ${k.name}${k.role ? ` — ${k.role}` : ''}${k.usedBy.length ? ` (used by ${k.usedBy.join(', ')})` : ''}${k.how ? `; called: ${k.how}` : ''}; ${state}${q?.answer ? `\n  ENGINEER: ${q.answer}` : ''}${q?.sampleName ? `\n  SAMPLE: "${q.sampleName}"` : ''}`;
+        return `- ${k.name}${k.role ? ` — ${k.role}` : ''}${k.usedBy.length ? ` (used by ${k.usedBy.join(', ')})` : ''}${k.how ? `; called: ${k.how}` : ''}; ${state}${q?.answer ? `\n  ENGINEER: ${q.answer}` : ''}${q?.sampleName ? `\n  SAMPLE: attached — see SAMPLE for ${k.name}` : ''}`;
     }).join('\n');
     const all = c.samples ?? [];
     const words = new Set(tokenizeLoose(stepQuery));

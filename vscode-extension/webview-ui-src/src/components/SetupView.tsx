@@ -50,6 +50,7 @@ function DocRow({ d }: { d: DocView }) {
                         <button className={cx('pill', lld && 'accent')} style={{ cursor: 'pointer' }} title={t('doc.roleTitle')}
                             onClick={() => void act('setDocumentRole', { id: d.id, role: lld ? 'supporting' : 'lld' })}>{lld ? t('doc.lld') : t('doc.supporting')}</button>
                         {d.source && d.source !== 'text' && <span className="pill">{d.source}</span>}
+                        {d.aiLabel && <span className="pill" title={t('doc.aiLabelTitle', { label: d.aiLabel })}>{d.aiLabel.replace(/\s*\(.*$/, '')}</span>}
                         {d.sampleFor && <span className="pill accent"><Paperclip size={11} />{t('doc.sampleFor', { c: d.sampleFor })}</span>}
                     </div>
                     {d.notes && d.notes.length > 0 && (

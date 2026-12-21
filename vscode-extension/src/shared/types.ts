@@ -359,6 +359,8 @@ export interface DocView {
     sha256: string;
     /** Format it was read from ("Word", "draw.io", "picture", "PDF", …). */
     source?: string;
+    /** What the AI calls this document ("Document 2 (LLD, Word)"): its file name is never sent. */
+    aiLabel?: string;
     /** What was read from it and what was skipped (pictures described, pictures not read, …). */
     notes?: string[];
     /** A sample the user attached for a component ("Sample — <component>"). */
