@@ -72,6 +72,51 @@ function shortenAction(name: string, a: JsonObject, keep: Set<string>, out: stri
     return res;
 }
 
+export const COMPACT_THRESHOLD = 3_000;
+
+function compactBranch(v: Json, keep: Set<string>, out: string[]): Json {
+    return isObject(v) && isObject(v.actions) ? { ...v, actions: compactActions(v.actions, keep, out) } : v;
+}
+
+function compactActions(actions: Json, keep: Set<string>, out: string[]): Json {
+    if (!isObject(actions)) { return actions; }
+    const res: JsonObject = {};
+    for (const [name, a] of Object.entries(actions)) {
+        if (!isObject(a)) { res[name] = a; continue; }
+        // Variables are read by name anywhere in the workflow; a kept action is one the step works with.
+        const full = keep.has(name.toLowerCase()) || a.type === 'InitializeVariable';
+        const r: JsonObject = {};
+        let cut = false;
+        for (const [k, v] of Object.entries(a)) {
+            if (k === 'actions') { r[k] = compactActions(v, keep, out); }
+            else if (k === 'else' || k === 'default') { r[k] = compactBranch(v, keep, out); }
+            else if (k === 'cases' && isObject(v)) { r[k] = Object.fromEntries(Object.entries(v).map(([c, x]) => [c, compactBranch(x, keep, out)])); }
+            else if (full || STRUCTURAL.has(k) || (JSON.stringify(v) ?? '').length <= COMPACT_SMALL) { r[k] = v; }
+            else { r[k] = '[shortened]'; cut = true; }
+        }
+        if (cut) { out.push(name); }
+        res[name] = r;
+    }
+    return res;
+}
+
+/** In the compact view a property longer than this is only named. */
+const COMPACT_SMALL = 40;
+
+/**
+ * The workflow for a step that has a template: the structure of everything (names, types, runAfter, containers),
+ * every variable, and in full only the trigger and the actions in `keep` — those the template says the step reads
+ * from and the one it follows. Whole below COMPACT_THRESHOLD characters.
+ */
+export function compactWorkflow(doc: { definition: unknown; kind?: unknown }, keep: string[], threshold = COMPACT_THRESHOLD): WorkflowSummary {
+    const whole = JSON.stringify(doc);
+    const def = doc.definition;
+    if (whole.length <= threshold || !isObject(def) || !isObject(def.actions)) { return { json: whole, summarized: [] }; }
+    const summarized: string[] = [];
+    const definition = { ...def, actions: compactActions(def.actions, new Set(keep.map(k => k.toLowerCase())), summarized) };
+    return { json: JSON.stringify({ ...doc, definition }), summarized };
+}
+
 /**
  * The workflow as JSON text for the prompt: whole below `threshold` characters, else with large
  * properties of untouched actions shortened. `keep`: action names shown in full (any case).

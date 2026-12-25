@@ -61,6 +61,7 @@ export function ruleStep(p: RuleStepInput): RawRecommendation | undefined {
         ? { id: 'TRIGGER', title: o.trigger.title, candidates: o.trigger.candidates, notes: undefined as string | undefined, lldRef: o.trigger.lldRef }
         : step && { id: step.id, title: step.title, candidates: step.candidates, notes: step.notes, lldRef: step.lldRef };
     if (!item || !item.candidates.length) { return undefined; }
+    const template = isTrigger ? o.trigger.template : step?.template;
     if (step && (step.stale || (step.dependsOn?.length && !isSequentialStep(o, step)))) { return undefined; }
     const cursor = p.containers.find(c => c.id === p.cursor);
     if (step) {
@@ -69,6 +70,13 @@ export function ruleStep(p: RuleStepInput): RawRecommendation | undefined {
         if (step.container === '$root' && cursor.depth > 0) { return undefined; }
     }
     const facts = stepFacts(p.facts, o.name, item.id);
+    // The template says the step uses more than the values on the fact sheet: that needs the AI's reading.
+    if (template) {
+        const other = template.inputs.filter(i => i.kind === 'step' || i.kind === 'component' || i.kind === 'missing' || (i.kind === 'trigger' && !isTrigger));
+        const stated = template.inputs.filter(i => i.kind === 'fixed' || i.kind === 'setting').length;
+        const retry = /\bretr(?:y|ies)/i.test(template.onError ?? '') && !facts.some(f => /retry/i.test(f.param ?? ''));
+        if (other.length || stated > facts.length || retry) { return undefined; }
+    }
     let entryId = item.candidates[0];
     let chosen: string | undefined;
     if (item.candidates.length > 1) {

@@ -43,6 +43,7 @@ The AI reads your LLD, plans the workflow and suggests each trigger and action f
 |---|---|
 | GitHub Copilot | A Copilot subscription (no key needed) |
 | Anthropic Claude | An Anthropic API key |
+| Claude (signed in on this computer) | Claude Code, signed in with an API account or a cloud provider (it runs sandboxed and reads text only; no key is entered). A claude.ai plan sign-in can't be used by other products |
 | Google Gemini | A Google AI Studio API key |
 | IBM watsonx | An IBM Cloud API key and a watsonx project |
 | IBM Bob | IBM Bob Shell and a Bob API key (it runs sandboxed and reads text only) |

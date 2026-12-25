@@ -160,6 +160,7 @@ export function Section({ label, children }: { label: string; children: ReactNod
 export const PROVIDER_META: Record<ProviderId, { color: string; letter?: string; keyUrl?: string }> = {
     copilot: { color: '#8957e5' },
     claude: { color: '#d97757', letter: 'C', keyUrl: 'https://console.anthropic.com/settings/keys' },
+    'claude-cli': { color: '#b4553a', letter: 'C' },
     watsonx: { color: '#0f62fe', letter: 'W', keyUrl: 'https://cloud.ibm.com/iam/apikeys' },
     bob: { color: '#6929c4', letter: 'B', keyUrl: 'https://bob.ibm.com/admin/apikeys' },
     gemini: { color: '#4285f4', letter: 'G', keyUrl: 'https://aistudio.google.com/apikey' },

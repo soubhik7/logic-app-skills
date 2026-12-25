@@ -74,6 +74,8 @@ export const SMALL_DOCS_CHARS = 24_000;
  * documents are then paid in full on every call, so only short ones go whole.
  */
 export const SMALL_DOCS_UNCACHED_CHARS = 8_000;
+/** The same when the step has a template: it names the sections that matter, so only a very short LLD goes whole. */
+export const SMALL_DOCS_TEMPLATE_CHARS = 3_000;
 const MAX_CHUNK = 6_000;
 const HEADING = /^(#{1,6})\s+(.+?)\s*#*\s*$/;
 /** Markdown image syntax: ![alt](src) — a screenshot caption, never something the model can see. */
@@ -124,10 +126,10 @@ export interface LldCostHint {
  * (at most STEP_SECTIONS_CHARS) on every step. A large LLD in a short workflow costs more whole —
  * for a 100,000-character LLD, a 1-hour cache only pays off after about 25 steps.
  */
-export function chooseLldMode(setting: LldContextSetting, docsChars: number, providerCachesPrefix: boolean, hasOutline: boolean, maxWholeChars = Number.POSITIVE_INFINITY, cost?: LldCostHint): 'full' | 'relevant' {
+export function chooseLldMode(setting: LldContextSetting, docsChars: number, providerCachesPrefix: boolean, hasOutline: boolean, maxWholeChars = Number.POSITIVE_INFINITY, cost?: LldCostHint, hasTemplate = false): 'full' | 'relevant' {
     if (!hasOutline || setting === 'full') { return 'full'; }
     if (setting === 'relevant') { return 'relevant'; }
-    if (docsChars <= (providerCachesPrefix ? SMALL_DOCS_CHARS : SMALL_DOCS_UNCACHED_CHARS)) { return 'full'; }
+    if (docsChars <= (providerCachesPrefix ? SMALL_DOCS_CHARS : hasTemplate ? SMALL_DOCS_TEMPLATE_CHARS : SMALL_DOCS_UNCACHED_CHARS)) { return 'full'; }
     if (!providerCachesPrefix || docsChars > maxWholeChars) { return 'relevant'; }
     if (!cost) { return 'full'; }
     const steps = Math.max(1, cost.expectedSteps);
@@ -247,6 +249,21 @@ function namesHeading(refs: string[], path: string): boolean {
     return title.length >= 6 && refs.some(r => ` ${headingWords(r)} `.includes(` ${title} `));
 }
 
+/** True when a heading of the path starts with the reference: "Workflow 2 step 7" and "Workflow 2: wf-Orders (…)". */
+function startsHeading(refs: string[], path: string): boolean {
+    const starts = refs.map(r => headingWords(r.replace(/\b(?:step|item|row|paragraph)s?\b.*$/i, ''))).filter(r => r.length >= 6);
+    return starts.length > 0 && path.split(' › ').some(p => { const t = `${headingWords(p)} `; return starts.some(r => t.startsWith(`${r} `)); });
+}
+
+/**
+ * The sections a step template cites, in document order: by number ("4.2" also brings its subsections), by full
+ * heading, or by how a heading starts ("Workflow 2 step 7" → "Workflow 2: wf-Orders (Service Bus → SAP)").
+ */
+export function citedSections(refs: string[], sections: DocSection[]): DocSection[] {
+    const nums = new Set(refs.flatMap(r => sectionNumbers(r)));
+    return sections.filter(s => headingNumber(s.path).some(n => nums.has(n)) || namesHeading(refs, s.path) || startsHeading(refs, s.path));
+}
+
 /** Sections the answer says it still needs ("<TODO:see LLD Section 4.2>") that exist and are not in `shown`. */
 export function sectionsAskedFor(answer: unknown, sections: DocSection[], shown: DocSection[]): DocSection[] {
     const refs = [...JSON.stringify(answer ?? '').matchAll(/<TODO:\s*see (?:the )?LLD\s+([^>]{2,160})>/gi)].map(m => m[1].trim());
@@ -313,8 +330,9 @@ function sectionIndex(sections: DocSection[]): SectionIndex {
  * A query word a section does not contain as written can still count, at a reduced weight,
  * through a word with the same stem, an identifier part, a joined pair of words, a synonym or
  * close spelling (shared/retrieval); an exact match is never reduced.
+ * `overhead`: characters a section costs besides its text (sectionOverhead when it is rendered with its header).
  */
-export function selectSections(sections: DocSection[], q: StepQuery, budget: number): DocSection[] {
+export function selectSections(sections: DocSection[], q: StepQuery, budget: number, overhead: (s: DocSection) => number = () => 0): DocSection[] {
     if (!sections.length || budget <= 0) { return []; }
     const refList = (Array.isArray(q.lldRef) ? q.lldRef : [q.lldRef ?? '']).filter(Boolean);
     const raw = `${q.text} ${refList.join(' ')}`;
@@ -366,7 +384,7 @@ export function selectSections(sections: DocSection[], q: StepQuery, budget: num
         // "Section 4" matches section 4 and its subsections (their path starts with "4 …"); "4.2" only 4.2 and below.
         if (refs.some(r => nums.includes(r))) { score += 100; }
         // An LLD without section numbers is referred to by its headings.
-        else if (namesHeading(refList, s.path)) { score += 60; }
+        else if (namesHeading(refList, s.path) || startsHeading(refList, s.path)) { score += 60; }
         if (s.role !== 'lld') { score *= 0.85; }
         // A guideline page's priority (high / must count more, low less).
         if (s.priority) { score *= PRIORITY_WEIGHT[s.priority]; }
@@ -378,19 +396,29 @@ export function selectSections(sections: DocSection[], q: StepQuery, budget: num
     let left = budget;
     for (const { s } of scored) {
         if (left < 600) { break; }
-        if (s.text.length <= left) { picked.push(s); left -= s.text.length; continue; }
-        if (left >= 1_500) {
-            picked.push({ ...s, text: `${s.text.slice(0, left - 80)}\n[... section truncated: ${s.text.length - left + 80} more characters ...]` });
+        const extra = overhead(s);
+        if (s.text.length + extra <= left) { picked.push(s); left -= s.text.length + extra; continue; }
+        if (left - extra >= 1_500) {
+            const room = left - extra;
+            picked.push({ ...s, text: `${s.text.slice(0, room - 80)}\n[... section truncated: ${s.text.length - room + 80} more characters ...]` });
             left = 0;
         }
     }
     return picked.sort((a, b) => a.order - b.order);
 }
 
-/** Selected sections as prompt text. */
-export function renderSections(sections: DocSection[]): string {
+/** Characters renderSections adds around a section's text (header, neighbours, image note). */
+export function sectionOverhead(s: DocSection, brief = false): number {
+    return renderSections([s], brief).length - s.text.length + 2;
+}
+
+/**
+ * Selected sections as prompt text. `brief`: without the names of the neighbouring sections — for a step
+ * whose template already says what comes before and after it.
+ */
+export function renderSections(sections: DocSection[], brief = false): string {
     return sections.map(s => {
-        const neighbours = [s.prev ? `previous: ${s.prev}` : null, s.next ? `next: ${s.next}` : null].filter(Boolean).join(' | ');
+        const neighbours = brief ? '' : [s.prev ? `previous: ${s.prev}` : null, s.next ? `next: ${s.next}` : null].filter(Boolean).join(' | ');
         const header = `<<<SECTION ${s.label ?? s.doc} › ${s.path}${s.part ? ` (${s.part})` : ''} [${s.role === 'lld' ? 'LLD — the only source of business tokens' : 'supporting document'}]`
             + (neighbours ? ` (${neighbours} — ask for it by name if the order/sequence with this section matters and it was not quoted)` : '');
         const imageNote = s.images?.length

@@ -107,6 +107,24 @@ Measured on a 55 KB workflow (120 actions): `JSON.stringify` 0.10 ms, `validateW
 - **Full auto review stop** (`build.autoReview`, off): stops before a step not on a verified entry or still with such a finding; the next run continues the workflow on the canvas.
 - **Extension accuracy measurement:** the procedure is in `integration-skills/evals/README.md` (full auto on a golden input, `Compare-WorkflowStructure.ps1`, `Test-LiteralProvenance.ps1`). No number is recorded: it needs a model run and reviewed golden cases.
 
+### Follow-up: step templates and prepared steps (2026-12-25)
+
+- **Step templates** (`build.stepTemplates`, on): the analysis reads the whole LLD once and writes a template per trigger and step (why, inputs and where they come from, outputs, error handling, LLD sections). A recommendation gets the template and the sections it cites instead of the LLD; a refine searches every section, as before. Off for small models.
+- **One definition** (`shared/schema.ts`, `shared/stepTemplate.ts`, `ai/analysisSchema.ts`) gives the TypeScript type, the answer format sent to the AI and the check of the answer.
+- **Checks in code** (`ai/templateCheck.ts`): format, catalog ids, links between steps, cited sections. Mistakes go back to the AI once in one request; what the LLD does not say becomes an open question. The engineer approves the templates once per workflow.
+- **Prepared steps** (`build.prepareAhead`, on): step by step, one request prepares up to 8 connected steps, decided one at a time. An edit or a skip asks again only for the steps that depend on it. Off for small models, for a place picked on the canvas, and with `build.planFirst` = `off`.
+- **End of the outline:** "nothing in the catalog fits what is left" is asked once per finished workflow; full auto finishes and keeps it as an open question.
+
+Prompt sizes, measured by building the prompts with hand-written templates (tokens = characters / 3.9; engines without a prompt cache; no model call):
+
+| Request | Full prompt, whole LLD | Slim, sections per step | Slim, template |
+|---|---|---|---|
+| `docs/sample-lld.md`, step 7 | 12.5K | 8.9K | 7.9K |
+| Golden `I003797`, step S3 | 16.9K | 13.2K | 10.2K |
+| `docs/sample-lld.md`, six steps | 75.0K (six requests) | 14.3K (one request) | 11.7K (one request) |
+
+Not measured: accuracy, and the extra output tokens the analysis spends on templates. Both need a model run on the golden cases, before and after.
+
 ### Not done
 
 - **R-1..R-4:** nothing to fix (see above).

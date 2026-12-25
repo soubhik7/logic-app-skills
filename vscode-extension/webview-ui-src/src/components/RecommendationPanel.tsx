@@ -200,6 +200,7 @@ function RecCard({ s, recs }: { s: SessionView; recs: Recommendation[] }) {
                     )}
                     {rec.todos.length > 0 && <span className="pill warn" title={rec.todos.join('\n')}><ListTodo size={11} />{t('rec.todo', { n: rec.todos.length })}</span>}
                     {(p.fromCache || p.noAi) && <span className="pill" title={p.fromCache ? t('rec.fromCache') : t('rec.noAi')}>{p.fromCache ? <Recycle size={11} /> : <Check size={11} />}</span>}
+                    {p.prepared && <span className="pill" title={t('rec.preparedTitle')}><Check size={11} />{p.prepared.left > 0 ? t('rec.preparedMore', { n: p.prepared.left }) : t('rec.prepared')}</span>}
                 </div>
 
                 {rec.rationale && <div className="rec-why clamp-3" dir="auto" title={rec.rationale}>{rec.rationale}</div>}

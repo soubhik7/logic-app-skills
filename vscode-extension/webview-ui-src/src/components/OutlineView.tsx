@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { Zap, Play, RefreshCw, HelpCircle, Check, Workflow as WfIcon, Layers, Puzzle, Paperclip, GitBranch, AlertTriangle, X, ListChecks, FileDiff, Square, Sparkles } from 'lucide-react';
 import { suggestQuestionValue } from '@shared/fixAll';
 import type { SessionView, OpenQuestion, OutlineWorkflow, Analysis } from '@shared/types';
+import type { StepTemplate } from '@shared/stepTemplate';
+import { inputText } from '@shared/stepTemplate';
 import { act } from '../api';
 import { cx } from '../util';
 import { useT } from '../i18n';
@@ -168,6 +170,49 @@ function ComponentsCard({ a }: { a: Analysis }) {
     );
 }
 
+/** What the analysis wrote down about a step: why it exists, and on demand what it needs, gives and cites. */
+function TemplateView({ x }: { x: StepTemplate }) {
+    const t = useT();
+    const missing = x.inputs.filter(i => i.kind === 'missing');
+    const rows: Array<[string, string]> = [
+        [t('tpl.needs'), x.inputs.map(i => inputText(i)).join(' · ')],
+        [t('tpl.gives'), x.outputs.join(' · ')],
+        [t('tpl.onError'), x.onError ?? ''],
+        [t('tpl.sources'), x.sources.join(' · ')],
+    ];
+    return (
+        <details className="small" style={{ marginTop: 6 }} open={missing.length > 0}>
+            <summary style={{ cursor: 'pointer' }}>
+                <span className="muted" dir="auto">{x.why || t('tpl.title')}</span>
+                {missing.length > 0 && <span className="pill warn" style={{ marginInlineStart: 6 }} title={missing.map(i => i.name).join(', ')}><AlertTriangle size={11} />{t('tpl.missing', { n: missing.length })}</span>}
+            </summary>
+            <div className="stack" style={{ gap: 3, marginTop: 4 }}>
+                {rows.filter(r => r[1]).map(([k, v]) => <div key={k}><span className="strong">{k}</span> <span dir="auto">{v}</span></div>)}
+            </div>
+        </details>
+    );
+}
+
+/** The one approval of a workflow's step templates, before it is built. */
+function TemplatesBar({ a, wf, busy }: { a: Analysis; wf: OutlineWorkflow; busy: boolean }) {
+    const t = useT();
+    const items = [wf.trigger.template, ...wf.steps.map(x => x.template)];
+    const written = items.filter(Boolean).length;
+    if (!written) { return null; }
+    const open = a.openQuestions.filter(q => q.kind === 'template' && q.workflow === wf.name && !q.answer && !q.sampleName).length;
+    return (
+        <div className={cx('banner small', !wf.templatesApproved && open > 0 && 'warn')} style={{ marginBottom: 12 }}>
+            <ListChecks size={15} />
+            <div style={{ flex: 1, minWidth: 0 }}>
+                {t('tpl.count', { n: written, total: items.length })}{open > 0 ? ` ${t('tpl.open', { n: open })}` : ''} <InfoTip text={t('tpl.info')} />
+            </div>
+            {wf.templatesApproved
+                ? <span className="pill ok"><Check size={11} />{t('tpl.approved')}</span>
+                : <button className="btn sm" disabled={busy} onClick={() => void act('approveTemplates', { workflow: wf.name })}><Check size={12} />{t('tpl.approve')}</button>}
+        </div>
+    );
+}
+
 function Timeline({ wf, busy }: { wf: OutlineWorkflow; busy: boolean }) {
     const t = useT();
     return (
@@ -180,6 +225,7 @@ function Timeline({ wf, busy }: { wf: OutlineWorkflow; busy: boolean }) {
                     {wf.trigger.lldRef && <span className="pill">{wf.trigger.lldRef}</span>}
                 </div>
                 {wf.trigger.candidates.length > 0 && <div className="row wrap" style={{ marginTop: 6, gap: 5 }}>{wf.trigger.candidates.map(c => <span key={c} className="pill mono">{c}</span>)}</div>}
+                {wf.trigger.template && <TemplateView x={wf.trigger.template} />}
             </div>
             {wf.steps.map((st, i) => (
                 <div key={st.id} className="tl-item" style={{ animationDelay: `${Math.min(i + 1, 12) * 35}ms` }}>
@@ -198,6 +244,7 @@ function Timeline({ wf, busy }: { wf: OutlineWorkflow; busy: boolean }) {
                             {st.notes && <InfoTip text={st.notes} />}
                         </div>
                     )}
+                    {st.template && <TemplateView x={st.template} />}
                 </div>
             ))}
         </div>
@@ -295,6 +342,7 @@ export function OutlineView({ s }: { s: SessionView }) {
                             </div>
                         )}
                     </div>
+                    <TemplatesBar a={a} wf={wf} busy={!!s.busy || running} />
                     <Timeline wf={wf} busy={!!s.busy || running} />
                 </Collapsible>
 

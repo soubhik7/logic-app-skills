@@ -2,6 +2,7 @@
  * Types shared by the extension host and the webview (imported by both builds).
  * The host owns the session; the webview renders `SessionView` snapshots and sends API calls.
  */
+import type { StepTemplate } from './stepTemplate';
 
 /** An application profile id as the skills define it (catalog standard.profiles), e.g. "A" or "B". */
 export type Profile = string;
@@ -73,13 +74,13 @@ export interface ModelView {
 
 // ── AI engines (same set as the Liquid Template Debugger) ───────────────────
 
-export type ProviderId = 'copilot' | 'claude' | 'watsonx' | 'bob' | 'gemini';
+export type ProviderId = 'copilot' | 'claude' | 'claude-cli' | 'watsonx' | 'bob' | 'gemini';
 
 export interface ProviderStatusView {
     id: ProviderId;
     label: string;
     needsKey: boolean;
-    /** Copilot: models available. Others: a key is stored (and, for watsonx, a project id). */
+    /** Copilot: models available. Claude Code: installed, with a sign-in that may be used. Others: a key is stored (and, for watsonx, a project id). */
     configured: boolean;
 }
 
@@ -99,6 +100,16 @@ export interface AiView {
     watsonx: { projectId: string; region: string; regions: string[] };
     /** IBM Bob: the team a key with Scope = General runs under ('' = none, an Inference key). */
     bob: { teamId: string };
+    /** Claude Code on this machine, as last checked ('unknown' until its settings page is opened or it is the active engine). */
+    claudeCli: ClaudeCliView;
+}
+
+export interface ClaudeCliView {
+    state: 'unknown' | 'missing' | 'signedOut' | 'planBlocked' | 'ready';
+    /** What the sign-in is billed to; never who is signed in. */
+    account?: 'plan' | 'api' | 'cloud';
+    /** Name of the claude.ai plan, e.g. 'pro'. */
+    plan?: string;
 }
 
 // ── UI preferences (theme, accent, language) ────────────────────────────────
@@ -387,6 +398,8 @@ export interface OutlineStep {
     dependsOn?: string[];
     /** The LLD changed in a section this step comes from (why) — review it; accepted work is kept. */
     stale?: string;
+    /** What the analysis wrote down about the step: why, inputs, outputs, error handling, LLD sections. */
+    template?: StepTemplate;
 }
 
 export interface OutlineWorkflow {
@@ -394,8 +407,10 @@ export interface OutlineWorkflow {
     title?: string;
     summary?: string;
     lldRef?: string;
-    trigger: { title: string; lldRef?: string; candidates: string[]; status: StepStatus };
+    trigger: { title: string; lldRef?: string; candidates: string[]; status: StepStatus; template?: StepTemplate };
     steps: OutlineStep[];
+    /** The engineer has read and approved this workflow's step templates (a new analysis asks again). */
+    templatesApproved?: boolean;
     /** 'named' = the documents name this workflow; 'implied' = the AI added it (e.g. a token or retry workflow the flow needs). */
     origin?: 'named' | 'implied';
     /** Where in the documents (section, diagram, table) this workflow comes from, or why it is needed. */
@@ -476,12 +491,13 @@ export interface OpenQuestion {
     answer?: string;
     /**
      * 'component' = what a shared component is and how workflows call it; 'workflow' = how many / which workflows;
-     * 'gap' = no catalog building block fits a step; 'change' = the LLD changed under accepted work.
+     * 'gap' = no catalog building block fits a step; 'change' = the LLD changed under accepted work;
+     * 'template' = something a step template needs is missing or wrong.
      */
-    kind?: 'fact' | 'component' | 'workflow' | 'gap' | 'change';
+    kind?: 'fact' | 'component' | 'workflow' | 'gap' | 'change' | 'template';
     /** The component a 'component' question is about. */
     component?: string;
-    /** Workflow and outline step a 'gap' question is about. */
+    /** Workflow and outline step a 'gap' or 'template' question is about. */
     workflow?: string;
     step?: string;
     /** A sample document the user attached as the answer. */
@@ -597,6 +613,8 @@ export interface PendingRecommendation {
     gap?: { reason: string; need?: string; questionId?: string; step?: string };
     /** Built without an AI call. */
     noAi?: boolean;
+    /** Came with an earlier request that prepared several steps; how many more of them are ready. */
+    prepared?: { left: number };
 }
 
 export interface AcceptedStep {
@@ -735,6 +753,10 @@ export interface BusyView {
 export interface BuildControlsView {
     slimPrompt: boolean;
     repairFindings: boolean;
+    /** The analysis writes a template per step, and a step is built from it (build.stepTemplates). */
+    stepTemplates: boolean;
+    /** Step by step: one request prepares the next steps, shown one at a time (build.prepareAhead). */
+    prepareAhead: boolean;
     ruleSteps: boolean;
     chooseEntryByRule: boolean;
     factReferences: boolean;

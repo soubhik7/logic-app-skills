@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+**Step templates: the LLD is read once, and every step is built from its own template.**
+
+- **A template per step** (`build.stepTemplates`). The analysis writes down why each step exists, what it needs and from where, what it gives, its error handling and every LLD section about it. A recommendation gets that template, the sections it cites and a compact view of the workflow instead of the whole LLD.
+- **Checked in code.** An input must come from the trigger, an earlier step, a setting or a listed component; cited sections and catalog ids must exist. Mistakes go back to the AI once in one small request. What the LLD does not say becomes a question instead of a guess.
+- **One approval per workflow.** The outline shows the templates; building asks for approval when they have not been approved. A new analysis asks again.
+- **One definition for type, format and check** (`src/shared/schema.ts`). The analysis format is now enforced on Claude and Gemini, and every engine's answer is checked against it. A schema one request cannot use no longer switches the others off.
+- **Several steps per request, step by step** (`build.prepareAhead`). One request prepares up to 8 connected steps, decided one at a time. After a change only the steps that depend on it are asked for again.
+- **No repeated requests at the end.** When every outline item is decided and no catalog entry fits what is left, the AI is not asked again; full auto finishes and notes it as an open question.
+
+**Claude without a key, through Claude Code.**
+
+- **New engine: Claude (signed in on this computer).** It runs the installed Claude Code program (command line or extension) with the sign-in it already has. Like IBM Bob it is text only: every tool, MCP server, skill, hook and plugin is off, in an empty temporary folder that is deleted afterwards. The builder never reads or stores the sign-in, and API keys in the environment are not passed on. The fixed part of a prompt is cached between steps.
+- **Which sign-ins.** An API account or a cloud provider (Bedrock, Google Cloud, Foundry). A claude.ai plan is refused, because Anthropic does not let other products use one.
+- **Setting** `logicAppBuilder.claudeCode.path`, for a program that is not found by itself.
+
 **Fewer and smaller AI requests, and fewer lost or wrong values.**
 
 - **Full auto build in units.** Connected outline items that go into the same container (at most 8) are recommended in one request. Each item is still checked on its own; one that does not fit is asked for alone and the others are kept. `build.planFirst` = `auto` now covers every model except the small ones.

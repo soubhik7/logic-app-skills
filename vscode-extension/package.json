@@ -256,6 +256,12 @@
           "default": "",
           "markdownDescription": "Preferred **GitHub Copilot** model id or family (for example `gpt-4.1` or `claude-sonnet-4`) when no model was picked in Settings → AI engine. Models for Claude, watsonx and Gemini are chosen in the builder's Settings."
         },
+        "logicAppBuilder.claudeCode.path": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "markdownDescription": "Full path of the **Claude Code** program (`claude.exe` or `claude.cmd` on Windows, `claude` elsewhere) for the engine *Claude (signed in on this computer)*. Empty = look on `PATH`, in `~/.local/bin`, then in the installed Claude Code extension. Read from your user settings only: a workspace cannot point the builder at another program."
+        },
         "logicAppBuilder.bob.path": {
           "type": "string",
           "default": "",
@@ -405,7 +411,7 @@
             "Never — every step is its own request (the previous behaviour)"
           ],
           "default": "auto",
-          "markdownDescription": "**Token saver — full auto build.** Connected outline items that go into the same container (at most 8) are recommended in one request instead of one request each. Every item is still checked against the workflow as it is when its turn comes; an item that does not fit is recommended on its own and the others are kept. An item without a catalog candidate, waiting for an answer or changed in the LLD is always its own request. Step-by-step building is never affected."
+          "markdownDescription": "**Token saver — full auto build.** Connected outline items that go into the same container (at most 8) are recommended in one request instead of one request each. Every item is still checked against the workflow as it is when its turn comes; an item that does not fit is recommended on its own and the others are kept. An item without a catalog candidate, waiting for an answer or changed in the LLD is always its own request. For step-by-step building see `#logicAppBuilder.build.prepareAhead#`."
         },
         "logicAppBuilder.tokens.slimPrompt": {
           "type": "boolean",
@@ -446,6 +452,16 @@
           "type": "boolean",
           "default": false,
           "markdownDescription": "**Strict values.** A value no source has (not in the LLD, the answers, the facts, the catalog or the workflow), an unverified LLD fact, and an expression that still refers to an action or variable that does not exist after the automatic correction are replaced by `<TODO:…>` instead of being shown as a warning, so an invented value never reaches the workflow. Full auto build does not stop for them: a step from a batch plan is asked for again on its own, and the TODO stays in the workflow, counted in the run summary and listed in the report for Gate B. Off = these stay in the step, with a warning."
+        },
+        "logicAppBuilder.build.stepTemplates": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "**Step templates.** The analysis reads the whole LLD once and writes a template for the trigger and every step: why it exists, what it needs and where that comes from, what it gives, error handling and every LLD section about it. The tool checks the links between the steps, the sections and the catalog ids; mistakes go back to the AI once, and what the LLD does not say becomes a question. You approve the templates once per workflow, and each step is then built from its template and the sections it cites instead of the whole LLD. A small model is not asked for templates. Off = the LLD is sent with every step, as before."
+        },
+        "logicAppBuilder.build.prepareAhead": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "**Token saver — step by step.** One request prepares the next connected outline items (at most 8); they are shown and decided one at a time, each checked against the workflow as it is at that moment. After you edit, refine or skip a step, only the prepared steps that depend on it are asked for again. Not used with small models, or when `#logicAppBuilder.build.planFirst#` is `off`."
         },
         "logicAppBuilder.build.ruleSteps": {
           "type": "boolean",
@@ -807,6 +823,7 @@
     "test": "node test/run.js",
     "harness": "node scripts/skills-harness.js",
     "package": "vsce package --allow-missing-repository",
+    "package:personal": "node scripts/package-personal.js",
     "test:ui": "npm run build-webview && node test/ui/ui-smoke.mjs",
     "test:vscode": "node esbuild.js && node test/vscode/run.js",
     "publish:vsce": "vsce publish",

@@ -171,7 +171,13 @@ try {
     scenario = 'outline';
     await open('#outline', '?theme=light');
     expect((await text()).includes('Start over'), 'outline offers "Start over" (not a silent restart)');
+    // Step templates: what a step needs, what the LLD does not say, and one approval per workflow
+    const outline = await text();
+    expect(/\d+ of \d+ step templates written from the LLD/.test(outline), 'the outline counts the step templates');
+    expect(outline.includes('Delivers the invoice') && outline.includes('1 missing') && outline.includes('Needs:'), 'a template with a missing input is open and says so');
     await layoutChecks();
+    expect(await click('.banner button', 'Approve templates'), 'templates can be approved');
+    expect((await text()).includes('Approved') && !(await text()).includes('Approve templates'), 'approved once: the button goes');
     expect(await click('.resume-build button'), 'banner button works');
     expect(await js(`!!document.querySelector('.canvas')`), 'banner returns to the build view');
 
@@ -726,9 +732,19 @@ try {
         expect(await js(`document.querySelector('.settings-nav .nav-item.on')?.textContent.includes(${JSON.stringify(tab)})`), `settings tab ${tab} active`);
         await layoutChecks();
     }
-    // Build controls: eight switches; a click flips strict values on
+    // AI engine: Claude Code is found by itself, says what it is billed to, and asks for no key
+    await click('.settings-nav .nav-item', 'AI engine');
+    expect(await click('.provider', 'signed in on this computer'), 'Claude Code tile clickable');
+    await new Promise(r => setTimeout(r, 200));
+    expect((await text()).includes('signed in with your claude.ai plan (Pro)'), 'Claude Code: the kind of sign-in is shown');
+    expect(await js(`!document.querySelector('#apikey')`), 'Claude Code: no key field');
+    await layoutChecks();
+    await shot('settings-claude-code');
+    expect(await click('.provider', 'Anthropic Claude') && await js(`!!document.querySelector('#apikey')`), 'Anthropic Claude still takes an API key');
+    // Build controls: ten switches; a click flips strict values on
     await click('.settings-nav .nav-item', 'Build controls');
-    expect(await js(`document.querySelectorAll('.settings-body [role=switch]').length`) === 8, 'build controls: eight switches');
+    expect(await js(`document.querySelectorAll('.settings-body [role=switch]').length`) === 10, 'build controls: ten switches');
+    expect((await text()).includes('Build steps from templates') && (await text()).includes('Prepare several steps in one request'), 'build controls: template switches shown');
     expect((await text()).includes('Correct a step once') && (await text()).includes('Stop for review'), 'build controls: full auto switches shown');
     expect((await text()).includes('Strict values') && (await text()).includes('Values by fact reference'), 'build controls: strict and fact-reference switches shown');
     const strictOn = () => js(`[...document.querySelectorAll('.settings-body .toggle')].find(l => l.textContent.includes('Strict values'))?.querySelector('[role=switch]')?.getAttribute('aria-checked')`);

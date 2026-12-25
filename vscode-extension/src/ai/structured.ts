@@ -12,9 +12,10 @@
  * contract — not the whole prompt again.
  * Pure logic (no vscode import).
  */
+import type { JsonSchema } from '../shared/schema';
 import { extractJsonObject } from './jsonExtract';
 
-export type JsonSchema = Record<string, unknown>;
+export type { JsonSchema };
 export type StructuredKind = 'recommend' | 'judge' | 'plan';
 
 const str = { type: 'string' };
@@ -73,6 +74,9 @@ export function judgeSchema(kind: 'product' | 'llm'): JsonSchema {
         criteria: { type: 'array', items: obj({ id: str, pass: { type: 'boolean' }, evidence: str, check: { type: 'string', enum: ['static', 'policy-lint', 'sandbox', 'judge', 'test'] }, note: str }) },
     });
 }
+
+/** For a schema without JSON-text fields (the analysis). */
+export const PLAIN_SCHEMA_NOTE = 'The answer format is enforced: every property is present. Give an empty string or an empty list for what the documents do not say — never a guess.';
 
 /** The instruction that goes with a schema: how to fill the JSON-text fields. */
 export const STRUCTURED_NOTE = `The answer format is enforced. Fields ending in "Json" hold JSON text: "definitionJson" the definition object as JSON text (empty string when you give parameters instead), each "valueJson" one JSON value (a string value in quotes, e.g. "\\"@appsetting('X')\\"", a number, an object). Use "" for text fields that do not apply, [] for lists, {"reason": "", "need": ""} for noneFits when an entry fits, {"mode": "append", "with": []} for a plain sequence.`;

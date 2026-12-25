@@ -10,10 +10,11 @@ import type { SkillsLibrary } from '../skills/skillsLibrary';
 import type { Analysis, ComponentView, OutlineWorkflow, OutlineStep, OpenQuestion, Profile, DecisionEntry, ContainerView, StepStatus, LldFact } from '../shared/types';
 import { asString, asStringArray } from './jsonExtract';
 import type { Prompt } from './prompt';
-import { type DocSection, sectionMap, selectSections, renderSections, PRIORITY_RANK, sectionBudget } from './lldContext';
+import { type DocSection, citedSections, sectionMap, sectionOverhead, selectSections, renderSections, PRIORITY_RANK, sectionBudget } from './lldContext';
 import { GOVERNANCE_SKILLS, stepExtraSkills } from './skillRouter';
 import { factsText, parseFacts } from './facts';
 import { assemblyPlan, slotEntryForPrompt } from '../builder/assemble';
+import { STEP_TEMPLATE, type StepTemplate, inputText } from '../shared/stepTemplate';
 
 export interface PromptDoc { name: string; role: 'lld' | 'supporting'; text: string; /** Name in prompts ("Document 1"), see ContextDoc.label. */ label?: string }
 
@@ -177,7 +178,7 @@ const COMPONENT_RULES = `List in "components" every shared component the workflo
 - When none matches, or the documents do not say how the workflows call it, set "known": false and write "question" to the engineer: what the component is; how a workflow calls it (HTTP through APIM, child workflow, connector, Function); the endpoint and app setting names; authentication; the request / response contract; and ask them to paste or attach a SAMPLE — an existing workflow action, a payload, or code that calls it. severity BLOCKER when a step cannot be built without it, else MAJOR.
 - Do not invent how an unknown component is called. Its steps reference it by name and get "<TODO:…>" until the engineer answers.`;
 
-const FACT_RULES = `- facts = the concrete values the build needs that the documents STATE: queue / topic / subscription names, endpoint paths, schedules, retry counts, timeouts, app setting names, field names, status codes. One entry per value: "key" a short dotted name, "value" exactly as written, "scope" the workflow it belongs to ("global" when it holds for all), "step" the outline step id that uses it ("TRIGGER" for the trigger), "param" the catalog parameter it fills when you know it, "lldRef" its section, and "quote" the sentence or table cell that holds it, copied character for character (8-200 characters). Only stated values — never a guess, a skill default or a [PII / SECRET / CONFIDENTIAL] placeholder; a value the documents do not give is an open question. The tool checks every quote against the documents. At most 80.`;
+const FACT_RULES = `- facts = the concrete values the build needs that the documents STATE: queue / topic / subscription names, endpoint paths, schedules, retry counts, timeouts, app setting names, field names, status codes. One entry per value: "key" a short dotted name, "value" exactly as written, "scope" the workflow it belongs to ("global" when it holds for all), "step" the outline step id that uses it ("TRIGGER" for the trigger), "param" the catalog parameter it fills when you know it, "lldRef" its section, and "quote" the sentence or table cell that holds it, copied character for character (8-200 characters). Only stated values — never a guess, a skill default or a [PII / SECRET / CONFIDENTIAL] placeholder; a value the documents do not give is an open question. The tool checks every quote against the documents. At most 120.`;
 
 export interface GivenAnswer { question: string; answer: string; component?: string; sample?: string }
 
@@ -193,6 +194,29 @@ export interface AnalyzeInput {
     onGuideline?: (s: DocSection) => void;
     /** Answers from an earlier analysis of the same documents (sensitive values protected). */
     answers?: GivenAnswer[];
+    /** Ask for a step template per trigger and step (build.stepTemplates). */
+    templates?: boolean;
+    /** Pass 1 of a staged analysis: the templates come in pass 2 — the rules (cached prefix) stay the same in both. */
+    templatesLater?: boolean;
+}
+
+const TEMPLATE_RULES = `- template = one per trigger and per step. When the step is built, the builder gets this template and the sections it cites INSTEAD of the documents, so it must hold everything about the step, wherever the documents say it:
+  - why: what the step is for in this flow, in one sentence.
+  - inputs: everything the step needs from elsewhere, each with "kind" and "ref": "trigger" (data of the trigger); "step" with the id of an EARLIER step of this workflow; "setting" with the app setting name; "component" with its name from "components"; "fixed" for a value the documents state (also list it in "facts" with this step and its "param"); "missing" when nothing creates it and the documents do not say where it comes from — "ref" is then the name the documents use for it.
+  - outputs: what later steps use from it. onError: what the documents say happens when it fails (retry, dead-letter, log), or empty.
+  - sources: EVERY section that says something about the step — the call itself, authentication, retries, mapping, error handling, test cases — by section number or heading exactly as in the documents.
+  - Check each step: is everything it uses created by an earlier step, the trigger, a setting or a component? If not, kind "missing". Never fill the hole with a guess.
+- facts for a step: use the parameter names of its first candidate from CATALOG PARAMETERS as "param"; those marked * are required, so look for their value in all sections.`;
+
+const TEMPLATE_OUTPUT = `"template": { "why": "...", "inputs": [ { "name": "order XML", "kind": "trigger" | "step" | "setting" | "component" | "fixed" | "missing", "ref": "S6" } ], "outputs": ["status code"], "onError": "...", "sources": ["4.2", "12"] }`;
+
+/** "action.http: method*, uri*, headers" — the parameters of every entry the tool can build (* = required). */
+function catalogParametersText(lib: SkillsLibrary): string {
+    const kinds = ['trigger', 'action', 'connectorOperation'];
+    return lib.entriesOfKind(...kinds).map(({ id }) => {
+        const plan = assemblyPlan(lib, id);
+        return typeof plan === 'object' && plan.slots.length ? `${id}: ${plan.slots.map(x => `${x.name}${x.required ? '*' : ''}`).join(', ')}` : '';
+    }).filter(Boolean).join('\n');
 }
 
 /** The parts every analysis prompt shares: rules (before TASK), the TASK rules, the tail (answers, language, OUTPUT). */
@@ -212,6 +236,7 @@ ${section('LLD INTAKE RULES', [
 ${section('HOW LLD SECTIONS MAP TO THE BUILD (LBO-DT-sections)', decisionTable(lib, 'orchestration-lld-build', 'LBO-DT-sections'))}
 ${section('WHICH TRIGGER (TRG-DT-choose)', decisionTable(lib, 'logicapps-triggers', 'TRG-DT-choose'))}
 ${section('CATALOG — the only trigger/action/connector ids you may cite (id | title | verification tier)', lib.compactIndex(['trigger', 'action', 'connectorOperation', 'connection']))}
+${p.templates || p.templatesLater ? section('CATALOG PARAMETERS (entry: its parameters, * = required)', catalogParametersText(lib)) : ''}
 ${section('KNOWN COMPONENTS — shared services the skills already describe (id | title — summary [how it is called])', lib.knownComponentsText())}
 ${section(p.profile ? 'PROFILE (chosen by the engineer for every workflow)' : 'PROFILES', profileText(lib, p.profile))}
 ${section('DIAGRAMS', DIAGRAM_RULES)}
@@ -227,7 +252,7 @@ ${COMPONENT_RULES}
 - openQuestions = every other fact the build needs that the documents do not give (BLOCKER = cannot build without it; MAJOR = can build with a <TODO>; MINOR = cosmetic), each with a proposedDefault: the value a skill gives, otherwise your best recommendation from the documents and the profile (a concrete value, never "<TODO…>" or "to confirm"). Ask about anything you are unsure of now, before the build — including whether the number of workflows is right when the documents leave it open.
 - ANSWERS ALREADY GIVEN (when present) are the engineer's answers from an earlier pass: use them, and do not ask those questions again. A sample attached for a component tells you how it is called — the component then counts as answered.
 ${FACT_RULES}
-`;
+${p.templates ? `${TEMPLATE_RULES}\n` : ''}`;
     const tail = `${section('ANSWERS ALREADY GIVEN (sensitive values protected)', answers)}${languageRule(p.language)}
 === OUTPUT ===
 Return ONLY one JSON object, no prose, no code fences:
@@ -240,8 +265,8 @@ Return ONLY one JSON object, no prose, no code fences:
     "name": "wf-...", "title": "...", "summary": "...", "lldRef": "LLD section",
     "origin": "named" | "implied", "evidence": "where it comes from, or why it is needed",
     "profile": ${profileIdsJson(lib)}, "profileReason": "the aspect that decided it", "skeleton": "standard.skeleton.… of that profile",
-    "trigger": { "title": "...", "lldRef": "...", "candidates": ["trigger...."] },
-    "steps": [ { "id": "S1", "title": "imperative description", "lldRef": "Section 4 step 2", "container": "Try", "candidates": ["action...."], "notes": "facts from the LLD this step needs", "dependsOn": ["only when not simply the previous step"] } ]
+    "trigger": { "title": "...", "lldRef": "...", "candidates": ["trigger...."]${p.templates ? `, ${TEMPLATE_OUTPUT}` : ''} },
+    "steps": [ { "id": "S1", "title": "imperative description", "lldRef": "Section 4 step 2", "container": "Try", "candidates": ["action...."], "notes": "facts from the LLD this step needs", "dependsOn": ["only when not simply the previous step"]${p.templates ? `, "template": { as for the trigger }` : ''} } ]
   } ],
   "components": [ { "name": "as the documents call it", "role": "what it is for", "usedBy": ["wf-..."], "how": "how the documents say it is called, or empty", "known": true | false, "knownAs": "KNOWN COMPONENTS id when known", "question": "only when not known", "severity": "BLOCKER" | "MAJOR" } ],
   "openQuestions": [ { "id": "Q1", "severity": "BLOCKER" | "MAJOR" | "MINOR", "question": "...", "lldRef": "...", "proposedDefault": "..." } ],
@@ -272,7 +297,7 @@ export function analyzePromptTruncates(prompt: string): boolean {
  * so pass 2 (one request per workflow) reads them from the provider's cache.
  */
 export function buildAnalyzePlanPrompt(p: AnalyzeInput & { sections: DocSection[] }): Prompt {
-    const { rules, taskRules, tail } = analyzeParts(p, ',\n  "workflows[].sections": "for every workflow: the headings or numbers of the LLD sections that describe it"');
+    const { rules, taskRules, tail } = analyzeParts({ ...p, templatesLater: p.templates, templates: false }, ',\n  "workflows[].sections": "for every workflow: the headings or numbers of the LLD sections that describe it"');
     const task = `=== TASK ===
 The documents are too large for one request, so the outline is made in two passes. This is pass 1: decide the workflows. LLD MAP lists every section of the documents; the sections that decide the workflows are quoted. For every workflow give everything in OUTPUT except "steps" (leave it []) and add "sections": the headings or numbers of the LLD sections that describe it — its steps are worked out in pass 2 from exactly those sections. Components, open questions and facts you can already see belong here too.
 ${taskRules}`;
@@ -384,6 +409,13 @@ function decisionTable(lib: SkillsLibrary, skill: string, id: string): string {
     return lib.decisionTableText(skill, id);
 }
 
+/** A step template of an answer; undefined when the answer has none. What is wrong in it is reported by templateCheck. */
+function readTemplate(v: unknown): StepTemplate | undefined {
+    if (!v || typeof v !== 'object' || Array.isArray(v)) { return undefined; }
+    const t = STEP_TEMPLATE.read(v, '', []);
+    return t.why || t.inputs.length || t.sources.length ? t : undefined;
+}
+
 /**
  * The analysis answer as an outline. `docsText` (the protected documents the model read) turns
  * on the fact sheet: every fact's quote is checked against it — without it no facts are kept.
@@ -399,6 +431,7 @@ export function parseAnalysis(raw: unknown, lib: SkillsLibrary, modelId: string,
         const steps = (Array.isArray(w?.steps) ? w.steps : []).slice(0, 80).map((s: any, si: number) => {
             const id = asString(s?.id, 40) || `S${si + 1}`;
             // Only earlier steps: a dependency on a later step (or itself) would be a cycle.
+            const template = readTemplate(s?.template);
             const dependsOn = asStringArray(s?.dependsOn, 10, 40).map(x => (x.toUpperCase() === 'TRIGGER' ? 'TRIGGER' : x)).filter(x => seen.includes(x));
             seen.push(id);
             return {
@@ -410,8 +443,10 @@ export function parseAnalysis(raw: unknown, lib: SkillsLibrary, modelId: string,
                 notes: asString(s?.notes, 1500) || undefined,
                 status,
                 ...(dependsOn.length ? { dependsOn } : {}),
+                ...(template ? { template } : {}),
             };
         });
+        const triggerTemplate = readTemplate(w?.trigger?.template);
         return {
             name: asString(w?.name, 120) || `wf-workflow-${wi + 1}`,
             title: asString(w?.title, 300) || undefined,
@@ -425,6 +460,7 @@ export function parseAnalysis(raw: unknown, lib: SkillsLibrary, modelId: string,
                 lldRef: asString(w?.trigger?.lldRef, 200) || undefined,
                 candidates: validIds(w?.trigger?.candidates),
                 status,
+                ...(triggerTemplate ? { template: triggerTemplate } : {}),
             },
             steps,
         };
@@ -614,6 +650,8 @@ export interface RecommendContext {
     slim?: boolean;
     /** Values that are LLD facts are answered as {{F12}} references, filled in by the tool (build.factReferences). */
     factRefs?: boolean;
+    /** Use the step templates of the outline (build.stepTemplates): see `templatesFor`. */
+    templates?: boolean;
 }
 
 export interface ComponentSample { component: string; name: string; text: string }
@@ -790,6 +828,29 @@ function stepEntries(c: RecommendContext): Array<Record<string, unknown>> {
     }).filter((e): e is Record<string, unknown> => !!e);
 }
 
+/**
+ * The templates of what a request asks for: of every item, or none — a request with one step the analysis has
+ * no template for gets the LLD the way it did before.
+ */
+export function templatesFor(o: OutlineWorkflow | undefined, plan?: OutlineStep[]): Array<{ id: string; lldRef?: string; template: StepTemplate }> | undefined {
+    const next = nextPendingStep(o);
+    if (!o || (!plan?.length && !next)) { return undefined; }
+    const items = plan?.length ? plan.map(s => ({ id: s.id, lldRef: s.lldRef, template: s.template }))
+        : next!.kind === 'trigger' ? [{ id: 'TRIGGER', lldRef: o.trigger.lldRef, template: o.trigger.template }]
+            : o.steps.filter(s => s.id === next!.id).map(s => ({ id: s.id, lldRef: s.lldRef, template: s.template }));
+    return items.length && items.every(i => i.template && (i.template.sources.length || i.lldRef)) ? items as Array<{ id: string; lldRef?: string; template: StepTemplate }> : undefined;
+}
+
+function templateText(id: string, t: StepTemplate, stepActions: Record<string, string>): string {
+    return [
+        `${id}: ${t.why}`,
+        t.inputs.length ? `  needs: ${t.inputs.map(i => inputText(i, stepActions)).join('; ')}` : '',
+        t.outputs.length ? `  gives: ${t.outputs.join('; ')}` : '',
+        t.onError ? `  on error: ${t.onError}` : '',
+        t.sources.length ? `  LLD sections: ${t.sources.join(', ')}` : '',
+    ].filter(Boolean).join('\n');
+}
+
 /** Verified facts of the next outline item, as one line for NEXT PENDING OUTLINE ITEM. */
 function nextStepFacts(facts: LldFact[] | undefined, workflow: string, step: string | undefined, withIds = false): string {
     if (!facts?.length || !step) { return ''; }
@@ -818,6 +879,8 @@ const DYNAMIC_RESERVE_CHARS = 45_000;
 /** LLD sections quoted per step in 'relevant' mode: sectionBudget (lldContext), more when the engineer refines. */
 const REFINE_SECTIONS_CHARS = 26_000;
 const DECISIONS_IN_PROMPT = 12;
+/** The LLD map when the step's template already names its sections (engines with a prompt cache keep the full map: the prefix must not change). */
+const TEMPLATE_MAP_CHARS = 900;
 
 /**
  * The recommend prompt, split for prompt caching:
@@ -835,6 +898,12 @@ export function buildRecommendPrompt(c: RecommendContext): Prompt {
     const lldMode = c.lldMode ?? 'full';
     const next = nextPendingStep(c.outline);
     const plan = c.planSteps?.length ? c.planSteps : undefined;
+    const templates = c.templates ? templatesFor(c.outline, plan) : undefined;
+    // What only concerns other steps stays out when every item has its template (per step anyway without a prompt cache).
+    const askedIds = new Set((templates ?? []).map(t => t.id.toLowerCase()));
+    const concerns = (q: { workflow?: string; step?: string }) => !templates || ((!q.workflow || q.workflow === c.outline?.name) && (!q.step || askedIds.has(q.step.toLowerCase())));
+    const stepFactsOnly = !!templates && !!c.perStepRules;
+    const facts = stepFactsOnly ? c.facts?.filter(f => !f.step || askedIds.has(f.step.toLowerCase())) : c.facts;
     // Slim tier: the stable prefix carries the short rules only (so it is the same on every slim step); the
     // placement, logger and component rules follow in the per-step part, and only when this step needs them.
     const asked = plan ? plan.map(s => `${s.title} ${s.notes ?? ''}`).join(' ') : `${next?.title ?? ''} ${next?.notes ?? ''}`;
@@ -895,7 +964,7 @@ ${section('GUIDELINE MAP — every section of the team pages (more are quoted pe
 ${c.slim ? '' : section('CATALOG IDS you may cite (id | title | tier)', lib.compactIndex(['trigger', 'action', 'connectorOperation'], c.profile))}
 ${section('PROFILE', profileText(lib, c.profile))}
 ${section('PROJECT CONVENTIONS — names that already exist in the engineer\'s Logic App project (reuse them for the same resource; never invent a second name for it)', c.conventions ?? '')}
-${section(`LLD FACTS for ${c.workflowName} — values the analysis read from the documents (quotes checked by the tool; use them as values)`, factsText(c.facts, c.workflowName, !!c.factRefs))}
+${section(`LLD FACTS for ${c.workflowName} — values the analysis read from the documents (quotes checked by the tool; use them as values)`, stepFactsOnly ? '' : factsText(facts, c.workflowName, !!c.factRefs))}
 === TASK ===
 You recommend the next single step of ${c.workflowName}, one step per request; the engineer decides each one. The current state of the build and the step to work on follow after the documents.
 ${ONE_RECOMMENDATION_RULE}
@@ -919,8 +988,8 @@ ${lldMode === 'relevant' ? '- The LLD is quoted per step: LLD SECTIONS FOR THIS 
     const containerLines = c.containers.map(k => `${'  '.repeat(k.depth)}- ${k.id}${k.id === c.cursor ? '   <== CURSOR (engineer wants the next step here)' : ''}  (${k.label}; contains: ${k.actions.join(', ') || 'nothing yet'}${k.openEnds ? `; open parallel branches end at ${k.openEnds.join(' + ')}` : ''})`).join('\n');
     const hint = next?.kind === 'step' ? placementHint(c.outline, next.id, c.stepActions) : undefined;
     // Component answers are shown with their component (SHARED COMPONENTS), not twice.
-    const answered = c.openQuestions.filter(q => q.answer && !(q.kind === 'component' && c.components?.length)).map(q => `- ${q.id} ${q.question} → ANSWER: ${q.answer}`).join('\n');
-    const open = c.openQuestions.filter(q => !q.answer);
+    const answered = c.openQuestions.filter(q => q.answer && concerns(q) && !(q.kind === 'component' && c.components?.length)).map(q => `- ${q.id} ${q.question} → ANSWER: ${q.answer}`).join('\n');
+    const open = c.openQuestions.filter(q => !q.answer && concerns(q));
     const minor = open.filter(q => q.severity === 'MINOR').length;
     const unanswered = [
         ...open.filter(q => q.severity !== 'MINOR').map(q => `- ${q.id} [${q.severity}] ${q.question}${q.proposedDefault ? ` (proposed default: ${q.proposedDefault})` : ''}`),
@@ -935,9 +1004,9 @@ ${lldMode === 'relevant' ? '- The LLD is quoted per step: LLD SECTIONS FOR THIS 
         return h && h.mode !== 'after' ? ` — placement ${h.mode} ${h.with.map(x => `"${x}"`).join(', ')}` : '';
     };
     const nextText = plan
-        ? plan.map((s, i) => `${s.id}: ${s.title}${s.lldRef ? ` (${s.lldRef})` : ''}${c.planPlaces?.[s.id] ?? s.container ? ` — container ${c.planPlaces?.[s.id] ?? s.container}` : ''}${planHint(s, i)}${s.notes ? ` — ${s.notes}` : ''}${s.candidates.length ? ` — candidates: ${s.candidates.join(', ')}` : ''}${nextStepFacts(c.facts, c.workflowName, s.id, !!c.factRefs)}`).join('\n')
+        ? plan.map((s, i) => `${s.id}: ${s.title}${s.lldRef ? ` (${s.lldRef})` : ''}${c.planPlaces?.[s.id] ?? s.container ? ` — container ${c.planPlaces?.[s.id] ?? s.container}` : ''}${planHint(s, i)}${s.notes ? ` — ${s.notes}` : ''}${s.candidates.length ? ` — candidates: ${s.candidates.join(', ')}` : ''}${stepFactsOnly ? '' : nextStepFacts(c.facts, c.workflowName, s.id, !!c.factRefs)}`).join('\n')
         : next
-            ? `${next.kind === 'trigger' ? 'TRIGGER' : next.id}: ${next.title}${next.lldRef ? ` (${next.lldRef})` : ''}${next.container ? ` — container ${next.container}` : ''}${next.notes ? ` — ${next.notes}` : ''}${hint ? `\nPlacement: ${hint.text}.` : ''}${nextStepFacts(c.facts, c.workflowName, next.kind === 'trigger' ? 'TRIGGER' : next.id, !!c.factRefs)}`
+            ? `${next.kind === 'trigger' ? 'TRIGGER' : next.id}: ${next.title}${next.lldRef ? ` (${next.lldRef})` : ''}${next.container ? ` — container ${next.container}` : ''}${next.notes ? ` — ${next.notes}` : ''}${hint ? `\nPlacement: ${hint.text}.` : ''}${stepFactsOnly ? '' : nextStepFacts(c.facts, c.workflowName, next.kind === 'trigger' ? 'TRIGGER' : next.id, !!c.factRefs)}`
             : (c.outline ? 'All outline items are done or skipped — only error handling / completeness gaps remain, or the workflow is done.' : '');
 
     const stepQuery = [...(plan ? plan.flatMap(s => [s.title, s.notes, s.container]) : [next?.title, next?.notes, next?.container, next?.kind === 'trigger' ? 'trigger' : '']), entries.map(e => String((e as Record<string, unknown>).title ?? '')).join(' '), c.cursor, c.feedback].filter(Boolean).join(' ');
@@ -951,8 +1020,10 @@ ${section('PROJECT GUIDELINES FOR THIS STEP (team pages, sensitive values protec
 ${section(`CATALOG ENTRIES — exact shapes to copy (codeView); tier = verification tier${c.slotMode && entries.some(e => e.answerWith === 'parameters') ? '; "answerWith": "parameters" = the tool builds it from your values' : ''}`, JSON.stringify(entries))}
 ${section('SHARED COMPONENTS (from the analysis and the engineer\'s answers)', comps.list)}
 ${section('COMPONENT SAMPLES — the team\'s working examples (sensitive values protected; UNVERIFIED by the catalog)', comps.samples)}
-${section('BUILD OUTLINE (from the LLD analysis; [x] = done, {after …} = LLD dependencies, → = action built)', outlineText(c.outline, c.stepActions, !!c.slim))}
+${section('BUILD OUTLINE (from the LLD analysis; [x] = done, {after …} = LLD dependencies, → = action built)', outlineText(c.outline, c.stepActions, !!c.slim || !!templates))}
 ${section(plan ? 'NEXT PENDING OUTLINE ITEMS (this request covers all of them)' : 'NEXT PENDING OUTLINE ITEM', nextText)}
+${templates ? section(`STEP TEMPLATE${templates.length > 1 ? 'S' : ''} — written from the whole LLD, links and sections checked by the tool`, templates.map(t => templateText(t.id, t.template, c.stepActions ?? {})).join('\n')) : ''}
+${stepFactsOnly ? section(`LLD FACTS for ${templates!.length > 1 ? 'these items' : 'this item'} and the whole workflow — values read from the documents (quotes checked by the tool; use them as values)`, factsText(facts, c.workflowName, !!c.factRefs)) : ''}
 ${section('ANSWERS THE ENGINEER GAVE', answered)}
 ${section('OPEN QUESTIONS (unanswered — use <TODO:...> for what they block)', unanswered)}
 ${section('ENGINEER DECISIONS SO FAR (latest)', decisions)}
@@ -978,18 +1049,25 @@ ${c.hasTrigger ? '' : '- The workflow has no trigger yet: the next step IS the t
             c.analysis.appSettings.length ? `App settings the LLD implies: ${c.analysis.appSettings.join(', ')}` : '',
             c.analysis.connections.length ? `Connections: ${c.analysis.connections.join(', ')}` : '',
         ].filter(Boolean).join('\n') : '';
-        const stable = `${stableHead}${section('LLD DIGEST (from the analysis)', digest)}${section('LLD MAP — every section of the documents (the ones this step needs are quoted below)', sectionMap(c.sections))}`;
+        const stable = `${stableHead}${section('LLD DIGEST (from the analysis)', digest)}${section('LLD MAP — every section of the documents (the ones this step needs are quoted below)', sectionMap(c.sections, templates && c.perStepRules ? TEMPLATE_MAP_CHARS : undefined))}`;
         const titles = entries.map(e => String((e as Record<string, unknown>).title ?? '')).join(' ');
         const query = [asked, ...(plan ? plan.map(s => s.container) : [next?.container]), !plan && next?.kind === 'trigger' ? 'trigger' : '', titles, c.cursor, c.feedback].filter(Boolean).join(' ');
         const refs = plan ? plan.map(s => s.lldRef ?? '') : [next?.lldRef ?? ''];
         // Never more than the model can take: the sections give way to the rest of the prompt.
         const room = c.budgetChars - stable.length - dynamicHead.length - feedback.length - now.length - 1_500;
         const allowed = Math.max(2_000, Math.min(c.feedback ? REFINE_SECTIONS_CHARS : sectionBudget(!c.perStepRules, plan?.length), room));
+        const cost = (x: DocSection) => sectionOverhead(x, !!templates);
         const must = (c.wantSections ?? []).filter((_, i, all) => all.slice(0, i + 1).reduce((n, s) => n + s.text.length, 0) <= Math.max(allowed, Math.min(REFINE_SECTIONS_CHARS, room)));
-        const left = allowed - must.reduce((n, s) => n + s.text.length, 0);
-        const picked = [...must, ...selectSections(c.sections, { lldRef: refs, text: query }, left).filter(s => !must.some(m => m.order === s.order))].sort((a, b) => a.order - b.order);
+        const left = allowed - must.reduce((n, s) => n + s.text.length + cost(s), 0);
+        // With a template the step gets the sections it cites (best match first when they do not all fit); on a refine the
+        // engineer may be asking for something the template missed, so the search is over every section as before.
+        const cited = templates && !c.feedback ? citedSections(templates.flatMap(t => [t.lldRef ?? '', ...t.template.sources]).filter(Boolean), c.sections) : [];
+        const from = cited.length ? cited : c.sections;
+        const whole = cited.length > 0 && cited.reduce((n, s) => n + s.text.length + cost(s), 0) <= left;
+        const chosen = whole ? cited : selectSections(from, { lldRef: refs, text: query }, left, cost);
+        const picked = [...must, ...chosen.filter(s => !must.some(m => m.order === s.order))].sort((a, b) => a.order - b.order);
         c.onSections?.(picked);
-        const dynamic = `${dynamicHead}${section('LLD SECTIONS FOR THIS STEP (sensitive values protected)', renderSections(picked) || 'No section matched this step — work from the LLD MAP and the outline notes; use <TODO:...> for values you cannot see.')}${feedback}${now}`;
+        const dynamic = `${dynamicHead}${section('LLD SECTIONS FOR THIS STEP (sensitive values protected)', renderSections(picked, !!templates) || 'No section matched this step — work from the LLD MAP and the outline notes; use <TODO:...> for values you cannot see.')}${feedback}${now}`;
         return { stable, dynamic };
     }
 

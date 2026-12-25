@@ -11,7 +11,7 @@
 import type { LldFact } from '../shared/types';
 import { asString } from './jsonExtract';
 
-export const MAX_FACTS = 80;
+export const MAX_FACTS = 120;
 const FACTS_PROMPT_CHARS = 3_500;
 
 /** Lower case, one space between words, typographic quotes and dashes made plain. */

@@ -19,7 +19,7 @@ import { validateWorkflow, type Issue } from './builder/validate';
 import { catalogIssues } from './builder/catalogCheck';
 import { buildReport, VERIFIED } from './builder/report';
 import { factIssues, factsForStep } from './builder/factCheck';
-import { placeText, renameReferences } from './builder/units';
+import { dependentSteps, placeText, renameReferences } from './builder/units';
 import { correctionRequest, readCorrection } from './builder/stepFix';
 import { factIndex } from './builder/valueControl';
 import { archiveLiveVersion, liveVersion, planPaths, projectConfigFiles, writeProject, writeReport, WorkflowExistsError, type ProjectConfigFile, type WritePlan } from './builder/projectWriter';
@@ -28,16 +28,20 @@ import { readDocumentInput, supportedExtensions, type DocumentInput, type Pendin
 import { stripImageMetadata } from './docs/imageMeta';
 import { modelTier, tierPolicy, PROBE_PROMPT, scoreProbe, probeSummary, type ProbeResult } from './ai/modelTier';
 import { knownNames, repairRecommendations, type RepairTarget } from './builder/stepCheck';
-import { buildAnalyzePrompt, buildRecommendPrompt, isPlainStep, isPlainUnit, checkWorkflowCoverage, parseAnalysis, parseRecommendations, nextPendingStep, languageName, analyzePromptTruncates, buildAnalyzePlanPrompt, buildAnalyzeWorkflowPrompt, buildDeltaAnalyzePrompt, mergeStagedAnalysis, type AnalyzeInput, type RawRecommendation } from './ai/prompts';
+import { buildAnalyzePrompt, buildRecommendPrompt, isPlainStep, isPlainUnit, checkWorkflowCoverage, parseAnalysis, parseRecommendations, nextPendingStep, languageName, analyzePromptTruncates, buildAnalyzePlanPrompt, buildAnalyzeWorkflowPrompt, buildDeltaAnalyzePrompt, mergeStagedAnalysis, templatesFor, type AnalyzeInput, type RawRecommendation } from './ai/prompts';
 import { carryOverProgress, changeView, diffFingerprints, fingerprintDocs, mergeAnalysis } from './builder/changeTracking';
 import { diffFacts, versionFacts } from './ai/facts';
 import { describedBlock, notReadBlock, pdfTranscriptionPrompt, pictureTranscriptionPrompt, replaceImageMarkers } from './ai/describe';
+import { PROVIDER_IDS } from './ai/backends';
 import { AiEngine, completeJsonCached, describeUsage, effortFor, usageOfError, promptCacheTtl, type JsonCallOptions, type JsonCallResult, type LlmClient } from './ai/engine';
 import { RECOMMEND_SCHEMA, judgeSchema } from './ai/structured';
+import { TEMPLATE_REPAIR_ANSWER, analysisSchema } from './ai/analysisSchema';
+import { FIXABLE, applyTemplateRepair, checkTemplates, hasTemplates, templateItems, templateQuestions, templateRepairPrompt } from './ai/templateCheck';
+import type { StepTemplate } from './shared/stepTemplate';
 import { coverageText, gapQuestions, lldCoverage } from './builder/coverage';
 import { connectionKeysFor, conventionsText, scanConventions, type ProjectConventions } from './builder/conventions';
 import { ruleStep } from './builder/ruleStep';
-import { summarizeWorkflow, summaryNote } from './builder/workflowSummary';
+import { compactWorkflow, summarizeWorkflow, summaryNote } from './builder/workflowSummary';
 import { resolvePrice } from './ai/pricing';
 import { TokenTracker, buildUsageText } from './ai/tokenTracker';
 import { TokenHistory } from './ai/tokenHistory';
@@ -64,6 +68,8 @@ const STATE_KEY = 'logicAppBuilder.session.v1';
 const BUILD_CONTROL_KEYS: Record<keyof BuildControlsView, string> = {
     slimPrompt: 'tokens.slimPrompt',
     repairFindings: 'build.repairFindings',
+    stepTemplates: 'build.stepTemplates',
+    prepareAhead: 'build.prepareAhead',
     ruleSteps: 'build.ruleSteps',
     chooseEntryByRule: 'build.chooseEntryByRule',
     factReferences: 'build.factReferences',
@@ -75,7 +81,7 @@ const BUILD_CONTROL_KEYS: Record<keyof BuildControlsView, string> = {
 /** Workflows outlined at the same time in staged analysis (pass 2); small, to stay under provider rate limits. */
 const PASS2_PARALLEL = 3;
 /** Webview calls allowed while a full auto build runs (they read, stop it, or change appearance only). */
-const AUTO_RUN_SAFE = new Set(['init', 'cancel', 'copy', 'showOutput', 'clearError', 'setPrefs', 'openFile', 'openSkillFile', 'readClipboard', 'aiListModels', 'aiValidate', 'learningOpenSettings', 'learningOpenPending', 'learningOpenPolicy', 'learningOpenBranch', 'learningDismissFromWorkflow', 'openWorkflow']);
+const AUTO_RUN_SAFE = new Set(['init', 'cancel', 'copy', 'showOutput', 'clearError', 'setPrefs', 'openFile', 'openSkillFile', 'readClipboard', 'aiListModels', 'aiValidate', 'aiCheckClaudeCode', 'learningOpenSettings', 'learningOpenPending', 'learningOpenPolicy', 'learningOpenBranch', 'learningDismissFromWorkflow', 'openWorkflow']);
 /** A workflow folder name the builder writes (and the only names openWorkflow accepts). */
 const WORKFLOW_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
 const PREFS_KEY = 'logicAppBuilder.prefs.v1';
@@ -166,7 +172,7 @@ export class BuilderController implements vscode.Disposable {
             return {
                 price: resolvePrice(provider, model, this.config().get<Record<string, unknown>>('tokens.prices', {}) ?? {}),
                 requestPrice: req > 0 ? req : undefined,
-                ttl: provider === 'claude' ? promptCacheTtl() : 'off',
+                ttl: provider === 'claude' ? promptCacheTtl() : provider === 'claude-cli' ? '1h' : 'off',
             };
         };
         // Workspace storage only: answers hold workspace data, so without a workspace they stay in memory.
@@ -996,6 +1002,11 @@ export class BuilderController implements vscode.Disposable {
         } else {
             this.session.answerQuestion(id, answer);
         }
+        // What was prepared without this answer is asked for again.
+        if (this.planned) {
+            const items = q.step ? this.planned.items.filter(x => x.stepRef?.toLowerCase() !== q.step!.toLowerCase()) : [];
+            this.planned = items.length ? { ...this.planned, items } : undefined;
+        }
         this.changed();
     }
 
@@ -1081,7 +1092,7 @@ export class BuilderController implements vscode.Disposable {
                     this.output.appendLine(`[analyze] ${model}, prompt ${prompt.length} chars`);
                     this.progress(`${client.label} is mapping LLD sections to triggers and actions…`);
                     const res = await this.trackedJson('analyze', 'LLD analysis', client, prompt, token, {
-                        cache: this.cacheIfEnabled(), kind: 'analyze', refresh: !!opts.fresh,
+                        cache: this.cacheIfEnabled(), kind: 'analyze', refresh: !!opts.fresh, schema: analysisSchema('analyze', !!input.templates),
                         cacheIf: v => parseAnalysis(v, lib, model).workflows.length > 0,
                     });
                     this.output.appendLine(`[analyze] ${describeUsage(res, prompt.length)}`);
@@ -1089,7 +1100,9 @@ export class BuilderController implements vscode.Disposable {
                 }
                 const privacy = privacyOptions();
                 // Configured sensitive terms come back as [CONFIDENTIAL:TERM-NN]; put the real names back locally.
-                const analysis = restoreDeep(this.usage.within(activity, () => parseAnalysis(raw, lib, model, readText)), termResolver(privacy.sensitiveTerms ?? []));
+                const parsed = this.usage.within(activity, () => parseAnalysis(raw, lib, model, readText));
+                const checked = await this.checkStepTemplates(lib, client, parsed, raw, splitSections(input.docs), token);
+                const analysis = restoreDeep(checked, termResolver(privacy.sensitiveTerms ?? []));
                 if (!analysis.workflows.length) { throw new Error('No workflow found in the LLD. Check the document, or skip analysis and build directly.'); }
                 // A workflow the documents name but the outline left out is asked about, never dropped silently.
                 const docsText = restoreText(this.session.promptDocs().map(x => `${x.name}\n${x.text}`).join('\n\n'), termResolver(privacy.sensitiveTerms ?? []));
@@ -1136,7 +1149,69 @@ export class BuilderController implements vscode.Disposable {
             guidelines: pickGuidelines(splitSections(this.guidelines.docs()), lldText.slice(0, 30_000), GUIDELINE_BUDGET.analyze),
             onGuideline: g => this.recordGuideline(g),
             answers,
+            templates: this.templatesWanted(client),
         };
+    }
+
+    /** Whether the analysis writes step templates (build.stepTemplates). A small model gets the shorter answer it can finish. */
+    private templatesWanted(client: LlmClient): boolean {
+        if (!this.stepTemplates()) { return false; }
+        if (modelTier(client.modelId) !== 'lean') { return true; }
+        this.output.appendLine(`[analyze] ${client.label} is a small model: no step templates — the steps are built from the LLD as before. Analyze with a larger model to get them.`);
+        return false;
+    }
+
+    private stepTemplates(): boolean { return this.config().get<boolean>('build.stepTemplates', true) !== false; }
+
+    /**
+     * The step templates checked in code (templateCheck.ts): mistakes of the answer go back to the AI once, in one
+     * small request for all steps; what is still open, and what the LLD does not say, becomes a question.
+     */
+    private async checkStepTemplates(lib: SkillsLibrary, client: LlmClient, parsed: Analysis, raw: unknown, sections: DocSection[], token: vscode.CancellationToken): Promise<Analysis> {
+        if (!this.stepTemplates()) { return parsed; }
+        const report = checkTemplates(lib, parsed, sections, raw);
+        for (const i of report.other.slice(0, 10)) { this.output.appendLine(`[analyze] answer format: ${i.path || 'answer'} — ${i.message}`); }
+        const steps = parsed.workflows.flatMap(w => templateItems(w));
+        const written = steps.filter(x => x.template).length;
+        if (!written) { return parsed; }
+        let analysis = parsed;
+        let findings = report.findings;
+        const wrong = findings.filter(f => FIXABLE.has(f.kind));
+        this.output.appendLine(`[analyze] step templates: ${written} of ${steps.length}; ${wrong.length} mistake(s), ${findings.length - wrong.length} gap(s) in the LLD`);
+        for (const f of findings.slice(0, 40)) { this.output.appendLine(`[analyze]   ${f.workflow} ${f.step}: ${f.kind} — ${f.message}`); }
+        const request = templateRepairPrompt(lib, parsed, findings, sections);
+        if (request) {
+            this.progress(`${client.label} is correcting ${wrong.length} mistake(s) in the step templates…`);
+            try {
+                const r = await this.trackedJson('analyze', 'Correct step templates', client, request, token, { cache: this.cacheIfEnabled(), kind: 'analyze-templates', schema: TEMPLATE_REPAIR_ANSWER.json });
+                const fixed = applyTemplateRepair(lib, parsed, r.value, findings, sections);
+                analysis = fixed.analysis;
+                findings = fixed.findings;
+                this.output.appendLine(`[analyze] step templates: ${fixed.fixed} step(s) corrected, ${findings.length} finding(s) left; ${describeUsage(r, request.length)}`);
+            } catch (e) {
+                if ((e as Error)?.message === 'Cancelled' || token.isCancellationRequested) { throw e; }
+                this.output.appendLine(`[analyze] the step templates could not be corrected (${(e as Error).message}) — the findings become questions`);
+            }
+        }
+        return { ...analysis, openQuestions: [...analysis.openQuestions, ...templateQuestions(analysis, findings)] };
+    }
+
+    /** The engineer has read a workflow's step templates. */
+    public approveTemplates(workflow: string): void {
+        const w = this.session.data.analysis?.workflows.find(x => x.name === workflow);
+        if (!w) { throw new Error(`No workflow "${workflow}" in the outline`); }
+        if (!hasTemplates(w)) { throw new Error(`${workflow} has no step templates`); }
+        w.templatesApproved = true;
+        this.session.log('accepted', `Step templates of ${workflow} approved`);
+        this.changed();
+    }
+
+    /** What a person should know before a build starts from templates nobody has approved; undefined when there is nothing to say. */
+    private unapproved(workflows: OutlineWorkflow[]): string | undefined {
+        const list = this.stepTemplates() ? workflows.filter(w => hasTemplates(w) && !w.templatesApproved) : [];
+        if (!list.length) { return undefined; }
+        const open = (this.session.data.analysis?.openQuestions ?? []).filter(q => q.kind === 'template' && !q.answer && !q.sampleDocId && list.some(w => w.name === q.workflow)).length;
+        return `The step templates of ${list.map(w => w.name).join(', ')} are not approved yet${open ? ` (${open} open question${open === 1 ? '' : 's'} about them)` : ''}. Every step is built from its template: read them in the outline first, or approve them now.`;
     }
 
     /**
@@ -1157,7 +1232,7 @@ export class BuilderController implements vscode.Disposable {
         this.output.appendLine(`[analyze] ${client.provider}/${client.modelId}: the documents do not fit one request — analyzing in parts; pass 1 prompt ${planChars} chars`);
         this.progress(`The documents are too large for one request — ${client.label} is deciding the workflows (pass 1)…`);
         const plan = await this.trackedJson('analyze', 'LLD analysis — pass 1 (workflows)', client, planPrompt, token, {
-            cache, kind: 'analyze-plan', refresh: fresh, cacheIf: v => listed(v).length > 0,
+            cache, kind: 'analyze-plan', refresh: fresh, schema: analysisSchema('plan', false), cacheIf: v => listed(v).length > 0,
         });
         this.output.appendLine(`[analyze] pass 1: ${describeUsage(plan, planChars)}`);
         const planned = listed(plan.value).slice(0, 20);
@@ -1174,7 +1249,7 @@ export class BuilderController implements vscode.Disposable {
             const prompt = buildAnalyzeWorkflowPrompt({ ...input, onGuideline: undefined, sections, workflow: planned[i], others: names.filter((_, k) => k !== i) });
             try {
                 const res = await this.trackedJson('analyze', `LLD analysis — pass 2 (${names[i]})`, client, prompt, token, {
-                    cache, kind: 'analyze-workflow', refresh: fresh, cacheIf: v => listed(v).length > 0,
+                    cache, kind: 'analyze-workflow', refresh: fresh, schema: analysisSchema('analyze', !!input.templates), cacheIf: v => listed(v).length > 0,
                 });
                 this.output.appendLine(`[analyze] pass 2 ${names[i]}: ${describeUsage(res, promptText(prompt).length)}`);
                 parts[i] = res.value;
@@ -1315,14 +1390,18 @@ export class BuilderController implements vscode.Disposable {
                 this.output.appendLine(`[analyze] delta: ${view.changed.length} changed section(s), ${previous.length} affected workflow(s), prompt ${promptText(prompt).length} chars`);
                 this.progress(`${client.label} is updating the outline for the changed sections…`);
                 const res = await this.trackedJson('analyze', 'LLD delta analysis', client, prompt, token, {
-                    cache: this.cacheIfEnabled(), kind: 'analyze-delta',
+                    cache: this.cacheIfEnabled(), kind: 'analyze-delta', schema: analysisSchema('delta', !!input.templates),
                     cacheIf: v => !!v && typeof v === 'object' && Array.isArray((v as Record<string, unknown>).workflows),
                 });
                 this.output.appendLine(`[analyze] ${describeUsage(res, promptText(prompt).length)}`);
                 const privacy = privacyOptions();
                 const back = termResolver(privacy.sensitiveTerms ?? []);
                 const readText = input.docs.map(x => `${x.name}\n${x.text}`).join('\n\n');
-                const parsed = restoreDeep(parseAnalysis(res.value, lib, model, readText, prev.workflows), back);
+                const delta = parseAnalysis(res.value, lib, model, readText, prev.workflows);
+                // Components the delta does not repeat still count as known to the templates.
+                const known = [...(delta.components ?? []), ...(prev.components ?? [])];
+                const { components: _all, ...checkedDelta } = await this.checkStepTemplates(lib, client, { ...delta, components: known }, res.value, sections, token);
+                const parsed = restoreDeep(checkedDelta, back);
                 const rawRemoved = (res.value as Record<string, unknown> | undefined)?.removedWorkflows;
                 const removedWorkflows = (Array.isArray(rawRemoved) ? rawRemoved : []).filter((x): x is string => typeof x === 'string').map(x => restoreText(x, back));
                 let merged = mergeAnalysis(prev, { workflows: parsed.workflows, facts: parsed.facts, openQuestions: parsed.openQuestions, removedWorkflows }, view, changes, now);
@@ -1346,6 +1425,7 @@ export class BuilderController implements vscode.Disposable {
     public startBuilding(index: number): void {
         // The workflow on the canvas stays reachable from the workflow switcher.
         if (this.session.hasBuild) { this.shelveCanvas(); }
+        this.forgetPrepared();
         this.usage.run('start', 'Start building (skeleton)', () => this.session.startBuilding(this.lib, index));
         this.changed();
         if (this.session.data.settings.autoAdvance && this.ai.isReady()) { this.recommendInBackground(); }
@@ -1385,8 +1465,10 @@ export class BuilderController implements vscode.Disposable {
         const open = (a.openQuestions ?? []).filter(q => !q.answer && !q.sampleDocId && (q.severity === 'BLOCKER' || q.kind === 'component' || q.kind === 'workflow'));
         const resumes = !!this.reviewStop && this.reviewStop.workflow === s.outline?.name && list.some(i => a.workflows[i].name === this.reviewStop!.workflow);
         const unsaved = !resumes && s.hasBuild && !s.data.saved && (s.data.steps.length > 0 || !!triggerName(s.data.workflow));
-        if (open.length || unsaved) {
+        const notApproved = this.unapproved(list.map(i => a.workflows[i]));
+        if (open.length || unsaved || notApproved) {
             const lines = [
+                notApproved ?? '',
                 open.length ? `${open.length} question${open.length === 1 ? ' is' : 's are'} unanswered — those parts become <TODO:…> values.` : '',
                 unsaved ? `The workflow on the canvas (${s.data.steps.length} step${s.data.steps.length === 1 ? '' : 's'}, not saved) is replaced.` : '',
             ].filter(Boolean);
@@ -1395,6 +1477,7 @@ export class BuilderController implements vscode.Disposable {
                 { modal: true, detail: `${lines.join('\n')}\nEach workflow takes the primary recommendation at every step and is saved without asking. A workflow that exists gets a new version: the current one is kept in the project's .versions folder, not deleted.` },
                 'Build automatically');
             if (ok !== 'Build automatically') { return undefined; }
+            if (notApproved) { for (const i of list) { const w = a.workflows[i]; if (hasTemplates(w) && !w.templatesApproved) { this.approveTemplates(w.name); } } }
         }
         return list;
     }
@@ -1548,19 +1631,18 @@ export class BuilderController implements vscode.Disposable {
     private reviewStop: { workflow: string } | undefined;
 
     /**
-     * The planned item of the next outline step, checked against the workflow as it is now and accepted when it
-     * fits. False when there is none or it does not fit: that step is then recommended on its own, and the other
-     * items of the unit stay.
+     * The planned item of the next outline step, checked against the workflow as it is now. Undefined when there is
+     * none or it does not fit: that step is then recommended on its own, and the other items of the unit stay.
      */
-    private async acceptPlanned(lib: SkillsLibrary, token: vscode.CancellationToken): Promise<boolean> {
+    private async takePlanned(lib: SkillsLibrary, token: vscode.CancellationToken, tag: string): Promise<{ rec: Recommendation; name: string } | undefined> {
         const p = this.planned;
         const next = nextPendingStep(this.session.outline);
-        if (!p || next?.kind !== 'step' || !next.id) { return false; }
+        if (!p || next?.kind !== 'step' || !next.id) { return undefined; }
         const i = p.items.findIndex(x => x.stepRef?.toLowerCase() === next.id!.toLowerCase());
         const [found] = i < 0 ? [] : p.items.splice(i, 1);
         if (!p.items.length) { this.planned = undefined; }
         this.single.add(next.id);
-        if (!found) { this.extraRequests++; this.output.appendLine(`[auto] unit: the answer has no item for ${next.id} — recommending it on its own`); return false; }
+        if (!found) { this.extraRequests++; this.output.appendLine(`[${tag}] unit: the answer has no item for ${next.id} — recommending it on its own`); return undefined; }
         // The outline decides the container: the AI's name for one that this unit created may differ from the action's.
         const container = this.session.stepContainer(next.id);
         const item = container ? { ...found, container } : found;
@@ -1569,18 +1651,116 @@ export class BuilderController implements vscode.Disposable {
         const client = await this.ai.routineClient() ?? await this.ai.client();
         await this.repairFindings(recs, client, token, 1);
         await this.correctStep(lib, recs, client, token, p.extras);
-        if (token.isCancellationRequested) { return false; }
+        if (token.isCancellationRequested) { return undefined; }
         const misfit = recs[0]?.warnings.find(x => BuilderController.PLAN_MISFIT.test(x))
-            ?? (recs[0] && this.buildControls().autoReview ? BuilderController.reviewReason(recs[0]) : undefined);
+            ?? (recs[0] && this.autoRunning && this.buildControls().autoReview ? BuilderController.reviewReason(recs[0]) : undefined);
         if (recs.length !== 1 || misfit) {
-            this.output.appendLine(`[auto] unit: ${next.id} ${misfit ? `does not fit (${misfit})` : dropped[0] ?? 'could not be built'} — recommending it on its own, the rest of the unit stays`);
+            this.output.appendLine(`[${tag}] unit: ${next.id} ${misfit ? `does not fit (${misfit})` : dropped[0] ?? 'could not be built'} — recommending it on its own, the rest of the unit stays`);
             this.misfit = { step: next.id, name: found.name };
             this.extraRequests++;
-            return false;
+            return undefined;
         }
-        this.session.setPending({ requestId: recs[0].id.replace(/-\d+$/, ''), recommendations: recs, done: false, source: 'builder', at: Date.now() });
-        this.renamePlanned(found.name, this.session.accept(0).name);
+        return { rec: recs[0], name: found.name };
+    }
+
+    /** Full auto: the planned item of the next step, accepted when it fits. */
+    private async acceptPlanned(lib: SkillsLibrary, token: vscode.CancellationToken): Promise<boolean> {
+        const got = await this.takePlanned(lib, token, 'auto');
+        if (!got) { return false; }
+        this.session.setPending({ requestId: got.rec.id.replace(/-\d+$/, ''), recommendations: [got.rec], done: false, source: 'builder', at: Date.now() });
+        this.renamePlanned(got.name, this.session.accept(0).name);
         return true;
+    }
+
+    // ── Steps prepared ahead (step by step) ────────────────────────────────
+
+    /** The build the prepared steps belong to: another workflow or a new analysis starts without any. */
+    private preparedFor: string | undefined;
+    /** The engineer chose the container for the next step: it is recommended on its own, for that place. */
+    private cursorPicked = false;
+    /** The prepared step the engineer is looking at, under the name the AI gave it. */
+    private shown: { step: string; name: string } | undefined;
+
+    private forgetPrepared(): void {
+        this.planned = undefined;
+        this.misfit = undefined;
+        this.shown = undefined;
+        this.preparedFor = undefined;
+        this.cursorPicked = false;
+        this.single.clear();
+        this.wantedSections.clear();
+    }
+
+    /**
+     * Step by step (build.prepareAhead): the next step from an earlier request, or one request for the next steps of
+     * the unit, of which the first is shown. Every step is still checked against the workflow as it is and decided
+     * one at a time. Undefined = recommend the next step on its own, as before.
+     */
+    private async recommendPrepared(): Promise<Recommendation[] | undefined> {
+        const d = this.session.data;
+        const o = this.session.outline;
+        if (this.autoRunning || d.phase !== 'build' || !o || !triggerName(d.workflow) || d.pending?.source === 'copilot-agent') { return undefined; }
+        if (!this.config().get<boolean>('build.prepareAhead', true)) { return undefined; }
+        const key = JSON.stringify([d.sessionId, o.name, d.analysis?.at ?? 0]);
+        if (this.preparedFor !== key) { this.forgetPrepared(); this.preparedFor = key; }
+        const { lib, client } = await this.requireReady();
+        const next = nextPendingStep(o);
+        // A place picked on the canvas is for this one step: the prepared ones were placed without it.
+        if (next?.kind !== 'step' || !next.id || this.session.insertAt() || this.cursorPicked || !this.unitsWanted(client)) { return undefined; }
+        const has = (id: string) => !!this.planned?.items.some(x => x.stepRef?.toLowerCase() === id.toLowerCase());
+        if (!has(next.id)) {
+            if (this.single.has(next.id)) { return undefined; }
+            // Only what is not prepared yet: after a change these are the steps that depended on it.
+            const unit = this.unitStepsNow(lib);
+            const stop = unit.findIndex(s => has(s.id));
+            const steps = stop < 0 ? unit : unit.slice(0, stop);
+            if (steps.length < 2) { return undefined; }
+            const built = this.ruleBuilt(lib, newId('r'));
+            if (built) { this.changed(); return built; }
+            const kept = this.planned?.items ?? [];
+            this.planned = undefined;
+            this.output.appendLine(`[recommend] ${steps.map(s => s.id).join(', ')} in one request — shown one at a time`);
+            const answered = await this.recommendNow(undefined, { plan: steps });
+            const planned = this.planned as { items: RawRecommendation[]; extras: NormalizeExtras } | undefined;
+            if (!answered && !this.lastError) { return []; } // stopped
+            if (this.lastError) { this.output.appendLine(`[recommend] the request for several steps failed (${this.lastError}) — asking for ${next.id} on its own`); this.lastError = undefined; }
+            const got = new Set((planned?.items ?? []).map(x => x.stepRef?.toLowerCase()));
+            for (const s of steps) { if (!got.has(s.id.toLowerCase())) { this.single.add(s.id); } }
+            if (planned) { planned.items.push(...kept); }
+            if (!has(next.id)) { return undefined; }
+        }
+        let stopped = false;
+        const recs = await this.run('recommend', `Checking ${next.id}: ${next.title}…`, async token => {
+            const got = await this.takePlanned(lib, token, 'recommend');
+            stopped = token.isCancellationRequested;
+            if (!got || stopped) { return undefined; }
+            const left = (this.planned as { items: RawRecommendation[] } | undefined)?.items.length ?? 0;
+            this.shown = { step: next.id!, name: got.name };
+            this.session.setPending({ requestId: got.rec.id.replace(/-\d+$/, ''), recommendations: [got.rec], done: false, source: 'builder', at: Date.now(), prepared: { left } });
+            this.output.appendLine(`[recommend] ${next.id}: ${got.rec.name} — prepared by an earlier request, ${left} more ready`);
+            return [got.rec];
+        });
+        return stopped ? [] : recs;
+    }
+
+    /** After a decision step by step: the prepared steps follow the new name, and those that depended on a changed or refused step are dropped. */
+    private settlePrepared(step: string | undefined, how: { name?: string; changed: boolean }): void {
+        const shown = this.shown;
+        const missed = this.misfit;
+        this.shown = undefined;
+        this.cursorPicked = false;
+        if (!this.planned || !step) { return; }
+        const was = shown?.step.toLowerCase() === step.toLowerCase() ? shown.name : missed?.step.toLowerCase() === step.toLowerCase() ? missed.name : undefined;
+        if (missed && missed.step.toLowerCase() === step.toLowerCase()) { this.misfit = undefined; }
+        const o = this.session.outline;
+        if (how.changed && o) {
+            const items = this.planned.items;
+            const gone = dependentSteps(o, step, was, Object.fromEntries(items.filter(x => x.stepRef).map(x => [x.stepRef!, x])));
+            const kept = items.filter(x => !gone.has((x.stepRef ?? '').toLowerCase()));
+            if (kept.length < items.length) { this.output.appendLine(`[recommend] ${step} changed: ${items.length - kept.length} prepared step(s) that depend on it are asked for again, ${kept.length} kept`); }
+            this.planned = kept.length ? { ...this.planned, items: kept } : undefined;
+        }
+        if (was && how.name) { this.renamePlanned(was, how.name); }
     }
 
     /** The planned items that refer to an action by the name the AI gave it, after the workflow named it `to`. */
@@ -1590,12 +1770,9 @@ export class BuilderController implements vscode.Disposable {
 
     /** Recommend → accept the primary until the AI reports the workflow complete. Returns why it stopped early. */
     private async autoSteps(w: OutlineWorkflow, run: AutoRunView, token: vscode.CancellationToken): Promise<string | undefined> {
+        this.forgetPrepared();
         // Room for every outline step, the containers they go in and the completeness check.
         const cap = Math.min(60, Math.max(12, (w.steps.length + 1) * 2 + 6));
-        this.planned = undefined;
-        this.misfit = undefined;
-        this.single.clear();
-        this.wantedSections.clear();
         try {
             for (;;) {
                 if (token.isCancellationRequested) { return 'Stopped'; }
@@ -1632,7 +1809,14 @@ export class BuilderController implements vscode.Disposable {
                 if (!pending.recommendations.length) {
                     // No catalog entry fits: the step is skipped (its gap question stays open) instead of an improvised definition.
                     if (!pending.gap || pending.gap.step === 'TRIGGER') { return pending.gap ? `no catalog trigger fits: ${pending.gap.reason}` : 'no recommendation came back'; }
-                    this.output.appendLine(`[auto] ${w.name} ${pending.gap.step ?? 'step'}: no catalog building block fits — skipped (${pending.gap.reason})`);
+                    if (!pending.gap.step) {
+                        // Every outline item is decided: there is no step to skip, so asking again gives the same answer.
+                        this.output.appendLine(`[auto] ${w.name}: every outline item is decided and nothing in the catalog fits what is left (${pending.gap.reason}) — finished, noted as an open question`);
+                        this.session.noteOpenEnd(w.name, pending.gap.reason);
+                        this.session.skip(`every outline item is decided; no catalog building block fits what is left: ${pending.gap.reason}`);
+                        return undefined;
+                    }
+                    this.output.appendLine(`[auto] ${w.name} ${pending.gap.step}: no catalog building block fits — skipped (${pending.gap.reason})`);
                     this.session.skip(`no catalog building block fits: ${pending.gap.reason}`);
                     run.step++;
                     this.changed();
@@ -1668,10 +1852,22 @@ export class BuilderController implements vscode.Disposable {
 
     /**
      * Asks the AI engine for the next step and shows it as the pending recommendation. With
-     * `opts.plan` (full auto: the steps of a unit) it asks for those outline items in one request instead and
-     * keeps the answers in `planned` — nothing is shown or accepted here.
+     * build.prepareAhead the steps after it are prepared by the same request and shown when their turn comes.
      */
     public async recommend(feedback?: string, opts: { plan?: OutlineStep[] } = {}): Promise<Recommendation[] | undefined> {
+        if (!feedback && !opts.plan) {
+            const ready = await this.recommendPrepared();
+            if (ready) { return ready; }
+        }
+        return this.recommendNow(feedback, opts);
+    }
+
+    /**
+     * One request to the AI engine: for the next step (shown as the pending recommendation) or, with `opts.plan`
+     * (the steps of a unit), for those outline items together — the answers are then kept in `planned`, nothing
+     * is shown or accepted here.
+     */
+    private async recommendNow(feedback?: string, opts: { plan?: OutlineStep[] } = {}): Promise<Recommendation[] | undefined> {
         const d = this.session.data;
         if (d.phase !== 'build') { throw new Error('Start building a workflow first'); }
         // A pending proposal from the Copilot agent is answered with the feedback instead.
@@ -1702,6 +1898,16 @@ export class BuilderController implements vscode.Disposable {
                     this.usage.end(activity, 'done', 'workflow complete (no AI call)');
                     return [];
                 }
+                // Every outline item is decided and the AI already said nothing fits this very workflow: not asked again.
+                const atEnd = !plan && !feedback ? this.nothingLeft : undefined;
+                if (atEnd && atEnd.key === this.endState()) {
+                    const doneReason = `Every outline item is decided and no catalog entry fits what is left: ${atEnd.reason}`;
+                    this.session.noteOpenEnd(this.session.outline!.name, atEnd.reason);
+                    this.session.setPending({ requestId, recommendations: [], done: true, doneReason, source: 'builder', at: Date.now(), noAi: true });
+                    this.output.appendLine(`[recommend] ${label}: not asked again — ${doneReason}`);
+                    this.usage.end(activity, 'done', 'nothing left to add (no AI call)');
+                    return [];
+                }
                 await this.guidelines.ensureReady();
                 const ctx = this.session.buildContext(lib, { version: this.guidelines.version(), docs: this.guidelines.docs() });
                 const lldSetting = this.config().get<LldContextSetting>('tokens.lldContext', 'auto');
@@ -1709,9 +1915,10 @@ export class BuilderController implements vscode.Disposable {
                 // A cached whole LLD only when it is cheaper for this workflow than fresh sections per step:
                 // its outline steps + trigger + error handling + the final "done" call.
                 const costHint = client.cachesPrefix && this.session.outline
-                    ? { expectedSteps: this.session.outline.steps.length + 4, cacheWriteFactor: promptCacheTtl() === '5m' ? 1.25 : 2 }
+                    ? { expectedSteps: this.session.outline.steps.length + 4, cacheWriteFactor: client.provider === 'claude' && promptCacheTtl() === '5m' ? 1.25 : 2 }
                     : undefined;
-                const lldMode = chooseLldMode(['auto', 'full', 'relevant'].includes(lldSetting) ? lldSetting : 'auto', ctx.docsChars, client.cachesPrefix, !!this.session.outline, maxDocs, costHint);
+                const templates = this.stepTemplates() ? templatesFor(this.session.outline, plan) : undefined;
+                const lldMode = chooseLldMode(['auto', 'full', 'relevant'].includes(lldSetting) ? lldSetting : 'auto', ctx.docsChars, client.cachesPrefix, !!this.session.outline, maxDocs, costHint, !!templates && !feedback);
                 if (ctx.fresh) {
                     this.output.appendLine(`[skills] routed from the LLD for this build: ${ctx.routed.map(r => `${r.name} (${r.reasons.join('; ')})`).join(', ') || 'none'}`);
                 }
@@ -1737,7 +1944,7 @@ export class BuilderController implements vscode.Disposable {
                 const safeDecisions = d.decisions.map(x => (x.detail ? { ...x, detail: this.session.protect(x.detail, privacy) } : x));
                 // A large workflow goes out shortened: the actions this step touches stay whole.
                 const shortened = this.config().get<boolean>('tokens.summarizeWorkflow', true)
-                    ? summarizeWorkflow(wf.doc, this.fullActions(feedback, plan ? plan[0].id : next?.id))
+                    ? templates && !feedback ? compactWorkflow(wf.doc, this.templateActions(templates.map(t => t.template))) : summarizeWorkflow(wf.doc, this.fullActions(feedback, plan ? plan[0].id : next?.id))
                     : { json: wf.json, summarized: [] };
                 const slotMode = this.config().get<boolean>('build.catalogAssembly', true);
                 // Value control: fact references in the answer and strict values (both off unless switched on).
@@ -1798,6 +2005,7 @@ export class BuilderController implements vscode.Disposable {
                             wantSections,
                             onSections: x => { shownSections = x; },
                             factRefs: valueControl.factRefs,
+                            templates: !!templates,
                         }),
                     };
                 });
@@ -1906,6 +2114,7 @@ export class BuilderController implements vscode.Disposable {
                 }
                 const notes = [parsed.notes, ...dropped.map(x => `Left out: ${x}`)].filter(Boolean).join('\n') || undefined;
                 this.session.setPending({ requestId, recommendations: recs, done: parsed.done, doneReason: parsed.doneReason, notes, source: 'builder', feedback, at: Date.now(), ...(res.fromCache ? { fromCache: true } : {}), ...(gap ? { gap } : {}) });
+                if (gap && !gap.step) { const key = this.endState(); this.nothingLeft = key ? { key, reason: gap.reason } : undefined; }
                 if (gap) { this.output.appendLine(`[recommend] ${label}: no catalog entry fits — ${gap.reason}${gap.need ? ` (needs: ${gap.need})` : ''}`); }
                 this.usage.end(activity, 'done', parsed.done ? 'workflow complete' : recs.length ? recs.map(r => r.name).join(' / ') : 'no catalog entry fits');
                 return recs;
@@ -1914,6 +2123,17 @@ export class BuilderController implements vscode.Disposable {
                 throw e;
             }
         });
+    }
+
+    /** The finished outline (in its exact state) for which the AI found no catalog entry for what is left. */
+    private nothingLeft: { key: string; reason: string } | undefined;
+
+    /** Identifies the workflow as it is once every outline item is decided; undefined while one is open (or without an outline). */
+    private endState(): string | undefined {
+        const o = this.session.outline;
+        if (!o || nextPendingStep(o)) { return undefined; }
+        const d = this.session.data;
+        return JSON.stringify([d.sessionId, d.analysis?.at, d.documents.map(x => x.id), o.name, d.workflow.definition, (d.analysis?.openQuestions ?? []).filter(q => q.answer).map(q => [q.id, q.answer])]);
     }
 
     /** The outline step (in its exact state) whose slim request gave no usable answer: a retry goes straight to the full prompt. */
@@ -1954,6 +2174,8 @@ export class BuilderController implements vscode.Disposable {
         return {
             slimPrompt: c.get<boolean>('tokens.slimPrompt', true) !== false,
             repairFindings: c.get<boolean>('build.repairFindings', true) !== false,
+            stepTemplates: this.stepTemplates(),
+            prepareAhead: c.get<boolean>('build.prepareAhead', true) !== false,
             ruleSteps: c.get<boolean>('build.ruleSteps', true) !== false,
             chooseEntryByRule: c.get<boolean>('build.chooseEntryByRule', true) !== false,
             factReferences: c.get<boolean>('build.factReferences', false) === true,
@@ -2102,6 +2324,17 @@ export class BuilderController implements vscode.Disposable {
         return [...keep];
     }
 
+    /** The actions a templated request needs in full: those its steps read from, and what they follow on the canvas. */
+    private templateActions(templates: StepTemplate[]): string[] {
+        const built = new Map(Object.entries(this.session.stepActions()).map(([id, name]) => [id.toLowerCase(), name]));
+        const keep = new Set<string>();
+        for (const t of templates) { for (const i of t.inputs) { const a = i.kind === 'step' ? built.get((i.ref ?? '').toLowerCase()) : undefined; if (a) { keep.add(a); } } }
+        const d = this.session.data;
+        const here = this.session.containers().find(c => c.id === d.cursor);
+        for (const a of [here?.owner, here?.actions[here.actions.length - 1], d.steps[d.steps.length - 1]?.name]) { if (a) { keep.add(a); } }
+        return [...keep];
+    }
+
     /** Values the catalog itself gives for the candidate entries (allowed values, defaults, project standards). */
     private catalogValues(lib: SkillsLibrary, ids: string[]): string[] {
         const out: string[] = [];
@@ -2137,6 +2370,7 @@ export class BuilderController implements vscode.Disposable {
         const pending = this.session.data.pending;
         const step = this.session.accept(index, edits);
         const rec = pending?.recommendations[index];
+        this.settlePrepared(rec?.stepRef, { name: step.name, changed: !!step.edited || index > 0 || !pending?.prepared });
         this.grade(rec, step.edited ? 'edited' : index > 0 ? 'alternative' : 'accepted');
         if (rec && this.learning.recording) {
             const def = this.session.data.workflow.definition;
@@ -2156,6 +2390,7 @@ export class BuilderController implements vscode.Disposable {
         const pending = this.session.data.pending;
         this.grade(pending?.recommendations[0], 'skipped');
         if (pending?.recommendations[0] && this.learning.recording) { this.learning.recorder.decision('skipped', pending.recommendations[0], { note: reason }); }
+        this.settlePrepared(pending?.recommendations[0]?.stepRef, { changed: true });
         this.session.skip(reason);
         if (pending?.source === 'copilot-agent') { this.resolveAgent(pending.requestId, `The user SKIPPED this step${reason ? `: ${reason}` : ''}. Do not propose it again.`); }
         this.changed();
@@ -2500,6 +2735,7 @@ export class BuilderController implements vscode.Disposable {
     public editNode(name: string, definitionText: string, newName?: string, note?: string): string {
         this.requireEditable();
         const c = this.session.editNode(name, definitionText, newName);
+        this.renamePlanned(name, c.name);
         this.recordChanges({ changed: [c], removed: [], added: [] }, note);
         this.changed();
         return c.name;
@@ -2769,7 +3005,7 @@ export class BuilderController implements vscode.Disposable {
         const str = (k: string) => (typeof p[k] === 'string' ? (p[k] as string) : '');
         const provider = (): ProviderId => {
             const v = str('provider');
-            return v === 'claude' || v === 'gemini' || v === 'watsonx' || v === 'bob' || v === 'copilot' ? v : this.ai.provider;
+            return PROVIDER_IDS.find(x => x === v) ?? this.ai.provider;
         };
         // teamId keeps '' (it clears the stored Bob team id); the other fields treat '' as "not given".
         const keyInput = () => ({ apiKey: str('apiKey') || undefined, projectId: str('projectId') || undefined, region: str('region') || undefined, teamId: typeof p.teamId === 'string' ? p.teamId : undefined });
@@ -2805,6 +3041,7 @@ export class BuilderController implements vscode.Disposable {
                 await this.reanalyzeChanges(m === 'delta' || m === 'full' || m === 'keep' ? m : undefined);
                 return this.view();
             }
+            case 'approveTemplates': this.approveTemplates(str('workflow')); return this.view();
             case 'clearStale': this.clearStale(str('workflow'), str('step') || undefined); return this.view();
             case 'mergeConfig': await this.mergeConfig(); return this.view();
             case 'acknowledgeCatalogDrift': this.acknowledgeCatalogDrift(); return this.view();
@@ -2829,6 +3066,13 @@ export class BuilderController implements vscode.Disposable {
                         { modal: true, detail: 'Answer them (or attach a sample) and press Analyze again for the best outline. Build anyway and the unanswered parts become <TODO:…> values.' },
                         'Build anyway');
                     if (ok !== 'Build anyway') { return this.view(); }
+                }
+                const toApprove = s.data.analysis?.workflows[typeof p.index === 'number' ? p.index : -1];
+                const why = toApprove ? this.unapproved([toApprove]) : undefined;
+                if (toApprove && why) {
+                    const ok = await vscode.window.showWarningMessage(`Build ${toApprove.name} from step templates that are not approved?`, { modal: true, detail: why }, 'Approve and build');
+                    if (ok !== 'Approve and build') { return this.view(); }
+                    this.approveTemplates(toApprove.name);
                 }
                 // Starting the same workflow again replaces it — ask first (webviews cannot confirm). Another
                 // workflow takes the canvas without asking: this one stays in the workflow switcher.
@@ -2863,7 +3107,7 @@ export class BuilderController implements vscode.Disposable {
             case 'accept': this.accept(Number(p.index) || 0, { definitionText: typeof p.definitionText === 'string' ? p.definitionText : undefined, name: str('name') || undefined, container: str('container') || undefined }); return this.view();
             case 'skip': this.skip(str('reason') || undefined); return this.view();
             case 'dismiss': this.dismiss(); return this.view();
-            case 'setCursor': if (!s.setCursor(str('container'))) { throw new Error('That container no longer exists'); } this.changed(); return this.view();
+            case 'setCursor': if (!s.setCursor(str('container'))) { throw new Error('That container no longer exists'); } this.cursorPicked = true; this.changed(); return this.view();
             case 'setInsertAt': {
                 const mode = str('mode');
                 if (mode !== 'first' && mode !== 'after' && mode !== 'parallel') { throw new Error('Unknown insertion point'); }
@@ -2969,6 +3213,7 @@ export class BuilderController implements vscode.Disposable {
                 const r = await this.ai.validate(provider(), keyInput());
                 return r.ok ? { ...r, note: await this.probeConnection(provider()) } : r;
             }
+            case 'aiCheckClaudeCode': await this.ai.checkClaudeCli(); return this.view();
             case 'aiListModels': return { models: await this.ai.listModels(provider(), keyInput()) };
             // ── Settings: learning (shared skills hub) ──
             case 'learningSync': await this.learning.syncNow(p.force === true); return this.view();

@@ -163,6 +163,27 @@ export function deriveUnits(o: OutlineWorkflow, ctx: UnitContext, max = MAX_UNIT
     return units;
 }
 
+/**
+ * The steps that depend on `id`, directly or through another one: by the outline's dependsOn, by a template
+ * input that comes from it, or because their prepared answer (`items`, by step id) names its action.
+ */
+export function dependentSteps(o: OutlineWorkflow, id: string, action?: string, items: Record<string, unknown> = {}): Set<string> {
+    const found = new Set<string>([id.toLowerCase()]);
+    const names = new Map<string, string>(action ? [[id.toLowerCase(), action]] : []);
+    const itemOf = new Map(Object.entries(items).map(([k, v]) => [k.toLowerCase(), v]));
+    for (const [k, v] of itemOf) { const n = (v as { name?: unknown } | undefined)?.name; if (typeof n === 'string' && n && !names.has(k)) { names.set(k, n); } }
+    // Outline order: what a step depends on comes before it, so one pass follows a whole chain.
+    for (const s of o.steps) {
+        const me = s.id.toLowerCase();
+        if (found.has(me)) { continue; }
+        const text = itemOf.has(me) ? JSON.stringify(itemOf.get(me)) : '';
+        const reads = [...found].some(f => { const n = names.get(f); return !!n && text.includes(`'${n}'`); });
+        if (reads || s.dependsOn?.some(d => found.has(d.toLowerCase())) || s.template?.inputs.some(i => i.kind === 'step' && found.has((i.ref ?? '').toLowerCase()))) { found.add(me); }
+    }
+    found.delete(id.toLowerCase());
+    return found;
+}
+
 /** The next unit to build, or undefined when nothing is pending. */
 export function nextUnit(o: OutlineWorkflow | undefined, ctx: UnitContext): BuildUnit | undefined {
     return o ? deriveUnits(o, ctx)[0] : undefined;

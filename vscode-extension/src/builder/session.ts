@@ -1309,6 +1309,15 @@ export class BuilderSession {
         this.data.pending = undefined;
     }
 
+    /** Every outline item is decided but the AI named something no catalog entry fits: kept as a question, asked once per workflow. */
+    public noteOpenEnd(workflow: string, reason: string): void {
+        const qs = this.data.analysis?.openQuestions;
+        if (!qs || qs.some(q => q.kind === 'gap' && q.workflow === workflow && !q.step)) { return; }
+        let k = 1;
+        while (qs.some(q => q.id === `E${k}`)) { k++; }
+        qs.push({ id: `E${k}`, severity: 'MAJOR', kind: 'gap', workflow, question: `Every outline step of ${workflow} is decided, but no catalog entry fits what the AI says is left: ${reason.slice(0, 600)} Add it by hand if the design needs it.` });
+    }
+
     public dismiss(): void {
         if (this.data.pending) { this.log('dismissed', 'Recommendation', this.data.pending.recommendations[0]?.name); }
         this.data.pending = undefined;

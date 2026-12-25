@@ -2,7 +2,8 @@
  * Key-based AI backends — Anthropic Claude, Google Gemini and IBM watsonx — ported from the
  * Liquid Template Debugger's aiProvider.ts and kept free of `vscode` so they can be unit tested.
  * GitHub Copilot (no key, VS Code Language Model API) lives in copilot.ts; IBM Bob (key, Bob Shell
- * CLI run as a locked-down text engine) lives in bob.ts.
+ * CLI run as a locked-down text engine) lives in bob.ts; Claude through the Claude Code command line (no
+ * key, its own sign-in) in claudeCli.ts.
  *
  * Every backend: validate(credentials), listModels(credentials), complete(prompt, …, signal).
  * Errors are rewritten into short user-facing messages without account/session ids.
@@ -11,16 +12,17 @@ import Anthropic from '@anthropic-ai/sdk';
 import { type CallUsage, type PromptInput, isPrompt, promptText } from './prompt';
 import { geminiSchema } from './structured';
 
-export type ProviderId = 'copilot' | 'claude' | 'gemini' | 'watsonx' | 'bob';
-export const PROVIDER_IDS: ProviderId[] = ['copilot', 'claude', 'watsonx', 'bob', 'gemini'];
+export type ProviderId = 'copilot' | 'claude' | 'claude-cli' | 'gemini' | 'watsonx' | 'bob';
+export const PROVIDER_IDS: ProviderId[] = ['copilot', 'claude', 'claude-cli', 'watsonx', 'bob', 'gemini'];
 export const PROVIDER_LABELS: Record<ProviderId, string> = {
     copilot: 'GitHub Copilot',
     claude: 'Anthropic Claude',
+    'claude-cli': 'Claude (signed in on this computer)',
     watsonx: 'IBM watsonx',
     bob: 'IBM Bob',
     gemini: 'Google Gemini',
 };
-export const KEYLESS: ReadonlySet<ProviderId> = new Set(['copilot']);
+export const KEYLESS: ReadonlySet<ProviderId> = new Set(['copilot', 'claude-cli']);
 
 export interface Credentials {
     apiKey: string;
@@ -87,6 +89,11 @@ export function attachmentSupport(provider: ProviderId, a: Pick<Attachment, 'mim
             return pdf
                 ? 'IBM Bob runs text-only here — export the PDF to Word (.docx), or switch the AI engine to Claude or Gemini'
                 : 'IBM Bob runs text-only here — switch the AI engine to Claude, Gemini or Copilot to read pictures, or add the diagram as .drawio / .vsdx';
+        case 'claude-cli':
+            // Claude Code runs with every tool off, in an empty folder: it is given text only.
+            return pdf
+                ? 'Claude Code runs text-only here — export the PDF to Word (.docx), or switch the AI engine to Anthropic Claude (API key) or Gemini'
+                : 'Claude Code runs text-only here — switch the AI engine to Anthropic Claude (API key), Gemini or Copilot to read pictures, or add the diagram as .drawio / .vsdx';
         case 'copilot':
             return pdf ? 'GitHub Copilot cannot read PDF — export it to Word (.docx), or switch the AI engine to Claude or Gemini' : undefined;
         case 'claude':
@@ -155,6 +162,9 @@ export const CLAUDE_DEFAULT_MODEL = 'claude-opus-5-5';
 const CLAUDE_FALLBACK_MODELS = new Set(['claude-fable-5-2', 'claude-fable-5-1', 'claude-opus-5-5', 'claude-opus-5', 'claude-sonnet-5-5']);
 /** Streaming keeps a large output budget clear of HTTP timeouts. */
 const CLAUDE_MAX_TOKENS = 64_000;
+
+/** One rejected schema must not switch off the others: the analysis format is much larger than a recommendation's. */
+const schemaKey = (model: string, schema: Record<string, unknown> | undefined): string => `${model}\n${JSON.stringify(schema ?? null)}`;
 
 export class ClaudeBackend implements Backend {
     private clients = new Map<string, Anthropic>();
@@ -231,7 +241,7 @@ export class ClaudeBackend implements Backend {
         return (await this.capabilities(this.client(c.apiKey), model)).maxInput;
     }
 
-    /** Models that rejected a JSON schema (output_config.format): asked without one from then on. */
+    /** Schemas a model rejected (output_config.format): that kind of request is asked without one from then on. */
     private readonly noSchema = new Set<string>();
 
     async complete(prompt: PromptInput, c: Credentials, model: string, opts: CompleteOptions = {}): Promise<string> {
@@ -255,15 +265,15 @@ export class ClaudeBackend implements Backend {
                     messages: [{ role: 'user', content: claudeContent(prompt, opts.cacheTtl ?? 'off', opts.attachments) }],
                 }, { signal: opts.signal }).finalMessage();
             };
-            const schema = opts.schema && !this.noSchema.has(model) ? opts.schema : undefined;
+            const schema = opts.schema && !this.noSchema.has(schemaKey(model, opts.schema)) ? opts.schema : undefined;
             let message: Awaited<ReturnType<typeof send>>;
             try {
                 message = await send(schema);
             } catch (e) {
                 // A schema the API cannot use (too complex, unsupported keyword, model without structured
-                // outputs): ask again with the prompt's JSON contract only, and remember it for this model.
+                // outputs): ask again with the prompt's JSON contract only, and remember it for this model and schema.
                 if (!schema || !(e instanceof Anthropic.BadRequestError) || !/output_config|format|schema|json/i.test(e.message ?? '')) { throw e; }
-                this.noSchema.add(model);
+                this.noSchema.add(schemaKey(model, opts.schema));
                 message = await send(undefined);
             }
             const u = message.usage;
@@ -358,7 +368,7 @@ export class GeminiBackend implements Backend {
         const history: Array<{ role: string; parts: Array<Record<string, unknown>> }> = [{ role: 'user', parts: [...geminiAttachmentParts(opts.attachments ?? []), { text: promptText(prompt) }] }];
         const usage: CallUsage = { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 };
         let full = '';
-        let schema = opts.json && opts.schema && !this.noSchema.has(model) ? geminiSchema(opts.schema) : undefined;
+        let schema = opts.json && opts.schema && !this.noSchema.has(schemaKey(model, opts.schema)) ? geminiSchema(opts.schema) : undefined;
         for (let round = 0; round <= MAX_CONTINUATIONS; round++) {
             const t = timeoutSignal(ROUND_TIMEOUT_MS, opts.signal);
             let r: Response;
@@ -374,8 +384,8 @@ export class GeminiBackend implements Backend {
             }
             let d = await readJson(r);
             if (!r.ok && r.status === 400 && schema && round === 0 && /schema|responseSchema|generation_config|generationConfig/i.test(String(d?.error?.message ?? ''))) {
-                // The model or the API version cannot use this schema: ask again without it, and not again for this model.
-                this.noSchema.add(model);
+                // The model or the API version cannot use this schema: ask again without it, and not again for this model and schema.
+                this.noSchema.add(schemaKey(model, opts.schema));
                 schema = undefined;
                 try {
                     r = await this.fetchImpl(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': c.apiKey }, body: body(false), signal: t.signal });

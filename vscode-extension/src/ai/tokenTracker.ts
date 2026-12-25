@@ -342,7 +342,7 @@ export class TokenTracker {
      */
     forecast(f: ForecastInput): TokenForecastView {
         const pr = this.pricer(f.provider, f.model);
-        const assumesPrefixCache = f.provider === 'claude' && pr.ttl !== 'off';
+        const assumesPrefixCache = (f.provider === 'claude' || f.provider === 'claude-cli') && pr.ttl !== 'off';
         const out: TokenForecastView = {
             provider: f.provider,
             model: f.model,

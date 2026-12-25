@@ -205,6 +205,7 @@ function base(): SessionView {
             providers: [
                 { id: 'copilot', label: 'GitHub Copilot', needsKey: false, configured: true },
                 { id: 'claude', label: 'Anthropic Claude', needsKey: true, configured: true },
+                { id: 'claude-cli', label: 'Claude (signed in on this computer)', needsKey: false, configured: false },
                 { id: 'watsonx', label: 'IBM watsonx', needsKey: true, configured: false },
                 { id: 'bob', label: 'IBM Bob', needsKey: true, configured: false },
                 { id: 'gemini', label: 'Google Gemini', needsKey: true, configured: false },
@@ -212,6 +213,7 @@ function base(): SessionView {
             modelByProvider: { claude: 'claude-opus-5-5' },
             watsonx: { projectId: '', region: 'us-south', regions: ['us-south', 'eu-de', 'eu-gb', 'jp-tok', 'au-syd', 'ca-tor'] },
             bob: { teamId: '' },
+            claudeCli: { state: 'unknown' },
         },
         skillUsage,
         skillGrades: [
@@ -231,7 +233,7 @@ function base(): SessionView {
             ],
         },
         prefs: { theme: (new URLSearchParams(location.search).get('theme') as ThemeId) || 'auto', accent: new URLSearchParams(location.search).get('accent') || 'indigo', language: (new URLSearchParams(location.search).get('lang') as LanguageCode) || 'en' },
-        buildControls: { slimPrompt: true, repairFindings: true, ruleSteps: true, chooseEntryByRule: true, factReferences: false, strictValues: false, autoFix: true, autoReview: false },
+        buildControls: { slimPrompt: true, repairFindings: true, stepTemplates: true, prepareAhead: true, ruleSteps: true, chooseEntryByRule: true, factReferences: false, strictValues: false, autoFix: true, autoReview: false },
         vscodeLanguage: 'en',
         extensionVersion: '0.2.0',
         settings: { profile: 'auto', projectName: 'LogicApp', workflowName: 'wf-SolacetoPartner-Invoice', useSkeleton: true, autoAdvance: true, modelId: 'claude-opus-5-5' },
@@ -249,7 +251,8 @@ function base(): SessionView {
                 steps: [
                     { id: '2', title: 'Parse the invoice message', lldRef: '4 step 2', container: 'Try', candidates: ['action.parseJson'], status: 'done' },
                     { id: '3', title: 'Transform invoice to the partner format (Liquid)', lldRef: '4 step 3', container: 'Try', candidates: ['action.liquid'], status: 'done' },
-                    { id: '3b', title: 'POST the invoice to the partner API (APIM)', lldRef: '4 step 3', container: 'Try', candidates: ['action.http'], status: 'done' },
+                    { id: '3b', title: 'POST the invoice to the partner API (APIM)', lldRef: '4 step 3', container: 'Try', candidates: ['action.http'], status: 'done',
+                        template: { why: 'Delivers the invoice; the message is completed only after this succeeds.', inputs: [{ name: 'partner invoice', kind: 'step', ref: '3' }, { name: 'access token', kind: 'missing', ref: 'Get_Partner_Token' }], outputs: ['status code'], onError: 'Retry 3 times, then dead-letter.', sources: ['4 step 3', '5', '7'] } },
                     { id: '4', title: 'Complete the message', lldRef: '4 step 4', container: 'Try', candidates: ['op.serviceBus.completeQueueMessageV2'], status: 'pending' },
                     { id: 'E1', title: 'Dead-letter the message', lldRef: '7 error matrix', container: 'Catch', candidates: ['op.serviceBus.deadLetterQueueMessageV2'], status: 'pending' },
                     { id: 'E2', title: 'Terminate the run as Failed', lldRef: '7', container: 'Catch', candidates: ['action.terminate'], status: 'pending' },
@@ -498,6 +501,7 @@ export function createMockHost(push: (s: SessionView) => void): (method: string,
         if (method === 'backToOutline') { s = { ...s, phase: 'outline' }; }
         if (method === 'backToBuild') { s = { ...s, phase: 'build' }; }
         if (method === 'setCursor') { s = { ...s, cursor: String(params.container), insertAt: undefined }; }
+        if (method === 'approveTemplates' && s.analysis) { s = { ...s, analysis: { ...s.analysis, workflows: s.analysis.workflows.map(w => w.name === params.workflow ? { ...w, templatesApproved: true } : w) } }; }
         if (method === 'moveStep') { ((window as unknown as { __moves?: unknown[] }).__moves ??= []).push(params); }
         if (method === 'setInsertAt') {
             const p = params as { container: string; mode: 'first' | 'after' | 'parallel'; anchor?: string };
@@ -550,7 +554,8 @@ export function createMockHost(push: (s: SessionView) => void): (method: string,
         if (method === 'learningDismissFromWorkflow') { s = { ...s, learning: { ...s.learning, fromWorkflow: undefined } }; }
         if (method === 'learningOpenBranch') { return { ok: true }; }
         if (method === 'aiSelect' && params.activate !== false) { s = { ...s, ai: { ...s.ai, provider: params.provider as never } }; }
-        if (method === 'aiListModels') { return { models: s.ai.provider === params.provider ? models : [] }; }
+        if (method === 'aiListModels') { return { models: s.ai.provider === params.provider ? models : params.provider === 'claude-cli' && s.ai.claudeCli.state === 'ready' ? [{ id: 'sonnet', name: 'Claude Sonnet (latest)', family: '', vendor: 'claude-cli', maxInputTokens: 200000 }] : [] }; }
+        if (method === 'aiCheckClaudeCode') { s = { ...s, ai: { ...s.ai, claudeCli: { state: 'ready', account: 'plan', plan: 'pro' }, providers: s.ai.providers.map(p => p.id === 'claude-cli' ? { ...p, configured: true } : p) } }; }
         if (method === 'aiValidate') { return { ok: true }; }
         if (method === 'resetSkillGrades') { s = { ...s, skillGrades: s.skillGrades.map(g => ({ ...g, effectiveness: undefined, evidence: 0, outcomes: {}, score: g.quality })) }; }
         if (method === 'guidelinesSetPriority') { s = { ...s, guidelines: { ...s.guidelines, sources: s.guidelines.sources.map(x => (x.url === params.url ? { ...x, priority: params.priority as typeof x.priority } : x)) } }; }

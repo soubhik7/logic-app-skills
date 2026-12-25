@@ -8,6 +8,8 @@
 const esbuild = require('esbuild');
 
 const watch = process.argv.includes('--watch');
+// Set by scripts/package-personal.js only: a build for one's own machine, never for publishing (src/shared/buildKind.ts).
+const personal = process.env.LAB_PERSONAL_BUILD === '1';
 /** @type {import('esbuild').BuildOptions} */
 const config = {
     entryPoints: ['./src/extension.ts'],
@@ -17,10 +19,13 @@ const config = {
     format: 'cjs',
     target: 'node20',
     external: ['vscode'],
+    define: { __PERSONAL_BUILD__: String(personal) },
     sourcemap: watch,
     minify: !watch,
     logLevel: 'info',
 };
+
+if (personal) { console.log('PERSONAL BUILD: accepts a claude.ai plan sign-in. Do not publish or share it.'); }
 
 if (watch) {
     esbuild.context(config).then(ctx => ctx.watch()).catch(() => process.exit(1));

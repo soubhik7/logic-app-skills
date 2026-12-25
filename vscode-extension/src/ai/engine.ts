@@ -1,7 +1,8 @@
 /**
  * AI engine selection — the Liquid Template Debugger's provider set plus IBM Bob:
  * GitHub Copilot (VS Code Language Model API, no key), Anthropic Claude, IBM watsonx, IBM Bob
- * (Bob Shell CLI, locked down to text only — see bob.ts), Google Gemini.
+ * (Bob Shell CLI, locked down to text only — see bob.ts), Google Gemini, and Claude through the Claude Code
+ * command line with its own sign-in (no key, locked down the same way — see claudeCli.ts).
  * The active provider and the model chosen per provider live in globalState; API keys, the
  * watsonx project id and the Bob team id live in VS Code SecretStorage and keys never reach the webview.
  */
@@ -11,8 +12,10 @@ import {
     ClaudeBackend, GeminiBackend, WatsonxBackend, CLAUDE_DEFAULT_MODEL, KEYLESS, MODEL_PATTERN, PROVIDER_IDS, PROVIDER_LABELS, WATSONX_REGIONS,
     attachmentSupport, type Attachment, type Backend, type Credentials, type Effort, type ModelInfo, type PromptCacheTtl,
 } from './backends';
-import { repairJsonLocally, repairPrompt, outputContract, looksTruncated, normalizeStructured, STRUCTURED_NOTE, type StructuredKind } from './structured';
+import { repairJsonLocally, repairPrompt, outputContract, looksTruncated, normalizeStructured, PLAIN_SCHEMA_NOTE, STRUCTURED_NOTE, type StructuredKind } from './structured';
 import { BobBackend, BOB_DEFAULT_MAX_COST, TEAM_ID_ERROR, TEAM_ID_PATTERN, type BobOptions } from './bob';
+import { ClaudeCliBackend, CLAUDE_CLI_DEFAULT_MODEL, signInProblem, type ClaudeCliOptions } from './claudeCli';
+import { PERSONAL_BUILD } from '../shared/buildKind';
 import { completeStructured, listCopilotModels, chooseModel, promptBudgetChars, completeText, completeWithPictures, copilotPictureSupport, countTokensSafe, unavailableMessage } from './copilot';
 import { extractJsonObject } from './jsonExtract';
 import { type CallUsage, type KnownValue, type PromptInput, appendToPrompt, guardPrompt, promptText } from './prompt';
@@ -21,7 +24,7 @@ import { describeCounts } from '../security/protect';
 import { ResponseCache } from './responseCache';
 
 const STATE_KEY = 'logicAppBuilder.ai.v1';
-const SECRET: Record<Exclude<ProviderId, 'copilot'>, string> = {
+const SECRET: Record<Exclude<ProviderId, 'copilot' | 'claude-cli'>, string> = {
     claude: 'logicAppBuilder.claude-api-key',
     gemini: 'logicAppBuilder.gemini-api-key',
     watsonx: 'logicAppBuilder.watsonx-api-key',
@@ -46,6 +49,19 @@ function bobOptions(): BobOptions {
     const exe = cfg.inspect<string>('bob.path')?.globalValue;
     const cost = cfg.inspect<number>('bob.maxCostPerCall')?.globalValue;
     return { executable: typeof exe === 'string' ? exe : '', maxCost: typeof cost === 'number' ? cost : BOB_DEFAULT_MAX_COST };
+}
+
+/**
+ * Where Claude Code is: the user's own setting only (a repository must not choose the program), else PATH, else the
+ * program inside the installed Claude Code extension.
+ */
+function claudeCliOptions(): ClaudeCliOptions {
+    const exe = vscode.workspace.getConfiguration('logicAppBuilder').inspect<string>('claudeCode.path')?.globalValue;
+    return {
+        executable: typeof exe === 'string' ? exe : '',
+        extensionDir: vscode.extensions?.getExtension?.('anthropic.claude-code')?.extensionPath,
+        planAllowed: PERSONAL_BUILD,
+    };
 }
 
 interface AiState {
@@ -138,6 +154,7 @@ function budgetFromTokens(tokens: number | undefined, reserveOutput = 0): number
 function preferredModel(p: ProviderId, models: ModelInfo[]): string | undefined {
     const ids = models.map(m => m.id);
     switch (p) {
+        case 'claude-cli': return ids.find(x => x === CLAUDE_CLI_DEFAULT_MODEL) ?? ids[0];
         case 'claude': return ids.find(x => x === CLAUDE_DEFAULT_MODEL) ?? ids.find(x => x.startsWith('claude-opus')) ?? ids[0];
         case 'gemini': return ids.find(x => /flash/i.test(x) && !/lite|thinking|exp|preview|image|tts|audio/i.test(x)) ?? ids.find(x => /flash/i.test(x)) ?? ids[0];
         case 'watsonx': return ids.find(x => x.includes('granite') && x.includes('instruct')) ?? ids[0];
@@ -149,9 +166,10 @@ export class AiEngine {
     private readonly backends: Record<Exclude<ProviderId, 'copilot'>, Backend>;
     private readonly claude: ClaudeBackend;
     private readonly watsonxBackend: WatsonxBackend;
+    private readonly claudeCli: ClaudeCliBackend;
     private copilot: vscode.LanguageModelChat[] = [];
     private readonly cache = new Map<ProviderId, ModelInfo[]>();
-    private configured: Record<ProviderId, boolean> = { copilot: false, claude: false, watsonx: false, bob: false, gemini: false };
+    private configured: Record<ProviderId, boolean> = { copilot: false, claude: false, 'claude-cli': false, watsonx: false, bob: false, gemini: false };
     private watsonxProject = '';
     private bobTeam = '';
     private state: AiState;
@@ -159,7 +177,8 @@ export class AiEngine {
     constructor(private readonly context: vscode.ExtensionContext, private readonly onChange: () => void, fetchImpl?: typeof fetch, private readonly log: (line: string) => void = () => undefined) {
         this.claude = new ClaudeBackend(fetchImpl);
         this.watsonxBackend = new WatsonxBackend(fetchImpl);
-        this.backends = { claude: this.claude, gemini: new GeminiBackend(fetchImpl), watsonx: this.watsonxBackend, bob: new BobBackend(bobOptions) };
+        this.claudeCli = new ClaudeCliBackend(claudeCliOptions);
+        this.backends = { claude: this.claude, 'claude-cli': this.claudeCli, gemini: new GeminiBackend(fetchImpl), watsonx: this.watsonxBackend, bob: new BobBackend(bobOptions) };
         const saved = context.globalState.get<AiState>(STATE_KEY);
         this.state = {
             provider: saved?.provider && PROVIDER_IDS.includes(saved.provider) ? saved.provider : 'copilot',
@@ -186,12 +205,20 @@ export class AiEngine {
         ]);
         this.watsonxProject = project ?? '';
         this.bobTeam = team ?? '';
-        this.configured = { copilot: this.copilot.length > 0, claude: !!claude, gemini: !!gemini, watsonx: !!watsonx && !!project, bob: !!bob };
+        // Claude Code is only started for those who use it: here when it is the active engine, else from its settings page.
+        if (this.state.provider === 'claude-cli') { await this.claudeCli.signIn(); }
+        this.configured = { copilot: this.copilot.length > 0, claude: !!claude, 'claude-cli': this.claudeCli.signInView.state === 'ready', gemini: !!gemini, watsonx: !!watsonx && !!project, bob: !!bob };
         this.onChange();
     }
 
+    /** Looks for Claude Code and its sign-in (Settings → AI engine). Makes no request to the AI. */
+    async checkClaudeCli(): Promise<void> {
+        await this.claudeCli.signIn(true);
+        await this.refresh();
+    }
+
     private async credentials(p: ProviderId, override?: KeyInput): Promise<Credentials> {
-        if (p === 'copilot') { return { apiKey: '' }; }
+        if (p === 'copilot' || p === 'claude-cli') { return { apiKey: '' }; }
         const given = override?.apiKey && override.apiKey !== KEY_MASK ? override.apiKey.trim() : '';
         const apiKey = given || (await this.context.secrets.get(SECRET[p])) || '';
         if (p === 'bob') {
@@ -214,6 +241,7 @@ export class AiEngine {
             return chooseModel(this.copilot, undefined, pref)?.id ?? '';
         }
         if (p === 'claude') { return CLAUDE_DEFAULT_MODEL; }
+        if (p === 'claude-cli') { return CLAUDE_CLI_DEFAULT_MODEL; }
         return preferredModel(p, this.cache.get(p) ?? []) ?? '';
     }
 
@@ -229,7 +257,7 @@ export class AiEngine {
         const label = models.find(m => m.id === model)?.name ?? model;
         let reason: string | undefined;
         if (!this.configured[p]) {
-            reason = p === 'copilot' ? unavailableMessage() : p === 'watsonx' ? 'Add the IBM Cloud API key and the watsonx project id in Settings → AI engine.' : `Add your ${PROVIDER_LABELS[p]} API key in Settings → AI engine.`;
+            reason = p === 'copilot' ? unavailableMessage() : p === 'claude-cli' ? signInProblem(this.claudeCli.signInView) : p === 'watsonx' ? 'Add the IBM Cloud API key and the watsonx project id in Settings → AI engine.' : `Add your ${PROVIDER_LABELS[p]} API key in Settings → AI engine.`;
         } else if (!model) {
             reason = 'Choose a model in Settings → AI engine.';
         }
@@ -244,6 +272,7 @@ export class AiEngine {
             modelByProvider: { ...this.state.modelByProvider },
             watsonx: { projectId: this.watsonxProject, region: this.state.watsonxRegion, regions: WATSONX_REGIONS },
             bob: { teamId: this.bobTeam },
+            claudeCli: this.claudeCli.signInView,
         };
     }
 
@@ -259,7 +288,7 @@ export class AiEngine {
     }
 
     async saveKey(p: ProviderId, input: KeyInput): Promise<void> {
-        if (p === 'copilot') { return; }
+        if (p === 'copilot' || p === 'claude-cli') { return; }
         const key = input.apiKey && input.apiKey !== KEY_MASK ? input.apiKey.trim() : '';
         if (!key && !(await this.context.secrets.get(SECRET[p]))) { throw new Error('API key is required'); }
         const team = (input.teamId ?? '').trim();
@@ -277,7 +306,7 @@ export class AiEngine {
     }
 
     async forgetKey(p: ProviderId): Promise<void> {
-        if (p === 'copilot') { return; }
+        if (p === 'copilot' || p === 'claude-cli') { return; }
         await this.context.secrets.delete(SECRET[p]);
         if (p === 'watsonx') { await this.context.secrets.delete(WATSONX_PROJECT); }
         if (p === 'bob') { await this.context.secrets.delete(BOB_TEAM); }
@@ -290,7 +319,10 @@ export class AiEngine {
             await this.refresh();
             return this.copilot.length ? { ok: true } : { ok: false, error: unavailableMessage() };
         }
-        return this.backends[p].validate(await this.credentials(p, input));
+        const r = await this.backends[p].validate(await this.credentials(p, input));
+        // The test looked at the sign-in anew: what Settings shows follows it.
+        if (p === 'claude-cli') { await this.refresh(); }
+        return r;
     }
 
     async listModels(p: ProviderId, input?: KeyInput): Promise<ModelView[]> {
@@ -300,7 +332,7 @@ export class AiEngine {
             list = this.cache.get('copilot') ?? [];
         } else {
             const c = await this.credentials(p, input);
-            list = c.apiKey ? await this.backends[p].listModels(c) : [];
+            list = c.apiKey || KEYLESS.has(p) ? await this.backends[p].listModels(c) : [];
             this.cache.set(p, list);
             // Keep the saved choice when it still exists; otherwise preselect the preferred model.
             const saved = this.state.modelByProvider[p];
@@ -398,7 +430,7 @@ export class AiEngine {
             };
         }
         const creds = await this.credentials(p);
-        if (!creds.apiKey) { throw new Error(`${PROVIDER_LABELS[p]} is not set up — add the API key in Settings → AI engine.`); }
+        if (!creds.apiKey && !KEYLESS.has(p)) { throw new Error(`${PROVIDER_LABELS[p]} is not set up — add the API key in Settings → AI engine.`); }
         if (p === 'watsonx' && !creds.projectId) { throw new Error('IBM watsonx needs a project id — add it in Settings → AI engine.'); }
         let modelId = modelOverride ?? this.selectedModel(p);
         if (!modelId) {
@@ -411,7 +443,8 @@ export class AiEngine {
         if (p === 'claude' && !maxInput) { maxInput = await this.claude.maxInputTokens(creds, modelId).catch(() => undefined); }
         if (p === 'watsonx' && !maxInput) { maxInput = this.watsonxBackend.maxInputTokens(modelId); }
         const backend = this.backends[p];
-        const cacheTtl: PromptCacheTtl = p === 'claude' ? promptCacheTtl() : 'off';
+        // Claude Code caches the fixed part itself; there is no setting for it on its command line.
+        const cacheTtl: PromptCacheTtl = p === 'claude' ? promptCacheTtl() : p === 'claude-cli' ? '1h' : 'off';
         return {
             provider: p,
             modelId,
@@ -548,7 +581,7 @@ export async function completeJsonCached(client: LlmClient, prompt: PromptInput,
     const useSchema = !!(opts.schema && client.schemas && structuredOutputEnabled());
     const call: CallOptions = { effort: opts.effort, schema: useSchema ? opts.schema : undefined };
     // How to fill the JSON-text fields of the schema; after the cached prefix, so the prefix is unchanged.
-    const sent = useSchema ? appendToPrompt(prompt, `\n\n${STRUCTURED_NOTE}`) : prompt;
+    const sent = useSchema ? appendToPrompt(prompt, `\n\n${opts.structuredKind ? STRUCTURED_NOTE : PLAIN_SCHEMA_NOTE}`) : prompt;
     let usage: CallUsage | undefined;
     const onUsage = (u: CallUsage) => {
         usage = {
