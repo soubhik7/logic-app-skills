@@ -20,7 +20,7 @@ import { PlaceholderVault, ANY_PLACEHOLDER } from '../security/vault';
 import { type RawRecommendation, placementHint, nextPendingStep, pickGuidelines, GUIDELINE_BUDGET } from '../ai/prompts';
 import { splitSections, type ContextDoc, type DocSection } from '../ai/lldContext';
 import { routeSkills, type RoutedSkill } from '../ai/skillRouter';
-import { factFindings, factsForStep } from './factCheck';
+import { factFindings, factsForStep, trackedFinding } from './factCheck';
 import { settlementSteps } from './settlement';
 import { blockedSteps, nextUnit, placeOf, type BuildUnit, type PlaceContext, type StepPlace } from './units';
 import { assemblyPlan, assemble, rebuildFromDefinition, applyInvariants, checkAgainstEntry, unsupportedLiterals, leafPaths, getAt, outOfOrderReferences, type AssemblyPlan, type AssembleResult } from './assemble';
@@ -984,6 +984,8 @@ export class BuilderSession {
             for (const f of factFindings(definition, factsForStep(factIndex(this.data.analysis?.facts, this.data.settings.workflowName).values(), r.kind, r.stepRef), this.data.analysis?.appSettings)) {
                 if (!warnings.includes(f.message)) { warnings.push(f.message); }
             }
+            const tracked = trackedFinding(definition, factIndex(this.data.analysis?.facts, this.data.settings.workflowName).values(), r.kind, r.stepRef);
+            if (tracked) { warnings.push(tracked); }
             const text = JSON.stringify(definition);
             if (text.includes('[PII:')) { warnings.push('Contains a redacted [PII:…] placeholder — replace it with an app setting (LBO-12)'); }
             if (/\[(?:SECRET|CONFIDENTIAL|HIDDEN):/.test(text) && ANY_PLACEHOLDER.test(text)) { warnings.push('Contains a protected [SECRET / CONFIDENTIAL / HIDDEN:…] placeholder — the real value never left this machine; use an app setting (secrets as Key Vault references) instead'); }

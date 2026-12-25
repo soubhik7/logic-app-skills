@@ -18,6 +18,7 @@ import { carryOverProgress } from '../src/builder/changeTracking';
 import { factFindings, factIssues } from '../src/builder/factCheck';
 import { assemble, assemblyPlan, checkAgainstEntry, rebuildFromDefinition } from '../src/builder/assemble';
 import { settingsFilesText } from '../src/builder/conventions';
+import { catchViewText, undocumentedResults, unseenFailures } from '../src/builder/catchView';
 import { duplicateQuestions } from '../src/builder/coverage';
 import { settlementGaps, settlementSteps } from '../src/builder/settlement';
 import { placeOf } from '../src/builder/units';
@@ -233,13 +234,15 @@ test('the quality judge gets what the design decided; the requirements stay with
     const base = { lib: lib(), workflowName: 'wf-Invoice', workflowJson: '{}', lldText: LLD, lldSections: SECTIONS, issues: [], language: 'English', budgetChars: 120_000, appSettings: ['Invoice-SourceQueue'], connections: ['connection.serviceBus'] };
     const llm = buildJudgePrompt('llm', base);
     for (const part of ['DESIGN CONTEXT', 'Trigger concurrency: 10 runs.', 'App settings: Invoice-SourceQueue', 'You still judge the build']) { assert.ok(llm.includes(part), part); }
+    assert.match(llm, /NAMING STANDARD[\s\S]*Action naming: Verb_Noun_With_Underscores/, 'the rubric asks about it');
+    assert.ok(!buildJudgePrompt('product', base).includes('NAMING STANDARD'));
     assert.ok(llm.length < buildJudgePrompt('product', base).length, 'only the sections about quality of a long LLD');
     assert.ok(!buildJudgePrompt('product', base).includes('DESIGN CONTEXT'));
 });
 
 test('the analysis is asked for the steps of an early end, the variables and the limits', () => {
     const p = buildAnalyzePrompt({ lib: lib(), docs: [{ name: 'lld.md', role: 'lld', text: LLD }], budgetChars: 200_000, templates: true });
-    for (const part of ['#else', 'action.initializeVariable', 'trigger concurrency', 'an error matrix']) { assert.ok(p.includes(part), part); }
+    for (const part of ['#else', 'action.initializeVariable', 'trigger concurrency', 'an error matrix', 'never how to build it']) { assert.ok(p.includes(part), part); }
 });
 
 test('tracked properties: every trigger and action can hold them, and what the LLD asks for is checked', () => {
@@ -317,4 +320,41 @@ test('components: a queue or a vault is no unknown component, an API is', () => 
     assert.deepEqual(a.components!.map(c => c.known), [true, true, false]);
     assert.deepEqual(a.openQuestions.map(q => q.component), ['Partner Billing API']);
     assert.equal(read(component('Key Vault kv-integration', 'Which secret holds the key?')).openQuestions[0].question, 'Which secret holds the key?', 'a question of the analysis stays');
+});
+
+test('catch: a failure inside a condition is not in the result of the scope around it', () => {
+    const post = { type: 'Http', inputs: { method: 'POST', uri: "@appsetting('U')" }, runAfter: {} };
+    const filter = (from: string) => ({ type: 'Query', inputs: { from: `@result('${from}')`, where: '@true' }, runAfter: {} });
+    const reason = { type: 'Compose', inputs: "@coalesce(body('Filter')?[0]?['error']?['message'], 'x')", ...after('Filter') };
+    const bad = flow({ Parse: { type: 'ParseJson', runAfter: {} }, Check: { type: 'If', actions: { Post: post }, else: { actions: { Dead: sb('deadLetterQueueMessageV2') } }, ...after('Parse') } }, { Filter: filter('Try'), Reason: reason });
+    assert.deepEqual(unseenFailures(bad).map(h => [h.handler, h.scope, h.container, h.by, h.actions]), [['Catch', 'Try', 'Check', 'actions', ['Post']]]);
+    const rule = (d: WorkflowDoc, settlement?: 'off') => validateWorkflow(d, lib().registry, { settlement }).filter(i => i.rule === 'ERR-03').map(i => `${i.severity} ${i.target}`);
+    assert.deepEqual([rule(bad), rule(bad, 'off')], [['warning Catch'], []], 'not while steps are still open');
+    const seen = flow((bad.definition.actions as any).Try.actions, { Filter: filter('Try'), Reason: { ...reason, inputs: "@actions('Post')?['error']?['message']" } });
+    assert.deepEqual(rule(seen), []);
+    const odd = flow((bad.definition.actions as any).Try.actions, { Filter: filter('Check'), Reason: reason });
+    assert.deepEqual([undocumentedResults(odd), rule(odd)], [['Check'], ['warning Check']]);
+    assert.deepEqual(rule(flow({ Post: post }, { Filter: filter('Try') })), [], 'a direct action is listed');
+
+    const text = catchViewText(bad, ['Catch']);
+    assert.match(text, /result\('Try'\) lists only: Parse, Check\./);
+    assert.match(text, /read actions\('Post'\)/);
+    assert.deepEqual([catchViewText(bad, ['Try', 'Check#else']), catchViewText(flow({ Post: post }), ['Catch'])], ['', ''], 'only for a step in the Catch, and only when something is hidden');
+    const loop = flow({ Each: { type: 'Foreach', foreach: '@body(1)', actions: { Post: post }, runAfter: {} } }, { Filter: filter('Try') });
+    assert.match(catchViewText(loop, ['Catch']), /read result\('Each'\) for Post/, 'an action of a loop is read through the loop');
+});
+
+test('tracked property: listed on the step it is for, and corrected when the answer leaves it out', () => {
+    const a = analysis();
+    a.facts = [{ id: 'F1', key: 'invoice.trackedProperty', value: 'invoiceNumber', scope: 'global', step: 'TRIGGER', verified: true, quote: 'Tracked property on the trigger: invoiceNumber.' }];
+    const s = new BuilderSession(newSessionData('LogicApp'));
+    s.addDocument('lld.md', LLD, undefined, []);
+    s.setAnalysis(a);
+    s.startBuilding(lib(), 0);
+    const t = prompt({ facts: a.facts }).text;
+    assert.match(t, /"path":"trackedProperties","requiredByLld":\["invoiceNumber"\]/);
+    assert.ok(!prompt({ facts: a.facts }, 'done').text.includes('requiredByLld'), 'not on another step');
+    const node = (over: object) => s.normalizeRecommendations(lib(), [{ kind: 'trigger', mode: 'add', name: 'Receive', container: '', catalogId: 'trigger.serviceBus.queue.peekLock', stepRef: 'TRIGGER', title: 'T', rationale: 'r', definition: { ...trigger.Receive, inputs: { ...trigger.Receive.inputs, parameters: { queueName: "@appsetting('Invoice-SourceQueue')" } }, ...over }, appSettings: [], connections: [], todos: [], assumptions: [], skillRules: [], confidence: 'high' }], 'r')[0].warnings.filter(w => /\(TRACKED\)/.test(w));
+    assert.equal(node({}).length, 1);
+    assert.deepEqual(node({ trackedProperties: { invoiceNumber: "@triggerBody()?['messageId']" } }), []);
 });

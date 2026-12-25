@@ -1617,10 +1617,10 @@ export class BuilderController implements vscode.Disposable {
     private static readonly PLAN_MISFIT = /does not exist|is not in |refers to an action that is not|no Initialize variable declares|No valid sibling|Replaces the current trigger|not in the skills catalog|replaced by a TODO|written as a TODO|\((?:REF-ORDER|FACT-CONFLICT|DUPLICATE)\)/;
     /**
      * Check findings the tool corrects before a step is used (build.autoFix): a read out of order, a value that
-     * contradicts an LLD fact, a duplicate action. An unknown action or variable has its own repair call
+     * contradicts an LLD fact, a duplicate action, a tracked property the LLD asks for. An unknown action or variable has its own repair call
      * (repairFindings), and a cycle cannot be built: runAfter is wired by the tool from the placement.
      */
-    private static readonly AUTO_FIX = /\((?:REF-ORDER|FACT-CONFLICT|DUPLICATE)\)/;
+    private static readonly AUTO_FIX = /\((?:REF-ORDER|FACT-CONFLICT|DUPLICATE|TRACKED)\)/;
 
     /** Why a recommendation should be looked at by a person before it is accepted (build.autoReview), or undefined. */
     private static reviewReason(r: Recommendation): string | undefined {

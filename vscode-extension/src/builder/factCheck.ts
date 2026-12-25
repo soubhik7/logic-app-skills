@@ -38,13 +38,26 @@ function holds(leaves: ReturnType<typeof leafPaths>, value: string): boolean {
     return leaves.some(l => word.test(typeof l.value === 'string' ? l.value : JSON.stringify(l.value) ?? ''));
 }
 
+/** The facts that name a tracked property ("Tracked property on the trigger: invoiceNumber"). */
+export function trackedFacts(facts: Iterable<LldFact>): LldFact[] {
+    return [...facts].filter(f => f.verified && /tracked\W?propert/i.test(`${f.key} ${f.quote ?? ''}`) && /tracked|tracking/i.test(f.key) && /^[\w.-]{2,60}$/.test(f.value.trim()));
+}
+
+/** What is missing on a step the LLD wants a tracked property on; a small correction request can add it. */
+export function trackedFinding(definition: JsonObject, facts: Iterable<LldFact>, kind: 'trigger' | 'action', stepRef: string | undefined): string | undefined {
+    const want = kind === 'trigger' ? 'trigger' : stepRef?.toLowerCase();
+    const has = isObject(definition.trackedProperties) ? JSON.stringify(definition.trackedProperties).toLowerCase() : '';
+    const names = trackedFacts(facts).filter(f => !!want && f.step?.toLowerCase() === want && !has.includes(norm(f.value))).map(f => f.value.trim());
+    if (!names.length) { return undefined; }
+    return `The LLD asks for the tracked propert${names.length > 1 ? 'ies' : 'y'} ${names.map(n => `"${n}"`).join(', ')} on this step, and the definition has none: add "trackedProperties": {"${names[0]}": "@…"} beside "type", read from this step's own data (TRACKED)`;
+}
+
 /**
  * Tracked properties the LLD names and the workflow does not have. Such a fact fills no catalog parameter, so the
  * comparison by parameter never sees it. Reported once the step it is for is built.
  */
 function untracked(doc: WorkflowDoc, facts: LldFact[], built: ReadonlySet<string>): Issue[] {
-    const wanted = facts.filter(f => f.verified && /tracked\W?propert/i.test(`${f.key} ${f.quote ?? ''}`) && /tracked|tracking/i.test(f.key) && /^[\w.-]{2,60}$/.test(f.value.trim())
-        && (f.step ? built.has(f.step.toLowerCase()) : built.has('trigger')));
+    const wanted = trackedFacts(facts).filter(f => (f.step ? built.has(f.step.toLowerCase()) : built.has('trigger')));
     if (!wanted.length) { return []; }
     const all: unknown[] = Object.values(triggersOf(doc.definition)).map(t => (isObject(t) ? t.trackedProperties : undefined));
     walkActions(doc.definition, (_name, a) => { all.push(a.trackedProperties); });

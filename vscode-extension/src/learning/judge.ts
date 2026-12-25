@@ -87,6 +87,12 @@ export function judgeLldText(inp: Pick<JudgeInput, 'lldText' | 'lldSections' | '
     return `${inp.lldText.slice(0, room)}\n[... truncated: ${inp.lldText.length - room} more characters not shown ...]`;
 }
 
+/** The naming standard in short: the rubric asks whether names follow it, so the judge has to see it. */
+function namingText(lib: SkillsLibrary): string {
+    return ['workflowFolder', 'actions', 'scopes', 'variables', 'appSettings', 'maps'].map(n => lib.getEntry(`standard.naming.${n}`, 'naming standard → judge prompt'))
+        .filter(e => !!e?.summary).map(e => `- ${e!.title}: ${e!.summary}`).join('\n');
+}
+
 /** Characters of answered questions a judge reads. */
 const JUDGE_ANSWERS_CHARS = 6_000;
 
@@ -114,7 +120,8 @@ export function buildJudgePrompt(kind: JudgeKind, inp: JudgeInput): string {
         ...o.steps.map(s => `- ${s.id}: ${s.title}${s.lldRef ? ` (${s.lldRef})` : ''}${s.status === 'skipped' ? ' [skipped by the user]' : ''}`),
     ].join('\n') : '(no outline — derive the requirements from the LLD sections)';
     const answers = answersText(inp.answers);
-    const fixed = 8000 + answers.length + rules.length + schema.length + nfr.length + rubric.length + inp.workflowJson.length + (inp.preChecked?.length ?? 0);
+    const naming = kind === 'llm' ? namingText(lib) : '';
+    const fixed = 8000 + answers.length + naming.length + rules.length + schema.length + nfr.length + rubric.length + inp.workflowJson.length + (inp.preChecked?.length ?? 0);
     const lld = kind === 'product' ? judgeLldText(inp, Math.max(4000, Math.min(inp.maxLldChars ?? JUDGE_LLD_CHARS, inp.budgetChars - fixed))) : '';
     const design = kind === 'llm' ? judgeDesignText(inp, inp.budgetChars - fixed) : '';
     const role = kind === 'product'
@@ -126,7 +133,7 @@ You did not build this workflow and you never fix or edit it (JDG-03). Your verd
 RULES (skill quality-judging):
 ${rules}
 
-${rubric ? `RUBRIC:\n${rubric}\n` : ''}NFR CATALOGUE:
+${rubric ? `RUBRIC:\n${rubric}\n` : ''}${naming ? `NAMING STANDARD (skill standards-project; names the LLD gives are used as they are):\n${naming}\n\n` : ''}NFR CATALOGUE:
 ${nfr}
 
 VERDICT SCHEMA (answer must validate):

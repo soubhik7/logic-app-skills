@@ -7,6 +7,7 @@
 import type { VerifiedRegistry } from '../skills/skillsLibrary';
 import { gapText, settlementGaps } from './settlement';
 import { openFactRefs } from './valueControl';
+import { undocumentedResults, unseenFailures, unseenText } from './catchView';
 import {
     type JsonObject, type WorkflowDoc, isObject, walkActions, triggersOf, collectStrings, findTodos, RUN_AFTER_STATUSES,
     ancestorsOf, successEnds, writtenVariables,
@@ -333,7 +334,10 @@ export function validateWorkflow(doc: WorkflowDoc, reg: VerifiedRegistry | undef
 
     if (opts.settlement !== 'off') {
         for (const g of settlementGaps(doc)) { (opts.settlement === 'error' ? err : warn)(gapText(g), g.owner === '$root' ? undefined : g.owner, 'ERR-04'); }
+        for (const h of unseenFailures(doc)) { warn(unseenText(h), h.handler, 'ERR-03'); }
     }
+
+    for (const n of undocumentedResults(doc)) { warn(`result('${n}') reads a condition or switch: Microsoft documents result() for Scope, For each and Until only — read its actions with actions('<name>')`, n, 'ERR-03'); }
 
     const todos = findTodos(def);
     if (todos.length) { info(`${todos.length} <TODO:…> placeholder(s) to resolve before deployment`, undefined, 'GEN-05'); }

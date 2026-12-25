@@ -14,6 +14,9 @@ import { type DocSection, citedSections, uncitedSections, sectionMap, sectionOve
 import { GOVERNANCE_SKILLS, stepExtraSkills } from './skillRouter';
 import { factsText, parseFacts } from './facts';
 import { assemblyPlan, slotEntryForPrompt } from '../builder/assemble';
+import { catchViewText } from '../builder/catchView';
+import { trackedFacts } from '../builder/factCheck';
+import { type WorkflowDoc, isObject } from '../builder/workflowModel';
 import { STEP_TEMPLATE, type StepTemplate, inputText } from '../shared/stepTemplate';
 import { extractWords } from '../shared/words';
 
@@ -254,6 +257,7 @@ ${section('DIAGRAMS', DIAGRAM_RULES)}
 - Logger calls (pattern.logging.commonLogger) are side branches, never links of the business chain (LOG-14). The start / received logger and the first business step after it get the SAME dependsOn (the step before the logger); the business step after that depends on the business step, never on a logger. The delivered / complete logger depends on the last business step and runs in parallel with the Response / settlement; nothing business-related lists a logger in dependsOn.
 ${COMPONENT_RULES}
 - openQuestions = every other fact the build needs that the documents do not give (BLOCKER = cannot build without it; MAJOR = can build with a <TODO>; MINOR = cosmetic), each with a proposedDefault: the value a skill gives, otherwise your best recommendation from the documents and the profile (a concrete value, never "<TODO…>" or "to confirm"). Ask about anything you are unsure of now, before the build — including whether the number of workflows is right when the documents leave it open.
+- Ask what the design has to decide, never how to build it: that is your work and the skills'. No question about how the Catch knows which action failed (actions('<name>')?['status'] and ?['error']), how a tracked property is set (a setting of every trigger and action), or whether settings go into every environment file (the tool writes them). Do not ask to confirm what the documents state or record as a decision.
 - ANSWERS ALREADY GIVEN (when present) are the engineer's answers from an earlier pass: use them, and do not ask those questions again. A sample attached for a component tells you how it is called — the component then counts as answered.
 ${FACT_RULES}
 ${p.templates ? `${TEMPLATE_RULES}\n` : ''}`;
@@ -675,6 +679,16 @@ function triggerOutputsText(c: RecommendContext): string {
         .filter(o => typeof o.expression === 'string').map(o => `- ${o.expression}${typeof o.description === 'string' ? ` — ${o.description}` : ''}`).join('\n');
 }
 
+/** For a step that handles failures: what result('Try') does not list (catchView.ts). */
+function catchText(c: RecommendContext, plan: OutlineStep[] | undefined): string {
+    let doc: unknown;
+    try { doc = JSON.parse(c.workflowJson); } catch { return ''; }
+    if (!isObject(doc) || !isObject(doc.definition)) { return ''; }
+    const next = nextPendingStep(c.outline);
+    const own = next?.kind === 'step' ? c.outline?.steps.find(s => s.id === next.id)?.container : undefined;
+    return catchViewText(doc as unknown as WorkflowDoc, plan ? plan.map(s => s.container ?? '') : [c.cursor, own ?? '']);
+}
+
 /** Characters of the LLD sections no step cites (limits, variables, logging, naming) a step with a template gets. */
 const UNCITED_CHARS = 2_500;
 
@@ -846,9 +860,18 @@ export function isPlainUnit(lib: SkillsLibrary, steps: OutlineStep[]): boolean {
 
 /** The catalog entries of a step: assemblable ones as parameter lists (slot mode), the rest as their codeView. */
 function stepEntries(c: RecommendContext): Array<Record<string, unknown>> {
+    const next = nextPendingStep(c.outline);
+    const items = c.planSteps?.length ? c.planSteps.map(s => ({ id: s.id, candidates: s.candidates }))
+        : next ? [{ id: next.kind === 'trigger' ? 'TRIGGER' : next.id, candidates: c.candidateIds }] : [];
+    const tracked = trackedFacts(c.facts ?? []);
+    const wanted = items.map(i => ({ ids: i.candidates, names: tracked.filter(f => f.step?.toLowerCase() === String(i.id).toLowerCase()).map(f => f.value.trim()) }));
     return c.candidateIds.map(id => {
         const plan = c.slotMode ? assemblyPlan(c.lib, id) : undefined;
-        return plan && typeof plan === 'object' ? slotEntryForPrompt(c.lib, plan) : c.lib.entryForPrompt(id, 1);
+        if (!plan || typeof plan !== 'object') { return c.lib.entryForPrompt(id, 1); }
+        const entry = slotEntryForPrompt(c.lib, plan);
+        // Listed like any other setting: a rule in the text alone was sometimes answered in the assumptions only.
+        const names = wanted.filter(w => w.ids.includes(id)).flatMap(w => w.names);
+        return names.length ? { ...entry, settings: [...(Array.isArray(entry.settings) ? entry.settings : []), { path: 'trackedProperties', requiredByLld: names, value: Object.fromEntries(names.map(n => [n, '@<expression on this step\'s own data>'])) }] } : entry;
     }).filter((e): e is Record<string, unknown> => !!e);
 }
 
@@ -1055,6 +1078,7 @@ ${section('ANSWERS THE ENGINEER GAVE', answered)}
 ${section('OPEN QUESTIONS (unanswered — use <TODO:...> for what they block)', unanswered)}
 ${section('ENGINEER DECISIONS SO FAR (latest)', decisions)}
 ${section('WHAT THE TRIGGER GIVES (from its catalog entry: the expressions to read it with)', triggerOutputsText(c))}
+${section('WHAT THE CATCH SEES (direct actions only)', catchText(c, plan))}
 ${section('CONTAINERS (where a step can go)', containerLines)}
 ${section(`CURRENT ${c.workflowName}/workflow.json${c.workflowNote ? ` — ${c.workflowNote}` : ''}`, c.workflowJson)}
 `;
