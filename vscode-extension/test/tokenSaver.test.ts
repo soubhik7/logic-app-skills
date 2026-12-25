@@ -366,7 +366,8 @@ test('product judge: a long LLD goes as the sections the outline refers to, not 
     const capped = buildJudgePrompt('product', { ...base, lldText: big });
     assert.ok(capped.length < JUDGE_LLD_CHARS + 30_000, `capped at ${capped.length}`);
     assert.equal(judgeLldText({ lldText: 'short LLD' }, 1_000), 'short LLD', 'a short LLD goes whole');
-    assert.doesNotMatch(buildJudgePrompt('llm', base), /<<<LLD/, 'the engineering judge reads no LLD');
+    const quality = buildJudgePrompt('llm', { ...base, lldSections: splitSections(docs) });
+    assert.ok(quality.length < picked.length + 4_000 && quality.length < whole.length - 10_000, `the engineering judge reads a few sections only (${quality.length} vs ${picked.length} and ${whole.length})`);
 });
 
 test('trigger step: the outline\'s trigger shapes and close alternatives, not every trigger', () => {

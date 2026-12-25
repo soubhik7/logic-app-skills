@@ -21,6 +21,7 @@ import { type RawRecommendation, placementHint, nextPendingStep, pickGuidelines,
 import { splitSections, type ContextDoc, type DocSection } from '../ai/lldContext';
 import { routeSkills, type RoutedSkill } from '../ai/skillRouter';
 import { factFindings, factsForStep } from './factCheck';
+import { settlementSteps } from './settlement';
 import { blockedSteps, nextUnit, placeOf, type BuildUnit, type PlaceContext, type StepPlace } from './units';
 import { assemblyPlan, assemble, rebuildFromDefinition, applyInvariants, checkAgainstEntry, unsupportedLiterals, leafPaths, getAt, outOfOrderReferences, type AssemblyPlan, type AssembleResult } from './assemble';
 import {
@@ -525,7 +526,9 @@ export class BuilderSession {
         if (outline) {
             d.settings.workflowName = this.startTargetName(d.activeWorkflowIndex);
             outline.trigger.status = 'pending';
-            for (const s of outline.steps) { s.status = 'pending'; }
+            // The build starts from nothing: a step an earlier outline had, kept only for the action it built, is not built again.
+            outline.steps = outline.steps.filter(s => !s.kept);
+            for (const s of outline.steps) { s.status = 'pending'; delete s.stale; }
         }
         if (!d.settings.workflowName) { d.settings.workflowName = 'wf-new-workflow'; }
         const profile = this.effectiveProfile();
@@ -888,6 +891,9 @@ export class BuilderSession {
                 r = { ...r0, ...(r0.slots ? { slots: resolveFactRefs(r0.slots, facts, use, extra.strict) } : {}), ...(r0.definition ? { definition: resolveFactRefs(r0.definition, facts, use, extra.strict) } : {}) };
                 if (use.used.length) { assumptions.push(`Values from the LLD fact sheet: ${use.used.join(', ')}`); }
                 if (use.unknown.length) { warnings.push(`Fact reference ${use.unknown.join(', ')} is not in the fact sheet — written as a TODO`); }
+                const said = <T extends string | undefined>(t: T): T => (t ? resolveFactRefs(t, facts, newFactUse()) : t) as T;
+                r = { ...r, name: said(r.name), title: said(r.title), rationale: said(r.rationale), todos: r.todos.map(said) };
+                assumptions.forEach((x, k) => { assumptions[k] = said(x); });
                 if (use.unverified.length) { warnings.push(`Fact ${use.unverified.join(', ')} is UNVERIFIED (its quote was not found in the LLD)${extra.strict ? ' — written as a TODO' : ' — confirm the value'}`); }
             }
             // A step id the outline does not have (the model invented "S3") is ignored, not shown as an outline step.
@@ -991,6 +997,12 @@ export class BuilderSession {
             let runAfter: Record<string, string[]> | undefined;
             let placement: Recommendation['placement'];
             let previewWiring: Record<string, Record<string, string[]>> | undefined;
+
+            // The skeleton already has the action that declares the variables, still empty: it is filled, not joined by a second one.
+            if (kind === 'action' && mode === 'add' && String(definition.type ?? '').toLowerCase() === 'initializevariable') {
+                const empty = Object.entries(isObject(def.actions) ? def.actions : {}).find(([, a]) => isObject(a) && String(a.type ?? '').toLowerCase() === 'initializevariable' && isObject(a.inputs) && Array.isArray(a.inputs.variables) && !a.inputs.variables.length)?.[0];
+                if (empty) { mode = 'update'; r = { ...r, mode, targetAction: empty }; }
+            }
 
             if (kind === 'trigger') {
                 mode = 'add';
@@ -1316,6 +1328,21 @@ export class BuilderSession {
         let k = 1;
         while (qs.some(q => q.id === `E${k}`)) { k++; }
         qs.push({ id: `E${k}`, severity: 'MAJOR', kind: 'gap', workflow, question: `Every outline step of ${workflow} is decided, but no catalog entry fits what the AI says is left: ${reason.slice(0, 600)} Add it by hand if the design needs it.` });
+    }
+
+    /**
+     * Every outline item is decided, but a path of the peek-lock workflow still ends without settling the message:
+     * the steps that settle it are added to the outline (see settlement.ts). Returns what was added.
+     */
+    public addSettlementSteps(lib: SkillsLibrary): OutlineStep[] {
+        const o = this.outline;
+        if (!o || !o.steps.length || nextPendingStep(o)) { return []; }
+        const added = settlementSteps(lib, this.data.workflow, o, this.stepActions());
+        if (added.length) {
+            o.steps.push(...added);
+            this.log('added', added.map(s => s.id).join(', '), 'outline steps: a path did not complete or dead-letter the message (ERR-04)');
+        }
+        return added;
     }
 
     public dismiss(): void {

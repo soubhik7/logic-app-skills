@@ -108,7 +108,7 @@ export function triggersOf(def: JsonObject): JsonObject {
 }
 
 /** The child containers an action owns, as [containerId, actionsObject, label] (creating none). */
-function childContainers(name: string, action: JsonObject): Array<[string, JsonObject, string]> {
+export function childContainers(name: string, action: JsonObject): Array<[string, JsonObject, string]> {
     const out: Array<[string, JsonObject, string]> = [];
     const type = String(action.type ?? '').toLowerCase();
     if (type === 'if') {
@@ -275,6 +275,17 @@ export function listContainers(def: JsonObject): ContainerInfo[] {
     return out;
 }
 
+/** The actions reached when everything before them succeeded (a Catch scope is not one of them), in execution order. */
+export function successChain(siblings: JsonObject): Set<string> {
+    const onChain = new Set<string>();
+    for (const n of orderSiblings(siblings)) {
+        const ra = runAfterOf(siblings[n] as JsonObject);
+        const preds = Object.keys(ra).filter(p => p in siblings);
+        if (preds.length === 0 || preds.some(p => onChain.has(p) && hasSuccess(ra[p]))) { onChain.add(n); }
+    }
+    return onChain;
+}
+
 /**
  * Every end of the success chain: actions reached on success (or starting the container) that no
  * other action follows on success. One end = a sequence; several = parallel branches still open.
@@ -282,12 +293,7 @@ export function listContainers(def: JsonObject): ContainerInfo[] {
  */
 export function successEnds(siblings: JsonObject): string[] {
     const order = orderSiblings(siblings);
-    const onChain = new Set<string>();
-    for (const n of order) {
-        const ra = runAfterOf(siblings[n] as JsonObject);
-        const preds = Object.keys(ra).filter(p => p in siblings);
-        if (preds.length === 0 || preds.some(p => onChain.has(p) && hasSuccess(ra[p]))) { onChain.add(n); }
-    }
+    const onChain = successChain(siblings);
     return order.filter(n => onChain.has(n) && !isLoggerCall(n, siblings[n]) && !order.some(m => m !== n && onChain.has(m) && !isLoggerCall(m, siblings[m]) && hasSuccess(runAfterOf(siblings[m] as JsonObject)[n])));
 }
 

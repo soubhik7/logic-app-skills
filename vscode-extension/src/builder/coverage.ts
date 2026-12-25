@@ -8,10 +8,8 @@
  */
 import type { SkillsLibrary } from '../skills/skillsLibrary';
 import type { Analysis, CoverageView, OpenQuestion } from '../shared/types';
-import { splitSections, sectionNumbers, type ContextDoc } from '../ai/lldContext';
+import { NOT_REQUIREMENT, splitSections, sectionNumbers, type ContextDoc } from '../ai/lldContext';
 
-/** Headings that hold no buildable requirement (front matter, glossary, history, appendices). */
-const NOT_REQUIREMENT = /^(?:\d+(?:\.\d+)*\.?\s*)?(?:introduction|overview|purpose|scope|audience|glossary|abbreviations?|acronyms|definitions|terminology|revision|versions?|version history|document (?:control|history|information|details)|change (?:log|history)|references?|related documents|appendi(?:x|ces)|annex|table of contents|contents|approvals?|sign[- ]?off|reviewers?|distribution|contacts?|stakeholders?|out of scope|open (?:issues|points|questions)|assumptions|risks?|(?:start of document))\b/i;
 const MIN_BODY = 160;
 const MAX_UNCOVERED = 25;
 
@@ -50,6 +48,35 @@ export function coverageText(c: CoverageView | undefined): string {
     if (!c || !c.total) { return ''; }
     const head = `${c.covered} of ${c.total} requirement sections of the LLD are referenced by the outline.`;
     return c.uncovered.length ? `${head} Not referenced: ${c.uncovered.map(u => u.path).join('; ')}.` : `${head} Every requirement section is referenced.`;
+}
+
+const SAYS_DUPLICATES = /duplicat|idempoten|de-?dup|exactly.once|already (?:processed|sent|posted)|sent twice/i;
+const WRITES = /^op\..*\.(?!complete|deadletter|abandon|renew|defer)[a-z]*(?:create|insert|upsert|send|upload|publish|append|put|write|execute)/i;
+const HTTP_WRITES = /\b(?:post|put|patch|send|sends|create|creates|publish|submit|insert)\b/i;
+
+/**
+ * A peek-lock message comes again when the run ends before it is completed, so a step that creates something in the
+ * target can create it twice. When neither the LLD nor an open question says how that is prevented, the engineer is
+ * asked: it is a decision of the design, and the build must not make it silently.
+ */
+export function duplicateQuestions(analysis: Pick<Analysis, 'workflows' | 'openQuestions'>, docs: ContextDoc[]): OpenQuestion[] {
+    if (docs.some(d => d.role === 'lld' && SAYS_DUPLICATES.test(d.text)) || analysis.openQuestions.some(q => SAYS_DUPLICATES.test(q.question))) { return []; }
+    const ids = new Set(analysis.openQuestions.map(q => q.id));
+    const out: OpenQuestion[] = [];
+    let n = 1;
+    for (const w of analysis.workflows) {
+        if (!/peekLock/i.test(w.trigger.candidates[0] ?? '')) { continue; }
+        const step = w.steps.find(s => WRITES.test(s.candidates[0] ?? '') || (s.candidates[0] === 'action.http' && HTTP_WRITES.test(`${s.title} ${s.notes ?? ''}`)));
+        if (!step) { continue; }
+        while (ids.has(`D${n}`)) { n++; }
+        ids.add(`D${n}`);
+        out.push({
+            id: `D${n}`, severity: 'MAJOR', kind: 'fact', workflow: w.name,
+            question: `${w.name}: a message can be delivered more than once (peek-lock), and the LLD does not say what keeps step ${step.id} "${step.title}" from sending the same data twice. What prevents duplicates: duplicate detection on the queue, a target that refuses or ignores a repeated key, an id check before the call, or are duplicates accepted?`,
+            ...(w.trigger.lldRef ? { lldRef: w.trigger.lldRef } : {}),
+        });
+    }
+    return out;
 }
 
 const MAX_GAP_QUESTIONS = 10;

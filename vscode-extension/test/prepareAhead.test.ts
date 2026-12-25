@@ -20,7 +20,7 @@ const LLD = `# LLD — Sample
 ## 5 Security
 The caller sends a partner token.
 ## 6 Volumes
-${'The volume table is long and no step needs it. '.repeat(120)}`;
+${'The volume table is long and no step needs it. '.repeat(200)}`;
 
 const input = (name: string, kind: string, ref = '') => ({ name, kind, ref });
 const template = (inputs: unknown[], over = {}) => ({ why: 'Part of the message.', inputs, outputs: ['text'], onError: '', sources: ['4'], ...over });
@@ -173,7 +173,7 @@ test('step by step: one request prepares the steps, each is decided on its own a
     assert.equal(s.steps.length, 1, 'only the trigger is in the workflow: nothing is accepted for the engineer');
     const p = prompts[prompts.length - 1];
     assert.ok(p.includes('STEP TEMPLATES') && p.includes('Build the envelope, then the summary'));
-    assert.ok(!p.includes('The volume table is long'), 'a section no template cites stays out');
+    assert.ok(!p.includes('The volume table is long'), 'a long section no template cites stays out');
     for (const id of ['S2', 'S3', 'S4']) {
         await api('accept', { index: 0 });
         s = await settled();

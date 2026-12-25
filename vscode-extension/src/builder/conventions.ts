@@ -10,7 +10,7 @@
  */
 import * as fs from 'fs';
 import * as path from 'path';
-import { isObject, walkActions, triggersOf, findAppSettings, type JsonObject } from './workflowModel';
+import { isObject, walkActions, triggersOf, findAppSettings, findConnections, type JsonObject } from './workflowModel';
 
 export interface ProjectConventions {
     connections: Array<{ key: string; serviceProviderId?: string; managed?: boolean }>;
@@ -81,6 +81,33 @@ export function scanConventions(projectDir: string, exclude?: string): ProjectCo
     const top = [...styles.entries()].sort((a, b) => b[1] - a[1])[0];
     if (top && total >= 4 && top[1] / total >= 0.6) { out.actionStyle = top[0] as ProjectConventions['actionStyle']; }
     return out;
+}
+
+/**
+ * Whether every app setting the workflow and its connections read has a row in each environment's settings file, as
+ * one line for the quality judge: it sees workflow.json only and cannot answer that. Names only, and rows that still
+ * hold a placeholder are counted as open. Empty when the project keeps no such files.
+ */
+export function settingsFilesText(projectDir: string, definition: unknown): string {
+    if (!projectDir || !fs.existsSync(projectDir)) { return ''; }
+    const files = fs.readdirSync(projectDir).filter(f => /settings\.json$/i.test(f) && !/^local\./i.test(f)).sort()
+        .map(f => ({ env: f.replace(/settings\.json$/i, ''), rows: readJson(path.join(projectDir, f)) }))
+        .filter((f): f is { env: string; rows: unknown[] } => !!f.env && Array.isArray(f.rows));
+    const conns = readJson(path.join(projectDir, 'connections.json'));
+    const used = new Set(findConnections(definition).map(k => k.toLowerCase()));
+    const own = isObject(conns) && isObject(conns.serviceProviderConnections) ? Object.entries(conns.serviceProviderConnections).filter(([k]) => used.has(k.toLowerCase())).map(([, v]) => v) : [];
+    const names = [...new Set([...findAppSettings(definition), ...findAppSettings(own)])].sort((a, b) => a.localeCompare(b));
+    if (!files.length || !names.length) { return ''; }
+    const missing: string[] = [];
+    let open = 0;
+    for (const f of files) {
+        for (const n of names) {
+            const row = f.rows.find(r => isObject(r) && r.name === n) as JsonObject | undefined;
+            if (!row) { missing.push(`${n} (${f.env})`); } else if (/<TODO:/.test(String(row.value ?? ''))) { open++; }
+        }
+    }
+    const where = `the settings files ${files.map(f => f.env).join(', ')}`;
+    return `App settings the workflow and its connections read: ${names.join(', ')}. ${missing.length ? `Not in every one of ${where}: ${missing.slice(0, 20).join(', ')}.` : `Each has a row in all of ${where}.`}${open ? ` ${open} row(s) still hold a placeholder value that the team fills in.` : ''}`;
 }
 
 /** Project connection names for one service provider (e.g. "/serviceProviders/serviceBus"). */

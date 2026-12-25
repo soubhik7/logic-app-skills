@@ -416,6 +416,9 @@ function fitValue(slot: Slot, value: unknown, entryId: string, warnings: string[
 
 const jsonEq = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
+/** What the platform itself calls the data of a trigger (a message's body, its lock token): the same in every workflow, so not a sample. */
+const PLATFORM_VALUE = /^@\{?\s*trigger(?:Body|Outputs)\(\)(?:\??\[\s*'(?:body|headers|queries|statusCode|contentData|contentType|lockToken|messageId|sessionId|correlationId|sequenceNumber|deliveryCount|userProperties|properties|label|subject)'\s*\])+\s*\}?$/;
+
 /** True when a catalog sample value is specific enough that seeing it again means it was copied. */
 export function distinctiveSample(v: unknown): boolean {
     if (typeof v === 'string') {
@@ -424,6 +427,7 @@ export function distinctiveSample(v: unknown): boolean {
         if (t.length < 8 || !/[A-Za-z]/.test(t)) { return false; }
         // Generic expressions every workflow uses are not samples.
         if (/^@\{?\s*(triggerBody|triggerOutputs|trigger|workflow|utcNow|guid|item|items)\(\)[^a-z]*\}?$/i.test(t)) { return false; }
+        if (PLATFORM_VALUE.test(t)) { return false; }
         if (/^(application|text)\/[\w.+-]+$/i.test(t)) { return false; }
         return true;
     }
@@ -459,6 +463,12 @@ function applyShape(def: JsonObject, s: SettingSlot, shapeName: string): boolean
     return true;
 }
 
+/**
+ * Tracked properties belong to every trigger and action, whatever its entry lists: without a place for them the
+ * model could only report that "the catalog shape cannot hold" what the LLD asks for.
+ */
+const TRACKED: SettingSlot = { id: 'setting.trackedProperties', path: 'trackedProperties' };
+
 const settingName = (s: SettingSlot) => s.id.replace(/^setting\./, '');
 
 function resolveSetting(plan: AssemblyPlan, key: string): SettingSlot | undefined {
@@ -469,7 +479,8 @@ function resolveSetting(plan: AssemblyPlan, key: string): SettingSlot | undefine
     if (hit) { return hit; }
     // The short name the catalog's project defaults use ("concurrency" for setting.concurrency.trigger), when only one setting has it.
     const short = plan.settings.filter(s => normName(s.id.replace(/^setting\./, '').split('.')[0]) === n);
-    return short.length === 1 ? short[0] : undefined;
+    if (short.length === 1) { return short[0]; }
+    return n === 'trackedproperties' || n === 'settingtrackedproperties' ? TRACKED : undefined;
 }
 
 /** The items of a list parameter, from the model's values; without values, one item of TODOs when a field is required. */
@@ -584,6 +595,7 @@ export function assemble(plan: AssemblyPlan, answer: SlotAnswer, opts: { connect
         if (!s) { warnings.push(`Setting "${key}" does not apply to ${plan.entryId} — left out`); continue; }
         decided.add(s.id);
         if (value === null || value === undefined) { continue; } // explicitly left out
+        if (s.path === TRACKED.path && !isObject(value)) { warnings.push(`Setting "${key}" needs names and values ({"orderId": "@…"}) — left out`); continue; }
         const shape = typeof value === 'string' && s.shapes && value in s.shapes ? s.shapes[value] : undefined;
         if (typeof shape === 'string') { continue; } // e.g. "omit retryPolicy entirely"
         const v = (shape ?? value) as Json;
@@ -639,6 +651,7 @@ export function slotsFromDefinition(plan: AssemblyPlan, def: JsonObject): SlotAn
         const v = getAt(def, s.path);
         if (v !== undefined) { settings[s.id] = v; }
     }
+    if (isObject(def.trackedProperties) && Object.keys(def.trackedProperties).length) { settings[TRACKED.id] = def.trackedProperties; }
     let connection: string | undefined;
     if (plan.connection) {
         const c = getAt(def, plan.connection.path);

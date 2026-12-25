@@ -10,11 +10,12 @@ import type { SkillsLibrary } from '../skills/skillsLibrary';
 import type { Analysis, ComponentView, OutlineWorkflow, OutlineStep, OpenQuestion, Profile, DecisionEntry, ContainerView, StepStatus, LldFact } from '../shared/types';
 import { asString, asStringArray } from './jsonExtract';
 import type { Prompt } from './prompt';
-import { type DocSection, citedSections, sectionMap, sectionOverhead, selectSections, renderSections, PRIORITY_RANK, sectionBudget } from './lldContext';
+import { type DocSection, citedSections, uncitedSections, sectionMap, sectionOverhead, selectSections, renderSections, PRIORITY_RANK, sectionBudget } from './lldContext';
 import { GOVERNANCE_SKILLS, stepExtraSkills } from './skillRouter';
 import { factsText, parseFacts } from './facts';
 import { assemblyPlan, slotEntryForPrompt } from '../builder/assemble';
 import { STEP_TEMPLATE, type StepTemplate, inputText } from '../shared/stepTemplate';
+import { extractWords } from '../shared/words';
 
 export interface PromptDoc { name: string; role: 'lld' | 'supporting'; text: string; /** Name in prompts ("Document 1"), see ContextDoc.label. */ label?: string }
 
@@ -178,7 +179,7 @@ const COMPONENT_RULES = `List in "components" every shared component the workflo
 - When none matches, or the documents do not say how the workflows call it, set "known": false and write "question" to the engineer: what the component is; how a workflow calls it (HTTP through APIM, child workflow, connector, Function); the endpoint and app setting names; authentication; the request / response contract; and ask them to paste or attach a SAMPLE — an existing workflow action, a payload, or code that calls it. severity BLOCKER when a step cannot be built without it, else MAJOR.
 - Do not invent how an unknown component is called. Its steps reference it by name and get "<TODO:…>" until the engineer answers.`;
 
-const FACT_RULES = `- facts = the concrete values the build needs that the documents STATE: queue / topic / subscription names, endpoint paths, schedules, retry counts, timeouts, app setting names, field names, status codes. One entry per value: "key" a short dotted name, "value" exactly as written, "scope" the workflow it belongs to ("global" when it holds for all), "step" the outline step id that uses it ("TRIGGER" for the trigger), "param" the catalog parameter it fills when you know it, "lldRef" its section, and "quote" the sentence or table cell that holds it, copied character for character (8-200 characters). Only stated values — never a guess, a skill default or a [PII / SECRET / CONFIDENTIAL] placeholder; a value the documents do not give is an open question. The tool checks every quote against the documents. At most 120.`;
+const FACT_RULES = `- facts = the concrete values the build needs that the documents STATE: queue / topic / subscription names, endpoint paths, schedules, retry counts, timeouts, limits (trigger concurrency, batch size, lock duration), tracked properties, app setting names, field names, status codes. One entry per value: "key" a short dotted name, "value" exactly as written, "scope" the workflow it belongs to ("global" when it holds for all), "step" the outline step id that uses it ("TRIGGER" for the trigger), "param" the catalog parameter it fills when you know it, "lldRef" its section, and "quote" the sentence or table cell that holds it, copied character for character (8-200 characters). Only stated values — never a guess, a skill default or a [PII / SECRET / CONFIDENTIAL] placeholder; a value the documents do not give is an open question. The tool checks every quote against the documents. At most 120.`;
 
 export interface GivenAnswer { question: string; answer: string; component?: string; sample?: string }
 
@@ -205,6 +206,7 @@ const TEMPLATE_RULES = `- template = one per trigger and per step. When the step
   - inputs: everything the step needs from elsewhere, each with "kind" and "ref": "trigger" (data of the trigger); "step" with the id of an EARLIER step of this workflow; "setting" with the app setting name; "component" with its name from "components"; "fixed" for a value the documents state (also list it in "facts" with this step and its "param"); "missing" when nothing creates it and the documents do not say where it comes from — "ref" is then the name the documents use for it.
   - outputs: what later steps use from it. onError: what the documents say happens when it fails (retry, dead-letter, log), or empty.
   - sources: EVERY section that says something about the step — the call itself, authentication, retries, mapping, error handling, test cases — by section number or heading exactly as in the documents.
+  - A value the documents give per case (an error matrix: this reason when that step fails) is stated, not missing: kind "fixed", with one fact per case. A text only people read (an error description, a run error message) is not missing either when the documents describe the case: kind "fixed", "ref" = their own words for it ("Empty invoiceNumber or totalAmount <= 0").
   - Check each step: is everything it uses created by an earlier step, the trigger, a setting or a component? If not, kind "missing". Never fill the hole with a guess.
 - facts for a step: use the parameter names of its first candidate from CATALOG PARAMETERS as "param"; those marked * are required, so look for their value in all sections.`;
 
@@ -244,6 +246,8 @@ ${section('DIAGRAMS', DIAGRAM_RULES)}
     const taskRules = `${WORKFLOW_COUNT_RULES}
 - One entry in "workflows" per workflow (names verbatim from the documents; otherwise follow the naming aspect of the workflow's profile).
 - ${p.profile ? `Every workflow uses profile ${p.profile} (the engineer chose it); still pick its skeleton.` : 'Decide the profile of EACH workflow separately from PROFILES — one LLD can hold workflows of different profiles (e.g. a queue-driven workflow and an HTTP-called token workflow). Give "profile", "profileReason" (the aspect that decided it) and "skeleton" (one of that profile\'s skeleton ids) per workflow; the top-level "profile" is the one most workflows use.'}
+- A check that can end the message or request early ("if invalid, dead-letter it and end the run as Failed") is a decision step plus the steps of that outcome: list them too, with "container" = "<id of the decision step>#else" (its False branch; the id alone = its True branch). What follows on the good outcome goes in the True branch.
+- Variables the documents list are one step for all of them (candidate action.initializeVariable, container "$root", before every other step).
 - For each workflow: the trigger, then the ordered business steps (step id = the LLD step number when there is one, else S1, S2, …). The build starts from the workflow's skeleton — PROFILES lists what each skeleton already holds — so do not list those actions; do list what the profile's aspects require inside it (its logging, how the catch ends, message settlement when the trigger needs it, responses) and say which container each step belongs in (a scope of the skeleton, or "$root").
 - candidates = 1-3 catalog ids from the CATALOG list that could implement the step, best first. Use [] if nothing in the catalog fits (that is a GAP — say so in notes).
 - dependsOn = ids of earlier steps (or "TRIGGER") whose output or completion this step needs. Leave it out when the step simply follows the previous one. When the LLD says steps run in parallel / at the same time / independently (fan-out), or two steps do not use each other's output, give them the same dependsOn; the step that waits for them (fan-in) lists all of them. Never parallelise what the LLD orders, and keep message settlement (Service Bus Complete / Dead-letter) after the side effects it confirms (pattern.sbDisposition).
@@ -400,6 +404,12 @@ function profileIdsJson(lib: SkillsLibrary): string {
     return ids.length ? ids.join(' | ') : '"<profile id>"';
 }
 
+/**
+ * A queue, a namespace, a vault: a service of the platform, reached through a connection or an app setting. "How do
+ * the workflows call it?" has no answer, so it is no unknown component unless the analysis has a question of its own.
+ */
+const PLATFORM_SERVICE = /^(?:azure\s+)?(?:service\s?bus|event\s?hubs?|key\s?vault|storage\s+(?:account|queue|container)|application\s+insights|log\s+analytics)\b/i;
+
 /** The question asked about a component the skills do not know. */
 export function componentQuestion(name: string): string {
     return `What is "${name}" and how do the workflows call it? Give the endpoint and app setting names, the authentication, the request / response contract — and paste or attach a sample (an existing workflow action, a payload or code) that calls it.`;
@@ -482,15 +492,16 @@ export function parseAnalysis(raw: unknown, lib: SkillsLibrary, modelId: string,
     for (const c of (Array.isArray(o.components) ? o.components : []).slice(0, 30) as any[]) {
         const name = asString(c?.name, 160);
         if (!name || components.some(x => x.name.toLowerCase() === name.toLowerCase())) { continue; }
-        const knownAs = asString(c?.knownAs, 200);
-        const known = c?.known === true && !!knownAs && (!!lib.getEntry(knownAs) || assetIds.has(knownAs));
+        const platform = PLATFORM_SERVICE.test(name) && !asString(c?.question, 1000);
+        const knownAs = platform ? 'a platform service: use its connection or app setting' : asString(c?.knownAs, 200);
+        const known = platform || (c?.known === true && !!knownAs && (!!lib.getEntry(knownAs) || assetIds.has(knownAs)));
         const view: ComponentView = {
             name,
             role: asString(c?.role, 400) || undefined,
             usedBy: asStringArray(c?.usedBy, 20, 120),
             how: asString(c?.how, 400) || undefined,
             known,
-            ...(known ? { knownAs } : {}),
+            ...(known && knownAs ? { knownAs } : {}),
         };
         if (!known) {
             let n = components.filter(x => x.questionId).length + 1;
@@ -652,7 +663,20 @@ export interface RecommendContext {
     factRefs?: boolean;
     /** Use the step templates of the outline (build.stepTemplates): see `templatesFor`. */
     templates?: boolean;
+    /** Catalog entry the workflow's trigger was built from: its outputs are what the steps can read. */
+    triggerId?: string;
 }
+
+/** What the trigger gives, as its catalog entry says it: the expression to read and what it holds. */
+function triggerOutputsText(c: RecommendContext): string {
+    const id = c.hasTrigger ? c.triggerId ?? c.outline?.trigger.candidates[0] : undefined;
+    const outputs = id ? c.lib.getEntry(id)?.outputs : undefined;
+    return (Array.isArray(outputs) ? outputs : []).map(o => o as { expression?: unknown; description?: unknown })
+        .filter(o => typeof o.expression === 'string').map(o => `- ${o.expression}${typeof o.description === 'string' ? ` — ${o.description}` : ''}`).join('\n');
+}
+
+/** Characters of the LLD sections no step cites (limits, variables, logging, naming) a step with a template gets. */
+const UNCITED_CHARS = 2_500;
 
 export interface ComponentSample { component: string; name: string; text: string }
 
@@ -863,6 +887,9 @@ const FACT_REF_RULE = `- FACT REFERENCES: every LLD FACT has an id [F…]. Where
 const SLOT_RULES = `- CATALOG ENTRIES marked "answerWith": "parameters" are built by the tool from the catalog. For one of them give "parameters" (parameter name → value; a list as an array of objects with its itemFields), "settings" (setting path, id or short name → one of its "shapes" names or a value; null leaves the setting out) and "connection" (a connection key) — and NO "definition". The tool adds the type, the operation identity and the connection, applies a setting's "appliedWhenOmitted" shape when you do not mention it, and writes <TODO:…> for a required value you do not give. Mention every setting the step needs, in particular those with "usedByReference": true. Values follow the same rules as everywhere: LLD values, @appsetting('<Name>') for environment values, <TODO:…> when unknown.
 - Give a full "definition" instead only when the step needs a property the parameters cannot hold (say which in "notes"), for an entry without "answerWith" or marked "answerWith": "definition" (a pattern, for example: copy its codeView, replace the "<...>" placeholders, and give NO "parameters"), and always for mode "update".`;
 
+/** Only for a design that mentions tracking: no catalog entry lists this setting. */
+const TRACKED_RULE = `- "trackedProperties" is a setting of every trigger and action, listed or not: when the LLD asks for a tracked property, give it as {"<name>": "@<expression>"}. It reads only the step's own data — on a trigger triggerBody() / triggerOutputs(), on an action action()['inputs'] / action()['outputs'] — never another step or a variable. A field of a JSON message is read null-safe, for example @triggerBody()?['contentData']?['orderId'], without json(). Do not leave the property out or turn it into a TODO: note a doubt about the message format in "assumptions".\n`;
+
 const PLACEMENT_RULES = `- Placement (GEN-06, pattern P1). Omit "placement" to append in sequence: the tool wires runAfter, keeps a Response/Terminate last, and when CONTAINERS shows open parallel branches a plain append joins all of them. Use {"mode":"parallel","with":["<sibling>"]} to start a branch that runs at the same time as that sibling (fan-out), {"mode":"join","with":["<branch end>", …]} for the step that waits for several branches (fan-in), {"mode":"after","with":["<sibling>"]} to insert after a specific sibling.
 - Parallel only when the LLD says so (outline {after …} dependencies, "in parallel", "at the same time", independent calls) or the step needs nothing from the sibling it runs beside — sequence is the safe default. Never parallelise message settlement (Service Bus Complete / Dead-letter runs after the side effects — pattern.sbDisposition) or a Response/Terminate. Two parallel branches never set the same variable (CPX-03); the Catch scope runs after the scope that holds every branch, so it covers each failed branch (CPX-04).`;
 const PLACEMENT_SHORT = '- Placement: omit "placement" to append in sequence (the tool wires runAfter and keeps a Response/Terminate last); sequence is the safe default.';
@@ -972,8 +999,8 @@ ${ONE_RECOMMENDATION_RULE}
 - Put the step in the CURSOR container unless the skills clearly require another container (error handling → Catch / Scope-Catch); explain any change in the rationale.
 ${needsPlacement ? PLACEMENT_RULES : PLACEMENT_SHORT}
 ${needsLogger ? LOGGER_RULE + '\n' : ''}- Give runAfter only to run on FAILED/TIMEDOUT/SKIPPED.
-${c.slim ? SLIM_CATALOG_RULE + '\n' : ''}- Copy the codeView shape of the chosen catalog entry (CATALOG ENTRIES below); fill values from the LLD and answers; <TODO:...> for the rest. Apply project defaults and standards of the entry (retryPolicy, Chunked, splitOn, concurrency, secureData…). The codeView values come from a reference project: keep its structure, never its names, queues, URLs or field names.
-${c.slotMode ? `${SLOT_RULES}\n` : ''}${c.factRefs && c.facts?.length ? `${FACT_REF_RULE}\n` : ''}${NONE_FITS_RULE}
+${c.slim ? SLIM_CATALOG_RULE + '\n' : ''}- Copy the codeView shape of the chosen catalog entry (CATALOG ENTRIES below); fill values from the LLD and answers; <TODO:...> for the rest. Apply project defaults and standards of the entry (retryPolicy, Chunked, splitOn, concurrency, secureData…). The codeView values come from a reference project: keep its structure, never its names, queues, URLs, field names or conditions on actions this workflow does not have.
+${c.slotMode ? `${SLOT_RULES}\n` : ''}${c.slotMode && c.docs.some(d => /\btrack(?:ed|ing)\b/i.test(d.text)) ? TRACKED_RULE : ''}${c.factRefs && c.facts?.length ? `${FACT_REF_RULE}\n` : ''}${NONE_FITS_RULE}
 - For Scope / If / Foreach / Until / Switch give an empty "actions": {} (and "else": {"actions": {}} for If) — the children come as later steps.
 - To change an existing action (e.g. add a variable to Initialize_variables) use "mode": "update" with "targetAction" and the full new definition.
 - Names: Verb_Noun_With_Underscores, unique, at most 80 characters, no . ' " (standard.naming.actions).
@@ -1027,6 +1054,7 @@ ${stepFactsOnly ? section(`LLD FACTS for ${templates!.length > 1 ? 'these items'
 ${section('ANSWERS THE ENGINEER GAVE', answered)}
 ${section('OPEN QUESTIONS (unanswered — use <TODO:...> for what they block)', unanswered)}
 ${section('ENGINEER DECISIONS SO FAR (latest)', decisions)}
+${section('WHAT THE TRIGGER GIVES (from its catalog entry: the expressions to read it with)', triggerOutputsText(c))}
 ${section('CONTAINERS (where a step can go)', containerLines)}
 ${section(`CURRENT ${c.workflowName}/workflow.json${c.workflowNote ? ` — ${c.workflowNote}` : ''}`, c.workflowJson)}
 `;
@@ -1065,7 +1093,13 @@ ${c.hasTrigger ? '' : '- The workflow has no trigger yet: the next step IS the t
         const from = cited.length ? cited : c.sections;
         const whole = cited.length > 0 && cited.reduce((n, s) => n + s.text.length + cost(s), 0) <= left;
         const chosen = whole ? cited : selectSections(from, { lldRef: refs, text: query }, left, cost);
-        const picked = [...must, ...chosen.filter(s => !must.some(m => m.order === s.order))].sort((a, b) => a.order - b.order);
+        // What the design says once for the whole workflow is cited by no step: the part that fits this one comes along.
+        const o = c.outline;
+        const uncited = cited.length && o ? uncitedSections([o.trigger, ...o.steps].flatMap(x => [x.lldRef ?? '', ...(x.template?.sources ?? [])]).filter(Boolean), c.sections, o.name) : [];
+        const spare = Math.min(UNCITED_CHARS, room - [...must, ...chosen].reduce((n, s) => n + s.text.length + cost(s), 0));
+        const settings = c.candidateIds.flatMap(id => c.lib.getEntry(id)?.settings?.applicable ?? []).map(x => extractWords(String(x).replace(/^setting\./, '')).join(' ')).join(' ');
+        const general = uncited.reduce((n, s) => n + s.text.length + cost(s), 0) <= spare ? uncited : selectSections(uncited, { text: `${query} ${settings} variables tracked properties` }, spare, cost);
+        const picked = [...must, ...[...chosen, ...general].filter(s => !must.some(m => m.order === s.order))].sort((a, b) => a.order - b.order);
         c.onSections?.(picked);
         const dynamic = `${dynamicHead}${section('LLD SECTIONS FOR THIS STEP (sensitive values protected)', renderSections(picked, !!templates) || 'No section matched this step — work from the LLD MAP and the outline notes; use <TODO:...> for values you cannot see.')}${feedback}${now}`;
         return { stable, dynamic };

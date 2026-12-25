@@ -17,7 +17,7 @@
 import type { LldFact } from '../shared/types';
 import type { Issue } from './validate';
 import { leafPaths } from './assemble';
-import { type JsonObject, type WorkflowDoc, findAction, isObject, triggersOf } from './workflowModel';
+import { type JsonObject, type WorkflowDoc, findAction, isObject, triggersOf, walkActions } from './workflowModel';
 
 export interface FactFinding {
     fact: string;
@@ -29,6 +29,32 @@ const lastSegment = (p: string) => (p.split('.').pop() ?? p).replace(/\[\]$/, ''
 const norm = (v: string) => v.trim().replace(/^["'`]+|["'`]+$/g, '').trim().toLowerCase();
 /** A value that is not a plain literal: expression, placeholder, TODO or fact reference. */
 const open = (s: string) => /^\s*@|<TODO:|\[(?:PII|SECRET|CONFIDENTIAL|HIDDEN):|\{\{/.test(s);
+
+/** True when a name or code of the LLD stands somewhere in the step, on its own or inside an expression ('PartnerRejected'). */
+function holds(leaves: ReturnType<typeof leafPaths>, value: string): boolean {
+    const want = norm(value);
+    if (want.length < 4 || /\s/.test(want)) { return false; }
+    const word = new RegExp(`(?<![\\w-])${want.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`, 'i');
+    return leaves.some(l => word.test(typeof l.value === 'string' ? l.value : JSON.stringify(l.value) ?? ''));
+}
+
+/**
+ * Tracked properties the LLD names and the workflow does not have. Such a fact fills no catalog parameter, so the
+ * comparison by parameter never sees it. Reported once the step it is for is built.
+ */
+function untracked(doc: WorkflowDoc, facts: LldFact[], built: ReadonlySet<string>): Issue[] {
+    const wanted = facts.filter(f => f.verified && /tracked\W?propert/i.test(`${f.key} ${f.quote ?? ''}`) && /tracked|tracking/i.test(f.key) && /^[\w.-]{2,60}$/.test(f.value.trim())
+        && (f.step ? built.has(f.step.toLowerCase()) : built.has('trigger')));
+    if (!wanted.length) { return []; }
+    const all: unknown[] = Object.values(triggersOf(doc.definition)).map(t => (isObject(t) ? t.trackedProperties : undefined));
+    walkActions(doc.definition, (_name, a) => { all.push(a.trackedProperties); });
+    const tracked = JSON.stringify(all.filter(isObject)).toLowerCase();
+    return wanted.filter(f => !tracked.includes(norm(f.value))).map(f => ({
+        severity: 'warning' as const, rule: 'FACT-MISSING',
+        message: `The LLD asks for the tracked property "${f.value.trim()}"${f.lldRef ? ` (${f.lldRef})` : ''}, and no trigger or action has it (FACT-MISSING)`,
+        ...(f.step?.toUpperCase() === 'TRIGGER' ? { target: Object.keys(triggersOf(doc.definition))[0] } : {}),
+    }));
+}
 
 /** The facts that are for this step: verified, with a parameter, and the step id (or TRIGGER) given. */
 export function factsForStep(facts: Iterable<LldFact>, kind: 'trigger' | 'action', stepRef: string | undefined): LldFact[] {
@@ -62,6 +88,10 @@ export function factFindings(definition: JsonObject, facts: LldFact[], settingNa
             const lp = l.path.toLowerCase();
             return lp === rawParam || lp.endsWith(`.${rawParam}`) || lastSegment(l.path) === param;
         });
+        // "headers", "retryPolicy": the step sets values inside it; which of them the fact is about is not known.
+        if (!hits.length && leaves.some(l => `.${l.path.toLowerCase()}`.includes(`.${rawParam}.`))) { continue; }
+        // "deadLetterReason" worked out in a Compose: the step holds the value, under another name.
+        if (!hits.length && holds(leaves, f.value)) { continue; }
         if (!hits.length) {
             out.push({ fact: f.id, kind: 'missing', message: `LLD fact ${f.id} (${f.key} = "${f.value}") is for "${f.param}", which this step does not set (FACT-MISSING)` });
             continue;
@@ -72,7 +102,10 @@ export function factFindings(definition: JsonObject, facts: LldFact[], settingNa
         const wantSettings = factSettings(f.value, known);
         const usedSettings = values.flatMap(settingsIn);
         if (wantSettings.length && usedSettings.length && !literals.length) {
-            if (!wantSettings.some(s => usedSettings.includes(s))) {
+            // Several facts can carry the same parameter name (a queue and the connection next to it): the setting that
+            // is read is right when any of them names it.
+            const others = facts.some(x => x !== f && lastSegment(x.param!) === param && factSettings(x.value, known).some(s => usedSettings.includes(s)));
+            if (!others && !wantSettings.some(s => usedSettings.includes(s))) {
                 out.push({ fact: f.id, kind: 'conflict', message: `LLD fact ${f.id} says ${f.key} = "${f.value}", but "${f.param}" reads app setting "${[...values.join(' ').matchAll(SETTING)][0]?.[1] ?? ''}" (FACT-CONFLICT)` });
             }
             continue;
@@ -118,5 +151,6 @@ export function factIssues(doc: WorkflowDoc, steps: Array<{ name: string; kind: 
                 : { severity: 'info', message: `'${s.name}': ${f.message}`, target: s.name, rule: 'FACT-MISSING' });
         }
     }
+    issues.push(...untracked(doc, list, seen));
     return issues;
 }

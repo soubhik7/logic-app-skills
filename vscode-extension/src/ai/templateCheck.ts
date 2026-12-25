@@ -45,6 +45,21 @@ export const hasTemplates = (w: OutlineWorkflow | undefined): boolean => !!w && 
 /** Required parameters that only the LLD can give: a name, an address, a method (a project standard gives the form, not the value). */
 const NAMED_PARAM = /(?:name|uri|url|path|method|folder|container|table|database)$/i;
 
+/** Words that say what sort of value a parameter is, not which one: "queueName" asks for the queue. */
+const SORT_OF_VALUE = new Set(['name', 'uri', 'url', 'path', 'folder', 'full']);
+const ADDRESS = ['uri', 'url', 'path', 'endpoint', 'address', 'host'];
+
+/** What result('Try') gives a Catch: the platform creates it, no step does. */
+const SCOPE_RESULT = /\bresults? of (?:the )?(?:scope|try)\b|\b(?:try|scope)\b[\w\s'-]{0,12}\b(?:results?|outcomes?)\b|\bresult\(/i;
+
+/** True when an input of the template is what the parameter asks for: "Liquid map" for map.name, "Source queue" for queueName. */
+function givenBy(input: Set<string>, param: string): boolean {
+    const words = extractWords(param);
+    if (words.every(w => input.has(w)) || input.has(words.join(''))) { return true; }
+    const which = words.filter(w => !SORT_OF_VALUE.has(w));
+    return which.length ? which.every(w => input.has(w)) : words.some(w => ADDRESS.includes(w)) && ADDRESS.some(w => input.has(w));
+}
+
 /** Required names / addresses of the step's first catalog entry that neither a fact nor an input gives. */
 export function missingValues(lib: SkillsLibrary, workflow: string, item: TemplateItem, facts: LldFact[] | undefined): string[] {
     const plan = item.candidates[0] ? assemblyPlan(lib, item.candidates[0]) : undefined;
@@ -52,8 +67,10 @@ export function missingValues(lib: SkillsLibrary, workflow: string, item: Templa
     const known = new Set((facts ?? []).filter(f => f.step === item.id && (f.scope === 'global' || f.scope.toLowerCase() === workflow.toLowerCase())).map(f => (f.param ?? '').toLowerCase()));
     const inputs = (item.template?.inputs ?? []).filter(i => i.kind !== 'missing').map(i => new Set(extractWords(`${i.name} ${i.ref ?? ''}`)));
     return plan.slots
+        // A variable is named by the workflow itself (its declaration is a step of the outline), not by the LLD.
+        .filter(s => !(s.name === 'name' && /variable$/i.test(plan.type)))
         .filter(s => s.required && NAMED_PARAM.test(s.name) && s.default === undefined && !known.has(s.name.toLowerCase()))
-        .filter(s => { const words = extractWords(s.name); return !inputs.some(i => words.every(w => i.has(w)) || i.has(words.join(''))); })
+        .filter(s => !inputs.some(i => givenBy(i, s.name)))
         .map(s => s.name);
 }
 
@@ -120,7 +137,7 @@ export function checkTemplates(lib: SkillsLibrary, a: Pick<Analysis, 'workflows'
                 } else if (i.kind === 'component') {
                     const ref = (i.ref ?? '').toLowerCase();
                     if (!ref || !components.some(c => c === ref || (ref.length >= 4 && (c.includes(ref) || ref.includes(c))))) { add('link', `input "${i.name}" comes from component "${i.ref ?? ''}", which is not in the list of components`); }
-                } else if (i.kind === 'missing') {
+                } else if (i.kind === 'missing' && !SCOPE_RESULT.test(`${i.name} ${i.ref ?? ''}`)) {
                     add('missing', `"${i.name}"${i.ref ? ` (${i.ref})` : ''}: no step creates it and the LLD does not say where it comes from`);
                 }
             }

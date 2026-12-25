@@ -12,7 +12,7 @@ import { STEP_TEMPLATE, type StepTemplate } from '../src/shared/stepTemplate';
 import { analysisIssues, analysisSchema } from '../src/ai/analysisSchema';
 import { applyTemplateRepair, checkTemplates, templateQuestions, templateRepairPrompt } from '../src/ai/templateCheck';
 import { buildAnalyzePlanPrompt, buildAnalyzePrompt, buildAnalyzeWorkflowPrompt, buildRecommendPrompt, parseAnalysis, templatesFor, type RecommendContext } from '../src/ai/prompts';
-import { chooseLldMode, citedSections, sectionOverhead, selectSections, renderSections, splitSections, SMALL_DOCS_TEMPLATE_CHARS } from '../src/ai/lldContext';
+import { chooseLldMode, citedSections, sectionOverhead, selectSections, renderSections, splitSections, SMALL_DOCS_UNCACHED_CHARS } from '../src/ai/lldContext';
 import { promptText } from '../src/ai/prompt';
 import { BuilderSession, newSessionData } from '../src/builder/session';
 import { compactWorkflow } from '../src/builder/workflowSummary';
@@ -194,9 +194,8 @@ test('recommend: the template and its sections replace the LLD, with every guard
     assert.match(now.dynamic, /access token: the LLD does not say where it comes from/);
     for (const part of ['Post_Order_to_SAP_S4HANA', 'OAuth 2.0 (Client Credentials Flow)', 'TC_ORD_03']) { assert.ok(text.includes(part), `cited section with ${part}`); }
     assert.ok(!text.includes('wf-OrdersInbound-Receive` (HTTP Trigger -> Service Bus)\n'), 'the other workflow is not quoted');
-    assert.ok(!text.includes('Left-pad with zeros'), 'the mapping is not cited by this step');
     for (const guard of ['NON-NEGOTIABLE', '<TODO:', 'SKILL RULES', 'CATALOG ENTRIES', 'Never invent operationIds']) { assert.ok(text.includes(guard), guard); }
-    assert.ok(text.length < promptText(before).length - 3_000, `${text.length} against ${promptText(before).length}`);
+    assert.ok(text.length < promptText(before).length - 2_000, `${text.length} against ${promptText(before).length}`);
     // Only this step's facts, once.
     assert.equal(text.split('Fixed interval 3 retries').length - 1 - (LLD.split('Fixed interval 3 retries').length - 1), 1);
     assert.ok(!text.includes('map.name = '), 'the facts of another step stay out');
@@ -210,9 +209,10 @@ test('recommend: with a prompt cache the stable prefix is the same with and with
     const s = started();
     const cached = { perStepRules: false, lldMode: 'full' as const, slim: false };
     assert.equal(buildRecommendPrompt(ctx(s, { ...cached, templates: true })).stable, buildRecommendPrompt(ctx(s, cached)).stable);
-    assert.equal(chooseLldMode('auto', LLD.length, true, true, 120_000, undefined, true), 'full', 'Claude: the cached LLD is cheaper than fresh sections');
-    assert.equal(chooseLldMode('auto', SMALL_DOCS_TEMPLATE_CHARS + 1, false, true, 120_000, undefined, true), 'relevant');
-    assert.equal(chooseLldMode('auto', SMALL_DOCS_TEMPLATE_CHARS + 1, false, true, 120_000), 'full');
+    assert.equal(chooseLldMode('auto', LLD.length, true, true, 120_000), 'full', 'Claude: the cached LLD is cheaper than fresh sections');
+    // A short LLD goes whole with a template too: a limit or a variable stated once for the workflow is cited by no step.
+    assert.equal(chooseLldMode('auto', SMALL_DOCS_UNCACHED_CHARS, false, true, 120_000), 'full');
+    assert.equal(chooseLldMode('auto', SMALL_DOCS_UNCACHED_CHARS + 1, false, true, 120_000), 'relevant');
 });
 
 test('compact workflow: structure and variables of everything, the details of what the step reads', () => {

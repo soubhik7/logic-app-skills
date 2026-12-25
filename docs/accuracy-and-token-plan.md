@@ -123,7 +123,18 @@ Prompt sizes, measured by building the prompts with hand-written templates (toke
 | Golden `I003797`, step S3 | 16.9K | 13.2K | 10.2K |
 | `docs/sample-lld.md`, six steps | 75.0K (six requests) | 14.3K (one request) | 11.7K (one request) |
 
+The template column was measured before uncited sections were added (next follow-up): they add up to 2,500 characters, about 640 tokens, to a request.
+
 Not measured: accuracy, and the extra output tokens the analysis spends on templates. Both need a model run on the golden cases, before and after.
+
+### Follow-up: validating a generated workflow (2026-12-25)
+
+A generated invoice workflow (Service Bus peek-lock, Liquid, partner API) that the tool reported with 0 errors was checked against its LLD by hand (21 points) and by the two judges.
+
+- **Cause of the largest loss:** the template replaced the LLD even for a short one, so what the LLD states once for the whole workflow (concurrency, tracked property, variables) reached no step. LLDs up to 8,000 characters go whole again; for longer ones up to 2,500 characters of uncited sections come along.
+- **Checks that were missing:** a path that does not settle the message (ERR-04, `builder/settlement.ts`), a fact reference left in a property name (FACT-REF), a tracked property the LLD asks for.
+- **Judge input:** the quality judge got only `workflow.json` and could not answer criteria that depend on the design. It now gets the design context, the engineer's answers and the settings-file check. The rubric is unchanged.
+- **What code cannot settle:** idempotency and correlation depend on the design. When the LLD does not say what prevents duplicates, the engineer is asked, and the judge fails IDEM until there is an answer or a check.
 
 ### Not done
 

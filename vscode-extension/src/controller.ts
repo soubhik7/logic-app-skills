@@ -38,8 +38,8 @@ import { RECOMMEND_SCHEMA, judgeSchema } from './ai/structured';
 import { TEMPLATE_REPAIR_ANSWER, analysisSchema } from './ai/analysisSchema';
 import { FIXABLE, applyTemplateRepair, checkTemplates, hasTemplates, templateItems, templateQuestions, templateRepairPrompt } from './ai/templateCheck';
 import type { StepTemplate } from './shared/stepTemplate';
-import { coverageText, gapQuestions, lldCoverage } from './builder/coverage';
-import { connectionKeysFor, conventionsText, scanConventions, type ProjectConventions } from './builder/conventions';
+import { coverageText, duplicateQuestions, gapQuestions, lldCoverage } from './builder/coverage';
+import { connectionKeysFor, conventionsText, scanConventions, settingsFilesText, type ProjectConventions } from './builder/conventions';
 import { ruleStep } from './builder/ruleStep';
 import { compactWorkflow, summarizeWorkflow, summaryNote } from './builder/workflowSummary';
 import { resolvePrice } from './ai/pricing';
@@ -396,11 +396,14 @@ export class BuilderController implements vscode.Disposable {
     private revalidate(): void {
         const d = this.session.data;
         if (d.phase !== 'build') { this.issues = []; this.validatedJson = ''; return; }
-        const json = JSON.stringify(d.workflow);
+        // While outline steps are open the message may still be settled by one of them; after the last one every path must.
+        const outline = this.session.outline;
+        const settlement = !outline ? 'warning' : nextPendingStep(outline) ? 'off' : 'error';
+        const json = `${settlement}|${JSON.stringify(d.workflow)}`;
         if (json === this.validatedJson) { return; }
         this.validatedJson = json;
         this.issues = this.usage.run('checks', 'Built-in checks (live)', () => {
-            const base = validateWorkflow(d.workflow, this.lib?.registry);
+            const base = validateWorkflow(d.workflow, this.lib?.registry, { settlement });
             // Catalog conformance and references to actions / variables the workflow does not have.
             const steps = Object.fromEntries(d.steps.map(s => [s.name, s.catalogId]));
             const extra = catalogIssues(this.lib, d.workflow, steps).filter(i => !base.some(b => b.target === i.target && b.message === i.message));
@@ -1293,7 +1296,7 @@ export class BuilderController implements vscode.Disposable {
         }
         return {
             ...a,
-            openQuestions: [...a.openQuestions, ...gapQuestions(lib, a)],
+            openQuestions: [...a.openQuestions, ...gapQuestions(lib, a), ...duplicateQuestions(a, docs)],
             coverage: restoreDeep(lldCoverage(docs, a), termResolver(privacyOptions().sensitiveTerms ?? [])),
             lldFingerprint: fingerprint,
             mode,
@@ -1405,7 +1408,7 @@ export class BuilderController implements vscode.Disposable {
                 const rawRemoved = (res.value as Record<string, unknown> | undefined)?.removedWorkflows;
                 const removedWorkflows = (Array.isArray(rawRemoved) ? rawRemoved : []).filter((x): x is string => typeof x === 'string').map(x => restoreText(x, back));
                 let merged = mergeAnalysis(prev, { workflows: parsed.workflows, facts: parsed.facts, openQuestions: parsed.openQuestions, removedWorkflows }, view, changes, now);
-                merged = { ...merged, openQuestions: [...merged.openQuestions, ...gapQuestions(lib, merged)] };
+                merged = { ...merged, openQuestions: [...merged.openQuestions, ...gapQuestions(lib, merged), ...duplicateQuestions(merged, docs)] };
                 merged.coverage = restoreDeep(lldCoverage(docs, merged), back);
                 this.session.updateAnalysis(merged);
                 const stale = merged.workflows.reduce((n, w) => n + w.steps.filter(s => s.stale).length + (w.stale ? 1 : 0), 0);
@@ -1778,6 +1781,7 @@ export class BuilderController implements vscode.Disposable {
                 if (token.isCancellationRequested) { return 'Stopped'; }
                 if (run.step >= cap) { return `step limit (${cap}) reached before the AI reported the workflow complete`; }
                 if (this.lib && triggerName(this.session.data.workflow)) {
+                    this.closeOpenPaths();
                     // One request per unit of connected steps; whatever does not fit is recommended on its own below.
                     if (!this.planned) {
                         const steps = this.unitStepsNow(this.lib);
@@ -1856,10 +1860,21 @@ export class BuilderController implements vscode.Disposable {
      */
     public async recommend(feedback?: string, opts: { plan?: OutlineStep[] } = {}): Promise<Recommendation[] | undefined> {
         if (!feedback && !opts.plan) {
+            this.closeOpenPaths();
             const ready = await this.recommendPrepared();
             if (ready) { return ready; }
         }
         return this.recommendNow(feedback, opts);
+    }
+
+    /** After the last outline step: a path that leaves the peek-locked message unsettled gets its steps (ERR-04). */
+    private closeOpenPaths(): void {
+        if (!this.lib || this.session.data.phase !== 'build') { return; }
+        const added = this.session.addSettlementSteps(this.lib);
+        if (added.length) {
+            this.output.appendLine(`[build] a path of the workflow does not complete or dead-letter the message (ERR-04) — added ${added.map(s => `${s.id} "${s.title}" in ${s.container}`).join('; ')}`);
+            this.changed();
+        }
     }
 
     /**
@@ -1918,7 +1933,7 @@ export class BuilderController implements vscode.Disposable {
                     ? { expectedSteps: this.session.outline.steps.length + 4, cacheWriteFactor: client.provider === 'claude' && promptCacheTtl() === '5m' ? 1.25 : 2 }
                     : undefined;
                 const templates = this.stepTemplates() ? templatesFor(this.session.outline, plan) : undefined;
-                const lldMode = chooseLldMode(['auto', 'full', 'relevant'].includes(lldSetting) ? lldSetting : 'auto', ctx.docsChars, client.cachesPrefix, !!this.session.outline, maxDocs, costHint, !!templates && !feedback);
+                const lldMode = chooseLldMode(['auto', 'full', 'relevant'].includes(lldSetting) ? lldSetting : 'auto', ctx.docsChars, client.cachesPrefix, !!this.session.outline, maxDocs, costHint);
                 if (ctx.fresh) {
                     this.output.appendLine(`[skills] routed from the LLD for this build: ${ctx.routed.map(r => `${r.name} (${r.reasons.join('; ')})`).join(', ') || 'none'}`);
                 }
@@ -2006,6 +2021,7 @@ export class BuilderController implements vscode.Disposable {
                             onSections: x => { shownSections = x; },
                             factRefs: valueControl.factRefs,
                             templates: !!templates,
+                            triggerId: d.steps.find(s => s.kind === 'trigger')?.catalogId,
                         }),
                     };
                 });
@@ -2864,6 +2880,11 @@ export class BuilderController implements vscode.Disposable {
         const routine = await this.ai.routineClient();
         // LLD coverage of the outline was checked in code at analysis time: the product judge takes it as given.
         const preChecked = coverageText(d.analysis?.coverage);
+        // The quality judge is asked whether every setting is in every environment file: read from the saved project.
+        const settingsFiles = d.saved ? settingsFilesText(this.planFor(d.settings.workflowName || 'wf-new-workflow').projectDir, d.workflow.definition) : '';
+        const privacy = privacyOptions();
+        const answers = (d.analysis?.openQuestions ?? []).filter(q => q.answer?.trim() && (!q.workflow || q.workflow === d.settings.workflowName || q.workflow === this.session.outline?.name))
+            .map(q => ({ id: q.id, question: this.session.protect(q.question, privacy), answer: this.session.protect(q.answer!, privacy) }));
         try {
             // The two judges read the same workflow and do not depend on each other: they run in parallel
             // (the wait is the slower one, not the sum). A failure is raised after both have settled.
@@ -2878,13 +2899,16 @@ export class BuilderController implements vscode.Disposable {
                         workflowName: d.settings.workflowName,
                         workflowJson: safeWorkflow,
                         lldText: lldDocs.map(x => x.text).join('\n\n'),
-                        lldSections: kind === 'product' ? splitSections(lldDocs) : undefined,
+                        lldSections: splitSections(lldDocs),
+                        appSettings: d.analysis?.appSettings,
+                        connections: d.analysis?.connections,
                         outline: this.session.outline,
                         issues: this.issues,
                         language: languageName(this.uiLanguage()) ?? 'English',
                         // Fits both models, so the main model can take the same prompt when the routine one fails.
                         budgetChars: routine ? Math.min(routine.budgetChars, client.budgetChars) : client.budgetChars,
-                        preChecked: kind === 'product' && preChecked ? preChecked : undefined,
+                        preChecked: (kind === 'product' ? preChecked : settingsFiles) || undefined,
+                        answers,
                     }));
                     // Saving the same workflow again (or pressing Judge twice) is answered from the local
                     // cache: the prompt holds the workflow, the LLD and the findings, so any change asks again.
@@ -2907,6 +2931,8 @@ export class BuilderController implements vscode.Disposable {
                     const v = restoreDeep(parseVerdict(res.value, kind, `${used.provider}/${used.modelId}`), termResolver(privacyOptions().sensitiveTerms ?? []));
                     verdicts[kinds.indexOf(kind)] = v;
                     this.learning.judges = verdicts.filter((x): x is JudgeView => !!x);
+                    const failed = v.criteria.filter(c => !c.pass);
+                    this.output.appendLine(`[judge] ${kind}: ${v.verdict} — ${v.criteria.length - failed.length} of ${v.criteria.length} criteria passed${failed.length ? `; not passed: ${failed.map(c => c.id).join(', ')}` : ''}`);
                     this.usage.end(activity, 'done', `${v.verdict} — ${v.criteria.filter(c => c.pass).length}/${v.criteria.length} criteria`);
                     this.changed(false);
                 } catch (e) {

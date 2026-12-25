@@ -398,6 +398,8 @@ export interface OutlineStep {
     dependsOn?: string[];
     /** The LLD changed in a section this step comes from (why) — review it; accepted work is kept. */
     stale?: string;
+    /** Only in the outline for the action it built: a new analysis no longer lists it. Left out when the build starts again. */
+    kept?: boolean;
     /** What the analysis wrote down about the step: why, inputs, outputs, error handling, LLD sections. */
     template?: StepTemplate;
 }

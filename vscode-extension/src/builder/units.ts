@@ -94,7 +94,9 @@ export function placeOf(o: OutlineWorkflow, step: OutlineStep, ctx: PlaceContext
     };
     const named = (base: string, kinds: Iterable<string>) => {
         const b = key(base);
-        return b.length < 4 ? undefined : before.find(s => isContainerStep(s, kinds) && (key(s.title).includes(b) || (ctx.stepActions[s.id] && key(ctx.stepActions[s.id]) === b)));
+        // "S3#else": the If / loop that outline step S3 creates.
+        const byId = before.find(s => key(s.id) === b && isContainerStep(s, kinds));
+        return byId ? byId : b.length < 4 ? undefined : before.find(s => isContainerStep(s, kinds) && (key(s.title).includes(b) || (ctx.stepActions[s.id] && key(ctx.stepActions[s.id]) === b)));
     };
     const split = splitBranch(name);
     if (split) {

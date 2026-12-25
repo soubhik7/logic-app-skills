@@ -149,7 +149,8 @@ test('LLD is redacted, analyzed and built step by step to done, then saved', asy
     s = await waitFor(x => !!x.pending?.done, 'done');
     assert.equal(s.steps.length, 2);
     assert.equal(s.analysis!.workflows[0].steps[0].status, 'done');
-    assert.deepEqual(s.issues.filter(i => i.severity === 'error'), []);
+    // The model says "done", but this outline has no step that completes or dead-letters the message: that is reported.
+    assert.deepEqual(s.issues.filter(i => i.severity === 'error').map(i => [i.rule, i.target]), [['ERR-04', 'Try'], ['ERR-04', 'Catch']]);
 
     s = await api('save');
     assert.ok(s.saved, s.lastError);

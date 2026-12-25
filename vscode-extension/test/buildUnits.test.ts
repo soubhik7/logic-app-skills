@@ -99,9 +99,9 @@ test('rebuild from the catalog happens only when nothing is lost', () => {
     } };
     assert.deepEqual(rebuildFromDefinition(p, def as never).lost, []);
     assert.ok(rebuildFromDefinition(p, def as never).result);
-    const extra = rebuildFromDefinition(p, { ...def, trackedProperties: { orderId: "@body('Build')?['id']" } } as never);
+    const extra = rebuildFromDefinition(p, { ...def, correlation: { clientTrackingId: "@body('Build')?['id']" } } as never);
     assert.equal(extra.result, undefined, 'kept as the model wrote it');
-    assert.ok(extra.lost.some(x => x.startsWith('trackedProperties')), extra.lost.join(', '));
+    assert.ok(extra.lost.some(x => x.startsWith('correlation')), extra.lost.join(', '));
     const other = { ...def, inputs: { ...def.inputs, serviceProviderConfiguration: { ...def.inputs.serviceProviderConfiguration, operationId: 'somethingElse' } } };
     assert.equal(rebuildFromDefinition(p, other as never).result, undefined, 'another operation is never rebuilt');
 });

@@ -74,8 +74,6 @@ export const SMALL_DOCS_CHARS = 24_000;
  * documents are then paid in full on every call, so only short ones go whole.
  */
 export const SMALL_DOCS_UNCACHED_CHARS = 8_000;
-/** The same when the step has a template: it names the sections that matter, so only a very short LLD goes whole. */
-export const SMALL_DOCS_TEMPLATE_CHARS = 3_000;
 const MAX_CHUNK = 6_000;
 const HEADING = /^(#{1,6})\s+(.+?)\s*#*\s*$/;
 /** Markdown image syntax: ![alt](src) — a screenshot caption, never something the model can see. */
@@ -126,10 +124,10 @@ export interface LldCostHint {
  * (at most STEP_SECTIONS_CHARS) on every step. A large LLD in a short workflow costs more whole —
  * for a 100,000-character LLD, a 1-hour cache only pays off after about 25 steps.
  */
-export function chooseLldMode(setting: LldContextSetting, docsChars: number, providerCachesPrefix: boolean, hasOutline: boolean, maxWholeChars = Number.POSITIVE_INFINITY, cost?: LldCostHint, hasTemplate = false): 'full' | 'relevant' {
+export function chooseLldMode(setting: LldContextSetting, docsChars: number, providerCachesPrefix: boolean, hasOutline: boolean, maxWholeChars = Number.POSITIVE_INFINITY, cost?: LldCostHint): 'full' | 'relevant' {
     if (!hasOutline || setting === 'full') { return 'full'; }
     if (setting === 'relevant') { return 'relevant'; }
-    if (docsChars <= (providerCachesPrefix ? SMALL_DOCS_CHARS : hasTemplate ? SMALL_DOCS_TEMPLATE_CHARS : SMALL_DOCS_UNCACHED_CHARS)) { return 'full'; }
+    if (docsChars <= (providerCachesPrefix ? SMALL_DOCS_CHARS : SMALL_DOCS_UNCACHED_CHARS)) { return 'full'; }
     if (!providerCachesPrefix || docsChars > maxWholeChars) { return 'relevant'; }
     if (!cost) { return 'full'; }
     const steps = Math.max(1, cost.expectedSteps);
@@ -262,6 +260,22 @@ function startsHeading(refs: string[], path: string): boolean {
 export function citedSections(refs: string[], sections: DocSection[]): DocSection[] {
     const nums = new Set(refs.flatMap(r => sectionNumbers(r)));
     return sections.filter(s => headingNumber(s.path).some(n => nums.has(n)) || namesHeading(refs, s.path) || startsHeading(refs, s.path));
+}
+
+/** Headings that hold no buildable requirement (front matter, glossary, history, appendices). */
+export const NOT_REQUIREMENT = /^(?:\d+(?:\.\d+)*\.?\s*)?(?:introduction|overview|purpose|scope|audience|glossary|abbreviations?|acronyms|definitions|terminology|revision|versions?|version history|document (?:control|history|information|details)|change (?:log|history)|references?|related documents|appendi(?:x|ces)|annex|table of contents|contents|approvals?|sign[- ]?off|reviewers?|distribution|contacts?|stakeholders?|out of scope|open (?:issues|points|questions|topics)|assumptions|risks?|(?:start of document))\b/i;
+
+/**
+ * LLD sections none of `refs` cites. A design states limits, variables, logging and naming once for the whole
+ * workflow ("Trigger concurrency: 10 runs" under "Volumetrics"), so no step's template names that section and a
+ * prompt with only the cited ones would never hold it. A section whose heading names another workflow is that
+ * workflow's own.
+ */
+export function uncitedSections(refs: string[], sections: DocSection[], workflow?: string): DocSection[] {
+    const cited = new Set(citedSections(refs, sections).map(s => s.order));
+    const own = workflow?.toLowerCase();
+    const others = (path: string) => { const names = path.toLowerCase().match(/\bwf-[\w-]+/g); return !!own && !!names && !names.includes(own); };
+    return sections.filter(s => s.role === 'lld' && !cited.has(s.order) && !others(s.path) && !s.path.split(' › ').some(p => NOT_REQUIREMENT.test(p.trim())));
 }
 
 /** Sections the answer says it still needs ("<TODO:see LLD Section 4.2>") that exist and are not in `shown`. */

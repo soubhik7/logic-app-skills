@@ -11,6 +11,18 @@
 - **Several steps per request, step by step** (`build.prepareAhead`). One request prepares up to 8 connected steps, decided one at a time. After a change only the steps that depend on it are asked for again.
 - **No repeated requests at the end.** When every outline item is decided and no catalog entry fits what is left, the AI is not asked again; full auto finishes and notes it as an open question.
 
+**The generated workflow follows the LLD, and the checks say so honestly.** Found by validating a generated invoice workflow (Service Bus to partner API) that the tool reported without errors.
+
+- **Every path settles the message (ERR-04).** A branch of a peek-lock workflow that neither completes nor dead-letters the message is found in code. While building, the missing steps are added to the outline with what the LLD says about that outcome; if the workflow still has such a path at the end, it is an error.
+- **Fixed: a fact reference in a property name** (`"{{F12}}": …` as an HTTP header) was not replaced. One that is left anywhere is now an error.
+- **Fixed: limits and variables the LLD states once** (trigger concurrency, tracked properties, variables) were missing from a step's prompt, because no step cites their section. A short LLD goes whole again. A longer one brings up to 2,500 characters of the sections no step cites.
+- **Tracked properties** can be set on every trigger and action built from the catalog. It is an error when one reads another step's data or sits on a secured step, and a warning when the LLD asks for one that no step has.
+- **The trigger's data.** After the trigger is built, each step's prompt names what the trigger gives (`contentData`, `lockToken`, …).
+- **Fewer false questions and warnings.** Not asked: a map or queue name the LLD gives under another word, the name of a variable. Not flagged: the platform's own fields (`lockToken`), a value the step works out in an expression, a setting another fact names.
+- **Duplicates.** When a redelivered message could create something twice and the LLD does not say what prevents it, the engineer is asked.
+- **No step twice.** A leftover step of an earlier outline is not built again. Variables go into the action the skeleton already has.
+- **Judges.** The quality judge now gets what the design decided (it saw only `workflow.json` before, so most criteria failed for lack of evidence) and whether every app setting is in every environment file. Both judges get the engineer's answers. The criteria did not change. The log names the criteria that did not pass.
+
 **Claude without a key, through Claude Code.**
 
 - **New engine: Claude (signed in on this computer).** It runs the installed Claude Code program (command line or extension) with the sign-in it already has. Like IBM Bob it is text only: every tool, MCP server, skill, hook and plugin is off, in an empty temporary folder that is deleted afterwards. The builder never reads or stores the sign-in, and API keys in the environment are not passed on. The fixed part of a prompt is cached between steps.

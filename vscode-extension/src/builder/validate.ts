@@ -5,6 +5,8 @@
  * PowerShell validator, so "UNVERIFIED" here means the same thing as there.
  */
 import type { VerifiedRegistry } from '../skills/skillsLibrary';
+import { gapText, settlementGaps } from './settlement';
+import { openFactRefs } from './valueControl';
 import {
     type JsonObject, type WorkflowDoc, isObject, walkActions, triggersOf, collectStrings, findTodos, RUN_AFTER_STATUSES,
     ancestorsOf, successEnds, writtenVariables,
@@ -112,7 +114,16 @@ function hasCycle(siblings: JsonObject): string | undefined {
     return found;
 }
 
-export function validateWorkflow(doc: WorkflowDoc, reg: VerifiedRegistry | undefined, opts: { requireTryCatch?: boolean } = {}): Issue[] {
+export interface ValidateOptions {
+    requireTryCatch?: boolean;
+    /**
+     * How a peek-lock path that settles nothing counts (ERR-04): 'off' while outline steps are still open (the
+     * settlement may be one of them), 'error' for a finished build; a warning otherwise.
+     */
+    settlement?: 'off' | 'warning' | 'error';
+}
+
+export function validateWorkflow(doc: WorkflowDoc, reg: VerifiedRegistry | undefined, opts: ValidateOptions = {}): Issue[] {
     const issues: Issue[] = [];
     const err = (message: string, target?: string, rule?: string) => issues.push({ severity: 'error', message, target, rule });
     const warn = (message: string, target?: string, rule?: string) => issues.push({ severity: 'warning', message, target, rule });
@@ -190,6 +201,9 @@ export function validateWorkflow(doc: WorkflowDoc, reg: VerifiedRegistry | undef
 
         const inputs = isObject(a.inputs) ? a.inputs : {};
         if (lt === 'initializevariable' && containerId !== '$root') { err(`InitializeVariable '${name}' must be at the top level`, name); }
+        if (lt === 'initializevariable' && opts.settlement !== 'off' && Array.isArray(inputs.variables) && !inputs.variables.length) {
+            warn(`InitializeVariable '${name}' declares no variable — add the variables the workflow uses, or remove the action`, name);
+        }
         if (lt === 'http') {
             if (!inputs.retryPolicy) { err(`Http '${name}' is missing an explicit retryPolicy`, name, 'R6'); }
             if (typeof inputs.uri === 'string' && !/appsetting\(|variables\(|parameters\(|body\(|outputs\(|<TODO:/i.test(inputs.uri)) {
@@ -302,6 +316,24 @@ export function validateWorkflow(doc: WorkflowDoc, reg: VerifiedRegistry | undef
         }
     }
     for (const p of Array.from(exprProblems).slice(0, 25)) { err(`Expression: ${p}`, undefined, 'B-407'); }
+
+    // A fact reference is the tool's own notation: one that is still here would be deployed as text.
+    const refs = openFactRefs(def);
+    if (refs.length) { err(`Fact reference ${refs.map(r => `{{${r}}}`).join(', ')} was not replaced by its value`, undefined, 'FACT-REF'); }
+
+    // ── Tracked properties: only the step's own data, never on a secured step (Azure Monitor tracking rules) ──
+    const tracked = (name: string, node: JsonObject, foreign: RegExp, own: string) => {
+        if (!isObject(node.trackedProperties)) { return; }
+        const other = collectStrings(node.trackedProperties).map(s => foreign.exec(s)?.[1]).find(Boolean);
+        if (other) { err(`Tracked property of '${name}' uses ${other}(…): it can only read ${own}`, name, 'setting.trackedProperties'); }
+        if (isObject(node.runtimeConfiguration) && isObject(node.runtimeConfiguration.secureData)) { err(`'${name}' has secured inputs or outputs, so it cannot have tracked properties`, name, 'setting.trackedProperties'); }
+    };
+    for (const tn of tNames) { if (isObject(triggers[tn])) { tracked(tn, triggers[tn] as JsonObject, /(?<![A-Za-z])(body|outputs|actions?|variables)\(/, 'the trigger itself: triggerBody(), triggerOutputs()'); } }
+    walkActions(def, (name, a) => tracked(name, a, /(?<![A-Za-z])(body|outputs|actions|variables|triggerBody|triggerOutputs|trigger)\(/, 'the action itself: action()'));
+
+    if (opts.settlement !== 'off') {
+        for (const g of settlementGaps(doc)) { (opts.settlement === 'error' ? err : warn)(gapText(g), g.owner === '$root' ? undefined : g.owner, 'ERR-04'); }
+    }
 
     const todos = findTodos(def);
     if (todos.length) { info(`${todos.length} <TODO:…> placeholder(s) to resolve before deployment`, undefined, 'GEN-05'); }

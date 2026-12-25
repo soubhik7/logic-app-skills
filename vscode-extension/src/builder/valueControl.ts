@@ -30,6 +30,11 @@ export function factIndex(facts: LldFact[] | undefined, workflow: string): Map<s
     return new Map((facts ?? []).filter(f => f.scope === 'global' || f.scope.toLowerCase() === w).map(f => [f.id.toUpperCase(), f]));
 }
 
+/** Fact references still in a definition, as a value or a property name: the tool should have replaced every one. */
+export function openFactRefs(v: unknown): string[] {
+    return [...new Set([...JSON.stringify(v ?? null).matchAll(REF)].map(m => m[1].toUpperCase()))];
+}
+
 export interface FactUse {
     /** Fact ids put in. */
     used: string[];
@@ -42,8 +47,8 @@ export interface FactUse {
 export const newFactUse = (): FactUse => ({ used: [], unknown: [], unverified: [] });
 
 /**
- * Replaces fact references in a value: {{F12}} inside any string, and an object {"fact": "F12"} as a
- * whole value. Inside an expression ("@…") a single quote of the value is doubled. An unknown id, and with
+ * Replaces fact references in a value: {{F12}} inside any string, in a property name (an HTTP header is one:
+ * {"{{F12}}": "…"}), and an object {"fact": "F12"} as a whole value. Inside an expression ("@…") a single quote of the value is doubled. An unknown id, and with
  * `strict` an unverified fact, becomes a <TODO:…>.
  */
 export function resolveFactRefs<T>(v: T, facts: Map<string, LldFact>, use: FactUse, strict = false): T {
@@ -71,7 +76,7 @@ export function resolveFactRefs<T>(v: T, facts: Map<string, LldFact>, use: FactU
             const keys = Object.keys(x);
             if (keys.length === 1 && keys[0] === 'fact' && typeof x.fact === 'string' && /^F\d{1,3}$/i.test(x.fact.trim())) { return valueOf(x.fact.trim(), false); }
             const out: JsonObject = {};
-            for (const k of keys) { out[k] = walk(x[k]) as JsonObject[string]; }
+            for (const k of keys) { out[k.includes('{{') ? k.replace(REF, (_m, id: string) => valueOf(id, false)) : k] = walk(x[k]) as JsonObject[string]; }
             return out;
         }
         return x;
