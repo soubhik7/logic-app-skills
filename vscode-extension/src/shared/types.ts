@@ -906,6 +906,8 @@ export interface LearningRunView {
     pullRequest?: string;
     /** Branch of the hub the change was pushed to (review branch). */
     branch?: string;
+    /** What the run could trust: the judge calibration, in words ("not calibrated — …" when it does not count). */
+    harness?: { judgeCalibration: string };
     error?: string;
 }
 
@@ -952,7 +954,9 @@ export interface LearningView {
     /** The last "learn from this workflow" run of this window. */
     fromWorkflow?: LearnFromWorkflowView;
     agent: { runner: 'any-client' | 'none'; autoRun: boolean; running: boolean; progress?: string; canRun: boolean; reason?: string; lastRun?: LearningRunView };
-    policy?: { approval: 'auto' | 'owner'; minSupport: number; minDistinctUsers: number; maxAutoRisk: string; protectedSkills: string[]; runEveryBatches: number; rollbackOnRegression: boolean; allowedOperations: string[] };
+    policy?: { approval: 'auto' | 'owner'; minSupport: number; minDistinctUsers: number; maxAutoRisk: string; protectedSkills: string[]; runEveryBatches: number; rollbackOnRegression: boolean; allowedOperations: string[];
+        /** The hub has no learning/policy.json: these are the built-in values. */
+        builtIn?: boolean };
     proposals: LearningProposalView[];
     releases: Array<{ version: string; date: string; lines: string[] }>;
     installId: string;

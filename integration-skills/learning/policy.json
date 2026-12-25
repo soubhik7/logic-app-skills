@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "approval": "auto",
+  "minSupport": 3,
+  "minDistinctUsers": 2,
+  "maxChangesPerRun": 3,
+  "maxAutoRisk": "medium",
+  "allowedOperations": [
+    "catalog.setField",
+    "catalog.addEntry",
+    "rules.addRule",
+    "rules.editRule",
+    "rules.addNote",
+    "rules.addDecisionRow",
+    "rules.addAntiPattern",
+    "evals.addActivation",
+    "release.revert"
+  ],
+  "protectedSkills": [
+    "governance-*",
+    "quality-gates",
+    "logicapps-validate"
+  ],
+  "runner": "any-client",
+  "runEveryBatches": 3,
+  "minMinutesBetweenRuns": 30,
+  "observationRetentionDays": 180,
+  "rollbackOnRegression": true,
+  "maxBatchesPerUserPerDay": 20,
+  "minReviewedGolden": 5
+}

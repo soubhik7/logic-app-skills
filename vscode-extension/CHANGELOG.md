@@ -35,6 +35,19 @@
 - **A proposal, not a fact.** The analysis writes it from the documents and marks what it assumes. Questions the tool asks itself, and outlines saved earlier, get one from fixed rules. The build does not use the one of a component until it is accepted. Whether a workflow is missing has no recommendation: that is a decision about the scope.
 - **Fewer questions.** Not asked any more: how a step is built, how a queue or a Key Vault is called, a component the documents describe fully, the method of a step called "POST …".
 
+**The learning agent on a GitHub hub: a branch instead of a dead end.**
+
+- **Fixed: "Open the hub policy" led to GitHub's 404 page** when the hub has no `learning/policy.json`. The button now says "Create the hub policy": you pick the values, and the file goes to a new `learning/policy-…` branch with a pull request. One that still waits is opened again. Nothing is merged by the extension.
+- **A change that waits for an owner gets its review branch.** A learned change that passed every eval but needs an owner (approval mode, risk, too few signed-off golden cases) is pushed to a `learning/…` branch with a pull request that is never merged automatically. It used to stay in the data branch, where nobody could merge it. A folder hub still keeps a proposal.
+- **The hint after a run is right.** It blamed the number of users even when the signals waited for something else. It now counts what they wait for: a judge calibration, more builds, or more users.
+- **An account that may only read the hub** gets that as the message, instead of "404 Not Found".
+
+**Full auto shows where it is.**
+
+- **The bar counts steps.** It only counted finished workflows, so with one workflow it stood still until the end. Solid is what is decided; the moving part is what the running request is for, which is named below the bar.
+- **Live counts.** Steps and TODOs of the workflow being built go up with each step, and saving and judging are shown as such.
+- **Clocks** for the run and for the running request, also while the LLD is read and while the next step is chosen.
+
 **Cost for Claude Code and IBM Bob in the token panel.**
 
 - **Claude Code** reports the cost of each call and the model that answered; both are shown. It is the Anthropic list price: a claude.ai plan is not billed per request. A version without that figure is priced by its tokens.

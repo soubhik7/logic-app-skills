@@ -10,7 +10,8 @@
  *      (goldenRebuild), and the before / after numbers travel with the proposal
  *   6. publishes passing changes as a new skills version (VERSION, CHANGELOG, AUDIT-LOG, proposal
  *      records, rollback record, index.json, skills-manifest.json) — or, in owner mode / above the
- *      risk limit, leaves them for the skill owners
+ *      risk limit, leaves them for the skill owners: on GitHub as a review branch with a pull request
+ *      that is never merged automatically, in a folder hub as a proposal
  *   7. records the run and releases the lease
  * Nobody edits the skills by hand on this path: a user only contributes observations.
  * What the loop may trust is explicit: judge findings count only after the judge is calibrated against
@@ -249,6 +250,8 @@ export async function runLearning(deps: LearnerDeps): Promise<LearningRunReport>
         const records: ProposalRecord[] = [];
         const cand = path.join(work, 'cand');
         let applied: Array<{ record: ProposalRecord; targets: string[] }> = [];
+        // Changes that passed every eval but need an owner's decision, with the reason.
+        const forOwner = new Map<ProposalRecord, string>();
         if (eligible.length) {
             progress('Measuring the current skills (lint, security, evals, activation, golden cases)…');
             const baseline = await measureAsync(base);
@@ -290,16 +293,22 @@ export async function runLearning(deps: LearnerDeps): Promise<LearningRunReport>
                         const { measurement, ...gate } = await runGateAsync({ baseline: current, candRoot: cand, cluster, ops: draft.operations, changedFiles, committedActivation, evidenceRoot: base });
                         await tick();
                         record.gate = gate;
+                        // (A directed change always goes to a review branch: the owners decide there, whatever its risk.)
+                        const needsOwner = directed ? undefined
+                            : policy.approval === 'owner' ? 'the hub policy requires owner approval'
+                                : riskRank(risk) > riskRank(policy.maxAutoRisk) ? `risk ${risk} is above the automatic limit ${policy.maxAutoRisk}`
+                                    : readiness.reviewed < policy.minReviewedGolden ? `only ${readiness.reviewed} golden case(s) signed off by a person — the hub policy needs ${policy.minReviewedGolden} before a learned change publishes itself, so a skill owner decides (sign cases off: npm run harness -- golden review <id> --by "<name>")`
+                                        : undefined;
                         if (!gate.passed) {
                             record.status = 'rejected-by-gate';
                             record.statusReason = gate.checks.filter(c => !c.passed).map(c => `${c.id}: ${c.regressions[0] ?? 'failed'}`).join('; ').slice(0, 500);
-                        } else if (!directed && (policy.approval === 'owner' || riskRank(risk) > riskRank(policy.maxAutoRisk) || readiness.reviewed < policy.minReviewedGolden)) {
-                            // (A directed change always goes to a review branch: the owners decide there, whatever its risk.)
+                        } else if (needsOwner && hub.kind !== 'github') {
+                            // No branches here: the change stays a proposal until an owner decides.
                             record.status = 'pending-owner';
-                            record.statusReason = policy.approval === 'owner' ? 'the hub policy requires owner approval'
-                                : riskRank(risk) > riskRank(policy.maxAutoRisk) ? `risk ${risk} is above the automatic limit ${policy.maxAutoRisk}`
-                                    : `only ${readiness.reviewed} golden case(s) signed off by a person — the hub policy needs ${policy.minReviewedGolden} before a learned change publishes itself, so a skill owner decides (sign cases off: npm run harness -- golden review <id> --by "<name>")`;
+                            record.statusReason = needsOwner;
                         } else {
+                            // On GitHub the owners decide on a review branch: a pull request that is never merged automatically.
+                            if (needsOwner) { forOwner.set(record, needsOwner); }
                             record.status = 'applied';
                             current = measurement ?? await measureAsync(cand, { evidenceRoot: base });
                             applied.push({ record, targets });
@@ -321,7 +330,7 @@ export async function runLearning(deps: LearnerDeps): Promise<LearningRunReport>
                 applied = [];
             }
             if (applied.length) {
-                progress(directed ? 'Pushing the change to a new learning branch for review…' : 'Publishing the new skills version…');
+                progress(directed || forOwner.size ? 'Pushing the change to a new learning branch for review…' : 'Publishing the new skills version…');
                 await tick();
                 const newVersion = bumpPatch(version);
                 const day = new Date(now()).toISOString().slice(0, 10);
@@ -370,9 +379,10 @@ export async function runLearning(deps: LearnerDeps): Promise<LearningRunReport>
                     const branch = `learning/${newVersion}-${directed ? 'from-workflow-' : ''}${applied[0].record.proposal.slice(-4)}`;
                     const res = await hub.publish({
                         files, baseVersion: version, baseRef: co.ref, version: newVersion, title,
-                        body: (directed ? 'Learned from one engineer\'s actual workflow (pasted over the generated one). Review it and merge it after validation — one user never changes the shared skills alone.\n\n' : '')
+                        body: (directed ? 'Learned from one engineer\'s actual workflow (pasted over the generated one). Review it and merge it after validation — one user never changes the shared skills alone.\n\n'
+                            : forOwner.size ? `Every eval passed. A skill owner decides: ${[...new Set(forOwner.values())].join('; ')}. Review it and merge it after validation.\n\n` : '')
                             + applied.map(a => proposalMarkdown(a.record)).join('\n---\n'),
-                        branch, auto: !directed,
+                        branch, auto: !directed && !forOwner.size,
                     });
                     report.release = res.merged ? newVersion : undefined;
                     report.version = newVersion;
@@ -382,6 +392,11 @@ export async function runLearning(deps: LearnerDeps): Promise<LearningRunReport>
                     for (const a of applied) {
                         a.record.pullRequest = res.pullRequest;
                         if (!res.merged) { a.record.statusReason = res.note; }
+                        // One pull request for the run: with a change for the owners in it, all of it waits for them.
+                        if (forOwner.size && !res.merged) {
+                            a.record.status = 'pending-owner';
+                            a.record.statusReason = `${forOwner.get(a.record) ?? 'in one pull request with a change a skill owner decides on'} — pushed to the review branch ${report.branch ?? branch}`;
+                        }
                     }
                     log(`[learn] ${res.merged ? 'published' : 'proposed'} ${newVersion}${report.branch ? ` on ${report.branch}` : ''}${res.pullRequest ? ` (${res.pullRequest})` : ''}${res.note ? ` — ${res.note}` : ''}`);
                 }

@@ -13,7 +13,7 @@ import { compareGoldenRebuild, compareStructure, dice, measureGoldenRebuild } fr
 import { addGoldenCase, goldenReadiness, listGoldenCases, revokeReview, signOffCase } from '../src/learning/goldenCases';
 import { calibrationState, judgeInputsSha, runCalibration, scaffoldLabels } from '../src/learning/calibration';
 import { measureAsync, runGateAsync } from '../src/learning/gate';
-import { FolderHub } from '../src/learning/hub';
+import { FolderHub, type PublishRequest, type PublishResult } from '../src/learning/hub';
 import { runLearning } from '../src/learning/learner';
 import { copyTree, writeFileAtomic } from '../src/learning/fsutil';
 import type { ObservationBatch } from '../src/learning/types';
@@ -256,6 +256,39 @@ test('learning loop: without enough signed-off golden cases a passing change wai
         assert.match(r.harness!.golden!, /1 reviewed/);
         const rel = JSON.parse(fs.readFileSync(path.join(hubDir, `learning/releases/${NEXT_VERSION}.json`), 'utf8'));
         assert.equal(rel.golden.before.reviewed, 1);
+    } finally { rm(hubDir); }
+});
+
+test('learning loop on GitHub: a change that waits for an owner is a review branch with a pull request, never merged by the run', async () => {
+    const hubDir = makeHub({ minReviewedGolden: 1 });
+    const published: PublishRequest[] = [];
+    // The shared data in a folder, publishing as GitHubHub does it for a request that must not be merged.
+    class BranchHub extends FolderHub {
+        override readonly kind = 'github' as never;
+        override async publish(req: PublishRequest): Promise<PublishResult> {
+            published.push(req);
+            return req.auto ? { merged: true, version: req.version } : { merged: false, branch: req.branch, pullRequest: 'https://github.com/org/skills/pull/9', note: 'Waiting for the skill owners to review the pull request' };
+        }
+    }
+    const hub = new BranchHub(hubDir);
+    try {
+        for (const b of retryDriftBatches()) { await hub.putObservation(b); }
+        const r = await runLearning({ hub, complete: async () => RETRY_PROPOSAL, model: 'fake', holder: 'h', force: true });
+        assert.equal(r.error, undefined, r.error);
+        assert.equal(published.length, 1, JSON.stringify(r.proposals));
+        assert.equal(published[0].auto, false, 'no automatic merge');
+        assert.match(published[0].branch, /^learning\/\d+\.\d+\.\d+-[0-9a-f]{4}$/);
+        assert.match(published[0].body, /Every eval passed\. A skill owner decides: only 0 golden case\(s\) signed off by a person/);
+        assert.ok(published[0].files['skills/logicapps-catalog/assets/catalog/actions.json'], 'the branch carries the change itself');
+        assert.equal(r.branch, published[0].branch);
+        assert.equal(r.pullRequest, 'https://github.com/org/skills/pull/9');
+        assert.equal(r.release, undefined, 'not released');
+        assert.equal(r.proposals[0].status, 'pending-owner');
+        assert.match(r.proposals[0].statusReason!, /signed off by a person .* pushed to the review branch learning\//);
+        // The same signal does not open a second pull request while this one waits.
+        const again = await runLearning({ hub, complete: async () => RETRY_PROPOSAL, model: 'fake', holder: 'h', force: true });
+        assert.equal(published.length, 1);
+        assert.match(again.clusters.find(c => c.kind === 'catalog-drift')!.reason!, /already pending-owner/);
     } finally { rm(hubDir); }
 });
 

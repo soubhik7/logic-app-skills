@@ -17,6 +17,7 @@ import { Toggle, Collapsible, InfoTip } from './common';
 import { NodeEditor } from './NodeEditor';
 import { openWorkflowEditor } from '../ui';
 import { criterionTargets } from '@shared/judgeTargets';
+import { signalBlocks } from '@shared/learningBlocks';
 
 const ago = (t: number | undefined, f: (k: Key, p?: Record<string, string | number>) => string) => {
     if (!t) { return f('learn.never'); }
@@ -73,8 +74,10 @@ export function LearningSettings({ s }: { s: SessionView }) {
     const l = s.learning;
     const run = l.agent.lastRun;
     const [allSignals, setAllSignals] = useState(false);
-    // Signals exist but none qualifies, and too few distinct users is (one of) the reasons.
-    const blockedByUsers = !!run && !run.error && !!l.policy && run.clusters.length > 0 && !run.clusters.some(c => c.eligible) && run.clusters.some(c => c.distinctUsers < l.policy!.minDistinctUsers);
+    // Signals exist but none was acted on: say what each group really waits for.
+    const blocked = signalBlocks(run, l.policy);
+    // A GitHub hub without the file has nothing to open (a 404): offer to create it on a review branch.
+    const policyLabel = t(l.policy?.builtIn && l.hub.kind === 'github' ? 'learn.createPolicy' : 'learn.openPolicy');
     return (
         <div className="stack" style={{ gap: 16 }}>
             <div>
@@ -178,8 +181,9 @@ export function LearningSettings({ s }: { s: SessionView }) {
                 )}
                 {l.hub.configured && (
                     <div className="row wrap" style={{ marginTop: 8, gap: 8 }}>
-                        <button className="btn sm ghost" onClick={() => void act('learningOpenPolicy')}><FileCog size={13} />{t('learn.openPolicy')}</button>
+                        <button className="btn sm ghost" onClick={() => void act('learningOpenPolicy')}><FileCog size={13} />{policyLabel}</button>
                         <InfoTip text={t('learn.policyHint')} />
+                        {l.policy?.builtIn && <span className="small muted" style={{ flexBasis: '100%' }}>{t('learn.policyBuiltIn')}</span>}
                     </div>
                 )}
                 {run && (
@@ -189,6 +193,7 @@ export function LearningSettings({ s }: { s: SessionView }) {
                             {run.error ? <span style={{ color: 'var(--err)' }} dir="auto">{run.error}</span>
                                 : t('learn.runSummary', { batches: run.batchesAnalyzed, signals: run.clusters.length, eligible: run.clusters.filter(c => c.eligible).length, applied: run.proposals.filter(p => p.status === 'applied').length })}
                             {run.release && <> · <span className="pill ok mono">{run.release}</span></>}
+                            {run.branch && <> · <span className="pill mono" dir="ltr" title={run.branch}><GitBranch size={11} />{run.branch}</span></>}
                             {safeHttps(run.pullRequest) && <> · <a href={safeHttps(run.pullRequest)} style={{ color: 'var(--accent-text)' }}><GitPullRequest size={11} /> PR</a></>}
                         </div>
                         {run.clusters.length > 0 && (
@@ -197,12 +202,17 @@ export function LearningSettings({ s }: { s: SessionView }) {
                                 {run.clusters.length > 6 && <button className="btn ghost sm" style={{ padding: '2px 0' }} onClick={() => setAllSignals(!allSignals)}>{allSignals ? t('learn.showFewer') : t('learn.showAll', { n: run.clusters.length })}</button>}
                             </div>
                         )}
-                        {blockedByUsers && (
+                        {blocked && (
                             <div className="banner info small" style={{ marginTop: 10 }}>
                                 <Info size={15} />
                                 <div>
-                                    <div>{t('learn.blockedUsers', { users: l.policy!.minDistinctUsers, n: l.policy!.minSupport })}</div>
-                                    <button className="btn sm" style={{ marginTop: 6 }} onClick={() => void act('learningOpenPolicy')}><FileCog size={12} />{t('learn.openPolicy')}</button>
+                                    <div>{t('learn.blockedNone', { n: run.clusters.length })}</div>
+                                    {blocked.calibration > 0 && <div>• {t('learn.blockedCalibration', { n: blocked.calibration })}</div>}
+                                    {blocked.support > 0 && <div>• {t('learn.blockedSupport', { n: blocked.support, min: l.policy!.minSupport })}</div>}
+                                    {blocked.users > 0 && <div>• {t('learn.blockedUsers', { n: blocked.users, users: l.policy!.minDistinctUsers })}</div>}
+                                    {blocked.other > 0 && <div>• {t('learn.blockedOther', { n: blocked.other })}</div>}
+                                    <div style={{ marginTop: 6 }}>{t('learn.blockedNow', { learn: t('wf.learn') })}</div>
+                                    {blocked.users > 0 && <button className="btn sm" style={{ marginTop: 6 }} onClick={() => void act('learningOpenPolicy')}><FileCog size={12} />{policyLabel}</button>}
                                 </div>
                             </div>
                         )}

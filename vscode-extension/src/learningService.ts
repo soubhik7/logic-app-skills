@@ -13,7 +13,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { randomBytes } from 'crypto';
-import { FolderHub, GitHubHub, SsoRequiredError, readProposals, type Hub } from './learning/hub';
+import { FolderHub, GitHubHub, POLICY_BRANCH, POLICY_FILE, SsoRequiredError, parsePolicy, readProposals, type Hub } from './learning/hub';
 import { BRANCH, GitCliHub, LOGIN, REPO, SUBPATH } from './learning/gitCliHub';
 import { GitHubDiscovery, hubNameScore, localHubHints, rankRepos, type HubHint, type HubHintSource, type HubLocation, type RepoInfo } from './learning/hubDiscovery';
 import { SkillSync, type SyncState } from './learning/skillSync';
@@ -323,7 +323,7 @@ export class LearningService implements vscode.Disposable {
             this.syncError = undefined;
             this.hubError = undefined;
             this.ssoError = undefined;
-            try { this.policyCache = await hub.policy(); } catch { /* keep the old one */ }
+            try { await this.loadPolicy(hub); } catch { /* keep the old one */ }
             if (res.changed || res.restored) {
                 this.skillsMirror.persist();   // refresh the encrypted at-rest copy
                 this.deps.reloadSkills();
@@ -450,9 +450,17 @@ export class LearningService implements vscode.Disposable {
         if (this.policyCache) { return this.policyCache; }
         const hub = this.hub();
         if (!hub) { return undefined; }
-        try { this.policyCache = await hub.policy(); } catch { /* offline */ }
+        try { await this.loadPolicy(hub); } catch { /* offline */ }
         return this.policyCache;
     }
+
+    /** One read of the policy file; without it the built-in values are in force (Settings says so). */
+    private async loadPolicy(hub: Hub): Promise<void> {
+        const text = await hub.policyFile();
+        this.policyCache = hub instanceof FolderHub ? await hub.policy() : parsePolicy(text);
+        this.policyBuiltIn = text === undefined;
+    }
+    private policyBuiltIn = false;
 
     private async maybeRunAgent(): Promise<void> {
         if (this.running || this.downloadOnly() || !this.config().get<boolean>('learning.runAgent', true)) { return; }
@@ -490,6 +498,11 @@ export class LearningService implements vscode.Disposable {
                 void vscode.window.showInformationMessage(report.release
                     ? `Skills learning: ${applied.length} change(s) passed every eval and were published as skills ${report.release}.`
                     : `Skills learning: ${applied.length} change(s) passed every eval — pull request ${report.pullRequest ?? ''} merges when the central CI passes.`);
+            } else if (report.branch) {
+                const n = report.proposals.filter(x => x.status === 'pending-owner').length;
+                const url = report.pullRequest;
+                void vscode.window.showInformationMessage(`Skills learning: ${n} change(s) passed every eval and wait for a skill owner on the review branch ${report.branch}.`, ...(url ? ['Open pull request'] : []))
+                    .then(pick => (pick && url && /^https:\/\/github\.com\//.test(url) ? vscode.env.openExternal(vscode.Uri.parse(url)) : undefined));
             }
             await this.refreshDataProposals();
             await this.syncNow();
@@ -577,6 +590,8 @@ export class LearningService implements vscode.Disposable {
     /**
      * Opens the hub's learning policy for its owners — the file of a folder hub, the file on github.com
      * for a GitHub hub. Every agent run reads it fresh; Settings shows a saved change at once.
+     * A GitHub hub without the file runs on the built-in values, and its page would be a 404: the file is
+     * then offered as a new review branch with a pull request.
      */
     async openPolicy(): Promise<void> {
         const hub = this.hub();
@@ -599,7 +614,42 @@ export class LearningService implements vscode.Disposable {
         const repo = this.config().get<string>('hub.repository', '').trim();
         const branch = this.config().get<string>('hub.branch', 'main') || 'main';
         const sub = this.config().get<string>('hub.path', '').replace(/^\/+|\/+$/g, '');
-        await vscode.env.openExternal(vscode.Uri.parse(`https://github.com/${repo}/blob/${encodeURIComponent(branch)}/${sub ? `${sub}/` : ''}learning/policy.json`));
+        if (await hub.policyFile() === undefined) { await this.createPolicy(hub, repo, branch); return; }
+        await vscode.env.openExternal(vscode.Uri.parse(`https://github.com/${repo}/blob/${encodeURIComponent(branch)}/${sub ? `${sub}/` : ''}${POLICY_FILE}`));
+    }
+
+    /**
+     * The GitHub hub has no policy file yet: creates it on a new review branch with a pull request, as the
+     * engineer and only after they picked the values. It takes effect when an owner merges the pull request.
+     */
+    private async createPolicy(hub: Hub, repo: string, branch: string): Promise<void> {
+        const waiting = await hub.openReview?.(POLICY_BRANCH);
+        if (waiting) {
+            void vscode.window.showInformationMessage(`The hub's policy file waits for review: merge its pull request into ${branch}, then the next run uses it.`);
+            await vscode.env.openExternal(vscode.Uri.parse(waiting));
+            return;
+        }
+        const now = await hub.policy();
+        type Item = vscode.QuickPickItem & { values: Partial<LearningPolicy> };
+        const items: Item[] = [
+            { label: '$(organization) Several people use this hub', description: `${now.minSupport} observations from ${now.minDistinctUsers} different users`, detail: 'The values in force now, written to a file the owners can change.', values: {} },
+            { label: '$(person) Only I use this hub', description: '2 observations from 1 user', detail: 'Your own corrections are enough. Every change still has to pass all evals.', values: { minSupport: 2, minDistinctUsers: 1 } },
+        ];
+        const pick = await vscode.window.showQuickPick(items, {
+            title: `Create ${POLICY_FILE} in ${repo}`,
+            placeHolder: `The hub has no policy file yet. Your choice is pushed to a new branch with a pull request; it counts once that is merged into ${branch}.`,
+        });
+        if (!pick) { return; }
+        const policy: LearningPolicy = { ...now, ...pick.values };
+        const name = `${POLICY_BRANCH}${randomBytes(3).toString('hex')}`;
+        const res = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `Creating the branch ${name}…` }, () => hub.publish({
+            files: { [POLICY_FILE]: JSON.stringify(policy, null, 2) + '\n' }, version: '', branch: name, auto: false,
+            title: 'Learning policy of the skills hub',
+            body: `Adds ${POLICY_FILE}. Until now the hub ran on the built-in values.\n\n- Evidence needed: ${policy.minSupport} observations from ${policy.minDistinctUsers} user(s)\n- Approval: ${policy.approval}, up to ${policy.maxAutoRisk} risk\n- Golden cases a person must have signed off before a change publishes itself: ${policy.minReviewedGolden}\n\nThe learning agent uses it from its next run after the merge.`,
+        }));
+        this.deps.log(`[learning] policy file pushed to ${res.branch ?? name}${res.pullRequest ? ` (${res.pullRequest})` : ''}`);
+        void vscode.window.showInformationMessage(`The hub's policy file is on the branch ${res.branch ?? name}. Merge its pull request into ${branch}, then run the learning agent again.`);
+        if (res.pullRequest && /^https:\/\/github\.com\//.test(res.pullRequest)) { await vscode.env.openExternal(vscode.Uri.parse(res.pullRequest)); }
     }
 
     private async refreshDataProposals(): Promise<void> {
@@ -964,7 +1014,7 @@ export class LearningService implements vscode.Disposable {
                 reason: !hub ? 'no hub' : this.downloadOnly() ? 'download-only (Git login): the agent cannot publish changes' : !policy ? 'policy not loaded yet' : !runnerOk ? 'the hub policy runs the agent outside the clients' : undefined,
                 lastRun: this.stats.lastRun,
             },
-            policy: policy ? { approval: policy.approval, minSupport: policy.minSupport, minDistinctUsers: policy.minDistinctUsers, maxAutoRisk: policy.maxAutoRisk, protectedSkills: policy.protectedSkills, runEveryBatches: policy.runEveryBatches, rollbackOnRegression: policy.rollbackOnRegression, allowedOperations: policy.allowedOperations } : undefined,
+            policy: policy ? { approval: policy.approval, minSupport: policy.minSupport, minDistinctUsers: policy.minDistinctUsers, maxAutoRisk: policy.maxAutoRisk, protectedSkills: policy.protectedSkills, runEveryBatches: policy.runEveryBatches, rollbackOnRegression: policy.rollbackOnRegression, allowedOperations: policy.allowedOperations, builtIn: this.policyBuiltIn } : undefined,
             proposals: this.metaCache.proposals,
             releases: this.metaCache.releases,
             installId: this.installId.slice(0, 13),

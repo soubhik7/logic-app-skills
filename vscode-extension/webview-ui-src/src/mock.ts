@@ -495,6 +495,17 @@ export function createMockHost(push: (s: SessionView) => void): (method: string,
             branch: 'learning/4.2.2-from-workflow-a1b2', url: 'https://github.com/contoso/integration-skills/compare/main...learning/4.2.2-from-workflow-a1b2?expand=1', version: '4.2.2',
         } } };
     }
+    if (screen === 'settings-learning' && new URLSearchParams(location.search).get('hub') === 'new') {
+        // A new GitHub hub with one user: no policy file yet, and nothing the agent may act on.
+        const sig = (kind: string, title: string, support: number, reason: string) => ({ key: `${kind}:${title}`, kind, title, support, distinctUsers: 1, rate: 0.5, eligible: false, reason });
+        const calibration = 'no calibration result (evals/judges/calibration/result.json) — label a calibration set and run the calibration first';
+        const judged = ['PERF', 'ERR', 'IDEM', 'MAINT', 'NAME', 'SEC'].map(c => sig('judge-finding', `The llm judge keeps failing ${c}`, 3, `judge findings count only after the judge is calibrated against human labels (JDG-06): ${calibration}`));
+        s = { ...s, learning: { ...s.learning,
+            hub: { ...s.learning.hub, kind: 'github', label: 'github.com/contoso/integration-skills (main)', via: 'vscode', account: 'octo-dev' },
+            policy: { ...s.learning.policy!, builtIn: true },
+            agent: { ...s.learning.agent, lastRun: { ...s.learning.agent.lastRun!, release: undefined, batchesAnalyzed: 6, proposals: [], harness: { judgeCalibration: `not calibrated — ${calibration}` },
+                clusters: [...judged, sig('catalog-drift', 'Users set "inputs.retryPolicy" on action.http', 1, 'support 1 < 3'), sig('catalog-drift', 'Users set "inputs.headers" on action.http', 3, '1 user(s) < 2')] } } } };
+    }
     if (screen === 'designer') { s = designerScreen(s); }
     if (screen === 'done') { s = { ...s, pending: { requestId: 'rd', recommendations: [], done: true, doneReason: 'Every LLD step is implemented and Catch dead-letters and terminates as the error matrix requires.', source: 'builder', at: Date.now() } }; }
     push(s);

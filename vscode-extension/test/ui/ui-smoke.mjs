@@ -806,6 +806,17 @@ try {
     await shot('settings-learning-ar');
     expect(await click('.settings-nav .nav-item:last-of-type'), 'back from settings');
 
+    // 6b A new GitHub hub: the policy file does not exist yet, and the hint names what the signals wait for.
+    scenario = 'learning-new-hub'; await open('#settings-learning', '?theme=light-studio&hub=new');
+    const hubNew = await text();
+    expect(hubNew.includes('Create the hub policy') && !hubNew.includes('Open the hub policy'), 'a missing policy file is created, not opened');
+    expect(hubNew.includes('Built-in values: this hub has no learning/policy.json yet'), 'the values are called built-in');
+    expect(hubNew.includes('6 from the judges') && hubNew.includes('1 seen fewer than 3 times') && hubNew.includes('1 from fewer than 2 different users'), 'each group of signals has its own reason');
+    expect(hubNew.includes('Learn from it: update the skills on a review branch'), 'the way to a review branch right now is named');
+    await layoutChecks();
+    await shot('settings-learning-new-hub');
+    for (const lang of ['de', 'ja', 'ar']) { scenario = `learning-new-hub-${lang}`; await open('#settings-learning', `?theme=dark&hub=new&lang=${lang}`); await layoutChecks(); }
+
     // 7 narrow window screenshots
     // 9 Every screen in long words (German), CJK (Japanese) and right to left (Arabic), each with another theme
     //   (the studio themes have bolder, wider buttons), at every width: no text over text, nothing pushed sideways.
