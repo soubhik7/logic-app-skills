@@ -18,15 +18,17 @@ import { ObservationRecorder } from './learning/recorder';
 import { validateWorkflow, type Issue } from './builder/validate';
 import { catalogIssues } from './builder/catalogCheck';
 import { buildReport, VERIFIED } from './builder/report';
-import { factIssues } from './builder/factCheck';
+import { factIssues, factsForStep } from './builder/factCheck';
+import { placeText, renameReferences } from './builder/units';
+import { correctionRequest, readCorrection } from './builder/stepFix';
 import { factIndex } from './builder/valueControl';
 import { archiveLiveVersion, liveVersion, planPaths, projectConfigFiles, writeProject, writeReport, WorkflowExistsError, type ProjectConfigFile, type WritePlan } from './builder/projectWriter';
 import { applyConfigChanges, describeConfigChanges, planConfigChanges, type ConfigChange } from './builder/configMerge';
 import { readDocumentInput, supportedExtensions, type DocumentInput, type PendingImage } from './docs/documentReader';
 import { stripImageMetadata } from './docs/imageMeta';
 import { modelTier, tierPolicy, PROBE_PROMPT, scoreProbe, probeSummary, type ProbeResult } from './ai/modelTier';
-import { repairRecommendations, type RepairTarget } from './builder/stepCheck';
-import { buildAnalyzePrompt, buildRecommendPrompt, isPlainStep, isSequentialStep, checkWorkflowCoverage, parseAnalysis, parseRecommendations, nextPendingStep, languageName, analyzePromptTruncates, buildAnalyzePlanPrompt, buildAnalyzeWorkflowPrompt, buildDeltaAnalyzePrompt, mergeStagedAnalysis, type AnalyzeInput, type RawRecommendation } from './ai/prompts';
+import { knownNames, repairRecommendations, type RepairTarget } from './builder/stepCheck';
+import { buildAnalyzePrompt, buildRecommendPrompt, isPlainStep, isPlainUnit, checkWorkflowCoverage, parseAnalysis, parseRecommendations, nextPendingStep, languageName, analyzePromptTruncates, buildAnalyzePlanPrompt, buildAnalyzeWorkflowPrompt, buildDeltaAnalyzePrompt, mergeStagedAnalysis, type AnalyzeInput, type RawRecommendation } from './ai/prompts';
 import { carryOverProgress, changeView, diffFingerprints, fingerprintDocs, mergeAnalysis } from './builder/changeTracking';
 import { diffFacts, versionFacts } from './ai/facts';
 import { describedBlock, notReadBlock, pdfTranscriptionPrompt, pictureTranscriptionPrompt, replaceImageMarkers } from './ai/describe';
@@ -37,11 +39,11 @@ import { connectionKeysFor, conventionsText, scanConventions, type ProjectConven
 import { ruleStep } from './builder/ruleStep';
 import { summarizeWorkflow, summaryNote } from './builder/workflowSummary';
 import { resolvePrice } from './ai/pricing';
-import { TokenTracker } from './ai/tokenTracker';
+import { TokenTracker, buildUsageText } from './ai/tokenTracker';
 import { TokenHistory } from './ai/tokenHistory';
 import { SkillGradeBook, gradeSkills, ruleIdsIn, skillQuality, type GradeOutcome, type Quality } from './skills/skillGrades';
 import { ResponseCache } from './ai/responseCache';
-import { chooseLldMode, splitSections, type ContextDoc, type DocSection, type LldContextSetting } from './ai/lldContext';
+import { chooseLldMode, renderSections, sectionsAskedFor, selectSections, splitSections, type ContextDoc, type DocSection, type LldContextSetting } from './ai/lldContext';
 import { GuidelinesService } from './guidelinesService';
 import { pickGuidelines, GUIDELINE_BUDGET } from './ai/prompts';
 import { promptText, type CallUsage, type PromptInput } from './ai/prompt';
@@ -55,7 +57,7 @@ import { normalizeTerms } from './security/vault';
 import { describeCounts, protectJson } from './security/protect';
 import { type PlaceholderVault, combine, restoreDeep, restoreText, termResolver } from './security/vault';
 import { buildJudgePrompt, parseVerdict, type JudgeKind } from './learning/judge';
-import type { BuildControlsView, BusyView, SessionView, SkillsView, DocRole, Recommendation, UiPrefs, ProviderId, ThemeId, LanguageCode, JudgeView, TokenCallKind, AutoRunView, OutlineWorkflow, OutlineStep, ProjectWorkflowView, Analysis, LldChangeView, CatalogDriftView, TokenSessionView, SessionReplayView } from './shared/types';
+import type { BuildControlsView, BusyView, SessionView, SkillsView, DocRole, Recommendation, UiPrefs, ProviderId, ThemeId, LanguageCode, JudgeView, TokenCallKind, AutoRunView, OutlineWorkflow, OutlineStep, ProjectWorkflowView, Analysis, BuildUsageView, LldChangeView, CatalogDriftView, TokenSessionView, SessionReplayView } from './shared/types';
 
 const STATE_KEY = 'logicAppBuilder.session.v1';
 /** Setting keys the Build controls toggles write, by field. */
@@ -397,7 +399,7 @@ export class BuilderController implements vscode.Disposable {
             const steps = Object.fromEntries(d.steps.map(s => [s.name, s.catalogId]));
             const extra = catalogIssues(this.lib, d.workflow, steps).filter(i => !base.some(b => b.target === i.target && b.message === i.message));
             // Values that contradict a verified LLD fact for the step they were built for (FACT-CONFLICT).
-            const facts = factIssues(d.workflow, d.steps, factIndex(d.analysis?.facts, d.settings.workflowName).values());
+            const facts = factIssues(d.workflow, d.steps, factIndex(d.analysis?.facts, d.settings.workflowName).values(), d.analysis?.appSettings);
             return [...base, ...extra, ...facts];
         }, 'checks');
     }
@@ -1440,19 +1442,23 @@ export class BuilderController implements vscode.Disposable {
                 this.output.appendLine(`[auto] ${n + 1}/${list.length} ${w.name} — profile ${profile ?? 'none'}`);
                 this.changed();
 
+                const before = this.recommendUsage();
                 const stop = await this.autoSteps(w, run, cts.token);
+                const used = this.recommendUsage();
+                result.usage = Object.fromEntries(Object.entries(used).map(([k, v]) => [k, Math.max(0, v - before[k as keyof BuildUsageView])])) as unknown as BuildUsageView;
                 result.steps = s.data.steps.length;
                 result.todos = s.data.steps.reduce((k, x) => k + x.todos.length, 0);
                 result.unverified = s.data.steps.filter(x => !x.tier || !VERIFIED.has(x.tier)).length;
                 result.skipped = (s.outline?.steps ?? []).filter(x => x.status === 'skipped').length;
+                this.revalidate();
+                result.errors = this.issues.filter(i => i.severity === 'error').length;
+                result.warnings = this.issues.filter(i => i.severity === 'warning').length;
+                this.output.appendLine(`[auto] ${w.name}: ${buildUsageText(result.usage)}; ${result.steps} step(s), ${result.todos} TODO(s), ${result.errors} error(s)`);
                 if (stop) {
                     result.stopped = stop;
                     run.stoppedReason = stop === 'Stopped' ? 'Stopped' : `${w.name}: ${stop}`;
                     break;
                 }
-                this.revalidate();
-                result.errors = this.issues.filter(i => i.severity === 'error').length;
-                result.warnings = this.issues.filter(i => i.severity === 'warning').length;
                 run.workflow = `${w.name} — saving`;
                 this.changed(false);
                 await this.save({ auto: true });
@@ -1486,48 +1492,48 @@ export class BuilderController implements vscode.Disposable {
         return run;
     }
 
-    /** Plan-first answers waiting to be checked and added one at a time (full auto). */
-    private plannedSteps: { items: RawRecommendation[]; extras: NormalizeExtras } | undefined;
-
-    /**
-     * Whether full auto asks for several plain outline items in one request
-     * (`logicAppBuilder.build.planFirst`): 'auto' when the whole LLD is in the prompt (then every
-     * item's sections are there too), 'always', or 'off'.
-     */
-    private planFirstWanted(client: LlmClient): boolean {
-        const v = this.config().get<string>('build.planFirst', 'auto');
-        if (v === 'off') { return false; }
-        if (v === 'always') { return true; }
-        const lldSetting = this.config().get<LldContextSetting>('tokens.lldContext', 'auto');
-        const docsChars = this.session.promptDocs().reduce((n, x) => n + x.text.length, 0);
-        const o = this.session.outline;
-        const costHint = client.cachesPrefix && o ? { expectedSteps: o.steps.length + 4, cacheWriteFactor: promptCacheTtl() === '5m' ? 1.25 : 2 } : undefined;
-        return chooseLldMode(['auto', 'full', 'relevant'].includes(lldSetting) ? lldSetting : 'auto', docsChars, client.cachesPrefix, !!o, this.config().get<number>('maxDocumentChars', 120000), costHint) === 'full';
+    /** Requests that repeated, repaired or corrected an answer, in this session (see BuildUsageView). */
+    private extraRequests = 0;
+    /** What the recommendations of this session took so far: a build is the difference of two readings. */
+    private recommendUsage(): BuildUsageView {
+        const k = this.tokens.view().byKind.find(x => x.kind === 'recommend');
+        return { requests: k?.requests ?? 0, extra: this.extraRequests, localHits: k?.localHits ?? 0, inputTokens: k?.inputTokens ?? 0, outputTokens: k?.outputTokens ?? 0 };
     }
 
+    /** The answers of a unit request, waiting to be checked and added one at a time (full auto). */
+    private planned: { items: RawRecommendation[]; extras: NormalizeExtras } | undefined;
+    /** Outline steps that had their turn in a unit request and did not fit: recommended on their own. */
+    private readonly single = new Set<string>();
+    /** An item that did not fit, and the name it had: what the step is called in the end replaces it in the rest of the unit. */
+    private misfit: { step: string; name: string } | undefined;
+    /** Sections a step's answer said it could not see ("<TODO:see LLD …>"): quoted when it is recommended again. */
+    private readonly wantedSections = new Map<string, DocSection[]>();
+
     /**
-     * The outline items one plan-first request may cover now: the next pending items in order, as
-     * long as each is plain — a catalog candidate, no LLD branching (a step that only follows the one before it counts as plain), not marked by an LLD change, and
-     * a container that exists. Fewer than two: nothing to gain, the per-step path is used.
+     * Whether full auto asks for the connected steps of a unit in one request
+     * (`logicAppBuilder.build.planFirst`): 'auto' on every model but the small ones, 'always', or 'off'.
      */
-    private planStepsNow(): OutlineStep[] {
-        const o = this.session.outline;
-        if (!o || o.trigger.status === 'pending') { return []; }
-        const containers = this.session.containers();
-        const exists = (name: string) => name === '$root' || containers.some(c => [c.id, c.label, c.owner].some(x => !!x && x.toLowerCase() === name.toLowerCase()));
-        const out: OutlineStep[] = [];
-        for (const s of o.steps) {
-            if (s.status !== 'pending') { continue; }
-            if (s.stale || !isSequentialStep(o, s) || !s.candidates.length || (s.container && !exists(s.container))) { break; }
-            out.push(s);
-            if (out.length >= 8) { break; }
-        }
-        return out.length >= 2 ? out : [];
+    private unitsWanted(client: LlmClient): boolean {
+        const v = this.config().get<string>('build.planFirst', 'auto');
+        return v === 'always' || (v !== 'off' && modelTier(client.modelId) !== 'lean');
+    }
+
+    /** The steps of the next unit request: fewer than two and nothing is gained, the per-step request is used. */
+    private unitStepsNow(lib: SkillsLibrary): OutlineStep[] {
+        const unit = this.session.nextUnit(lib);
+        if (!unit || unit.alone) { return []; }
+        const stop = unit.steps.findIndex(s => this.single.has(s.id));
+        const steps = stop < 0 ? unit.steps : unit.steps.slice(0, stop);
+        return steps.length >= 2 ? steps : [];
     }
 
     /** Warnings that mean a planned item does not fit the workflow as it is now (it is then recommended on its own). */
-    private static readonly PLAN_MISFIT = /does not exist|is not in |No valid sibling|already exists|Replaces the current trigger|not in the skills catalog|replaced by a TODO|written as a TODO|\(REF-ORDER\)|\(FACT-CONFLICT\)/;
-    /** Check findings full auto asks the AI to correct once (build.autoFix): a read out of order, a value that contradicts an LLD fact, a duplicate action. */
+    private static readonly PLAN_MISFIT = /does not exist|is not in |refers to an action that is not|no Initialize variable declares|No valid sibling|Replaces the current trigger|not in the skills catalog|replaced by a TODO|written as a TODO|\((?:REF-ORDER|FACT-CONFLICT|DUPLICATE)\)/;
+    /**
+     * Check findings the tool corrects before a step is used (build.autoFix): a read out of order, a value that
+     * contradicts an LLD fact, a duplicate action. An unknown action or variable has its own repair call
+     * (repairFindings), and a cycle cannot be built: runAfter is wired by the tool from the placement.
+     */
     private static readonly AUTO_FIX = /\((?:REF-ORDER|FACT-CONFLICT|DUPLICATE)\)/;
 
     /** Why a recommendation should be looked at by a person before it is accepted (build.autoReview), or undefined. */
@@ -1542,59 +1548,79 @@ export class BuilderController implements vscode.Disposable {
     private reviewStop: { workflow: string } | undefined;
 
     /**
-     * The next planned item, checked against the workflow as it is now and accepted when it fits.
-     * False (and the plan is dropped) when it does not: the step is then recommended on its own.
+     * The planned item of the next outline step, checked against the workflow as it is now and accepted when it
+     * fits. False when there is none or it does not fit: that step is then recommended on its own, and the other
+     * items of the unit stay.
      */
-    private acceptPlanned(lib: SkillsLibrary): boolean {
-        const p = this.plannedSteps;
-        const item = p?.items.shift();
-        if (!p || !item) { this.plannedSteps = undefined; return false; }
+    private async acceptPlanned(lib: SkillsLibrary, token: vscode.CancellationToken): Promise<boolean> {
+        const p = this.planned;
         const next = nextPendingStep(this.session.outline);
-        if (!next || next.kind !== 'step' || item.stepRef?.toLowerCase() !== next.id?.toLowerCase()) {
-            this.output.appendLine(`[auto] plan-first: the planned item ${item.stepRef ?? item.name} is not the next outline item — continuing step by step`);
-            this.plannedSteps = undefined;
-            return false;
-        }
+        if (!p || next?.kind !== 'step' || !next.id) { return false; }
+        const i = p.items.findIndex(x => x.stepRef?.toLowerCase() === next.id!.toLowerCase());
+        const [found] = i < 0 ? [] : p.items.splice(i, 1);
+        if (!p.items.length) { this.planned = undefined; }
+        this.single.add(next.id);
+        if (!found) { this.extraRequests++; this.output.appendLine(`[auto] unit: the answer has no item for ${next.id} — recommending it on its own`); return false; }
+        // The outline decides the container: the AI's name for one that this unit created may differ from the action's.
+        const container = this.session.stepContainer(next.id);
+        const item = container ? { ...found, container } : found;
         const dropped: string[] = [];
         const recs = this.session.normalizeRecommendations(lib, [item], newId('p'), { ...p.extras, dropped });
+        const client = await this.ai.routineClient() ?? await this.ai.client();
+        await this.repairFindings(recs, client, token, 1);
+        await this.correctStep(lib, recs, client, token, p.extras);
+        if (token.isCancellationRequested) { return false; }
         const misfit = recs[0]?.warnings.find(x => BuilderController.PLAN_MISFIT.test(x))
             ?? (recs[0] && this.buildControls().autoReview ? BuilderController.reviewReason(recs[0]) : undefined);
         if (recs.length !== 1 || misfit) {
-            this.output.appendLine(`[auto] plan-first: ${item.stepRef} ${misfit ? `does not fit (${misfit})` : dropped[0] ?? 'could not be built'} — continuing step by step`);
-            this.plannedSteps = undefined;
+            this.output.appendLine(`[auto] unit: ${next.id} ${misfit ? `does not fit (${misfit})` : dropped[0] ?? 'could not be built'} — recommending it on its own, the rest of the unit stays`);
+            this.misfit = { step: next.id, name: found.name };
+            this.extraRequests++;
             return false;
         }
         this.session.setPending({ requestId: recs[0].id.replace(/-\d+$/, ''), recommendations: recs, done: false, source: 'builder', at: Date.now() });
-        this.session.accept(0);
-        if (!p.items.length) { this.plannedSteps = undefined; }
+        this.renamePlanned(found.name, this.session.accept(0).name);
         return true;
+    }
+
+    /** The planned items that refer to an action by the name the AI gave it, after the workflow named it `to`. */
+    private renamePlanned(from: string, to: string): void {
+        if (this.planned && from !== to) { this.planned.items = this.planned.items.map(x => renameReferences(x, from, to)); }
     }
 
     /** Recommend → accept the primary until the AI reports the workflow complete. Returns why it stopped early. */
     private async autoSteps(w: OutlineWorkflow, run: AutoRunView, token: vscode.CancellationToken): Promise<string | undefined> {
         // Room for every outline step, the containers they go in and the completeness check.
         const cap = Math.min(60, Math.max(12, (w.steps.length + 1) * 2 + 6));
-        this.plannedSteps = undefined;
-        let planTried = false;
+        this.planned = undefined;
+        this.misfit = undefined;
+        this.single.clear();
+        this.wantedSections.clear();
         try {
             for (;;) {
                 if (token.isCancellationRequested) { return 'Stopped'; }
                 if (run.step >= cap) { return `step limit (${cap}) reached before the AI reported the workflow complete`; }
-                // Plan-first: the plain outline items in one request, once per workflow; every failure falls back to step by step.
-                if (!planTried && this.lib && triggerName(this.session.data.workflow)) {
-                    planTried = true;
-                    const steps = this.planStepsNow();
-                    if (steps.length && this.planFirstWanted(await this.ai.client())) {
-                        this.output.appendLine(`[auto] plan-first: ${steps.map(s => s.id).join(', ')} in one request`);
-                        await this.recommend(undefined, { plan: steps });
-                        if (token.isCancellationRequested) { return 'Stopped'; }
-                        if (this.lastError) { this.output.appendLine(`[auto] plan-first failed (${this.lastError}) — continuing step by step`); this.lastError = undefined; this.plannedSteps = undefined; }
+                if (this.lib && triggerName(this.session.data.workflow)) {
+                    // One request per unit of connected steps; whatever does not fit is recommended on its own below.
+                    if (!this.planned) {
+                        const steps = this.unitStepsNow(this.lib);
+                        if (steps.length && this.unitsWanted(await this.ai.client())) {
+                            const built = this.ruleBuilt(this.lib, newId('r'));
+                            if (built) { this.session.accept(0); run.step++; this.changed(); continue; }
+                            this.output.appendLine(`[auto] unit: ${steps.map(s => s.id).join(', ')} in one request`);
+                            await this.recommend(undefined, { plan: steps });
+                            if (token.isCancellationRequested) { return 'Stopped'; }
+                            if (this.lastError) { this.output.appendLine(`[auto] unit request failed (${this.lastError}) — continuing step by step`); this.lastError = undefined; }
+                            // Nothing usable came back: these steps are not asked for together again.
+                            if (!this.planned) { for (const s of steps) { this.single.add(s.id); } }
+                        }
                     }
-                }
-                if (this.plannedSteps && this.lib && this.acceptPlanned(this.lib)) {
-                    run.step++;
-                    this.changed();
-                    continue;
+                    if (this.planned && await this.acceptPlanned(this.lib, token)) {
+                        run.step++;
+                        this.changed();
+                        continue;
+                    }
+                    if (token.isCancellationRequested) { return 'Stopped'; }
                 }
                 this.lastError = undefined;
                 await this.recommend();
@@ -1612,28 +1638,7 @@ export class BuilderController implements vscode.Disposable {
                     this.changed();
                     continue;
                 }
-                // One correction request (build.autoFix) when the primary reads an action out of order or
-                // contradicts an LLD fact: only the findings are added, on the same (slim) prompt.
-                let rec = pending.recommendations[0];
-                const fix = rec.warnings.filter(x => BuilderController.AUTO_FIX.test(x));
-                if (fix.length && this.buildControls().autoFix) {
-                    this.output.appendLine(`[auto] ${rec.name}: ${fix.length} check finding(s) — asking once for a correction`);
-                    await this.recommend(fix.map(x => `- ${x}`).join('\n'), { autoFix: true });
-                    if (token.isCancellationRequested) { return 'Stopped'; }
-                    const again = this.session.data.pending;
-                    const better = !this.lastError && again && !again.done && again.recommendations[0]
-                        && (again.recommendations[0].stepRef ?? '') === (rec.stepRef ?? '')
-                        && again.recommendations[0].warnings.filter(x => BuilderController.AUTO_FIX.test(x)).length < fix.length;
-                    if (better) {
-                        rec = again!.recommendations[0];
-                        this.output.appendLine(`[auto] ${rec.name}: corrected — ${rec.warnings.filter(x => BuilderController.AUTO_FIX.test(x)).length} finding(s) left`);
-                    } else {
-                        // Not better (or failed): the first answer stays, with its findings as warnings.
-                        this.output.appendLine(`[auto] ${rec.name}: the correction did not remove the findings${this.lastError ? ` (${this.lastError})` : ''} — keeping the first answer`);
-                        this.lastError = undefined;
-                        this.session.setPending(pending);
-                    }
-                }
+                const rec = pending.recommendations[0];
                 // build.autoReview: a step a person should see first is left on the canvas and the run stops.
                 const why = this.buildControls().autoReview ? BuilderController.reviewReason(rec) : undefined;
                 if (why) {
@@ -1642,12 +1647,14 @@ export class BuilderController implements vscode.Disposable {
                 }
                 // The primary recommendation, as Accept would take it — but no grade or learning
                 // signal: nobody chose it.
-                this.session.accept(0);
+                const name = this.session.accept(0).name;
+                const was = this.misfit as { step: string; name: string } | undefined;
+                if (was && was.step.toLowerCase() === rec.stepRef?.toLowerCase()) { this.renamePlanned(was.name, name); this.misfit = undefined; }
                 run.step++;
                 this.changed();
             }
         } finally {
-            this.plannedSteps = undefined;
+            this.planned = undefined;
         }
     }
 
@@ -1661,10 +1668,10 @@ export class BuilderController implements vscode.Disposable {
 
     /**
      * Asks the AI engine for the next step and shows it as the pending recommendation. With
-     * `opts.plan` (full auto, plan-first) it asks for those outline items in one request instead and
-     * keeps the answers in `plannedSteps` — nothing is shown or accepted here.
+     * `opts.plan` (full auto: the steps of a unit) it asks for those outline items in one request instead and
+     * keeps the answers in `planned` — nothing is shown or accepted here.
      */
-    public async recommend(feedback?: string, opts: { plan?: OutlineStep[]; autoFix?: boolean } = {}): Promise<Recommendation[] | undefined> {
+    public async recommend(feedback?: string, opts: { plan?: OutlineStep[] } = {}): Promise<Recommendation[] | undefined> {
         const d = this.session.data;
         if (d.phase !== 'build') { throw new Error('Start building a workflow first'); }
         // A pending proposal from the Copilot agent is answered with the feedback instead.
@@ -1675,9 +1682,8 @@ export class BuilderController implements vscode.Disposable {
             return undefined;
         }
         const { lib, client } = await this.requireReady();
-        // A full auto correction (autoFix) is the tool's own request: no grade, no learning signal.
-        if (feedback && !opts.autoFix && d.pending?.source === 'builder' && d.pending.recommendations[0]) { this.grade(d.pending.recommendations[0], 'refined'); }
-        if (feedback && !opts.autoFix && d.pending?.source === 'builder' && d.pending.recommendations[0] && this.learning.recording) {
+        if (feedback && d.pending?.source === 'builder' && d.pending.recommendations[0]) { this.grade(d.pending.recommendations[0], 'refined'); }
+        if (feedback && d.pending?.source === 'builder' && d.pending.recommendations[0] && this.learning.recording) {
             this.learning.recorder.decision('refined', d.pending.recommendations[0], { note: feedback });
         }
         const next = nextPendingStep(this.session.outline);
@@ -1720,26 +1726,9 @@ export class BuilderController implements vscode.Disposable {
                     return { reason, ...(need ? { need } : {}), ...(step ? { step } : {}), ...(q ? { questionId: q.id } : {}) };
                 };
 
-                // Opt-in: the plainest outline step (one catalog entry, every required value a verified
-                // LLD fact) is built without an AI call — but only when every check of a normal
-                // recommendation passes; any warning or TODO and the AI is asked, as before.
-                if (!plan && !feedback && this.config().get<boolean>('build.ruleSteps', true)) {
-                    const raw = this.usage.within(activity, () => ruleStep({
-                        lib, outline: this.session.outline, facts: d.analysis?.facts, containers: this.session.containers(), cursor: d.cursor,
-                        actionStyle: conventions?.actionStyle, connectionKeys, choose: this.valueControl().choose,
-                    }));
-                    if (raw) {
-                        const recs = this.usage.within(activity, () => this.session.normalizeRecommendations(lib, [raw], requestId, { connectionKeys, corpus: [...(privacy.sensitiveTerms ?? []), conventionsText(conventions)] }));
-                        const r = recs[0];
-                        if (recs.length === 1 && !r.warnings.length && !r.todos.length) {
-                            r.builtBy = 'rule';
-                            this.session.setPending({ requestId, recommendations: recs, done: false, source: 'builder', at: Date.now(), noAi: true });
-                            this.output.appendLine(`[recommend] ${label} — built without an AI call from ${r.catalogId} and verified LLD facts`);
-                            this.usage.end(activity, 'done', `${r.name} (no AI call)`);
-                            return recs;
-                        }
-                        this.output.appendLine(`[recommend] ${label} — a rule-built step had findings (${[...r?.warnings ?? [], ...r?.todos ?? []].slice(0, 2).join('; ') || 'none built'}); asking the AI`);
-                    }
+                if (!plan && !feedback) {
+                    const built = this.usage.within(activity, () => this.ruleBuilt(lib, requestId));
+                    if (built) { this.usage.end(activity, 'done', `${built[0].name} (no AI call)`); return built; }
                 }
 
                 const wf = this.protectedWorkflow();
@@ -1751,17 +1740,22 @@ export class BuilderController implements vscode.Disposable {
                     ? summarizeWorkflow(wf.doc, this.fullActions(feedback, plan ? plan[0].id : next?.id))
                     : { json: wf.json, summarized: [] };
                 const slotMode = this.config().get<boolean>('build.catalogAssembly', true);
-                // A correction keeps the slim prompt and the chosen entry; only an engineer's Refine widens them.
-                const refine = opts.autoFix ? undefined : feedback;
                 // Value control: fact references in the answer and strict values (both off unless switched on).
                 const valueControl = this.valueControl();
                 // Slim tier (T-1): a plain step is sent without the catalog id list and with the situational rules
                 // left out; when the answer does not stay within the candidates, the full prompt is sent instead.
                 const tier = tierPolicy(modelTier(client.modelId));
                 if (tier.hint && !this.tierHinted.has(client.modelId)) { this.tierHinted.add(client.modelId); this.output.appendLine(`[ai] ${client.label}: ${tier.hint}`); }
-                const slimWanted = tier.slim && this.config().get<boolean>('tokens.slimPrompt', true) && isPlainStep(lib, this.session.outline, { plan: !!plan, feedback: refine });
-                const buildFor = (slim: boolean, narrow = true) => this.usage.within(activity, () => {
-                    const ids = plan ? this.session.planCandidateIds(lib, plan) : this.session.candidateIds(lib, refine, valueControl.choose && narrow);
+                const slimState = [d.sessionId, outlineName, next?.id ?? next?.kind, d.steps.length, d.decisions.length].join('|');
+                const slimWanted = tier.slim && this.config().get<boolean>('tokens.slimPrompt', true)
+                    && (plan ? isPlainUnit(lib, plan) : isPlainStep(lib, this.session.outline, { feedback }))
+                    // The slim prompt already found no answer for this step as it is now: not asked twice.
+                    && this.slimMiss !== slimState;
+                let wantSections = next?.id && !plan ? this.wantedSections.get(next.id) : undefined;
+                let shownSections: DocSection[] = [];
+                const planPlaces = plan ? Object.fromEntries(Object.entries(this.session.unitPlaces(plan)).map(([k, v]) => [k, placeText(v) ?? ''])) : undefined;
+                const buildFor = (slim: boolean, narrow = true, only?: string[]) => this.usage.within(activity, () => {
+                    const ids = only ?? (plan ? this.session.planCandidateIds(lib, plan) : this.session.candidateIds(lib, feedback, valueControl.choose && narrow));
                     const budget = Math.min(client.budgetChars, this.config().get<number>('maxDocumentChars', 120000) + 90000);
                     return {
                         candidateIds: ids,
@@ -1781,7 +1775,6 @@ export class BuilderController implements vscode.Disposable {
                             openQuestions: safeQuestions,
                             decisions: safeDecisions,
                             feedback: safeFeedback,
-                            ...(opts.autoFix ? { autoFix: true } : {}),
                             candidateIds: ids,
                             budgetChars: budget,
                             language: languageName(this.uiLanguage()),
@@ -1801,11 +1794,14 @@ export class BuilderController implements vscode.Disposable {
                             // step, so the skill rules are chosen per step instead of for the whole build.
                             perStepRules: !client.cachesPrefix,
                             planSteps: plan,
+                            planPlaces,
+                            wantSections,
+                            onSections: x => { shownSections = x; },
                             factRefs: valueControl.factRefs,
                         }),
                     };
                 });
-                const chosen = !plan && valueControl.choose ? this.session.chosenCandidate(lib, refine) : undefined;
+                const chosen = !plan && valueControl.choose ? this.session.chosenCandidate(lib, feedback) : undefined;
                 if (chosen) { this.output.appendLine(`[recommend] ${label}: the tool chose ${chosen.id} — ${chosen.reason} (Refine shows every candidate)`); }
                 let slim = slimWanted;
                 let { prompt, candidateIds } = buildFor(slim);
@@ -1825,15 +1821,39 @@ export class BuilderController implements vscode.Disposable {
                     return r;
                 };
                 let res = await ask();
-                if (slim) {
-                    const first = parseRecommendations(res.value, 3);
-                    const outside = first.items.some(it => !it.catalogId || !candidateIds.includes(it.catalogId));
+                const rebuild = (slimNow: boolean, narrow: boolean, only?: string[]) => {
+                    this.extraRequests++;
+                    slim = slimNow;
+                    ({ prompt, candidateIds } = buildFor(slimNow, narrow, only));
+                    promptChars = promptText(prompt).length;
+                    this.output.appendLine(`[recommend] ${label} — ${slimNow ? 'SLIM ' : 'full '}prompt ${promptChars} chars (stable prefix ${prompt.stable.length}, per-step ${prompt.dynamic.length})`);
+                };
+                if (slim && !plan) {
+                    const outsideOf = (v: ReturnType<typeof parseRecommendations>) => v.items.filter(it => !it.catalogId || !candidateIds.includes(it.catalogId));
+                    let first = parseRecommendations(res.value, 3);
+                    // The answer names a real entry that was not among the candidates: that entry's shape on the slim prompt is all that is missing.
+                    const named = first.noneFits ? undefined : outsideOf(first).map(it => it.catalogId).find((id): id is string => !!id && !!lib.getEntry(id));
+                    if (named) {
+                        this.output.appendLine(`[recommend] ${label}: the answer uses ${named}, which was not among the candidates — asking again with that entry`);
+                        rebuild(true, true, [named]);
+                        res = await ask();
+                        first = parseRecommendations(res.value, 3);
+                    }
+                    const outside = outsideOf(first).length > 0;
                     if (first.noneFits || outside || (!first.items.length && !first.done)) {
                         this.output.appendLine(`[recommend] ${label}: the slim prompt did not give an answer within its candidates (${first.noneFits ? 'noneFits' : outside ? 'an entry outside the candidates' : 'no recommendation'}) — asking again with the full prompt`);
-                        slim = false;
-                        ({ prompt, candidateIds } = buildFor(false, false));
-                        promptChars = promptText(prompt).length;
-                        this.output.appendLine(`[recommend] ${label} — full prompt ${promptChars} chars (stable prefix ${prompt.stable.length}, per-step ${prompt.dynamic.length})`);
+                        this.slimMiss = slimState;
+                        rebuild(false, false);
+                        res = await ask();
+                    }
+                }
+                // A value in a section that was not quoted: ask once more with that section, never leave it a TODO unseen.
+                if (lldMode === 'relevant' && !plan && !wantSections) {
+                    const missing = sectionsAskedFor(parseRecommendations(res.value, 3).items, ctx.sections, shownSections);
+                    if (missing.length) {
+                        this.output.appendLine(`[recommend] ${label}: the answer needs LLD section ${missing.slice(0, 3).map(x => `"${x.path}"`).join(', ')} — asking again with it`);
+                        wantSections = missing;
+                        rebuild(slim, slim);
                         res = await ask();
                     }
                 }
@@ -1846,10 +1866,22 @@ export class BuilderController implements vscode.Disposable {
                     corpus: [...(privacy.sensitiveTerms ?? []), conventionsText(conventions), ...this.catalogValues(lib, candidateIds), feedback ?? ''],
                 };
                 if (plan) {
-                    // Each planned item is checked against the workflow as it is when its turn comes (autoSteps).
-                    const ids = new Set(plan.map(s => s.id.toLowerCase()));
-                    this.plannedSteps = { items: parsed.items.filter(it => it.kind === 'action' && it.mode === 'add' && !!it.stepRef && ids.has(it.stepRef.toLowerCase())), extras };
-                    this.usage.end(activity, 'done', `${this.plannedSteps.items.length} of ${plan.length} item(s) planned`);
+                    // Each planned item is checked against the workflow as it is when its turn comes (autoSteps). An item on an
+                    // entry that was not shown, or with a value in an LLD section that was not quoted, is asked for on its own.
+                    const byId = new Map(plan.map(s => [s.id.toLowerCase(), s]));
+                    const seen = new Set<string>();
+                    const items = parsed.items.filter(it => {
+                        const step = it.kind === 'action' && it.mode === 'add' && it.stepRef ? byId.get(it.stepRef.toLowerCase()) : undefined;
+                        if (!step || seen.has(step.id)) { return false; }
+                        const missing = lldMode === 'relevant' ? sectionsAskedFor(it, ctx.sections, shownSections) : [];
+                        if (missing.length) { this.wantedSections.set(step.id, missing); return false; }
+                        if (slim && (!it.catalogId || !candidateIds.includes(it.catalogId))) { return false; }
+                        seen.add(step.id);
+                        return true;
+                    });
+                    this.planned = items.length ? { items, extras } : undefined;
+                    this.usage.end(activity, 'done', `${items.length} of ${plan.length} item(s) planned`);
+                    this.output.appendLine(`[recommend] unit: ${items.length} of ${plan.length} item(s) usable`);
                     return [];
                 }
                 const dropped: string[] = [];
@@ -1860,6 +1892,7 @@ export class BuilderController implements vscode.Disposable {
                     }
                 }
                 await this.repairFindings(recs, routine ?? client, token, tier.repairCalls);
+                await this.correctStep(lib, recs, routine ?? client, token, { ...extras, strictReferencesLater: true });
                 if (valueControl.strict) { this.session.applyStrictReferences(lib, recs); }
                 for (const x of dropped) { this.output.appendLine(`[recommend] left out: ${x}`); }
                 const gap = parsed.noneFits ? gapOf(parsed.noneFits.reason, parsed.noneFits.need) : undefined;
@@ -1881,6 +1914,38 @@ export class BuilderController implements vscode.Disposable {
                 throw e;
             }
         });
+    }
+
+    /** The outline step (in its exact state) whose slim request gave no usable answer: a retry goes straight to the full prompt. */
+    private slimMiss: string | undefined;
+
+    /**
+     * build.ruleSteps: the plainest outline step (one catalog entry, every required value a verified LLD fact)
+     * is built without an AI call and set as the pending recommendation — but only when every check of a normal
+     * recommendation passes; any warning or TODO and the AI is asked, as before.
+     */
+    private ruleBuilt(lib: SkillsLibrary, requestId: string): Recommendation[] | undefined {
+        if (!this.config().get<boolean>('build.ruleSteps', true)) { return undefined; }
+        const d = this.session.data;
+        const next = nextPendingStep(this.session.outline);
+        const label = next?.kind === 'step' ? `${next.id ?? 'next step'}: ${next.title}` : 'the trigger';
+        const conventions = this.projectConventions();
+        const connectionKeys = (sp: string | undefined, managed: boolean | undefined) => connectionKeysFor(conventions, sp, !!managed);
+        const raw = ruleStep({
+            lib, outline: this.session.outline, facts: d.analysis?.facts, containers: this.session.containers(), cursor: d.cursor,
+            actionStyle: conventions?.actionStyle, connectionKeys, choose: this.valueControl().choose,
+        });
+        if (!raw) { return undefined; }
+        const recs = this.session.normalizeRecommendations(lib, [raw], requestId, { connectionKeys, corpus: [...(privacyOptions().sensitiveTerms ?? []), conventionsText(conventions)] });
+        const r = recs[0];
+        if (recs.length === 1 && !r.warnings.length && !r.todos.length) {
+            r.builtBy = 'rule';
+            this.session.setPending({ requestId, recommendations: recs, done: false, source: 'builder', at: Date.now(), noAi: true });
+            this.output.appendLine(`[recommend] ${label} — built without an AI call from ${r.catalogId} and verified LLD facts`);
+            return recs;
+        }
+        this.output.appendLine(`[recommend] ${label} — a rule-built step had findings (${[...r?.warnings ?? [], ...r?.todos ?? []].slice(0, 2).join('; ') || 'none built'}); asking the AI`);
+        return undefined;
     }
 
     /** Settings → Build controls: the switches as they are now (defaults as in package.json). */
@@ -1934,8 +1999,67 @@ export class BuilderController implements vscode.Disposable {
     private async repairFindings(recs: Recommendation[], client: LlmClient, token: vscode.CancellationToken, maxCalls = 2): Promise<void> {
         if (!this.config().get<boolean>('build.repairFindings', true)) { return; }
         await repairRecommendations(recs as unknown as RepairTarget[], this.session.data.workflow, this.lib?.registry,
-            async (request, label) => (await this.trackedJson('recommend', label, client, request, token, { kind: 'repair-step', effort: effortFor('repair') })).value,
-            { maxCalls, cancelled: () => token.isCancellationRequested, log: line => this.output.appendLine(`[recommend] ${line}`) });
+            (request, label) => this.smallCall(label, client, request, token),
+            { maxCalls, cancelled: () => token.isCancellationRequested, log: line => this.output.appendLine(`[recommend] ${line}`), protect: (name, def) => this.protectStep(name, def) });
+    }
+
+    /** A repair / correction request: only the step and its findings. Its tokens are logged like those of a recommendation. */
+    private async smallCall(label: string, client: LlmClient, request: string, token: vscode.CancellationToken): Promise<unknown> {
+        this.extraRequests++;
+        const r = await this.trackedJson('recommend', label, client, request, token, { kind: 'repair-step', effort: effortFor('repair') });
+        this.output.appendLine(`[recommend] ${label}: ${describeUsage(r, request.length)}`);
+        return r.value;
+    }
+
+    /** A step's definition as it may leave this machine, and how to put the hidden values back into the answer. */
+    private protectStep(name: string, definition: JsonObject): { definition: JsonObject; restore: <T>(v: T) => T } {
+        const privacy = privacyOptions();
+        const r = protectJson({ actions: { [name]: definition } }, { ...privacy, hidden: true });
+        const back = combine(termResolver(privacy.sensitiveTerms ?? []), r.vault.resolver(name));
+        return { definition: (r.value.actions as Record<string, JsonObject>)[name], restore: v => restoreDeep(v, back) };
+    }
+
+    /**
+     * build.autoFix: one small request (stepFix.ts) when the primary recommendation still reads out of order,
+     * contradicts an LLD fact or repeats the action beside it. Used only when it leaves fewer such findings.
+     */
+    private async correctStep(lib: SkillsLibrary, recs: Recommendation[], client: LlmClient, token: vscode.CancellationToken, extras: NormalizeExtras): Promise<void> {
+        const rec = recs[0];
+        const counts = (w: string) => BuilderController.AUTO_FIX.test(w);
+        const findings = rec?.warnings.filter(counts) ?? [];
+        if (!rec || rec.mode !== 'add' || !findings.length || !this.buildControls().autoFix || token.isCancellationRequested) { return; }
+        const d = this.session.data;
+        const def = d.workflow.definition;
+        const step = this.session.outline?.steps.find(s => s.id.toLowerCase() === rec.stepRef?.toLowerCase());
+        const names = knownNames(d.workflow);
+        const safe = this.protectStep(rec.name, rec.definition as JsonObject);
+        const here = this.session.containers().find(c => c.id === rec.container);
+        const sections = splitSections(this.session.promptDocs());
+        const picked = step ? selectSections(sections, { lldRef: step.lldRef, text: `${step.title} ${step.notes ?? ''}` }, 3_000) : [];
+        const request = correctionRequest({
+            workflow: d.settings.workflowName,
+            ...(step ? { step: { id: step.id, title: step.title, notes: step.notes } } : {}),
+            name: rec.name, container: rec.containerLabel, definition: safe.definition, placement: rec.placement, findings,
+            siblings: (here?.actions ?? []).map(n => { const a = findAction(def, n)?.action; return { name: n, type: String(a?.type ?? ''), runAfter: Object.keys(isObject(a?.runAfter) ? a!.runAfter : {}) }; }),
+            facts: factsForStep(factIndex(d.analysis?.facts, d.settings.workflowName).values(), rec.kind, rec.stepRef).map(f => `${f.param} = ${f.value}`),
+            actions: [...names.actions], variables: [...names.variables],
+            lld: picked.length ? renderSections(picked) : undefined,
+        });
+        const n = `${findings.length} check finding${findings.length > 1 ? 's' : ''}`;
+        try {
+            const answer = readCorrection(safe.restore(await this.smallCall(`Correct ${rec.name} (${n})`, client, request, token)), rec.definition as JsonObject);
+            const again = answer && this.session.corrected(lib, rec, answer, counts, extras);
+            if (again) {
+                again.assumptions.push(`Corrected once by a small request (${n})`);
+                recs[0] = again;
+                this.output.appendLine(`[recommend] ${rec.name}: corrected — ${again.warnings.filter(counts).length} of ${n} left`);
+            } else {
+                this.output.appendLine(`[recommend] ${rec.name}: the correction did not remove the findings — keeping the first answer with its warnings`);
+            }
+        } catch (e) {
+            if ((e as Error)?.message === 'Cancelled' || token.isCancellationRequested) { throw e; }
+            this.output.appendLine(`[recommend] ${rec.name}: the correction request failed (${(e as Error).message}) — keeping the first answer with its warnings`);
+        }
     }
 
     /**
@@ -2580,6 +2704,9 @@ export class BuilderController implements vscode.Disposable {
         }
     }
 
+    /** Validator scripts the person approved in this session (workspace-supplied skills only). */
+    private readonly trustedValidators = new Set<string>();
+
     public async runSkillsValidator(): Promise<void> {
         const saved = this.session.data.saved;
         if (!saved) { throw new Error('Save the workflow first'); }
@@ -2587,6 +2714,15 @@ export class BuilderController implements vscode.Disposable {
         if (vscode.workspace.isTrusted === false) { throw new Error('The workspace is in Restricted Mode — trust it to run the PowerShell validator. The built-in checks still apply.'); }
         const script = path.join(this.lib.root, 'logicapps-validate', 'scripts', 'validate-logicapp.ps1');
         if (!fs.existsSync(script)) { throw new Error('The skills have no logicapps-validate/scripts/validate-logicapp.ps1'); }
+        // A script that comes from the workspace (a skills folder in the repo or in its settings) is code from whoever
+        // wrote that repo: run it only after the person has seen where it is. Bundled and hub-managed skills are governed.
+        if ((this.lib.source === 'setting' || this.lib.source === 'workspace') && !this.trustedValidators.has(script)) {
+            const ok = await vscode.window.showWarningMessage(
+                `Run the PowerShell script from this workspace's skills folder?\n\n${script}\n\nIt runs with your permissions. Read it first if you do not know who wrote it.`,
+                { modal: true }, 'Run script');
+            if (ok !== 'Run script') { throw new Error('The validator was not run (the script was not approved)'); }
+            this.trustedValidators.add(script);
+        }
         const projectDir = path.dirname(path.dirname(saved.workflowPath));
         this.usage.run('checks', 'logicapps-validate (pwsh)', () => this.usage.record({ skill: 'logicapps-validate', file: 'logicapps-validate/scripts/validate-logicapp.ps1', purpose: 'project validator' }));
         await this.run('validate', 'Running logicapps-validate (pwsh)…', () => new Promise<void>((resolve, reject) => {

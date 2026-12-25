@@ -1,0 +1,9 @@
+{
+    "name": "GoldenOrders",
+    "properties": {
+        "apiBaseUrl": {
+            "type": "string",
+            "value": "https://partner-api.example.invalid"
+        }
+    }
+}

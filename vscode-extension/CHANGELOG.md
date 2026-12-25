@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+**Fewer and smaller AI requests, and fewer lost or wrong values.**
+
+- **Full auto build in units.** Connected outline items that go into the same container (at most 8) are recommended in one request. Each item is still checked on its own; one that does not fit is asked for alone and the others are kept. `build.planFirst` = `auto` now covers every model except the small ones.
+- **Smaller requests.** Only the catalog entries a step needs are sent. For engines without prompt caching, LLDs over 8,000 characters are sent as sections. A slim answer that names another catalog entry is asked again with that entry instead of the full prompt.
+- **Small corrections.** `build.autoFix` sends only the step, its findings and the allowed names, and also works step by step. Placement is corrected without an AI call where the right place is known.
+- **Fixed: lost properties.** A definition with properties the catalog entry does not list (such as `trackedProperties`) is kept as written instead of being rebuilt without them.
+- **Fixed: hidden values in repair requests.** They are masked before the request and put back into the answer.
+- **Fact checks** also compare app setting names, and a missing fact is shown on the recommendation.
+- **Build totals.** The output log prints one line per workflow: requests, repeated asks, cache answers, tokens, TODOs and errors.
+
 **The shared skills hub finds itself on GitHub.**
 
 - **Configure** on the Learning card (and **Logic App Builder: Find Skills Hub on GitHub…**) now looks for the hub instead of opening the settings. It checks the hub settings, the GitHub remotes of the workspace's Git clones (read from `.git/config`; git is not run) and, when those find nothing, the repositories of the GitHub accounts signed in to VS Code whose names look like a hub. A repository counts as a hub when it has a folder with `skills-manifest.json` next to `skills/`, at its root or in a folder such as `integration-skills/`. Branch, folder and account are filled in for you.

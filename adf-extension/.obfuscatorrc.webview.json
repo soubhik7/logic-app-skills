@@ -1,0 +1,37 @@
+{
+  "_comment": "javascript-obfuscator config for the Vite/React webview bundle (media/webview/assets/index.js). Deliberately lighter than the extension-host config (.obfuscatorrc.json): controlFlowFlattening, selfDefending and debugProtection are OFF because they can break framework code or hang a webview. Identifier renaming + string-array encoding + string splitting still raise the bar well above plain Vite minification. Applied by the obfuscate:webview npm script.",
+
+  "compact":                            true,
+  "simplify":                           true,
+
+  "identifierNamesGenerator":           "hexadecimal",
+  "renameGlobals":                      false,
+  "renameProperties":                   false,
+
+  "stringArray":                        true,
+  "stringArrayEncoding":                ["base64"],
+  "stringArrayThreshold":               0.6,
+  "stringArrayCallsTransform":          true,
+  "stringArrayCallsTransformThreshold": 0.5,
+  "stringArrayIndexShift":              true,
+  "stringArrayRotate":                  true,
+  "stringArrayShuffle":                 true,
+  "stringArrayWrappersCount":           1,
+  "stringArrayWrappersChainedCalls":    true,
+  "stringArrayWrappersType":            "variable",
+
+  "splitStrings":                       true,
+  "splitStringsChunkLength":            16,
+
+  "numbersToExpressions":               false,
+  "controlFlowFlattening":              false,
+  "deadCodeInjection":                  false,
+  "selfDefending":                      false,
+  "debugProtection":                    false,
+  "disableConsoleOutput":               false,
+  "unicodeEscapeSequence":              false,
+
+  "target":                             "browser",
+  "log":                                false,
+  "seed":                               0
+}

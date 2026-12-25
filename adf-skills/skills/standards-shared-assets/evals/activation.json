@@ -1,0 +1,81 @@
+{
+  "schemaVersion": 1,
+  "skill": "standards-shared-assets",
+  "reviewStatus": "draft",
+  "note": "Generated from whenToUse / decision tables / rules / checklist (should) and the nearest other skills (should_not). A skill owner reviews, edits and sets reviewStatus to reviewed.",
+  "thresholds": {
+    "shouldPickRate": 0.8,
+    "shouldNotPickRate": 0.2
+  },
+  "should": [
+    {
+      "id": "S01",
+      "prompt": "Help me with this: A build needs logging, notification or another shared capability."
+    },
+    {
+      "id": "S02",
+      "prompt": "Help me with this: Recording a shared asset the user told you about."
+    },
+    {
+      "id": "S03",
+      "prompt": "What is the rule for standards shared assets: Record a secret value, key, password, certificate, connection string or token in an asset entry, proposal or intake file; names of global parameters and Key Vault secrets only."
+    },
+    {
+      "id": "S04",
+      "prompt": "What is the rule for standards shared assets: Assume an asset exists or invent its endpoint or contract; a gap is resolved only by the user's answer (existing, new or stub)."
+    },
+    {
+      "id": "S05",
+      "prompt": "What is the rule for standards shared assets: Capture user answers as a proposal; the registry file changes only in the central skills repository."
+    },
+    {
+      "id": "S06",
+      "prompt": "What is the rule for standards shared assets: User-provided assets enter as proposed and are reported as PARTIAL or UNVERIFIED until the skill owners approve them."
+    },
+    {
+      "id": "S07",
+      "prompt": "What is the rule for standards shared assets: Prefer reusing an approved asset over building a new artifact for the same capability."
+    },
+    {
+      "id": "S08",
+      "prompt": "Review checklist for standards shared assets: Every gap has a user answer."
+    }
+  ],
+  "should_not": [
+    {
+      "id": "N01",
+      "prompt": "Help me with this: Reusing a shared pipeline.",
+      "belongsTo": "adf-shared-pipeline"
+    },
+    {
+      "id": "N02",
+      "prompt": "Help me with this: Creating or reviewing a linked service or dataset.",
+      "belongsTo": "adf-linked-services"
+    },
+    {
+      "id": "N03",
+      "prompt": "Help me with this: Adding a Copy, Stored Procedure or Script activity.",
+      "belongsTo": "adf-activities-data"
+    },
+    {
+      "id": "N04",
+      "prompt": "Help me with this: You need the exact JSON of an activity, trigger, linked service or dataset.",
+      "belongsTo": "adf-catalog"
+    },
+    {
+      "id": "N05",
+      "prompt": "Help me with this: Start of every ADF task.",
+      "belongsTo": "standards-project"
+    },
+    {
+      "id": "N06",
+      "prompt": "Help me with this: Creating a pipeline that does not exist yet.",
+      "belongsTo": "adf-pipeline-new"
+    },
+    {
+      "id": "N07",
+      "prompt": "Help me with this: Adding Lookup, Get Metadata, Filter, Set Variable, Append Variable, Wait, Delete or Validation.",
+      "belongsTo": "adf-activities-core"
+    }
+  ]
+}

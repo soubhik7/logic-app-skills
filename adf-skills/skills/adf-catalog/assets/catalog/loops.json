@@ -1,0 +1,229 @@
+{
+    "catalog": "loops",
+    "schemaVersion": 1,
+    "skillsVersion": "1.0.0",
+    "description": "Iteration patterns: when to use ForEach, Filter or Until, parallel versus sequential, child pipelines for nested loops. Action shapes are in activities.json.",
+    "entries": [
+        {
+            "id": "loop.decisionTable",
+            "kind": "decisionTable",
+            "title": "Which iteration construct?",
+            "summary": "Prefer one set-based activity over a loop; a loop per item is the slow path.",
+            "tags": [
+                "loops",
+                "decision",
+                "foreach",
+                "until",
+                "filter"
+            ],
+            "profiles": [
+                "A",
+                "B"
+            ],
+            "verification": {
+                "tier": "skillGuidance",
+                "evidence": [
+                    "skill:adf-loops"
+                ]
+            },
+            "skills": [
+                "adf-loops"
+            ],
+            "rows": [
+                {
+                    "goal": "Keep matching items of an array",
+                    "use": "Filter",
+                    "entry": "action.filter"
+                },
+                {
+                    "goal": "Run an activity (or a child pipeline) for each item",
+                    "use": "ForEach",
+                    "entry": "action.forEach"
+                },
+                {
+                    "goal": "Poll or retry until a state is reached",
+                    "use": "Until + Wait",
+                    "entry": "action.until"
+                },
+                {
+                    "goal": "Copy many tables / files with the same shape",
+                    "use": "One parameterised Copy inside ForEach over a Lookup list",
+                    "entry": "pattern.childPipeline.call"
+                },
+                {
+                    "goal": "Transform rows",
+                    "use": "Mapping data flow (never a loop over rows)",
+                    "entry": "action.executeDataFlow"
+                }
+            ]
+        },
+        {
+            "id": "loop.forEach.parallel",
+            "kind": "loopPattern",
+            "title": "Parallel ForEach (independent items)",
+            "summary": "isSequential false with an explicit batchCount sized to the source and sink limits.",
+            "tags": [
+                "foreach",
+                "parallel",
+                "batchcount",
+                "throttling"
+            ],
+            "profiles": [
+                "A",
+                "B"
+            ],
+            "verification": {
+                "tier": "skillGuidance",
+                "evidence": [
+                    "docs:learn.microsoft.com/azure/data-factory/control-flow-for-each-activity"
+                ]
+            },
+            "skills": [
+                "adf-loops",
+                "quality-performance-limits"
+            ],
+            "related": [
+                "action.forEach",
+                "loop.forEach.sequential"
+            ],
+            "codeView": {
+                "For_Each_Table": {
+                    "type": "ForEach",
+                    "typeProperties": {
+                        "items": "@activity('Lookup_Tables').output.value",
+                        "isSequential": false,
+                        "batchCount": 4
+                    },
+                    "actions": {},
+                    "runAfter": {
+                        "Lookup_Tables": [
+                            "SUCCEEDED"
+                        ]
+                    }
+                }
+            },
+            "standards": [
+                "No SetVariable / AppendVariable inside; no two iterations write the same file or table.",
+                "Downstream load = batchCount x the parallelism of each iteration (parallelCopies)."
+            ]
+        },
+        {
+            "id": "loop.forEach.sequential",
+            "kind": "loopPattern",
+            "title": "Sequential ForEach (shared state or ordering)",
+            "summary": "isSequential true when iterations append to a variable, write the same target or must keep order.",
+            "tags": [
+                "foreach",
+                "sequential",
+                "ordering",
+                "variables"
+            ],
+            "profiles": [
+                "A",
+                "B"
+            ],
+            "verification": {
+                "tier": "skillGuidance",
+                "evidence": [
+                    "docs:learn.microsoft.com/azure/data-factory/control-flow-for-each-activity"
+                ]
+            },
+            "skills": [
+                "adf-loops"
+            ],
+            "related": [
+                "action.forEach",
+                "action.appendVariable"
+            ],
+            "codeView": {
+                "For_Each_File": {
+                    "type": "ForEach",
+                    "typeProperties": {
+                        "items": "@activity('Filter_Files').output.Value",
+                        "isSequential": true
+                    },
+                    "actions": {},
+                    "runAfter": {
+                        "Filter_Files": [
+                            "SUCCEEDED"
+                        ]
+                    }
+                }
+            }
+        },
+        {
+            "id": "loop.until.poll",
+            "kind": "loopPattern",
+            "title": "Poll until a state is reached",
+            "summary": "Until with a Wait and a status check inside; bounded by the timeout; the failure path handles the timeout.",
+            "tags": [
+                "until",
+                "poll",
+                "wait",
+                "timeout",
+                "status"
+            ],
+            "profiles": [
+                "A",
+                "B"
+            ],
+            "verification": {
+                "tier": "skillGuidance",
+                "evidence": [
+                    "docs:learn.microsoft.com/azure/data-factory/control-flow-until-activity"
+                ]
+            },
+            "skills": [
+                "adf-loops",
+                "adf-activities-external"
+            ],
+            "related": [
+                "action.until",
+                "action.wait",
+                "action.webActivity"
+            ],
+            "codeView": {
+                "Until_Job_Finished": {
+                    "type": "Until",
+                    "typeProperties": {
+                        "expression": "@equals(variables('JobState'), 'Done')",
+                        "timeout": "0.01:00:00"
+                    },
+                    "actions": {
+                        "Wait_Before_Poll": {
+                            "type": "Wait",
+                            "typeProperties": {
+                                "waitTimeInSeconds": 30
+                            },
+                            "runAfter": {}
+                        },
+                        "Check_Job_Status": {
+                            "type": "WebActivity",
+                            "runAfter": {
+                                "Wait_Before_Poll": [
+                                    "SUCCEEDED"
+                                ]
+                            }
+                        },
+                        "Set_Job_State": {
+                            "type": "SetVariable",
+                            "typeProperties": {
+                                "variableName": "JobState",
+                                "value": "@activity('Check_Job_Status').output.state"
+                            },
+                            "runAfter": {
+                                "Check_Job_Status": [
+                                    "SUCCEEDED"
+                                ]
+                            }
+                        }
+                    },
+                    "runAfter": {}
+                }
+            },
+            "standards": [
+                "After the loop check the state: an Until that timed out still ends Succeeded when its inner activities succeeded - follow it with an If on the variable and Fail when the state is not Done."
+            ]
+        }
+    ]
+}

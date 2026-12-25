@@ -349,14 +349,24 @@ foreach ($dir in $wfDirs) {
         }
     }
 
-    # runAfter cycles (B-406): per sibling set
-    $seenSiblings = @{}
+    # per distinct sibling set, by object identity (an If's 'actions' and 'else' branches share a parent name
+    # but are different sets - keying by parent name alone would silently skip one of them)
+    $seenSiblingSets = New-Object System.Collections.Generic.List[object]
     foreach ($a in $list) {
-        $key = if ($a.Parent) { $a.Parent } else { '<top>' }
-        if ($seenSiblings.ContainsKey($key)) { continue }
-        $seenSiblings[$key] = 1
+        $already = $false
+        foreach ($s in $seenSiblingSets) { if ([object]::ReferenceEquals($s, $a.Siblings)) { $already = $true; break } }
+        if ($already) { continue }
+        $seenSiblingSets.Add($a.Siblings)
+        # runAfter cycles (B-406)
         $cyc = Find-RunAfterCycle $a.Siblings
         if ($cyc) { Err "$tag runAfter cycle involving '$cyc'$(if ($a.Parent) { " inside '$($a.Parent)'" })" }
+        # single entry point per sibling set (B-412): more than one action with no runAfter in the same scope
+        # is almost always disconnected/hallucinated wiring, not a deliberate design - exactly one action may
+        # start a scope unwired; everything else must runAfter its stated predecessor (GEN-06)
+        $roots = @($a.Siblings.PSObject.Properties | Where-Object { -not $_.Value.runAfter -or ($_.Value.runAfter.PSObject.Properties | Measure-Object).Count -eq 0 } | ForEach-Object { $_.Name })
+        if ($roots.Count -gt 1) {
+            Err "$tag sibling set $(if ($a.Parent) { "inside '$($a.Parent)'" } else { 'at top level' }) has $($roots.Count) actions with no runAfter ($($roots -join ', ')) - exactly one action may start a scope unwired; wire the rest to the predecessor the LLD/source describes (B-412)"
+        }
     }
     # expression parse (B-407): balanced quotes/parens and known WDL function names
     $fnList = if ($registry -and $registry.expressionFunctions) { @($registry.expressionFunctions.coreWdl | ForEach-Object { "$_".ToLower() }) } else { @() }

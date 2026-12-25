@@ -1,0 +1,74 @@
+{
+    "schemaVersion": 1,
+    "name": "standards-logging",
+    "group": "standards",
+    "title": "Logging and audit",
+    "description": "How Azure Data Factory pipelines log in this project - audit calls for start, success and failure through a logging stored procedure or Web call, the correlation id from the pipeline run id, what goes into the audit payload and what never does, and side-branch placement so logging never blocks the main flow. Use for every pipeline and when reviewing logging.",
+    "status": "approved",
+    "since": "1.0.0",
+    "phase": "build",
+    "profiles": [
+        "A",
+        "B"
+    ],
+    "summary": "Three audit points per pipeline (start, success, failure) with the run id as correlation id. Audit calls are side branches; a failing audit call must not fail the business flow unless the LLD says so. No personal data or secrets in payloads.",
+    "whenToUse": [
+        "Every pipeline build",
+        "Reviewing logging and correlation"
+    ],
+    "loadFirst": [
+        "standards-project"
+    ],
+    "related": [
+        "adf-error-handling",
+        "adf-activities-data",
+        "standards-shared-assets",
+        "quality-security-review"
+    ],
+    "catalogRefs": [
+        "pattern.logging.audit",
+        "standard.logging.correlation"
+    ],
+    "rules": [
+        {
+            "id": "LOG-01",
+            "level": "must",
+            "text": "Log at start, on success and on failure, using pattern.logging.audit."
+        },
+        {
+            "id": "LOG-02",
+            "level": "must",
+            "text": "The correlation id is @pipeline().RunId unless the LLD names a business correlation id; keep the same id at all three audit points."
+        },
+        {
+            "id": "LOG-03",
+            "level": "must",
+            "text": "Name audit activities Audit_<Event>."
+        },
+        {
+            "id": "LOG-04",
+            "level": "mustNot",
+            "text": "Put personal data, secrets or full payloads into an audit message; business ids and counts only."
+        },
+        {
+            "id": "LOG-05",
+            "level": "should",
+            "text": "Include rows read and rows written (Copy output) in the success audit."
+        },
+        {
+            "id": "LOG-14",
+            "level": "must",
+            "text": "Audit calls are side branches: the main flow does not depend on them, and a failed audit call is handled so it cannot mask the real result."
+        }
+    ],
+    "checklist": [
+        {
+            "id": "LOG-CL-1",
+            "text": "Three audit points exist"
+        },
+        {
+            "id": "LOG-CL-2",
+            "text": "No sensitive data in audit payloads"
+        }
+    ]
+}

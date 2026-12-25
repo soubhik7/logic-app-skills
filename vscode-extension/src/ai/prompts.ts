@@ -10,7 +10,7 @@ import type { SkillsLibrary } from '../skills/skillsLibrary';
 import type { Analysis, ComponentView, OutlineWorkflow, OutlineStep, OpenQuestion, Profile, DecisionEntry, ContainerView, StepStatus, LldFact } from '../shared/types';
 import { asString, asStringArray } from './jsonExtract';
 import type { Prompt } from './prompt';
-import { type DocSection, sectionMap, selectSections, renderSections, PRIORITY_RANK, STEP_SECTIONS_CHARS } from './lldContext';
+import { type DocSection, sectionMap, selectSections, renderSections, PRIORITY_RANK, sectionBudget } from './lldContext';
 import { GOVERNANCE_SKILLS, stepExtraSkills } from './skillRouter';
 import { factsText, parseFacts } from './facts';
 import { assemblyPlan, slotEntryForPrompt } from '../builder/assemble';
@@ -559,8 +559,6 @@ export interface RecommendContext {
     openQuestions: OpenQuestion[];
     decisions: DecisionEntry[];
     feedback?: string;
-    /** Full auto: `feedback` is the tool's own check findings on the last answer — one corrected recommendation, no alternatives. */
-    autoFix?: boolean;
     candidateIds: string[];
     budgetChars: number;
     /** UI language (English name) for human-readable text; undefined = English. */
@@ -602,6 +600,12 @@ export interface RecommendContext {
      * recommendation per item, in order. The stable prefix is the same as for a single step.
      */
     planSteps?: OutlineStep[];
+    /** Where each of `planSteps` goes, as the AI is told (units.placeText): a container id, or one the request creates. */
+    planPlaces?: Record<string, string>;
+    /** Relevant LLD mode: sections that must be quoted (a value the last answer could not see is in them). */
+    wantSections?: DocSection[];
+    /** Relevant LLD mode: reports the sections that were quoted. */
+    onSections?: (s: DocSection[]) => void;
     /**
      * Slim tier for a plain step (see `isPlainStep`): the catalog id list is left out (the step's catalog
      * entries are shown in full) and the logger and component rules are sent only when the step needs them.
@@ -700,16 +704,17 @@ export function nextPendingStep(outline: OutlineWorkflow | undefined): { kind: '
     return s ? { kind: 'step', id: s.id, title: s.title, candidates: s.candidates, container: s.container, notes: s.notes, lldRef: s.lldRef } : undefined;
 }
 
-function outlineText(o: OutlineWorkflow | undefined, stepActions: Record<string, string> = {}): string {
+/** `brief`: the open items as titles only — the details of the ones asked for are under NEXT PENDING OUTLINE ITEM. */
+function outlineText(o: OutlineWorkflow | undefined, stepActions: Record<string, string> = {}, brief = false): string {
     if (!o) { return 'No outline (the engineer skipped LLD analysis). Derive the steps from the LLD directly.'; }
     const mark = (s: StepStatus) => (s === 'done' ? '[x]' : s === 'skipped' ? '[skipped]' : '[ ]');
     const lines = [`Workflow ${o.name}${o.title ? ` — ${o.title}` : ''}`, `${mark(o.trigger.status)} TRIGGER: ${o.trigger.title}${o.trigger.lldRef ? ` (${o.trigger.lldRef})` : ''}${o.trigger.candidates.length ? ` candidates: ${o.trigger.candidates.join(', ')}` : ''}`];
     for (const s of o.steps) {
         // Finished items need no notes any more — the workflow JSON shows what was built.
-        const notes = s.notes && s.status === 'pending' ? ` — ${s.notes}` : '';
+        const notes = s.notes && s.status === 'pending' && !brief ? ` — ${s.notes}` : '';
         const deps = s.dependsOn?.length ? ` {after ${s.dependsOn.join(' + ')}}` : '';
         const built = stepActions[s.id] ? ` → ${stepActions[s.id]}` : '';
-        lines.push(`${mark(s.status)} ${s.id}: ${s.title}${s.lldRef ? ` (${s.lldRef})` : ''}${s.container ? ` [container ${s.container}]` : ''}${deps}${built}${s.candidates.length && s.status === 'pending' ? ` candidates: ${s.candidates.join(', ')}` : ''}${notes}`);
+        lines.push(`${mark(s.status)} ${s.id}: ${s.title}${s.lldRef ? ` (${s.lldRef})` : ''}${s.container ? ` [container ${s.container}]` : ''}${deps}${built}${s.candidates.length && s.status === 'pending' && !brief ? ` candidates: ${s.candidates.join(', ')}` : ''}${notes}`);
     }
     return lines.join('\n');
 }
@@ -737,17 +742,18 @@ function routedSkillsText(lib: SkillsLibrary, ranked: string[], profile?: Profil
 
 /**
  * Skill rules for one step on an engine without prompt caching: the skills of the step's catalog
- * shapes (in the build's rank order), then the build's top skill — at most 3, 6,000 characters.
+ * shapes (in the build's rank order), then the build's top skill — at most 3, 6,000 characters (5 and
+ * 10,000 when the request covers several steps).
  */
-function perStepSkillsText(lib: SkillsLibrary, candidateIds: string[], ranked: string[], profile?: Profile): { names: string[]; text: string } {
+function perStepSkillsText(lib: SkillsLibrary, candidateIds: string[], ranked: string[], profile?: Profile, steps = 1): { names: string[]; text: string } {
     const own = lib.skillsForEntries(candidateIds, 8).filter(s => !GOVERNANCE_SKILLS.has(s) && !!lib.getSkill(s));
     const order = [...new Set([...ranked.filter(s => own.includes(s)), ...own, ...ranked.slice(0, 1)])]
         .filter(s => !GOVERNANCE_SKILLS.has(s) && !!lib.getSkill(s));
     const names: string[] = [];
     const parts: string[] = [];
-    let left = 6_000;
+    let left = steps > 1 ? 10_000 : 6_000;
     for (const name of order) {
-        if (names.length >= 3 || left < ROUTED_SKILL_MIN) { break; }
+        if (names.length >= (steps > 1 ? 5 : 3) || left < ROUTED_SKILL_MIN) { break; }
         const t = lib.skillRulesText(name, { maxChars: Math.min(2_400, left), includeDecisionTables: true, profile });
         names.push(name);
         parts.push(t);
@@ -769,6 +775,11 @@ export function isPlainStep(lib: SkillsLibrary, outline: OutlineWorkflow | undef
         const e = lib.getEntry(id);
         return !!e && (e.kind === 'trigger' || e.kind === 'action' || e.kind === 'connectorOperation');
     });
+}
+
+/** The same for a request that covers several outline steps: every one of them has buildable catalog entries. */
+export function isPlainUnit(lib: SkillsLibrary, steps: OutlineStep[]): boolean {
+    return steps.length > 0 && steps.every(s => s.candidates.length > 0 && s.candidates.every(id => ['action', 'connectorOperation'].includes(lib.getEntry(id)?.kind ?? '')));
 }
 
 /** The catalog entries of a step: assemblable ones as parameter lists (slot mode), the rest as their codeView. */
@@ -804,7 +815,7 @@ const NONE_FITS_RULE = '- When no catalog entry fits the step, say so in "noneFi
 
 /** Characters kept free for the per-step part when sizing the documents of the stable prefix. */
 const DYNAMIC_RESERVE_CHARS = 45_000;
-/** LLD sections quoted per step in 'relevant' mode: STEP_SECTIONS_CHARS (lldContext), more when the engineer refines. */
+/** LLD sections quoted per step in 'relevant' mode: sectionBudget (lldContext), more when the engineer refines. */
 const REFINE_SECTIONS_CHARS = 26_000;
 const DECISIONS_IN_PROMPT = 12;
 
@@ -823,11 +834,13 @@ export function buildRecommendPrompt(c: RecommendContext): Prompt {
     const { names: routed, text: routedText } = c.perStepRules ? { names: [] as string[], text: '' } : routedSkillsText(lib, c.routedSkills ?? [], c.profile);
     const lldMode = c.lldMode ?? 'full';
     const next = nextPendingStep(c.outline);
+    const plan = c.planSteps?.length ? c.planSteps : undefined;
     // Slim tier: the stable prefix carries the short rules only (so it is the same on every slim step); the
     // placement, logger and component rules follow in the per-step part, and only when this step needs them.
-    const stepText = `${next?.title ?? ''} ${next?.notes ?? ''} ${c.candidateIds.join(' ')} ${c.cursor} ${c.containers.flatMap(k => k.actions).join(' ')}`;
+    const asked = plan ? plan.map(s => `${s.title} ${s.notes ?? ''}`).join(' ') : `${next?.title ?? ''} ${next?.notes ?? ''}`;
+    const stepText = `${asked} ${c.candidateIds.join(' ')} ${c.cursor} ${c.containers.flatMap(k => k.actions).join(' ')}`;
     const wantsLogger = !!c.slim && (/\blog(ger|ging)?\b|logging/i.test(stepText) || !!c.components?.some(k => /log/i.test(`${k.name} ${k.role ?? ''}`) && k.usedBy.length));
-    const wantsPlacement = !!c.slim && (!!(next?.kind === 'step' && c.outline?.steps.find(x => x.id === next.id)?.dependsOn?.length) || c.containers.some(k => !!k.openEnds?.length) || wantsLogger);
+    const wantsPlacement = !!c.slim && (!!plan || !!(next?.kind === 'step' && c.outline?.steps.find(x => x.id === next.id)?.dependsOn?.length) || c.containers.some(k => !!k.openEnds?.length) || wantsLogger);
     const wantsComponents = !!c.slim && !!c.components?.length;
     const needsLogger = !c.slim;
     const needsPlacement = !c.slim;
@@ -901,7 +914,7 @@ ${lldMode === 'relevant' ? '- The LLD is quoted per step: LLD SECTIONS FOR THIS 
     // ── Per-step part ──────────────────────────────────────────────────────
     const entries = stepEntries(c);
     const stepRules = c.perStepRules
-        ? perStepSkillsText(lib, c.candidateIds, c.routedSkills ?? [], c.profile).text
+        ? perStepSkillsText(lib, c.candidateIds, c.routedSkills ?? [], c.profile, plan?.length).text
         : stepExtraSkills(lib, c.candidateIds, routed, 2).map(s => lib.skillRulesText(s, { maxChars: 1800, includeDecisionTables: true, profile: c.profile })).join('\n\n');
     const containerLines = c.containers.map(k => `${'  '.repeat(k.depth)}- ${k.id}${k.id === c.cursor ? '   <== CURSOR (engineer wants the next step here)' : ''}  (${k.label}; contains: ${k.actions.join(', ') || 'nothing yet'}${k.openEnds ? `; open parallel branches end at ${k.openEnds.join(' + ')}` : ''})`).join('\n');
     const hint = next?.kind === 'step' ? placementHint(c.outline, next.id, c.stepActions) : undefined;
@@ -914,9 +927,15 @@ ${lldMode === 'relevant' ? '- The LLD is quoted per step: LLD SECTIONS FOR THIS 
         ...(minor ? [`- (${minor} MINOR cosmetic question${minor > 1 ? 's' : ''} not listed — use the skill defaults)`] : []),
     ].join('\n');
     const decisions = c.decisions.slice(-DECISIONS_IN_PROMPT).map(d => `- ${d.action.toUpperCase()} ${d.subject}${d.detail ? ` — ${d.detail}` : ''}`).join('\n');
-    const plan = c.planSteps?.length ? c.planSteps : undefined;
+    // Items of the same request have no action name yet: a placement hint names them by their item.
+    const planActions = { ...c.stepActions, ...Object.fromEntries((plan ?? []).map(s => [s.id, `<name of your ${s.id} item>`])) };
+    const planHint = (s: OutlineStep, i: number) => {
+        const known = Object.fromEntries(Object.entries(planActions).filter(([id]) => c.stepActions?.[id] || (plan ?? []).findIndex(x => x.id === id) < i));
+        const h = placementHint(c.outline, s.id, known)?.placement;
+        return h && h.mode !== 'after' ? ` — placement ${h.mode} ${h.with.map(x => `"${x}"`).join(', ')}` : '';
+    };
     const nextText = plan
-        ? plan.map(s => `${s.id}: ${s.title}${s.lldRef ? ` (${s.lldRef})` : ''}${s.container ? ` — container ${s.container}` : ''}${s.notes ? ` — ${s.notes}` : ''}${s.candidates.length ? ` — candidates: ${s.candidates.join(', ')}` : ''}${nextStepFacts(c.facts, c.workflowName, s.id, !!c.factRefs)}`).join('\n')
+        ? plan.map((s, i) => `${s.id}: ${s.title}${s.lldRef ? ` (${s.lldRef})` : ''}${c.planPlaces?.[s.id] ?? s.container ? ` — container ${c.planPlaces?.[s.id] ?? s.container}` : ''}${planHint(s, i)}${s.notes ? ` — ${s.notes}` : ''}${s.candidates.length ? ` — candidates: ${s.candidates.join(', ')}` : ''}${nextStepFacts(c.facts, c.workflowName, s.id, !!c.factRefs)}`).join('\n')
         : next
             ? `${next.kind === 'trigger' ? 'TRIGGER' : next.id}: ${next.title}${next.lldRef ? ` (${next.lldRef})` : ''}${next.container ? ` — container ${next.container}` : ''}${next.notes ? ` — ${next.notes}` : ''}${hint ? `\nPlacement: ${hint.text}.` : ''}${nextStepFacts(c.facts, c.workflowName, next.kind === 'trigger' ? 'TRIGGER' : next.id, !!c.factRefs)}`
             : (c.outline ? 'All outline items are done or skipped — only error handling / completeness gaps remain, or the workflow is done.' : '');
@@ -932,7 +951,7 @@ ${section('PROJECT GUIDELINES FOR THIS STEP (team pages, sensitive values protec
 ${section(`CATALOG ENTRIES — exact shapes to copy (codeView); tier = verification tier${c.slotMode && entries.some(e => e.answerWith === 'parameters') ? '; "answerWith": "parameters" = the tool builds it from your values' : ''}`, JSON.stringify(entries))}
 ${section('SHARED COMPONENTS (from the analysis and the engineer\'s answers)', comps.list)}
 ${section('COMPONENT SAMPLES — the team\'s working examples (sensitive values protected; UNVERIFIED by the catalog)', comps.samples)}
-${section('BUILD OUTLINE (from the LLD analysis; [x] = done, {after …} = LLD dependencies, → = action built)', outlineText(c.outline, c.stepActions))}
+${section('BUILD OUTLINE (from the LLD analysis; [x] = done, {after …} = LLD dependencies, → = action built)', outlineText(c.outline, c.stepActions, !!c.slim))}
 ${section(plan ? 'NEXT PENDING OUTLINE ITEMS (this request covers all of them)' : 'NEXT PENDING OUTLINE ITEM', nextText)}
 ${section('ANSWERS THE ENGINEER GAVE', answered)}
 ${section('OPEN QUESTIONS (unanswered — use <TODO:...> for what they block)', unanswered)}
@@ -941,11 +960,14 @@ ${section('CONTAINERS (where a step can go)', containerLines)}
 ${section(`CURRENT ${c.workflowName}/workflow.json${c.workflowNote ? ` — ${c.workflowNote}` : ''}`, c.workflowJson)}
 `;
     const feedback = !c.feedback ? ''
-        : c.autoFix ? section('CHECK FINDINGS ON YOUR LAST ANSWER FOR THIS STEP (highest priority)', `${c.feedback}\n(Found by the tool's checks. Correct exactly these — the placement, the action read or the value — and give ONE recommendation, no alternatives. Never invent a name or a value: use <TODO:...> when none fits.)`)
         : section('ENGINEER FEEDBACK FOR THIS RECOMMENDATION (highest priority)', `${c.feedback}\n(The engineer is refining: give your best recommendation first and up to 2 genuinely different alternatives.)`);
     const now = plan ? `
 === NOW ===
-Full auto build: this request covers ${plan.length} outline items of ${c.workflowName} at once — ${plan.map(s => s.id).join(', ')}. Instead of one step with alternatives, return ONE recommendation per item, in this order, each with "stepRef" = the item id and mode "add". The tool adds them one after the other into the containers you name (existing ones from CONTAINERS), so a later item comes after an earlier one in the same container. Stop before an item that needs something that does not exist yet (a new container, an answer, a component nobody described) — it is recommended on its own later. Apply the TASK rules and return ONLY the JSON object described in OUTPUT.` : `
+Full auto build: this request covers ${plan.length} outline items of ${c.workflowName} at once — ${plan.map(s => s.id).join(', ')}. Instead of one step with alternatives, return ONE recommendation per item, in this order, each with "stepRef" = the item id and mode "add". The tool adds them one after the other into the container each item names, so a later item comes after an earlier one in the same container unless its placement says otherwise.
+- Use the "container" given with each item. A container that another item of this request creates is written as that item's "name" (for an If: the name itself = its True branch, "<name>#else" = its False branch).
+- An item may read the result of an earlier item: refer to it by exactly the "name" you gave it.
+- Leave out an item that needs an answer or a component nobody described — it is recommended on its own later. Keep "rationale" to one sentence.
+Apply the TASK rules and return ONLY the JSON object described in OUTPUT.` : `
 === NOW ===
 Recommend the NEXT single step of ${c.workflowName}.
 ${c.hasTrigger ? '' : '- The workflow has no trigger yet: the next step IS the trigger (kind "trigger"). Exactly one trigger per workflow (TRG-01).\n'}Apply the TASK rules and return ONLY the JSON object described in OUTPUT.`;
@@ -958,10 +980,15 @@ ${c.hasTrigger ? '' : '- The workflow has no trigger yet: the next step IS the t
         ].filter(Boolean).join('\n') : '';
         const stable = `${stableHead}${section('LLD DIGEST (from the analysis)', digest)}${section('LLD MAP — every section of the documents (the ones this step needs are quoted below)', sectionMap(c.sections))}`;
         const titles = entries.map(e => String((e as Record<string, unknown>).title ?? '')).join(' ');
-        const query = [next?.title, next?.notes, next?.container, next?.kind === 'trigger' ? 'trigger' : '', titles, c.cursor, c.feedback].filter(Boolean).join(' ');
+        const query = [asked, ...(plan ? plan.map(s => s.container) : [next?.container]), !plan && next?.kind === 'trigger' ? 'trigger' : '', titles, c.cursor, c.feedback].filter(Boolean).join(' ');
+        const refs = plan ? plan.map(s => s.lldRef ?? '') : [next?.lldRef ?? ''];
         // Never more than the model can take: the sections give way to the rest of the prompt.
         const room = c.budgetChars - stable.length - dynamicHead.length - feedback.length - now.length - 1_500;
-        const picked = selectSections(c.sections, { lldRef: next?.lldRef, text: query }, Math.max(2_000, Math.min(c.feedback ? REFINE_SECTIONS_CHARS : STEP_SECTIONS_CHARS, room)));
+        const allowed = Math.max(2_000, Math.min(c.feedback ? REFINE_SECTIONS_CHARS : sectionBudget(!c.perStepRules, plan?.length), room));
+        const must = (c.wantSections ?? []).filter((_, i, all) => all.slice(0, i + 1).reduce((n, s) => n + s.text.length, 0) <= Math.max(allowed, Math.min(REFINE_SECTIONS_CHARS, room)));
+        const left = allowed - must.reduce((n, s) => n + s.text.length, 0);
+        const picked = [...must, ...selectSections(c.sections, { lldRef: refs, text: query }, left).filter(s => !must.some(m => m.order === s.order))].sort((a, b) => a.order - b.order);
+        c.onSections?.(picked);
         const dynamic = `${dynamicHead}${section('LLD SECTIONS FOR THIS STEP (sensitive values protected)', renderSections(picked) || 'No section matched this step — work from the LLD MAP and the outline notes; use <TODO:...> for values you cannot see.')}${feedback}${now}`;
         return { stable, dynamic };
     }

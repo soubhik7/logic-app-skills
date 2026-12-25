@@ -200,6 +200,16 @@
             "id": "GRD-12",
             "level": "must",
             "text": "Before Gate B run skills/governance-grounding/scripts/Test-LiteralProvenance.ps1 -Project <logic app folder> -Lld <LLD> [-Questions questions.json] [-Spec solution/workflow spec] -Strict: every folder, app-setting, map, connection and non-secret setting value must trace to the LLD, an answered question (ANSWER Qn), a skill/catalog entry or the spec; anything reported INVENTED is fixed (cite its source) or replaced with <TODO:...> and listed in the BUILD-REPORT (B-410)."
+        },
+        {
+            "id": "GRD-13",
+            "level": "mustNot",
+            "text": "Treat a field name, header name, parameter name or algorithm step named in the LLD's running prose (not only inside a code span or a JSON sample) as unknown and replace it with <TODO:...>. GRD-DT-sources rank 1 covers prose, not just code: if the LLD sentence names the literal (e.g. 'calls the Smart Router API with sellerGln and billToGln', 'splits x-custom-value on _') that literal is grounded evidence [LLD] and must be transcribed exactly. <TODO:...> is reserved for what the LLD genuinely never states (GRD-09 applies there, not here). A placeholder used where the LLD already gave the answer is itself an invention (it discards a known fact) and is a GRD-CL-3/GRD-CL-4 failure."
+        },
+        {
+            "id": "GRD-14",
+            "level": "must",
+            "text": "When the LLD narrative is genuinely silent on something a prose statement does not resolve (e.g. which split segment of x-custom-value is sellerGln vs billToGln), search the target repo for an existing workflow that already implements the same step (GRD-P-resolve-1, GRD-DT-sources rank 2) before asking the user or writing <TODO:...>; a shape already deployed/verified in the repo outranks a guess and outranks a fresh question when it is retrievable."
         }
     ],
     "procedure": [
@@ -251,6 +261,10 @@
         {
             "id": "GRD-CL-4",
             "text": "Every name from the LLD appears verbatim; no invented names/endpoints/secrets"
+        },
+        {
+            "id": "GRD-CL-8",
+            "text": "No <TODO:...> stands in for a field/header/parameter name or algorithm the LLD prose already states (GRD-13) - grep the LLD for the term before marking it TODO"
         },
         {
             "id": "GRD-CL-5",

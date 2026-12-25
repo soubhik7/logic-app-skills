@@ -177,7 +177,7 @@ test('recommendation checks: bad anchors are reported, a parallel Response and a
     assert.ok(recs[1].warnings.some(w => /not in Try/.test(w)) && recs[1].warnings.some(w => /appended in sequence/.test(w)));
 });
 
-test('recommendation checks: reading an action that would not run before the step is flagged (REF-ORDER)', () => {
+test('recommendation checks: a step is placed after the sibling it reads; a read no placement can fix is flagged (REF-ORDER)', () => {
     const s = new BuilderSession(newSessionData('LogicApp'));
     s.addDocument('lld.md', LLD, undefined, []);
     s.setAnalysis(parseAnalysis(analysis(), lib(), 'm'));
@@ -187,8 +187,14 @@ test('recommendation checks: reading an action that would not run before the ste
     const raw = parseRecommendations({ recommendations: [
         { kind: 'action', name: 'Send_Order', placement: { mode: 'parallel', with: ['Map_Order'] }, definition: { type: 'Compose', inputs: "@outputs('Map_Order')" } },
         { kind: 'action', name: 'Log_Order', definition: { type: 'Compose', inputs: "@outputs('Map_Order')" } },
+        { kind: 'action', name: 'Early', container: 'Try', definition: { type: 'Compose', inputs: "@result('Catch')" } },
     ] }).items;
     const recs = s.normalizeRecommendations(lib(), raw, 'r');
-    assert.ok(recs[0].warnings.some(w => /Reads "Map_Order".*\(REF-ORDER\)/.test(w)), recs[0].warnings.join(' | '));
+    assert.deepEqual(recs[0].placement, { mode: 'after', with: ['Map_Order'] }, 'beside the action it reads → after it');
+    assert.deepEqual(recs[0].previewWiring?.Send_Order, { Map_Order: ['SUCCEEDED'] });
+    assert.ok(recs[0].assumptions.some(x => /Placed after "Map_Order" by the tool/.test(x)));
+    assert.ok(!recs[0].warnings.some(w => /REF-ORDER/.test(w)), recs[0].warnings.join(' | '));
     assert.ok(!recs[1].warnings.some(w => /REF-ORDER/.test(w)), 'appended after Map_Order: nothing to report');
+    assert.equal(recs[1].placement, undefined, 'already right: left alone');
+    assert.ok(recs[2].warnings.some(w => /Reads "Catch".*\(REF-ORDER\)/.test(w)), 'Catch runs after Try: no place in Try fits');
 });

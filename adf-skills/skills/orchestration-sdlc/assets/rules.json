@@ -1,0 +1,70 @@
+{
+    "schemaVersion": 1,
+    "name": "orchestration-sdlc",
+    "group": "orchestration",
+    "title": "Delivery workflow",
+    "description": "Master end-to-end delivery workflow for Azure Data Factory - takes a requirement, HLD or LLD to reviewed, validated pipelines. Defines the phases, gates, artifacts and which skill to load at each phase. Use first when the user hands over a design document or asks for a full end-to-end solution, before loading any other skill.",
+    "status": "approved",
+    "since": "1.0.0",
+    "phase": "start",
+    "profiles": [
+        "A",
+        "B"
+    ],
+    "summary": "Design, then Gate A (approved design brief), then build, validate, Gate B (review of the build report). Each gate is a short summary, one batch of questions with proposed defaults, and an explicit approval.",
+    "whenToUse": [
+        "The user hands over a BRD, HLD or LLD",
+        "The user asks for a full end-to-end solution"
+    ],
+    "loadFirst": [
+        "standards-project"
+    ],
+    "related": [
+        "orchestration-lld-build",
+        "design-intake",
+        "quality-gates",
+        "governance-grounding"
+    ],
+    "rules": [
+        {
+            "id": "ORC-01",
+            "level": "mustNot",
+            "text": "Skip a gate, or write pipeline JSON before Gate A is approved."
+        },
+        {
+            "id": "ORC-02",
+            "level": "must",
+            "text": "Run a gate as: a short summary (15 lines at most: produced, decisions, assumed defaults, open questions), all open questions in one batch each with a proposed default, then wait for approval."
+        },
+        {
+            "id": "ORC-03",
+            "level": "must",
+            "text": "On \"just build it\": mark every unknown ASSUMED-DEFAULT, record it in the artifact, list it prominently in the final summary and continue."
+        },
+        {
+            "id": "ORC-04",
+            "level": "must",
+            "text": "Keep the traceability spine: requirement, LLD step, activity name, test id; keep the ids in the design brief and in test names."
+        },
+        {
+            "id": "ORC-05",
+            "level": "must",
+            "text": "Shared files (global parameters, linked services, datasets) are edited by one agent only when work runs in parallel."
+        },
+        {
+            "id": "ORC-06",
+            "level": "mustNot",
+            "text": "Claim completeness beyond what the validator and the review showed."
+        }
+    ],
+    "checklist": [
+        {
+            "id": "ORC-CL-1",
+            "text": "Both gates were run"
+        },
+        {
+            "id": "ORC-CL-2",
+            "text": "Assumed defaults are listed"
+        }
+    ]
+}

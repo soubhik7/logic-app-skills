@@ -1,0 +1,80 @@
+{
+    "schemaVersion": 1,
+    "name": "adf-conditions",
+    "group": "adf",
+    "title": "Conditions",
+    "description": "Rules for IfCondition and Switch activities in Azure Data Factory - boolean expressions, switch on a single value with a default, branch activities that stay inside the branch, and the ban on nesting conditions inside conditions. Use when a requirement says if, otherwise, depending on or switch.",
+    "status": "approved",
+    "since": "1.0.0",
+    "phase": "build",
+    "profiles": [
+        "A",
+        "B"
+    ],
+    "summary": "IfCondition needs a boolean expression; Switch needs an on value and a default. Conditions cannot contain conditions: split deeper logic into a child pipeline or a combined expression.",
+    "whenToUse": [
+        "A requirement says if, otherwise, depending on or switch",
+        "Reviewing branching"
+    ],
+    "loadFirst": [
+        "standards-project"
+    ],
+    "contract": {
+        "provides": [
+            "action:ifCondition",
+            "action:switch"
+        ],
+        "modes": [
+            "create"
+        ]
+    },
+    "related": [
+        "adf-loops",
+        "adf-expressions",
+        "adf-shared-pipeline",
+        "adf-unit-testing",
+        "adf-catalog"
+    ],
+    "catalogRefs": [
+        "action.ifCondition",
+        "action.switch",
+        "cond.*"
+    ],
+    "rules": [
+        {
+            "id": "COND-01",
+            "level": "must",
+            "text": "IfCondition has typeProperties.expression that evaluates to a boolean."
+        },
+        {
+            "id": "COND-02",
+            "level": "must",
+            "text": "Switch has typeProperties.on and a default branch."
+        },
+        {
+            "id": "COND-03",
+            "level": "mustNot",
+            "text": "Place an IfCondition or Switch inside an IfCondition or Switch; combine the expressions or call a child pipeline."
+        },
+        {
+            "id": "COND-04",
+            "level": "should",
+            "text": "Use Switch when one value selects among three or more branches; use IfCondition for a yes/no decision."
+        },
+        {
+            "id": "COND-05",
+            "level": "must",
+            "text": "Activities after the branches depend on the container activity, not on an activity inside a branch."
+        }
+    ],
+    "checklist": [
+        {
+            "id": "COND-CL-1",
+            "text": "Every Switch has a default"
+        },
+        {
+            "id": "COND-CL-2",
+            "text": "No condition is nested in a condition"
+        }
+    ]
+}

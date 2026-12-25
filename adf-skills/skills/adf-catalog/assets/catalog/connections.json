@@ -1,0 +1,490 @@
+{
+    "catalog": "connections",
+    "schemaVersion": 1,
+    "skillsVersion": "1.0.0",
+    "description": "Linked service patterns (connection definitions the pipelines reference): type, typeProperties and how credentials are kept. Values in <TODO:> are resolved from the project. Source: Microsoft Learn (Azure Data Factory) - connectors.",
+    "entries": [
+        {
+            "id": "connection.keyVault",
+            "kind": "connection",
+            "title": "Azure Key Vault linked service",
+            "summary": "Gives other linked services access to secrets: they reference it with an AzureKeyVaultSecret. The factory identity needs Get/List secret permission on the vault.",
+            "tags": [
+                "linked-service",
+                "keyvault",
+                "secrets"
+            ],
+            "profiles": [
+                "A",
+                "B"
+            ],
+            "verification": {
+                "tier": "documentedUnverified",
+                "evidence": [
+                    "docs:learn.microsoft.com/azure/data-factory/store-credentials-in-key-vault"
+                ]
+            },
+            "skills": [
+                "adf-linked-services"
+            ],
+            "related": [
+                "config.keyVaultReference",
+                "standard.naming.linkedServices"
+            ],
+            "about": {
+                "designerName": "Azure Key Vault linked service",
+                "type": "AzureKeyVault"
+            },
+            "codeView": {
+                "LS_KeyVault": {
+                    "name": "LS_KeyVault",
+                    "properties": {
+                        "type": "AzureKeyVault",
+                        "annotations": [],
+                        "typeProperties": {
+                            "baseUrl": "<TODO:https://<vault>.vault.azure.net/>"
+                        }
+                    }
+                }
+            },
+            "standards": [
+                "Authenticate with the factory managed identity or a Key Vault secret reference - never an inline key, SAS token or password (rule R2).",
+                "One linked service per system and environment; the environment value comes from the global parameters."
+            ]
+        },
+        {
+            "id": "connection.azureBlobStorage",
+            "kind": "connection",
+            "title": "Azure Blob Storage linked service",
+            "summary": "Blob / general-purpose v2 storage; managed identity through serviceEndpoint.",
+            "tags": [
+                "linked-service",
+                "blob",
+                "storage",
+                "managed-identity"
+            ],
+            "profiles": [
+                "A",
+                "B"
+            ],
+            "verification": {
+                "tier": "documentedUnverified",
+                "evidence": [
+                    "docs:learn.microsoft.com/azure/data-factory/connector-azure-blob-storage"
+                ]
+            },
+            "skills": [
+                "adf-linked-services"
+            ],
+            "related": [
+                "config.keyVaultReference",
+                "standard.naming.linkedServices"
+            ],
+            "about": {
+                "designerName": "Azure Blob Storage linked service",
+                "type": "AzureBlobStorage"
+            },
+            "codeView": {
+                "LS_AzureBlobStorage": {
+                    "name": "LS_AzureBlobStorage",
+                    "properties": {
+                        "type": "AzureBlobStorage",
+                        "annotations": [],
+                        "typeProperties": {
+                            "serviceEndpoint": "<TODO:https://<account>.blob.core.windows.net/>",
+                            "accountKind": "StorageV2"
+                        }
+                    }
+                }
+            },
+            "standards": [
+                "Authenticate with the factory managed identity or a Key Vault secret reference - never an inline key, SAS token or password (rule R2).",
+                "One linked service per system and environment; the environment value comes from the global parameters."
+            ],
+            "pitfalls": [
+                "The factory identity needs Storage Blob Data Contributor (write) or Reader (read) on the account."
+            ]
+        },
+        {
+            "id": "connection.adlsGen2",
+            "kind": "connection",
+            "title": "Azure Data Lake Storage Gen2 linked service",
+            "summary": "ADLS Gen2 (hierarchical namespace); managed identity through url.",
+            "tags": [
+                "linked-service",
+                "adls",
+                "datalake",
+                "managed-identity"
+            ],
+            "profiles": [
+                "A",
+                "B"
+            ],
+            "verification": {
+                "tier": "documentedUnverified",
+                "evidence": [
+                    "docs:learn.microsoft.com/azure/data-factory/connector-azure-data-lake-storage"
+                ]
+            },
+            "skills": [
+                "adf-linked-services"
+            ],
+            "related": [
+                "config.keyVaultReference",
+                "standard.naming.linkedServices"
+            ],
+            "about": {
+                "designerName": "Azure Data Lake Storage Gen2 linked service",
+                "type": "AzureBlobFS"
+            },
+            "codeView": {
+                "LS_AdlsGen2": {
+                    "name": "LS_AdlsGen2",
+                    "properties": {
+                        "type": "AzureBlobFS",
+                        "annotations": [],
+                        "typeProperties": {
+                            "url": "<TODO:https://<account>.dfs.core.windows.net/>"
+                        }
+                    }
+                }
+            },
+            "standards": [
+                "Authenticate with the factory managed identity or a Key Vault secret reference - never an inline key, SAS token or password (rule R2).",
+                "One linked service per system and environment; the environment value comes from the global parameters."
+            ]
+        },
+        {
+            "id": "connection.azureSqlDatabase",
+            "kind": "connection",
+            "title": "Azure SQL Database linked service",
+            "summary": "Azure SQL Database; prefer the managed identity (the factory identity is created as a contained user) over SQL authentication.",
+            "tags": [
+                "linked-service",
+                "sql",
+                "azure-sql",
+                "managed-identity"
+            ],
+            "profiles": [
+                "A",
+                "B"
+            ],
+            "verification": {
+                "tier": "documentedUnverified",
+                "evidence": [
+                    "docs:learn.microsoft.com/azure/data-factory/connector-azure-sql-database"
+                ]
+            },
+            "skills": [
+                "adf-linked-services"
+            ],
+            "related": [
+                "config.keyVaultReference",
+                "standard.naming.linkedServices"
+            ],
+            "about": {
+                "designerName": "Azure SQL Database linked service",
+                "type": "AzureSqlDatabase"
+            },
+            "codeView": {
+                "LS_AzureSqlDb": {
+                    "name": "LS_AzureSqlDb",
+                    "properties": {
+                        "type": "AzureSqlDatabase",
+                        "annotations": [],
+                        "typeProperties": {
+                            "server": "<TODO:<server>.database.windows.net>",
+                            "database": "<TODO:database>",
+                            "authenticationType": "SystemAssignedManagedIdentity"
+                        }
+                    }
+                }
+            },
+            "standards": [
+                "Authenticate with the factory managed identity or a Key Vault secret reference - never an inline key, SAS token or password (rule R2).",
+                "One linked service per system and environment; the environment value comes from the global parameters."
+            ],
+            "pitfalls": [
+                "With SQL authentication the password is an AzureKeyVaultSecret reference: {\"type\":\"AzureKeyVaultSecret\",\"store\":{\"referenceName\":\"LS_KeyVault\",\"type\":\"LinkedServiceReference\"},\"secretName\":\"sql-password\"}"
+            ]
+        },
+        {
+            "id": "connection.synapse",
+            "kind": "connection",
+            "title": "Azure Synapse Analytics linked service",
+            "summary": "Dedicated SQL pool as a sink (PolyBase / COPY) or notebook host.",
+            "tags": [
+                "linked-service",
+                "synapse",
+                "dw"
+            ],
+            "profiles": [
+                "A",
+                "B"
+            ],
+            "verification": {
+                "tier": "documentedUnverified",
+                "evidence": [
+                    "docs:learn.microsoft.com/azure/data-factory/connector-azure-sql-data-warehouse"
+                ]
+            },
+            "skills": [
+                "adf-linked-services"
+            ],
+            "related": [
+                "config.keyVaultReference",
+                "standard.naming.linkedServices"
+            ],
+            "about": {
+                "designerName": "Azure Synapse Analytics linked service",
+                "type": "AzureSqlDW"
+            },
+            "codeView": {
+                "LS_Synapse": {
+                    "name": "LS_Synapse",
+                    "properties": {
+                        "type": "AzureSqlDW",
+                        "annotations": [],
+                        "typeProperties": {
+                            "connectionString": "<TODO:connection string without password>",
+                            "authenticationType": "SystemAssignedManagedIdentity"
+                        }
+                    }
+                }
+            },
+            "standards": [
+                "Authenticate with the factory managed identity or a Key Vault secret reference - never an inline key, SAS token or password (rule R2).",
+                "One linked service per system and environment; the environment value comes from the global parameters."
+            ]
+        },
+        {
+            "id": "connection.restService",
+            "kind": "connection",
+            "title": "REST linked service",
+            "summary": "A REST source or sink with a base url and an authentication type (Anonymous, Basic, ManagedServiceIdentity, OAuth2 client credentials).",
+            "tags": [
+                "linked-service",
+                "rest",
+                "http",
+                "api"
+            ],
+            "profiles": [
+                "A",
+                "B"
+            ],
+            "verification": {
+                "tier": "documentedUnverified",
+                "evidence": [
+                    "docs:learn.microsoft.com/azure/data-factory/connector-rest"
+                ]
+            },
+            "skills": [
+                "adf-linked-services"
+            ],
+            "related": [
+                "config.keyVaultReference",
+                "standard.naming.linkedServices"
+            ],
+            "about": {
+                "designerName": "REST linked service",
+                "type": "RestService"
+            },
+            "codeView": {
+                "LS_RestApi": {
+                    "name": "LS_RestApi",
+                    "properties": {
+                        "type": "RestService",
+                        "annotations": [],
+                        "typeProperties": {
+                            "url": "<TODO:https://api.example.invalid/>",
+                            "enableServerCertificateValidation": true,
+                            "authenticationType": "ManagedServiceIdentity",
+                            "aadResourceId": "<TODO:resource id>"
+                        }
+                    }
+                }
+            },
+            "standards": [
+                "Authenticate with the factory managed identity or a Key Vault secret reference - never an inline key, SAS token or password (rule R2).",
+                "One linked service per system and environment; the environment value comes from the global parameters."
+            ]
+        },
+        {
+            "id": "connection.azureFunction",
+            "kind": "connection",
+            "title": "Azure Function linked service",
+            "summary": "Connects Azure Function activities to a function app.",
+            "tags": [
+                "linked-service",
+                "function",
+                "azure-function"
+            ],
+            "profiles": [
+                "A",
+                "B"
+            ],
+            "verification": {
+                "tier": "documentedUnverified",
+                "evidence": [
+                    "docs:learn.microsoft.com/azure/data-factory/control-flow-azure-function-activity"
+                ]
+            },
+            "skills": [
+                "adf-linked-services"
+            ],
+            "related": [
+                "config.keyVaultReference",
+                "standard.naming.linkedServices"
+            ],
+            "about": {
+                "designerName": "Azure Function linked service",
+                "type": "AzureFunction"
+            },
+            "codeView": {
+                "LS_AzureFunction": {
+                    "name": "LS_AzureFunction",
+                    "properties": {
+                        "type": "AzureFunction",
+                        "annotations": [],
+                        "typeProperties": {
+                            "functionAppUrl": "<TODO:https://<app>.azurewebsites.net>",
+                            "functionKey": {
+                                "type": "AzureKeyVaultSecret",
+                                "store": {
+                                    "referenceName": "LS_KeyVault",
+                                    "type": "LinkedServiceReference"
+                                },
+                                "secretName": "function-key"
+                            },
+                            "authentication": "Anonymous"
+                        }
+                    }
+                }
+            },
+            "standards": [
+                "Authenticate with the factory managed identity or a Key Vault secret reference - never an inline key, SAS token or password (rule R2).",
+                "One linked service per system and environment; the environment value comes from the global parameters."
+            ]
+        },
+        {
+            "id": "connection.databricks",
+            "kind": "connection",
+            "title": "Azure Databricks linked service",
+            "summary": "Databricks workspace with a job or existing cluster; the access token is a Key Vault secret.",
+            "tags": [
+                "linked-service",
+                "databricks",
+                "spark"
+            ],
+            "profiles": [
+                "A",
+                "B"
+            ],
+            "verification": {
+                "tier": "documentedUnverified",
+                "evidence": [
+                    "docs:learn.microsoft.com/azure/data-factory/compute-linked-services"
+                ]
+            },
+            "skills": [
+                "adf-linked-services"
+            ],
+            "related": [
+                "config.keyVaultReference",
+                "standard.naming.linkedServices"
+            ],
+            "about": {
+                "designerName": "Azure Databricks linked service",
+                "type": "AzureDatabricks"
+            },
+            "codeView": {
+                "LS_Databricks": {
+                    "name": "LS_Databricks",
+                    "properties": {
+                        "type": "AzureDatabricks",
+                        "annotations": [],
+                        "typeProperties": {
+                            "domain": "<TODO:https://adb-<id>.<n>.azuredatabricks.net>",
+                            "accessToken": {
+                                "type": "AzureKeyVaultSecret",
+                                "store": {
+                                    "referenceName": "LS_KeyVault",
+                                    "type": "LinkedServiceReference"
+                                },
+                                "secretName": "databricks-token"
+                            },
+                            "newClusterNodeType": "Standard_DS3_v2",
+                            "newClusterNumOfWorker": "2",
+                            "newClusterVersion": "<TODO:runtime version>"
+                        }
+                    }
+                }
+            },
+            "standards": [
+                "Authenticate with the factory managed identity or a Key Vault secret reference - never an inline key, SAS token or password (rule R2).",
+                "One linked service per system and environment; the environment value comes from the global parameters."
+            ]
+        },
+        {
+            "id": "connection.sftp",
+            "kind": "connection",
+            "title": "SFTP linked service",
+            "summary": "SFTP server; password or private key from Key Vault; self-hosted integration runtime when the server is private.",
+            "tags": [
+                "linked-service",
+                "sftp",
+                "file",
+                "on-premises"
+            ],
+            "profiles": [
+                "A",
+                "B"
+            ],
+            "verification": {
+                "tier": "documentedUnverified",
+                "evidence": [
+                    "docs:learn.microsoft.com/azure/data-factory/connector-sftp"
+                ]
+            },
+            "skills": [
+                "adf-linked-services"
+            ],
+            "related": [
+                "config.keyVaultReference",
+                "standard.naming.linkedServices"
+            ],
+            "about": {
+                "designerName": "SFTP linked service",
+                "type": "Sftp"
+            },
+            "codeView": {
+                "LS_Sftp": {
+                    "name": "LS_Sftp",
+                    "properties": {
+                        "type": "Sftp",
+                        "annotations": [],
+                        "typeProperties": {
+                            "host": "<TODO:host>",
+                            "port": 22,
+                            "skipHostKeyValidation": false,
+                            "authenticationType": "Basic",
+                            "userName": "<TODO:user>",
+                            "password": {
+                                "type": "AzureKeyVaultSecret",
+                                "store": {
+                                    "referenceName": "LS_KeyVault",
+                                    "type": "LinkedServiceReference"
+                                },
+                                "secretName": "sftp-password"
+                            }
+                        }
+                    }
+                }
+            },
+            "standards": [
+                "Authenticate with the factory managed identity or a Key Vault secret reference - never an inline key, SAS token or password (rule R2).",
+                "One linked service per system and environment; the environment value comes from the global parameters."
+            ]
+        }
+    ]
+}

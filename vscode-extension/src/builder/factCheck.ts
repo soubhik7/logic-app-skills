@@ -5,10 +5,12 @@
  * parameter, the workflow contradicts the LLD.
  *
  *   - conflict: the parameter has a literal value and none of its values matches the fact (a warning);
+ *     An app setting is compared by its name when the fact itself names one: @appsetting('X') where the LLD
+ *     says setting Y is a conflict;
  *   - missing:  the step does not set the parameter at all (information: the parameter may be optional or
  *     filled another way).
- * Values that are expressions, app settings, placeholders or TODOs cannot be compared and are left alone,
- * and so is a fact whose value is prose (has a space): only names, numbers, URLs and enums are compared.
+ * Other expressions, placeholders and TODOs cannot be compared and are left alone (a literal fact against an
+ * app setting too: the setting may well hold that value), and so is a fact whose value is prose (has a space): only names, numbers, URLs and enums are compared.
  * Only verified facts (quote found in the LLD) with a step and a parameter are used.
  * Pure logic (no vscode import).
  */
@@ -35,14 +37,31 @@ export function factsForStep(facts: Iterable<LldFact>, kind: 'trigger' | 'action
     return [...facts].filter(f => f.verified && !!f.param?.trim() && !!f.value.trim() && f.step?.toLowerCase() === want);
 }
 
-/** Findings for one definition against the facts for its step. */
-export function factFindings(definition: JsonObject, facts: LldFact[]): FactFinding[] {
+const SETTING = /appsetting\(\s*'((?:[^']|'')+)'\s*\)/gi;
+const settingsIn = (v: string) => [...v.matchAll(SETTING)].map(m => m[1].trim().toLowerCase());
+
+/** The app setting a fact names: written as @appsetting('X'), or a value that is one of the known setting names. */
+function factSettings(value: string, known: ReadonlySet<string>): string[] {
+    const own = settingsIn(value);
+    return own.length ? own : known.has(norm(value)) ? [norm(value)] : [];
+}
+
+/**
+ * Findings for one definition against the facts for its step. `settingNames` = the app settings the LLD names
+ * (analysis), so a fact that is a setting name can be compared with the setting the step reads.
+ */
+export function factFindings(definition: JsonObject, facts: LldFact[], settingNames: Iterable<string> = []): FactFinding[] {
     if (!facts.length) { return []; }
+    const known = new Set([...settingNames].map(s => s.trim().toLowerCase()).filter(Boolean));
     const leaves = leafPaths(definition);
     const out: FactFinding[] = [];
     for (const f of facts) {
+        const rawParam = f.param!.trim().toLowerCase();
         const param = lastSegment(f.param!);
-        const hits = leaves.filter(l => lastSegment(l.path) === param);
+        const hits = leaves.filter(l => {
+            const lp = l.path.toLowerCase();
+            return lp === rawParam || lp.endsWith(`.${rawParam}`) || lastSegment(l.path) === param;
+        });
         if (!hits.length) {
             out.push({ fact: f.id, kind: 'missing', message: `LLD fact ${f.id} (${f.key} = "${f.value}") is for "${f.param}", which this step does not set (FACT-MISSING)` });
             continue;
@@ -50,14 +69,23 @@ export function factFindings(definition: JsonObject, facts: LldFact[]): FactFind
         const values = hits.flatMap(h => Array.isArray(h.value) ? h.value : [h.value])
             .filter(v => v !== null && v !== undefined && typeof v !== 'object').map(v => String(v));
         const literals = values.filter(v => v.trim() && !open(v));
+        const wantSettings = factSettings(f.value, known);
+        const usedSettings = values.flatMap(settingsIn);
+        if (wantSettings.length && usedSettings.length && !literals.length) {
+            if (!wantSettings.some(s => usedSettings.includes(s))) {
+                out.push({ fact: f.id, kind: 'conflict', message: `LLD fact ${f.id} says ${f.key} = "${f.value}", but "${f.param}" reads app setting "${[...values.join(' ').matchAll(SETTING)][0]?.[1] ?? ''}" (FACT-CONFLICT)` });
+            }
+            continue;
+        }
         const want = norm(f.value);
-        // Only a single-token value (a name, number, URL, enum) is compared: prose ("5 minutes") is not.
+        // Only a single-token value (a name, number, URL, enum, boolean) is compared: prose ("5 minutes") is not.
         if (!literals.length || /\s/.test(want) || want.length > 200) { continue; }
         const NUM = /^-?\d+(\.\d+)?$/;
         const matches = literals.some(v => {
             const n = norm(v);
             if (n === want) { return true; }
-            if (NUM.test(n) || NUM.test(want)) { return Number(n) === Number(want); }
+            if (NUM.test(n) && NUM.test(want)) { return Number(n) === Number(want); }
+            if ((n === 'true' && want === 'true') || (n === 'false' && want === 'false')) { return true; }
             return (n.length >= 3 && want.includes(n)) || (want.length >= 3 && n.includes(want));
         });
         if (!matches) {
@@ -71,9 +99,10 @@ export function factFindings(definition: JsonObject, facts: LldFact[]): FactFind
  * Workflow-level issues: every accepted step built for an outline item, checked against the facts for that
  * item. `steps` = accepted steps (name, kind, stepRef); `facts` = the facts the workflow may use.
  */
-export function factIssues(doc: WorkflowDoc, steps: Array<{ name: string; kind: 'trigger' | 'action'; stepRef?: string }>, facts: Iterable<LldFact>): Issue[] {
+export function factIssues(doc: WorkflowDoc, steps: Array<{ name: string; kind: 'trigger' | 'action'; stepRef?: string }>, facts: Iterable<LldFact>, settingNames: Iterable<string> = []): Issue[] {
     const list = [...facts];
     if (!list.length) { return []; }
+    const names = [...settingNames];
     const issues: Issue[] = [];
     const seen = new Set<string>();
     // The last step built for an outline item is the one the workflow has now.
@@ -83,7 +112,7 @@ export function factIssues(doc: WorkflowDoc, steps: Array<{ name: string; kind: 
         seen.add(ref.toLowerCase());
         const node = s.kind === 'trigger' ? triggersOf(doc.definition)[s.name] : findAction(doc.definition, s.name)?.action;
         if (!isObject(node)) { continue; }
-        for (const f of factFindings(node, factsForStep(list, s.kind, s.stepRef))) {
+        for (const f of factFindings(node, factsForStep(list, s.kind, s.stepRef), names)) {
             issues.push(f.kind === 'conflict'
                 ? { severity: 'warning', message: `'${s.name}': ${f.message}`, target: s.name, rule: 'FACT-CONFLICT' }
                 : { severity: 'info', message: `'${s.name}': ${f.message}`, target: s.name, rule: 'FACT-MISSING' });

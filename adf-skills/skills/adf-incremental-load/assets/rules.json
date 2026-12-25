@@ -1,0 +1,71 @@
+{
+    "schemaVersion": 1,
+    "name": "adf-incremental-load",
+    "group": "adf",
+    "title": "Incremental loads",
+    "description": "Patterns for incremental data loads in Azure Data Factory - watermark table, time window from a tumbling window trigger, change detection and paging - with the idempotency rules that make a rerun safe. Use when a requirement says delta, incremental, last run, watermark or window.",
+    "status": "approved",
+    "since": "1.0.0",
+    "phase": "build",
+    "profiles": [
+        "A",
+        "B"
+    ],
+    "summary": "Read only what changed since the last successful load, by watermark or window, and write idempotently. Advance the watermark only after the load succeeded.",
+    "whenToUse": [
+        "A requirement says delta, incremental, since last run, watermark, window or paging",
+        "Making a load safe to rerun"
+    ],
+    "loadFirst": [
+        "standards-project"
+    ],
+    "related": [
+        "adf-activities-data",
+        "adf-triggers",
+        "adf-expressions",
+        "adf-error-handling",
+        "adf-catalog"
+    ],
+    "catalogRefs": [
+        "pattern.incremental.*",
+        "trigger.tumblingWindow",
+        "rule.R7"
+    ],
+    "rules": [
+        {
+            "id": "INC-01",
+            "level": "must",
+            "text": "Choose the pattern by the source: watermark column (pattern.incremental.watermark) or trigger window (pattern.incremental.window)."
+        },
+        {
+            "id": "INC-02",
+            "level": "must",
+            "text": "Advance the watermark only after the load succeeded, with a stored procedure or update step that depends on the Copy with Succeeded."
+        },
+        {
+            "id": "INC-03",
+            "level": "must",
+            "text": "The load of one window or watermark range is idempotent: delete-insert, merge or overwrite of the window (rule R7)."
+        },
+        {
+            "id": "INC-04",
+            "level": "should",
+            "text": "Take window start and end from trigger expressions, not from utcNow, so reruns and backfills read the same range."
+        },
+        {
+            "id": "INC-05",
+            "level": "mustNot",
+            "text": "Read the watermark and write the next one in the same activity before the data is loaded."
+        }
+    ],
+    "checklist": [
+        {
+            "id": "INC-CL-1",
+            "text": "Rerun of the same range gives the same result"
+        },
+        {
+            "id": "INC-CL-2",
+            "text": "Watermark moves only after success"
+        }
+    ]
+}

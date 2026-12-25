@@ -1,0 +1,78 @@
+{
+    "schemaVersion": 1,
+    "name": "adf-error-handling",
+    "group": "adf",
+    "title": "Error handling",
+    "description": "How Azure Data Factory pipelines handle failure in this project - an explicit failure path with dependsOn Failed, audit calls for start, success and failure, a Fail activity with message and error code so the run ends failed, and retry policy on external activities. Use for every pipeline and when reviewing failure behaviour.",
+    "status": "approved",
+    "since": "1.0.0",
+    "phase": "build",
+    "profiles": [
+        "A",
+        "B"
+    ],
+    "summary": "Every pipeline has a failure handler: an activity that runs after a Failed dependency, logs the error and ends in a Fail activity with message and errorCode. Success is not inferred from the absence of an error: the final activity confirms it.",
+    "whenToUse": [
+        "Every pipeline build",
+        "Reviewing what happens when an activity fails"
+    ],
+    "loadFirst": [
+        "standards-project"
+    ],
+    "related": [
+        "standards-logging",
+        "adf-activities-external",
+        "adf-loops",
+        "adf-pipeline-new",
+        "adf-catalog"
+    ],
+    "catalogRefs": [
+        "pattern.errorHandling.*",
+        "pattern.logging.audit",
+        "action.fail",
+        "setting.runAfter",
+        "setting.activityPolicy"
+    ],
+    "rules": [
+        {
+            "id": "ERR-01",
+            "level": "must",
+            "text": "Every pipeline has a failure handler: an activity with dependsOn condition Failed that reports the error (rule R3)."
+        },
+        {
+            "id": "ERR-02",
+            "level": "must",
+            "text": "Choose the error pattern by profile: pattern.errorHandling.common, .batch or .orchestrator."
+        },
+        {
+            "id": "ERR-03",
+            "level": "must",
+            "text": "End the failure path with a Fail activity that sets message and errorCode so the run is reported as failed."
+        },
+        {
+            "id": "ERR-04",
+            "level": "must",
+            "text": "Capture the error text from the failed activity output with an expression; never swallow it."
+        },
+        {
+            "id": "ERR-05",
+            "level": "should",
+            "text": "Use dependsOn Completed only for cleanup that must always run."
+        },
+        {
+            "id": "ERR-06",
+            "level": "mustNot",
+            "text": "Mask a failure with a Succeeded-only path after an activity that can fail without a handler."
+        }
+    ],
+    "checklist": [
+        {
+            "id": "ERR-CL-1",
+            "text": "Failure handler exists and ends in Fail"
+        },
+        {
+            "id": "ERR-CL-2",
+            "text": "Error text is captured"
+        }
+    ]
+}

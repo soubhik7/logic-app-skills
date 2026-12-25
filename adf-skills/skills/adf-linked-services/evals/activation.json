@@ -1,0 +1,81 @@
+{
+  "schemaVersion": 1,
+  "skill": "adf-linked-services",
+  "reviewStatus": "draft",
+  "note": "Generated from whenToUse / decision tables / rules / checklist (should) and the nearest other skills (should_not). A skill owner reviews, edits and sets reviewStatus to reviewed.",
+  "thresholds": {
+    "shouldPickRate": 0.8,
+    "shouldNotPickRate": 0.2
+  },
+  "should": [
+    {
+      "id": "S01",
+      "prompt": "Help me with this: Creating or reviewing a linked service or dataset."
+    },
+    {
+      "id": "S02",
+      "prompt": "Help me with this: Deciding how credentials and environment values are provided."
+    },
+    {
+      "id": "S03",
+      "prompt": "What is the rule for adf linked services: Prefer managed identity; otherwise reference a Key Vault secret (AzureKeyVaultSecret) for every credential (rule R2)."
+    },
+    {
+      "id": "S04",
+      "prompt": "What is the rule for adf linked services: Store a key, password, SAS token or connection string containing a key in any file of the project."
+    },
+    {
+      "id": "S05",
+      "prompt": "What is the rule for adf linked services: Name linked services LS_<System> without the environment; the environment value is a global parameter or a deployment override (rule R1)."
+    },
+    {
+      "id": "S06",
+      "prompt": "What is the rule for adf linked services: A Key Vault linked service exists before any linked service references a secret from it."
+    },
+    {
+      "id": "S07",
+      "prompt": "What is the rule for adf linked services: Parameterise datasets (container, folder, file, table, schema) so one dataset serves many activities."
+    },
+    {
+      "id": "S08",
+      "prompt": "Review checklist for adf linked services: No secret value anywhere."
+    }
+  ],
+  "should_not": [
+    {
+      "id": "N01",
+      "prompt": "Help me with this: Adding a Web, Web Hook, Azure Function or notebook activity.",
+      "belongsTo": "adf-activities-external"
+    },
+    {
+      "id": "N02",
+      "prompt": "Help me with this: You need the exact JSON of an activity, trigger, linked service or dataset.",
+      "belongsTo": "adf-catalog"
+    },
+    {
+      "id": "N03",
+      "prompt": "Help me with this: A pipeline handles credentials, tokens or personal data.",
+      "belongsTo": "quality-security-review"
+    },
+    {
+      "id": "N04",
+      "prompt": "Help me with this: Before declaring a pipeline complete.",
+      "belongsTo": "quality-gates"
+    },
+    {
+      "id": "N05",
+      "prompt": "Help me with this: Writing dynamic content for a property.",
+      "belongsTo": "adf-expressions"
+    },
+    {
+      "id": "N06",
+      "prompt": "Help me with this: The user asks to edit or update a skill.",
+      "belongsTo": "governance-skills"
+    },
+    {
+      "id": "N07",
+      "prompt": "Help me with this: Creating or changing a pipeline trigger.",
+      "belongsTo": "adf-triggers"
+    }
+  ]
+}

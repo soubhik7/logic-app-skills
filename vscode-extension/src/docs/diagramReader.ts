@@ -11,7 +11,8 @@
  * own label or the first label in its top band. Everything is deterministic, so the same diagram
  * always gives the same text (and the same prompt cache).
  */
-import { inflateSync, unzlibSync, unzipSync, strFromU8 } from 'fflate';
+import { inflateSync, unzlibSync, strFromU8 } from 'fflate';
+import { safeUnzip } from './safeUnzip';
 import { decodeEntities, parseAttrs, flattenLabel, parseRels } from './xml';
 
 export interface Box { x: number; y: number; w: number; h: number }
@@ -570,7 +571,7 @@ const INCH = 96;
 /** Reads a Visio .vsdx file: shapes, groups and connectors of every page. */
 export function readVsdx(buf: Uint8Array): DiagramText | undefined {
     let files: Record<string, Uint8Array>;
-    try { files = unzipSync(buf, { filter: f => f.name.startsWith('visio/') }); } catch { return undefined; }
+    try { files = safeUnzip(buf, 'visio/'); } catch { return undefined; }
     const str = (p: string) => (files[p] ? strFromU8(files[p]) : undefined);
     const masters = new Map<string, string>();
     for (const m of (str('visio/masters/masters.xml') ?? '').matchAll(/<Master\b([^>]*)>/g)) {

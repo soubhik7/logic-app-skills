@@ -1,0 +1,72 @@
+{
+    "schemaVersion": 1,
+    "name": "standards-project",
+    "group": "standards",
+    "title": "Project standards",
+    "description": "The project standards every Azure Data Factory build follows - profiles (A batch ingestion, B orchestrator), repository layout, naming, parameters and variables, the always-first rules and the ten project rules R1 to R10. Load first for every ADF task; the exact shapes are in the catalogue standards entries.",
+    "status": "approved",
+    "since": "1.0.0",
+    "phase": "start",
+    "profiles": [
+        "A",
+        "B"
+    ],
+    "summary": "Two profiles: A batch ingestion and B orchestrator. One folder per resource type, names by standard, environment values as global parameters, secrets in Key Vault, explicit dependencies, a failure path with audit, and idempotent loads. Details: catalogue standards.json.",
+    "whenToUse": [
+        "Start of every ADF task",
+        "Choosing a profile, name or layout"
+    ],
+    "loadFirst": [],
+    "related": [
+        "governance-grounding",
+        "adf-catalog",
+        "standards-logging",
+        "adf-pipeline-new"
+    ],
+    "catalogRefs": [
+        "standard.*",
+        "rule.*"
+    ],
+    "rules": [
+        {
+            "id": "STD-01",
+            "level": "must",
+            "text": "Choose the profile first (standard.profiles) and follow its skeleton."
+        },
+        {
+            "id": "STD-02",
+            "level": "must",
+            "text": "Use the repository layout of standard.layout and the naming standards; a name given in the LLD wins verbatim."
+        },
+        {
+            "id": "STD-03",
+            "level": "mustNot",
+            "text": "Commit secrets, keys, tokens or environment-specific values into any file."
+        },
+        {
+            "id": "STD-04",
+            "level": "must",
+            "text": "Apply the project rules R1 to R10 to every pipeline."
+        },
+        {
+            "id": "STD-05",
+            "level": "must",
+            "text": "Do not rename a published pipeline; triggers and callers reference it."
+        },
+        {
+            "id": "STD-06",
+            "level": "should",
+            "text": "Keep the style of the pipeline you edit (casing, ordering) unless it breaks a rule."
+        }
+    ],
+    "checklist": [
+        {
+            "id": "STD-CL-1",
+            "text": "Profile chosen and skeleton followed"
+        },
+        {
+            "id": "STD-CL-2",
+            "text": "R1 to R10 checked"
+        }
+    ]
+}

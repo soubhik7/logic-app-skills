@@ -1,0 +1,81 @@
+{
+  "schemaVersion": 1,
+  "skill": "design-intake",
+  "reviewStatus": "draft",
+  "note": "Generated from whenToUse / decision tables / rules / checklist (should) and the nearest other skills (should_not). A skill owner reviews, edits and sets reviewStatus to reviewed.",
+  "thresholds": {
+    "shouldPickRate": 0.8,
+    "shouldNotPickRate": 0.2
+  },
+  "should": [
+    {
+      "id": "S01",
+      "prompt": "Help me with this: Starting a build from an LLD or a requirement."
+    },
+    {
+      "id": "S02",
+      "prompt": "What is the rule for design intake: Write pipeline JSON until the design brief is approved by the user."
+    },
+    {
+      "id": "S03",
+      "prompt": "What is the rule for design intake: Every LLD box or arrow appears in the brief or is marked out of scope with a reason."
+    },
+    {
+      "id": "S04",
+      "prompt": "What is the rule for design intake: Every activity name in the brief is the exact name used in the pipeline."
+    },
+    {
+      "id": "S05",
+      "prompt": "What is the rule for design intake: Keep the brief in the repository; it is the traceability anchor."
+    },
+    {
+      "id": "S06",
+      "prompt": "What is the rule for design intake: Invent systems, endpoints, field names or secret names; unknown means a question."
+    },
+    {
+      "id": "S07",
+      "prompt": "Review checklist for design intake: Open questions each have a proposed default."
+    },
+    {
+      "id": "S08",
+      "prompt": "Review checklist for design intake: Brief approved."
+    }
+  ],
+  "should_not": [
+    {
+      "id": "N01",
+      "prompt": "Help me with this: The input is an LLD and the output is pipeline files.",
+      "belongsTo": "orchestration-lld-build"
+    },
+    {
+      "id": "N02",
+      "prompt": "Help me with this: Creating a pipeline that does not exist yet.",
+      "belongsTo": "adf-pipeline-new"
+    },
+    {
+      "id": "N03",
+      "prompt": "Help me with this: Reviewing what happens when an activity fails.",
+      "belongsTo": "adf-error-handling"
+    },
+    {
+      "id": "N04",
+      "prompt": "Help me with this: The user hands over a BRD, HLD or LLD.",
+      "belongsTo": "orchestration-sdlc"
+    },
+    {
+      "id": "N05",
+      "prompt": "Help me with this: Creating or changing a pipeline trigger.",
+      "belongsTo": "adf-triggers"
+    },
+    {
+      "id": "N06",
+      "prompt": "Help me with this: Reviewing a generated or edited pipeline.",
+      "belongsTo": "quality-code-review"
+    },
+    {
+      "id": "N07",
+      "prompt": "Help me with this: A requirement says for each item, per file, per table, repeat until or poll.",
+      "belongsTo": "adf-loops"
+    }
+  ]
+}

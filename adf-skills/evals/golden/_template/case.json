@@ -1,0 +1,18 @@
+{
+    "id": "<ID>",
+    "title": "<short title>",
+    "patterns": [
+        "<scheduled-push | orchestrator-foreach | event-copy | incremental-load>"
+    ],
+    "lld": "input/lld.md",
+    "answers": "input/answers.json",
+    "expected": "expected",
+    "acceptance": "acceptance.json",
+    "workflows": [
+        "PL_<name>"
+    ],
+    "reviewStatus": "baseline-unreviewed",
+    "reviewedBy": null,
+    "reviewedOn": null,
+    "createdOn": "<yyyy-mm-dd>"
+}

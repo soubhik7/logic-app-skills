@@ -1,0 +1,89 @@
+{
+    "schemaVersion": 1,
+    "name": "adf-activities-data",
+    "group": "adf",
+    "title": "Data movement activities",
+    "description": "Rules for the Azure Data Factory data movement and transformation activities - Copy, Stored Procedure, Script - covering datasets, source and sink types, parallel copies and DIU, idempotent writes and parameterised datasets. Use when adding or reviewing Copy, Stored Procedure or Script activities.",
+    "status": "approved",
+    "since": "1.0.0",
+    "phase": "build",
+    "profiles": [
+        "A",
+        "B"
+    ],
+    "summary": "Copy needs input and output datasets, a source and a sink; the sink must be idempotent (merge, delete-insert or overwrite of the window). Parallelism and DIU are set only when volume needs it.",
+    "whenToUse": [
+        "Adding a Copy, Stored Procedure or Script activity",
+        "Choosing source and sink behaviour"
+    ],
+    "loadFirst": [
+        "standards-project"
+    ],
+    "contract": {
+        "provides": [
+            "action:copy",
+            "action:storedProcedure",
+            "action:script"
+        ],
+        "modes": [
+            "create"
+        ]
+    },
+    "related": [
+        "adf-linked-services",
+        "adf-incremental-load",
+        "adf-data-flows",
+        "adf-activities-core",
+        "quality-performance-limits",
+        "adf-catalog"
+    ],
+    "catalogRefs": [
+        "action.copy",
+        "action.storedProcedure",
+        "action.script",
+        "dataset.*",
+        "pattern.incremental.*"
+    ],
+    "rules": [
+        {
+            "id": "ACT-02",
+            "level": "must",
+            "text": "Copy has an input dataset reference, an output dataset reference, typeProperties.source and typeProperties.sink."
+        },
+        {
+            "id": "ACT-03",
+            "level": "should",
+            "text": "Leave parallel copies and DIU at their defaults until a measured volume needs more; record the reason when you set them."
+        },
+        {
+            "id": "ACT-11",
+            "level": "must",
+            "text": "Writes are idempotent (rule R7): upsert or merge for tables, window-folder overwrite for files; a rerun must not duplicate data."
+        },
+        {
+            "id": "ACT-12",
+            "level": "must",
+            "text": "Datasets are parameterised (container, folder, file, table) and named DS_<Store>_<Format or Entity>."
+        },
+        {
+            "id": "ACT-13",
+            "level": "mustNot",
+            "text": "Embed a connection string, key or SAS token in a dataset; the linked service owns the credential."
+        },
+        {
+            "id": "ACT-14",
+            "level": "should",
+            "text": "Use a Stored Procedure activity for set-based work in a database and pass values as typed parameters."
+        }
+    ],
+    "checklist": [
+        {
+            "id": "ACT-CL-3",
+            "text": "Copy has both datasets and a source and sink"
+        },
+        {
+            "id": "ACT-CL-4",
+            "text": "A rerun does not duplicate data"
+        }
+    ]
+}

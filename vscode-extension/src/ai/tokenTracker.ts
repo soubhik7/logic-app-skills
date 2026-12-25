@@ -11,7 +11,7 @@
  * tokenizer (`countTokens`), or — when neither is available — an estimate of 3 characters per
  * token, flagged as such. Pure — no vscode import.
  */
-import type { TokenCallKind, TokenCallView, TokenForecastView, TokenSectionView, TokenSessionView, TokenTotalsView, TokenUsageView } from '../shared/types';
+import type { BuildUsageView, TokenCallKind, TokenCallView, TokenForecastView, TokenSectionView, TokenSessionView, TokenTotalsView, TokenUsageView } from '../shared/types';
 import { type CallUsage, type PromptInput, isPrompt, promptText } from './prompt';
 import { type ResolvedPrice, PRICES_AS_OF, costUsd } from './pricing';
 
@@ -154,6 +154,12 @@ export interface CallResult {
     usage?: CallUsage;
     /** Characters of the answer (output estimate when the engine reports no usage). */
     answerChars?: number;
+}
+
+/** One log line for what building a workflow took. */
+export function buildUsageText(u: BuildUsageView): string {
+    const n = (x: number) => x.toLocaleString('en-US');
+    return `${n(u.requests)} AI request(s)${u.extra ? ` (${n(u.extra)} of the asks repeated or corrected an answer)` : ''}, ${n(u.localHits)} answered from the local cache, ${n(u.inputTokens)} input + ${n(u.outputTokens)} output tokens`;
 }
 
 export class TokenTracker {

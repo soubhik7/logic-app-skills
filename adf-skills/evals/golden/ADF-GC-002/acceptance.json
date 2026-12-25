@@ -1,0 +1,16 @@
+{
+    "schemaVersion": 1,
+    "case": "ADF-GC-002",
+    "reviewStatus": "draft",
+    "reviewedBy": null,
+    "reviewedOn": null,
+    "requirements": [
+        {
+            "id": "ACC-01",
+            "lldRef": "<section>",
+            "requirement": "<what the LLD requires>",
+            "expected": "<observable outcome in the artifacts>",
+            "check": "judge"
+        }
+    ]
+}

@@ -1,0 +1,75 @@
+{
+    "schemaVersion": 1,
+    "name": "adf-expressions",
+    "group": "adf",
+    "title": "Expressions",
+    "description": "How to write Azure Data Factory expressions correctly - references to parameters, variables, activity outputs and trigger values, string interpolation, null-safe access, date arithmetic and the common pitfalls with Lookup output, number versus string and self-referencing variables. Use when writing or reviewing dynamic content.",
+    "status": "approved",
+    "since": "1.0.0",
+    "phase": "build",
+    "profiles": [
+        "A",
+        "B"
+    ],
+    "summary": "An expression is a string starting with @. Use the documented functions only, access activity output with activity(...).output, guard optional values with coalesce, and never reference a variable inside its own Set Variable.",
+    "whenToUse": [
+        "Writing dynamic content for a property",
+        "Fixing an expression error"
+    ],
+    "loadFirst": [
+        "standards-project"
+    ],
+    "related": [
+        "adf-activities-core",
+        "adf-conditions",
+        "adf-loops",
+        "adf-troubleshooting",
+        "governance-grounding",
+        "adf-catalog"
+    ],
+    "catalogRefs": [
+        "expr.*"
+    ],
+    "rules": [
+        {
+            "id": "EXP-01",
+            "level": "must",
+            "text": "Use only functions listed in the verified registry (expressionFunctions); an unknown function is reported, not guessed."
+        },
+        {
+            "id": "EXP-02",
+            "level": "must",
+            "text": "Reference activity output as @activity('Name').output... with the exact activity name; a renamed activity needs every reference updated."
+        },
+        {
+            "id": "EXP-03",
+            "level": "must",
+            "text": "Guard optional values with coalesce or a null-safe access (?.) before using them in a function."
+        },
+        {
+            "id": "EXP-04",
+            "level": "mustNot",
+            "text": "Reference a variable inside the Set Variable that assigns it; use a second variable."
+        },
+        {
+            "id": "EXP-05",
+            "level": "should",
+            "text": "Use interpolation @{...} only inside strings; use plain @expr for a whole value."
+        },
+        {
+            "id": "EXP-06",
+            "level": "must",
+            "text": "Convert types explicitly (int, string, formatDateTime); values read from Lookup or files arrive as strings."
+        }
+    ],
+    "checklist": [
+        {
+            "id": "EXP-CL-1",
+            "text": "Every function is in the verified registry"
+        },
+        {
+            "id": "EXP-CL-2",
+            "text": "Activity names in expressions match the pipeline"
+        }
+    ]
+}

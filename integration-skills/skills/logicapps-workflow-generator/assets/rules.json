@@ -275,6 +275,11 @@
             "text": "Invent any operationId, serviceProviderId, parameter name or endpoint URL. Every shape must trace to a catalog codeView entry or be written as <TODO:...>."
         },
         {
+            "id": "GEN-01a",
+            "level": "mustNot",
+            "text": "Write <TODO:...> for a field/header/parameter name or step the LLD already names in its prose (governance-grounding GRD-13); re-read that section of the LLD before defaulting to TODO. <TODO:...> is only for what the LLD, the repo and the catalog all fail to answer."
+        },
+        {
             "id": "GEN-02",
             "level": "mustNot",
             "text": "Generate files before Gate 3 (Design Brief APPROVED) or without a valid spec JSON. Never run in the same turn as user-supplied free-form prose without a spec file."
@@ -297,7 +302,7 @@
         {
             "id": "GEN-06",
             "level": "must",
-            "text": "runAfter chains: first action in each scope = {}; every subsequent action runAfter its direct predecessor (or explicit predecessor from the LLD); logger terminators runAfter the logger call only; never create a linear dependency chain that crosses a logger call. Logger Http calls run in parallel with the business flow whenever possible (see LOG-14): they share the runAfter of the business action they log and nothing business-related runs after them."
+            "text": "runAfter chains: exactly one action in each scope/branch has no runAfter (the scope's actual start, in the order the LLD describes it); every other action runAfter its direct predecessor (or explicit predecessor from the LLD) - never leave runAfter empty on an action just because its exact predecessor is unclear; re-read the LLD's step order for that scope instead. Logger terminators runAfter the logger call only; never create a linear dependency chain that crosses a logger call. Logger Http calls run in parallel with the business flow whenever possible (see LOG-14): they share the runAfter of the business action they log (not an empty runAfter) and nothing business-related runs after them. logicapps-validate enforces this (B-412: more than one rootless action per sibling set is an error) - run it and fix every B-412 before calling the build done, never suppress it."
         },
         {
             "id": "GEN-07",

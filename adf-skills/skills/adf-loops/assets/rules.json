@@ -1,0 +1,94 @@
+{
+    "schemaVersion": 1,
+    "name": "adf-loops",
+    "group": "adf",
+    "title": "Loops",
+    "description": "Rules for ForEach and Until loops in Azure Data Factory - items source, sequential versus parallel (batchCount up to 50), variables inside loops, the ban on nesting loops, Until timeout and exit conditions, and moving inner work to a child pipeline. Use when a requirement says for each, repeat or poll.",
+    "status": "approved",
+    "since": "1.0.0",
+    "phase": "build",
+    "profiles": [
+        "A",
+        "B"
+    ],
+    "summary": "ForEach needs items and a deliberate isSequential or batchCount (maximum 50). Do not set a pipeline variable from a parallel loop. Until must have an exit expression and a timeout. Loops cannot contain loops: use a child pipeline.",
+    "whenToUse": [
+        "A requirement says for each item, per file, per table, repeat until or poll",
+        "Reviewing loop settings"
+    ],
+    "loadFirst": [
+        "standards-project"
+    ],
+    "contract": {
+        "provides": [
+            "action:forEach",
+            "action:until"
+        ],
+        "modes": [
+            "create"
+        ]
+    },
+    "related": [
+        "adf-shared-pipeline",
+        "adf-activities-core",
+        "adf-conditions",
+        "quality-performance-limits",
+        "adf-catalog"
+    ],
+    "catalogRefs": [
+        "action.forEach",
+        "action.until",
+        "loop.*"
+    ],
+    "rules": [
+        {
+            "id": "LOOP-01",
+            "level": "must",
+            "text": "Choose the loop by the need (decision table loop.decisionTable): ForEach for a known set, Until for polling."
+        },
+        {
+            "id": "LOOP-02",
+            "level": "must",
+            "text": "ForEach has typeProperties.items, an expression that returns an array."
+        },
+        {
+            "id": "LOOP-04",
+            "level": "must",
+            "text": "Set isSequential or batchCount deliberately; batchCount is at most 50 and the default parallelism is not left implicit."
+        },
+        {
+            "id": "LOOP-05",
+            "level": "mustNot",
+            "text": "Set a pipeline variable inside a parallel ForEach (iterations overwrite each other); use isSequential true or move the work to a child pipeline."
+        },
+        {
+            "id": "LOOP-10",
+            "level": "must",
+            "text": "Until sets an exit expression and an explicit timeout (the default is 7 days)."
+        },
+        {
+            "id": "LOOP-14",
+            "level": "mustNot",
+            "text": "Place a ForEach or Until inside a ForEach or Until; move the inner loop into a child pipeline called with Execute Pipeline."
+        },
+        {
+            "id": "LOOP-15",
+            "level": "should",
+            "text": "Keep ForEach item sets below 100,000 and Lookup-fed sets below 5,000 rows."
+        }
+    ],
+    "checklist": [
+        {
+            "id": "LOOP-CL-1",
+            "text": "Parallelism is explicit"
+        },
+        {
+            "id": "LOOP-CL-2",
+            "text": "No loop is nested in a loop"
+        },
+        {
+            "id": "LOOP-CL-3",
+            "text": "Until has an exit and a timeout"
+        }
+    ]
+}

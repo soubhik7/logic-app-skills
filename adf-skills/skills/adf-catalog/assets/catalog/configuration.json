@@ -1,0 +1,100 @@
+{
+    "catalog": "configuration",
+    "schemaVersion": 1,
+    "skillsVersion": "1.0.0",
+    "description": "Configuration shapes: global parameters and Key Vault references. Source: Microsoft Learn (Azure Data Factory).",
+    "entries": [
+        {
+            "id": "config.globalParameters",
+            "kind": "configuration",
+            "title": "Global parameters (environment values)",
+            "summary": "Factory-wide constants (URLs, container names, environment name) referenced as pipeline().globalParameters.X and overridden per environment at deployment. They replace app settings; secrets do not belong here.",
+            "tags": [
+                "global-parameters",
+                "configuration",
+                "environment",
+                "settings"
+            ],
+            "profiles": [
+                "A",
+                "B"
+            ],
+            "verification": {
+                "tier": "coreWdl",
+                "evidence": [
+                    "docs:learn.microsoft.com/azure/data-factory/author-global-parameters"
+                ]
+            },
+            "skills": [
+                "adf-linked-services",
+                "standards-project"
+            ],
+            "related": [
+                "config.keyVaultReference",
+                "standard.newSettingTouchList"
+            ],
+            "codeView": {
+                "project": {
+                    "name": "project",
+                    "properties": {
+                        "apiBaseUrl": {
+                            "type": "string",
+                            "value": "<TODO:apiBaseUrl>"
+                        },
+                        "environmentName": {
+                            "type": "string",
+                            "value": "<TODO:environmentName>"
+                        }
+                    }
+                }
+            },
+            "standards": [
+                "Every environment-specific value is a global parameter or a linked service property - never a literal in a pipeline (rule R1).",
+                "Add the parameter for every environment; the CI/CD override file lists the same names."
+            ]
+        },
+        {
+            "id": "config.keyVaultReference",
+            "kind": "configuration",
+            "title": "Key Vault secret reference in a linked service",
+            "summary": "A linked service property that holds a secret is an AzureKeyVaultSecret: { type, store: { referenceName: <Key Vault linked service>, type: LinkedServiceReference }, secretName }.",
+            "tags": [
+                "keyvault",
+                "secret",
+                "reference",
+                "linked-service"
+            ],
+            "profiles": [
+                "A",
+                "B"
+            ],
+            "verification": {
+                "tier": "coreWdl",
+                "evidence": [
+                    "docs:learn.microsoft.com/azure/data-factory/store-credentials-in-key-vault"
+                ]
+            },
+            "skills": [
+                "adf-linked-services",
+                "quality-security-review"
+            ],
+            "related": [
+                "connection.keyVault",
+                "pattern.tokens.keyVault"
+            ],
+            "codeView": {
+                "secret": {
+                    "type": "AzureKeyVaultSecret",
+                    "store": {
+                        "referenceName": "LS_KeyVault",
+                        "type": "LinkedServiceReference"
+                    },
+                    "secretName": "sql-password"
+                }
+            },
+            "standards": [
+                "No inline password, key, SAS token or connection string with a key in a file in the repository (rule R2)."
+            ]
+        }
+    ]
+}

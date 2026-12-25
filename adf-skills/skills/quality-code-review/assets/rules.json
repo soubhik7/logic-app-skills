@@ -1,0 +1,60 @@
+{
+    "schemaVersion": 1,
+    "name": "quality-code-review",
+    "group": "quality",
+    "title": "Code review",
+    "description": "Code review checklist for generated Azure Data Factory pipeline JSON - structure and layout, naming, explicit dependencies, parameterisation, failure path, idempotency, readability of expressions and traceability to the LLD - with a findings table format. Use when reviewing a generated or edited pipeline.",
+    "status": "approved",
+    "since": "1.0.0",
+    "phase": "review",
+    "profiles": [
+        "A",
+        "B"
+    ],
+    "summary": "Review against the project standards: layout, naming, dependencies, parameters, error handling, idempotency and traceability. Findings carry a rule id, a location and a fix.",
+    "whenToUse": [
+        "Reviewing a generated or edited pipeline",
+        "Preparing Gate B"
+    ],
+    "loadFirst": [
+        "governance-grounding",
+        "standards-project"
+    ],
+    "related": [
+        "quality-security-review",
+        "quality-gates",
+        "adf-validate",
+        "quality-judging"
+    ],
+    "catalogRefs": [
+        "rule.*"
+    ],
+    "rules": [
+        {
+            "id": "CR-01",
+            "level": "must",
+            "text": "Check every rule R1 to R10 of the project standards and report each finding with its rule id."
+        },
+        {
+            "id": "CR-02",
+            "level": "must",
+            "text": "Check that every activity traces to an LLD step and every TODO is listed."
+        },
+        {
+            "id": "CR-03",
+            "level": "should",
+            "text": "Flag expressions that are hard to read and propose a variable or a child pipeline."
+        },
+        {
+            "id": "CR-04",
+            "level": "mustNot",
+            "text": "Fix files during a review; report findings and let the builder change them."
+        }
+    ],
+    "checklist": [
+        {
+            "id": "CR-CL-1",
+            "text": "Findings table covers R1 to R10"
+        }
+    ]
+}

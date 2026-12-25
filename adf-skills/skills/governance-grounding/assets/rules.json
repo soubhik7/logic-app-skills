@@ -1,0 +1,95 @@
+{
+    "schemaVersion": 1,
+    "name": "governance-grounding",
+    "group": "governance",
+    "title": "Grounding protocol",
+    "description": "Anti-hallucination protocol for every Azure Data Factory task - source-of-truth hierarchy, evidence tiers (verified in repo, core, documented but unverified, unknown), the never-invent list (activity types, property names, expression functions, endpoints, names, secrets, limits), how to resolve unknowns and the final self-check. Load right after standards-project and keep applying it for the whole task.",
+    "status": "approved",
+    "since": "1.0.0",
+    "phase": "governance",
+    "profiles": [
+        "A",
+        "B"
+    ],
+    "summary": "Never produce from memory what the catalogue, the verified registry or the LLD does not state. Unknown means a <TODO:...> and an open question. Anything that rests on an unverified element is labelled UNVERIFIED.",
+    "whenToUse": [
+        "At the start of every generation, review or answer",
+        "Whenever a value, name or shape is not in the LLD or the catalogue"
+    ],
+    "loadFirst": [
+        "standards-project"
+    ],
+    "related": [
+        "governance-skills",
+        "governance-skill-learning",
+        "adf-catalog",
+        "quality-gates"
+    ],
+    "rules": [
+        {
+            "id": "GRD-01",
+            "level": "mustNot",
+            "text": "Produce from memory: activity types and their typeProperties beyond catalogue shapes; expression function names or signatures; linked service types and properties; REST endpoints, headers, scopes and URLs; pipeline, dataset, container, table, secret or global parameter names the LLD did not state; payload field names; limits and quotas; Azure resource names, regions or SKUs; person or team names."
+        },
+        {
+            "id": "GRD-02",
+            "level": "may",
+            "text": "Derive names by a documented standard (for example PL_<Domain>_<Verb>_<Entity>) and show the rule you applied."
+        },
+        {
+            "id": "GRD-03",
+            "level": "must",
+            "text": "Keep LLD placeholders (<env>, <region>, <instance>) as placeholders until a value source exists."
+        },
+        {
+            "id": "GRD-04",
+            "level": "mustNot",
+            "text": "Fabricate secrets, hosts, URLs, client ids, server names, storage account names or paths; use a global parameter, a Key Vault secret name confirmed by the user, or a <TODO:...>, and list it under provisioning required."
+        },
+        {
+            "id": "GRD-05",
+            "level": "must",
+            "text": "Tests and samples use synthetic data only, labelled synthetic."
+        },
+        {
+            "id": "GRD-06",
+            "level": "must",
+            "text": "Every activity maps to an LLD step and every non-trivial value to an evidence tag."
+        },
+        {
+            "id": "GRD-07",
+            "level": "mustNot",
+            "text": "Change the validator, the registry or the skills to make a task pass."
+        },
+        {
+            "id": "GRD-08",
+            "level": "must",
+            "text": "Read before write; re-read the LLD after drafting; one source of names (copy from the LLD); validate in small steps."
+        },
+        {
+            "id": "GRD-09",
+            "level": "must",
+            "text": "Say \"I do not know / not verified\" instead of giving a plausible guess."
+        },
+        {
+            "id": "GRD-10",
+            "level": "must",
+            "text": "Knowledge gaps: continue in provisional mode (UNVERIFIED) and propose the change through governance-skills; never edit skills inline."
+        },
+        {
+            "id": "GRD-11",
+            "level": "must",
+            "text": "A value that came from an answered clarification question is grounded evidence; tag it [ANSWER Qn] and never re-derive or silently re-guess it."
+        }
+    ],
+    "checklist": [
+        {
+            "id": "GRD-CL-1",
+            "text": "Every value has a source or is a TODO"
+        },
+        {
+            "id": "GRD-CL-2",
+            "text": "UNVERIFIED items are listed in the report"
+        }
+    ]
+}

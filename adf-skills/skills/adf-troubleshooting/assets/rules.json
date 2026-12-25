@@ -1,0 +1,71 @@
+{
+    "schemaVersion": 1,
+    "name": "adf-troubleshooting",
+    "group": "adf",
+    "title": "Troubleshooting ADF pipelines",
+    "description": "How to diagnose a failing or misbehaving Azure Data Factory pipeline from the pipeline JSON and the run error: read the error code and activity, check dependencies, expressions, linked service access, timeouts and limits, then propose the smallest fix. Use when a pipeline fails validation or at run time.",
+    "status": "approved",
+    "since": "1.0.0",
+    "phase": "operate",
+    "profiles": [
+        "A",
+        "B"
+    ],
+    "summary": "Start from the failing activity and its error code, then check in order: dependsOn and conditions, expressions, parameters, linked service access, policy and limits. Propose the smallest fix and re-validate.",
+    "whenToUse": [
+        "A pipeline run failed or a validator error is unclear",
+        "A pipeline runs but produces the wrong result"
+    ],
+    "loadFirst": [
+        "governance-grounding"
+    ],
+    "related": [
+        "adf-validate",
+        "adf-expressions",
+        "adf-error-handling",
+        "adf-linked-services",
+        "quality-performance-limits"
+    ],
+    "catalogRefs": [
+        "expr.pitfall.*",
+        "standard.pipeline.limits",
+        "setting.activityPolicy"
+    ],
+    "rules": [
+        {
+            "id": "TSH-01",
+            "level": "must",
+            "text": "Name the failing activity, its type and the exact error code or message before proposing a fix."
+        },
+        {
+            "id": "TSH-02",
+            "level": "must",
+            "text": "Check dependsOn conditions first: a Skipped dependency often explains an activity that never ran."
+        },
+        {
+            "id": "TSH-03",
+            "level": "must",
+            "text": "Check expression pitfalls (Lookup output shape, string versus number, self-reference) before changing activities."
+        },
+        {
+            "id": "TSH-04",
+            "level": "should",
+            "text": "Compare against the limits (activity count, ForEach items, Lookup 5,000 rows / 4 MB) when the error mentions size or count."
+        },
+        {
+            "id": "TSH-05",
+            "level": "mustNot",
+            "text": "Make several unrelated changes at once; one fix per hypothesis, then re-validate."
+        }
+    ],
+    "checklist": [
+        {
+            "id": "TSH-CL-1",
+            "text": "Root cause stated with evidence"
+        },
+        {
+            "id": "TSH-CL-2",
+            "text": "Fix is minimal and re-validated"
+        }
+    ]
+}

@@ -37,6 +37,8 @@ export function readTar(buf: Uint8Array): TarFile[] {
         if (h.every(x => x === 0)) { break; }
         const name = str(h, 0, 100);
         const size = parseInt(str(h, 124, 12).trim() || '0', 8);
+        // A negative or non-numeric size would never advance the read offset (endless loop that keeps adding files).
+        if (!Number.isFinite(size) || size < 0) { throw new Error('The archive has a malformed entry (invalid size) — it was not read'); }
         const type = String.fromCharCode(h[156] || 48);
         const prefix = str(h, 257, 6) === 'ustar' ? str(h, 345, 155) : '';
         const data = b.subarray(off + 512, off + 512 + size);

@@ -1,0 +1,43 @@
+{
+  "_comment": "javascript-obfuscator config — applied to the bundled extension output before packaging.",
+
+  "compact":                         true,
+  "simplify":                        true,
+
+  "identifierNamesGenerator":        "hexadecimal",
+  "renameGlobals":                   false,
+
+  "stringArray":                     true,
+  "stringArrayEncoding":             ["base64"],
+  "stringArrayThreshold":            0.8,
+  "stringArrayCallsTransform":       true,
+  "stringArrayCallsTransformThreshold": 0.7,
+  "stringArrayIndexShift":           true,
+  "stringArrayRotate":               true,
+  "stringArrayShuffle":              true,
+  "stringArrayWrappersCount":        2,
+  "stringArrayWrappersChainedCalls": true,
+  "stringArrayWrappersParametersMaxCount": 4,
+  "stringArrayWrappersType":         "function",
+
+  "splitStrings":                    true,
+  "splitStringsChunkLength":         12,
+
+  "numbersToExpressions":            true,
+
+  "controlFlowFlattening":           true,
+  "controlFlowFlatteningThreshold":  0.4,
+
+  "deadCodeInjection":               false,
+
+  "selfDefending":                   true,
+
+  "debugProtection":                 true,
+  "debugProtectionInterval":         0,
+  "disableConsoleOutput":            false,
+
+  "unicodeEscapeSequence":           false,
+
+  "log":                             false,
+  "seed":                            0
+}

@@ -1,0 +1,18 @@
+{
+    "id": "ADF-GC-001",
+    "title": "Nightly orders push to a partner API (synthetic)",
+    "patterns": [
+        "scheduled-push"
+    ],
+    "lld": "input/lld.md",
+    "answers": null,
+    "expected": "expected",
+    "acceptance": "acceptance.json",
+    "workflows": [
+        "PL_Orders_Push"
+    ],
+    "reviewStatus": "baseline-unreviewed",
+    "reviewedBy": null,
+    "reviewedOn": null,
+    "createdOn": "2026-12-22"
+}

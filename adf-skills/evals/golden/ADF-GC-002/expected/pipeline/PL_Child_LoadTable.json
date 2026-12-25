@@ -1,0 +1,30 @@
+{
+    "name": "PL_Child_LoadTable",
+    "properties": {
+        "activities": [
+            {
+                "name": "Set_Current_Table",
+                "type": "SetVariable",
+                "dependsOn": [],
+                "typeProperties": {
+                    "variableName": "CurrentTable",
+                    "value": {
+                        "value": "@pipeline().parameters.TableName",
+                        "type": "Expression"
+                    }
+                }
+            }
+        ],
+        "parameters": {
+            "TableName": {
+                "type": "String"
+            }
+        },
+        "variables": {
+            "CurrentTable": {
+                "type": "String"
+            }
+        },
+        "annotations": []
+    }
+}

@@ -1,0 +1,247 @@
+{
+    "catalog": "expressions",
+    "schemaVersion": 1,
+    "skillsVersion": "1.0.0",
+    "description": "Expression language of Azure Data Factory: where values come from, string interpolation, dates, null-safe access and the usual traps. The complete function list is in governance-grounding/assets/verified-registry.json.",
+    "entries": [
+        {
+            "id": "expr.syntax.references",
+            "kind": "expressionSyntax",
+            "title": "Where values come from in expressions",
+            "summary": "pipeline().parameters.X, pipeline().globalParameters.X, pipeline().RunId / Pipeline / DataFactory, variables('x'), activity('Name').output.X, item(), dataset().X, trigger().scheduledTime, triggerBody().X.",
+            "tags": [
+                "expression",
+                "syntax",
+                "parameters",
+                "activity",
+                "output",
+                "item"
+            ],
+            "profiles": [
+                "A",
+                "B"
+            ],
+            "verification": {
+                "tier": "coreWdl",
+                "evidence": [
+                    "docs:learn.microsoft.com/azure/data-factory/control-flow-expression-language-functions"
+                ]
+            },
+            "skills": [
+                "adf-expressions"
+            ],
+            "rows": [
+                {
+                    "source": "pipeline parameter",
+                    "expression": "@pipeline().parameters.LoadType"
+                },
+                {
+                    "source": "global parameter",
+                    "expression": "@pipeline().globalParameters.apiBaseUrl"
+                },
+                {
+                    "source": "pipeline variable",
+                    "expression": "@variables('ErrorMessage')"
+                },
+                {
+                    "source": "activity output",
+                    "expression": "@activity('Copy_Source_To_Sink').output.rowsCopied"
+                },
+                {
+                    "source": "activity error",
+                    "expression": "@activity('Copy_Source_To_Sink').error.message"
+                },
+                {
+                    "source": "current ForEach / Filter item",
+                    "expression": "@item().TableName"
+                },
+                {
+                    "source": "dataset parameter (inside a dataset)",
+                    "expression": "@dataset().FileName"
+                },
+                {
+                    "source": "run id",
+                    "expression": "@pipeline().RunId"
+                },
+                {
+                    "source": "schedule trigger time",
+                    "expression": "@trigger().scheduledTime"
+                },
+                {
+                    "source": "tumbling window",
+                    "expression": "@trigger().outputs.windowStartTime"
+                },
+                {
+                    "source": "storage event file",
+                    "expression": "@triggerBody().fileName"
+                }
+            ]
+        },
+        {
+            "id": "expr.syntax.interpolation",
+            "kind": "expressionSyntax",
+            "title": "String interpolation @{ }",
+            "summary": "Inside a string, @{ expression } is replaced by its text: \"run @{pipeline().RunId}\". A property that is entirely an expression is written without braces: @pipeline().RunId.",
+            "tags": [
+                "expression",
+                "interpolation",
+                "string",
+                "concat"
+            ],
+            "profiles": [
+                "A",
+                "B"
+            ],
+            "verification": {
+                "tier": "coreWdl",
+                "evidence": [
+                    "docs:learn.microsoft.com/azure/data-factory/control-flow-expression-language-functions"
+                ]
+            },
+            "skills": [
+                "adf-expressions"
+            ],
+            "standards": [
+                "Use @{ } only inside longer text; use concat() or @{ } consistently within one pipeline.",
+                "A literal \"@\" at the start of a string is written \"@@\"."
+            ]
+        },
+        {
+            "id": "expr.pattern.dateRange",
+            "kind": "expressionPattern",
+            "title": "Dates and folders from the run time",
+            "summary": "formatDateTime(utcnow(), 'yyyy/MM/dd') for a dated folder; addDays(utcnow(), -1) for yesterday; convertFromUtc(utcnow(), 'W. Europe Standard Time') for local time.",
+            "tags": [
+                "expression",
+                "date",
+                "utcnow",
+                "formatdatetime",
+                "folder"
+            ],
+            "profiles": [
+                "A",
+                "B"
+            ],
+            "verification": {
+                "tier": "coreWdl",
+                "evidence": [
+                    "docs:learn.microsoft.com/azure/data-factory/control-flow-expression-language-functions"
+                ]
+            },
+            "skills": [
+                "adf-expressions",
+                "adf-incremental-load"
+            ],
+            "example": "@formatDateTime(addDays(utcnow(), -1), 'yyyy-MM-dd')",
+            "standards": [
+                "Take the business date from a pipeline parameter or the trigger (scheduledTime / window), not utcnow(), when a rerun must reproduce the same data."
+            ]
+        },
+        {
+            "id": "expr.pattern.nullSafe",
+            "kind": "expressionPattern",
+            "title": "Null-safe access",
+            "summary": "coalesce(activity('X').output?.firstRow?.value, 'default'): the ? operator reads a property that may be absent; coalesce() supplies a default.",
+            "tags": [
+                "expression",
+                "null",
+                "coalesce",
+                "safe-navigation"
+            ],
+            "profiles": [
+                "A",
+                "B"
+            ],
+            "verification": {
+                "tier": "coreWdl",
+                "evidence": [
+                    "docs:learn.microsoft.com/azure/data-factory/control-flow-expression-language-functions"
+                ]
+            },
+            "skills": [
+                "adf-expressions"
+            ],
+            "example": "@coalesce(activity('Lookup_Watermark').output?.firstRow?.WatermarkValue, '1900-01-01')"
+        },
+        {
+            "id": "expr.pitfall.lookupShape",
+            "kind": "expressionPitfall",
+            "title": "Lookup output depends on firstRowOnly",
+            "summary": "firstRowOnly true: output.firstRow.<column>. firstRowOnly false: output.value (array) and output.count. Using the wrong one gives an empty or failed expression.",
+            "tags": [
+                "expression",
+                "lookup",
+                "firstrow",
+                "value",
+                "pitfall"
+            ],
+            "profiles": [
+                "A",
+                "B"
+            ],
+            "verification": {
+                "tier": "coreWdl",
+                "evidence": [
+                    "docs:learn.microsoft.com/azure/data-factory/control-flow-lookup-activity"
+                ]
+            },
+            "skills": [
+                "adf-expressions",
+                "adf-activities-core"
+            ]
+        },
+        {
+            "id": "expr.pitfall.stringNumbers",
+            "kind": "expressionPitfall",
+            "title": "Parameters and variables are text",
+            "summary": "Variables are String / Boolean / Array. Convert before comparing or adding: int(), float(), bool(); greater(int(x), 0). Dates compared as strings must use the same format.",
+            "tags": [
+                "expression",
+                "int",
+                "convert",
+                "pitfall",
+                "comparison"
+            ],
+            "profiles": [
+                "A",
+                "B"
+            ],
+            "verification": {
+                "tier": "coreWdl",
+                "evidence": [
+                    "docs:learn.microsoft.com/azure/data-factory/control-flow-expression-language-functions"
+                ]
+            },
+            "skills": [
+                "adf-expressions",
+                "adf-conditions"
+            ]
+        },
+        {
+            "id": "expr.pitfall.selfReference",
+            "kind": "expressionPitfall",
+            "title": "A variable cannot reference itself",
+            "summary": "Set variable X to @concat(variables('X'), 'a') fails validation. Use a second variable (a temporary copy) and set X from it.",
+            "tags": [
+                "expression",
+                "variable",
+                "self-reference",
+                "pitfall"
+            ],
+            "profiles": [
+                "A",
+                "B"
+            ],
+            "verification": {
+                "tier": "coreWdl",
+                "evidence": [
+                    "docs:learn.microsoft.com/azure/data-factory/control-flow-set-variable-activity"
+                ]
+            },
+            "skills": [
+                "adf-expressions",
+                "adf-activities-core"
+            ]
+        }
+    ]
+}

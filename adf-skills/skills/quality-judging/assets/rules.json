@@ -1,0 +1,88 @@
+{
+    "schemaVersion": 1,
+    "name": "quality-judging",
+    "group": "quality",
+    "title": "Judges, verdict format and NFR catalogue",
+    "description": "How builds are judged for Azure Data Factory - the product judge (requirement by requirement against the LLD and acceptance criteria), the LLM judge (engineering quality rubric) and the outer-loop judge - with the JSON verdict schema, evidence rules and the NFR catalogue (REL, SEC, PERF, OBS, COST ids). Use when judging a build, writing acceptance criteria or checking NFRs.",
+    "status": "approved",
+    "since": "1.0.0",
+    "phase": "verify",
+    "profiles": [
+        "A",
+        "B"
+    ],
+    "summary": "Judges answer JSON only (assets/verdict.schema.json) with yes or no per criterion and evidence. The product judge checks the LLD, the LLM judge checks engineering quality (ERR, IDEM, SEC, OBS, PERF, NAME, MAINT). Inner-loop judges are advisory; the person decides.",
+    "whenToUse": [
+        "Judging a finished build (Gate B)",
+        "Writing acceptance criteria",
+        "Checking reliability, security, performance, observability or cost NFRs"
+    ],
+    "loadFirst": [
+        "governance-grounding"
+    ],
+    "related": [
+        "quality-gates",
+        "quality-code-review",
+        "quality-security-review",
+        "adf-unit-testing"
+    ],
+    "rules": [
+        {
+            "id": "JDG-01",
+            "level": "must",
+            "text": "Answer with JSON only that matches assets/verdict.schema.json: judge, integration, verdict (pass, fail or needs-human), criteria[] with id, pass and evidence."
+        },
+        {
+            "id": "JDG-02",
+            "level": "must",
+            "text": "Every criterion needs evidence: the file and path or JSON pointer plus the LLD section, acceptance id or NFR id. No evidence means pass is false."
+        },
+        {
+            "id": "JDG-03",
+            "level": "mustNot",
+            "text": "A judge never builds, fixes or edits files, and never judges its own work."
+        },
+        {
+            "id": "JDG-04",
+            "level": "must",
+            "text": "The verdict is pass only when every criterion passes; needs-human when the LLD is ambiguous for a criterion."
+        },
+        {
+            "id": "JDG-05",
+            "level": "must",
+            "text": "An approved deviation decision makes a differing implementation pass; cite its decision id."
+        },
+        {
+            "id": "JDG-06",
+            "level": "must",
+            "text": "The outer-loop judge uses a reasoning-tier model of a different family than the builder; its scores count only after calibration against human labels."
+        },
+        {
+            "id": "JDG-07",
+            "level": "should",
+            "text": "Be blind to which run used which skill version."
+        },
+        {
+            "id": "JDG-08",
+            "level": "must",
+            "text": "Inner-loop judges are advisory; the person decides at Gate B."
+        }
+    ],
+    "checklist": [
+        {
+            "id": "JDG-CL-1",
+            "text": "One product criterion per LLD step"
+        },
+        {
+            "id": "JDG-CL-2",
+            "text": "Every applicable NFR id checked"
+        },
+        {
+            "id": "JDG-CL-3",
+            "text": "Verdict JSON validates against the schema"
+        }
+    ],
+    "next": [
+        "quality-gates"
+    ]
+}

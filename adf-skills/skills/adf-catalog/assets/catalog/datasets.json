@@ -1,0 +1,299 @@
+{
+    "catalog": "datasets",
+    "schemaVersion": 1,
+    "skillsVersion": "1.0.0",
+    "description": "Dataset patterns (the named data shapes Copy, Lookup, Get Metadata and data flows read and write): location, format and the dataset parameters that make them reusable. Source: Microsoft Learn (Azure Data Factory) - datasets.",
+    "entries": [
+        {
+            "id": "dataset.delimitedText",
+            "kind": "configuration",
+            "title": "Delimited text (CSV) dataset",
+            "summary": "CSV / TSV in Blob or ADLS with a header row.",
+            "tags": [
+                "dataset",
+                "csv",
+                "blob",
+                "file"
+            ],
+            "profiles": [
+                "A",
+                "B"
+            ],
+            "verification": {
+                "tier": "documentedUnverified",
+                "evidence": [
+                    "docs:learn.microsoft.com/azure/data-factory/format-delimited-text"
+                ]
+            },
+            "skills": [
+                "adf-linked-services",
+                "adf-activities-data"
+            ],
+            "related": [
+                "standard.naming.datasets",
+                "action.copy"
+            ],
+            "about": {
+                "designerName": "Delimited text (CSV) dataset",
+                "datasetType": "DelimitedText"
+            },
+            "codeView": {
+                "DS_Csv_Blob": {
+                    "name": "DS_Csv_Blob",
+                    "properties": {
+                        "linkedServiceName": {
+                            "referenceName": "<TODO:linked service>",
+                            "type": "LinkedServiceReference"
+                        },
+                        "parameters": {
+                            "FolderPath": {
+                                "type": "string"
+                            },
+                            "FileName": {
+                                "type": "string"
+                            }
+                        },
+                        "annotations": [],
+                        "type": "DelimitedText",
+                        "typeProperties": {
+                            "location": {
+                                "type": "AzureBlobStorageLocation",
+                                "container": "<TODO:container>",
+                                "folderPath": {
+                                    "value": "@dataset().FolderPath",
+                                    "type": "Expression"
+                                },
+                                "fileName": {
+                                    "value": "@dataset().FileName",
+                                    "type": "Expression"
+                                }
+                            },
+                            "columnDelimiter": ",",
+                            "escapeChar": "\\",
+                            "firstRowAsHeader": true,
+                            "quoteChar": "\""
+                        }
+                    }
+                }
+            },
+            "standards": [
+                "Parameterise folder, file and table names (@dataset().X) so one dataset serves many files and tables.",
+                "A dataset names a location and a format; the schema stays empty unless a mapping needs it."
+            ]
+        },
+        {
+            "id": "dataset.parquet",
+            "kind": "configuration",
+            "title": "Parquet dataset",
+            "summary": "Parquet files in ADLS Gen2 - the default landing / curated format.",
+            "tags": [
+                "dataset",
+                "parquet",
+                "adls",
+                "file"
+            ],
+            "profiles": [
+                "A",
+                "B"
+            ],
+            "verification": {
+                "tier": "documentedUnverified",
+                "evidence": [
+                    "docs:learn.microsoft.com/azure/data-factory/format-parquet"
+                ]
+            },
+            "skills": [
+                "adf-linked-services",
+                "adf-activities-data"
+            ],
+            "related": [
+                "standard.naming.datasets",
+                "action.copy"
+            ],
+            "about": {
+                "designerName": "Parquet dataset",
+                "datasetType": "Parquet"
+            },
+            "codeView": {
+                "DS_Parquet_Adls": {
+                    "name": "DS_Parquet_Adls",
+                    "properties": {
+                        "linkedServiceName": {
+                            "referenceName": "<TODO:linked service>",
+                            "type": "LinkedServiceReference"
+                        },
+                        "parameters": {
+                            "FolderPath": {
+                                "type": "string"
+                            },
+                            "FileName": {
+                                "type": "string"
+                            }
+                        },
+                        "annotations": [],
+                        "type": "Parquet",
+                        "typeProperties": {
+                            "location": {
+                                "type": "AzureBlobFSLocation",
+                                "fileSystem": "<TODO:file system>",
+                                "folderPath": {
+                                    "value": "@dataset().FolderPath",
+                                    "type": "Expression"
+                                },
+                                "fileName": {
+                                    "value": "@dataset().FileName",
+                                    "type": "Expression"
+                                }
+                            },
+                            "compressionCodec": "snappy"
+                        }
+                    }
+                }
+            },
+            "standards": [
+                "Parameterise folder, file and table names (@dataset().X) so one dataset serves many files and tables.",
+                "A dataset names a location and a format; the schema stays empty unless a mapping needs it."
+            ]
+        },
+        {
+            "id": "dataset.azureSqlTable",
+            "kind": "configuration",
+            "title": "Azure SQL table dataset",
+            "summary": "A table (or a parameterised schema + table) in Azure SQL Database.",
+            "tags": [
+                "dataset",
+                "sql",
+                "table"
+            ],
+            "profiles": [
+                "A",
+                "B"
+            ],
+            "verification": {
+                "tier": "documentedUnverified",
+                "evidence": [
+                    "docs:learn.microsoft.com/azure/data-factory/connector-azure-sql-database"
+                ]
+            },
+            "skills": [
+                "adf-linked-services",
+                "adf-activities-data"
+            ],
+            "related": [
+                "standard.naming.datasets",
+                "action.copy"
+            ],
+            "about": {
+                "designerName": "Azure SQL table dataset",
+                "datasetType": "AzureSqlTable"
+            },
+            "codeView": {
+                "DS_AzureSql_Table": {
+                    "name": "DS_AzureSql_Table",
+                    "properties": {
+                        "linkedServiceName": {
+                            "referenceName": "<TODO:linked service>",
+                            "type": "LinkedServiceReference"
+                        },
+                        "parameters": {
+                            "FolderPath": {
+                                "type": "string"
+                            },
+                            "FileName": {
+                                "type": "string"
+                            }
+                        },
+                        "annotations": [],
+                        "type": "AzureSqlTable",
+                        "typeProperties": {
+                            "schema": {
+                                "value": "@dataset().SchemaName",
+                                "type": "Expression"
+                            },
+                            "table": {
+                                "value": "@dataset().TableName",
+                                "type": "Expression"
+                            }
+                        }
+                    }
+                }
+            },
+            "standards": [
+                "Parameterise folder, file and table names (@dataset().X) so one dataset serves many files and tables.",
+                "A dataset names a location and a format; the schema stays empty unless a mapping needs it."
+            ]
+        },
+        {
+            "id": "dataset.json",
+            "kind": "configuration",
+            "title": "JSON dataset",
+            "summary": "JSON files in Blob or ADLS.",
+            "tags": [
+                "dataset",
+                "json",
+                "file"
+            ],
+            "profiles": [
+                "A",
+                "B"
+            ],
+            "verification": {
+                "tier": "documentedUnverified",
+                "evidence": [
+                    "docs:learn.microsoft.com/azure/data-factory/format-json"
+                ]
+            },
+            "skills": [
+                "adf-linked-services",
+                "adf-activities-data"
+            ],
+            "related": [
+                "standard.naming.datasets",
+                "action.copy"
+            ],
+            "about": {
+                "designerName": "JSON dataset",
+                "datasetType": "Json"
+            },
+            "codeView": {
+                "DS_Json_Blob": {
+                    "name": "DS_Json_Blob",
+                    "properties": {
+                        "linkedServiceName": {
+                            "referenceName": "<TODO:linked service>",
+                            "type": "LinkedServiceReference"
+                        },
+                        "parameters": {
+                            "FolderPath": {
+                                "type": "string"
+                            },
+                            "FileName": {
+                                "type": "string"
+                            }
+                        },
+                        "annotations": [],
+                        "type": "Json",
+                        "typeProperties": {
+                            "location": {
+                                "type": "AzureBlobStorageLocation",
+                                "container": "<TODO:container>",
+                                "folderPath": {
+                                    "value": "@dataset().FolderPath",
+                                    "type": "Expression"
+                                },
+                                "fileName": {
+                                    "value": "@dataset().FileName",
+                                    "type": "Expression"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "standards": [
+                "Parameterise folder, file and table names (@dataset().X) so one dataset serves many files and tables.",
+                "A dataset names a location and a format; the schema stays empty unless a mapping needs it."
+            ]
+        }
+    ]
+}

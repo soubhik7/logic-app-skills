@@ -1,0 +1,19 @@
+{
+    "id": "ADF-GC-002",
+    "title": "Hourly table load orchestrator with a child pipeline (synthetic)",
+    "patterns": [
+        "orchestrator-foreach"
+    ],
+    "lld": "input/lld.md",
+    "answers": null,
+    "expected": "expected",
+    "acceptance": "acceptance.json",
+    "workflows": [
+        "PL_Child_LoadTable",
+        "PL_Load_Tables"
+    ],
+    "reviewStatus": "baseline-unreviewed",
+    "reviewedBy": null,
+    "reviewedOn": null,
+    "createdOn": "2026-12-22"
+}

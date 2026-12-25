@@ -1,0 +1,65 @@
+{
+    "schemaVersion": 1,
+    "name": "governance-skill-learning",
+    "group": "governance",
+    "title": "Skill learning",
+    "description": "How the skills library learns a new activity, linked service, trigger or pattern for Azure Data Factory. Takes an ADF Studio JSON export or an existing pipeline file, extracts the unknown shapes and proposes catalogue additions through the Skill Change Proposal flow. Use when a build hits a gap (no catalogue entry) and the user can supply an export.",
+    "status": "approved",
+    "since": "1.0.0",
+    "phase": "learn",
+    "profiles": [
+        "A",
+        "B"
+    ],
+    "summary": "Learning is a proposal, never a direct edit. Evidence is an ADF Studio export or a working pipeline; documentation alone stays documentedUnverified. Secrets, tenant ids and real URLs are stripped first.",
+    "whenToUse": [
+        "A build reports a gap and the user supplies an ADF JSON export",
+        "Proposing a verified entry from an existing pipeline"
+    ],
+    "loadFirst": [
+        "governance-skills",
+        "governance-grounding"
+    ],
+    "related": [
+        "governance-skills",
+        "governance-grounding",
+        "adf-catalog"
+    ],
+    "rules": [
+        {
+            "id": "LRN-01",
+            "level": "mustNot",
+            "text": "Edit adf-catalog or any rules.json inside a project repository, or promote a learned entry without a Skill Change Proposal reviewed by the skills owner."
+        },
+        {
+            "id": "LRN-02",
+            "level": "mustNot",
+            "text": "Mark an entry verifiedInRepo without a real ADF export or pipeline file as evidence; documentation or memory only is documentedUnverified."
+        },
+        {
+            "id": "LRN-03",
+            "level": "must",
+            "text": "Strip environment values, secrets, tenant and subscription ids and real URLs from the export before it enters a proposal; keep global parameter references and <placeholders>."
+        },
+        {
+            "id": "LRN-04",
+            "level": "must",
+            "text": "Copy type names and property names exactly as exported; never normalise or rename them."
+        },
+        {
+            "id": "LRN-05",
+            "level": "should",
+            "text": "Add one example per learned entry (profile, source evidence) so the generator and reviewers have a verified reference."
+        }
+    ],
+    "checklist": [
+        {
+            "id": "LRN-CL-1",
+            "text": "Export is sanitised"
+        },
+        {
+            "id": "LRN-CL-2",
+            "text": "Tier matches the evidence"
+        }
+    ]
+}

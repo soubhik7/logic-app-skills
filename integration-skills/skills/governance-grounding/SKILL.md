@@ -54,6 +54,8 @@ Levels: must / mustNot are mandatory; should is the default unless an approved d
 - **GRD-10** `must` - Knowledge gaps: continue in provisional mode (UNVERIFIED) and propose the change via governance-skills; never edit skills inline.
 - **GRD-11** `must` - A value that came from an answered clarification question (design-lld-readiness questions.json row, status answered or assumed) is grounded evidence, not invention: tag it [ANSWER Qn] in the evidence register, citing the question id; never re-derive or silently re-guess a value the user already answered (B-202).
 - **GRD-12** `must` - Before Gate B run skills/governance-grounding/scripts/Test-LiteralProvenance.ps1 -Project <logic app folder> -Lld <LLD> [-Questions questions.json] [-Spec solution/workflow spec] -Strict: every folder, app-setting, map, connection and non-secret setting value must trace to the LLD, an answered question (ANSWER Qn), a skill/catalog entry or the spec; anything reported INVENTED is fixed (cite its source) or replaced with <TODO:...> and listed in the BUILD-REPORT (B-410).
+- **GRD-13** `mustNot` - Treat a field name, header name, parameter name or algorithm step named in the LLD's running prose (not only inside a code span or a JSON sample) as unknown and replace it with <TODO:...>. GRD-DT-sources rank 1 covers prose, not just code: if the LLD sentence names the literal (e.g. 'calls the Smart Router API with sellerGln and billToGln', 'splits x-custom-value on _') that literal is grounded evidence [LLD] and must be transcribed exactly. <TODO:...> is reserved for what the LLD genuinely never states (GRD-09 applies there, not here). A placeholder used where the LLD already gave the answer is itself an invention (it discards a known fact) and is a GRD-CL-3/GRD-CL-4 failure.
+- **GRD-14** `must` - When the LLD narrative is genuinely silent on something a prose statement does not resolve (e.g. which split segment of x-custom-value is sellerGln vs billToGln), search the target repo for an existing workflow that already implements the same step (GRD-P-resolve-1, GRD-DT-sources rank 2) before asking the user or writing <TODO:...>; a shape already deployed/verified in the repo outranks a guess and outranks a fresh question when it is retrievable.
 
 ## Procedure
 
@@ -73,6 +75,7 @@ GRD-P-resolve-5. **When it becomes verified (designer export, working deployment
 - [ ] **GRD-CL-2** No documentedUnverified/unknown element used silently - each is in the report as UNVERIFIED with what is needed to verify
 - [ ] **GRD-CL-3** Grep for TODO, REPLACE_WITH, TBD, lorem, example.com, xxx in changed files: none unexplained
 - [ ] **GRD-CL-4** Every name from the LLD appears verbatim; no invented names/endpoints/secrets
+- [ ] **GRD-CL-8** No <TODO:...> stands in for a field/header/parameter name or algorithm the LLD prose already states (GRD-13) - grep the LLD for the term before marking it TODO
 - [ ] **GRD-CL-5** Evidence register complete; assumptions list matches the code
 - [ ] **GRD-CL-6** README/runbook claims verified against the final workflow.json
 - [ ] **GRD-CL-7** Report states what was NOT run (deploy, runtime tests, designer open)

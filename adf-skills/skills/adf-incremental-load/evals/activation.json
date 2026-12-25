@@ -1,0 +1,81 @@
+{
+  "schemaVersion": 1,
+  "skill": "adf-incremental-load",
+  "reviewStatus": "draft",
+  "note": "Generated from whenToUse / decision tables / rules / checklist (should) and the nearest other skills (should_not). A skill owner reviews, edits and sets reviewStatus to reviewed.",
+  "thresholds": {
+    "shouldPickRate": 0.8,
+    "shouldNotPickRate": 0.2
+  },
+  "should": [
+    {
+      "id": "S01",
+      "prompt": "Help me with this: A requirement says delta, incremental, since last run, watermark, window or paging."
+    },
+    {
+      "id": "S02",
+      "prompt": "Help me with this: Making a load safe to rerun."
+    },
+    {
+      "id": "S03",
+      "prompt": "What is the rule for adf incremental load: Choose the pattern by the source: watermark column (pattern.incremental.watermark) or trigger window (pattern.incremental.window)."
+    },
+    {
+      "id": "S04",
+      "prompt": "What is the rule for adf incremental load: Advance the watermark only after the load succeeded, with a stored procedure or update step that depends on the Copy with Succeeded."
+    },
+    {
+      "id": "S05",
+      "prompt": "What is the rule for adf incremental load: The load of one window or watermark range is idempotent: delete-insert, merge or overwrite of the window (rule R7)."
+    },
+    {
+      "id": "S06",
+      "prompt": "What is the rule for adf incremental load: Take window start and end from trigger expressions, not from utcNow, so reruns and backfills read the same range."
+    },
+    {
+      "id": "S07",
+      "prompt": "What is the rule for adf incremental load: Read the watermark and write the next one in the same activity before the data is loaded."
+    },
+    {
+      "id": "S08",
+      "prompt": "Review checklist for adf incremental load: Rerun of the same range gives the same result."
+    }
+  ],
+  "should_not": [
+    {
+      "id": "N01",
+      "prompt": "Help me with this: Creating or changing a pipeline trigger.",
+      "belongsTo": "adf-triggers"
+    },
+    {
+      "id": "N02",
+      "prompt": "Help me with this: A build reports a gap and the user supplies an ADF JSON export.",
+      "belongsTo": "governance-skill-learning"
+    },
+    {
+      "id": "N03",
+      "prompt": "What is the rule for adf troubleshooting: Name the failing activity, its type and the exact error code or message before proposing a fix.",
+      "belongsTo": "adf-troubleshooting"
+    },
+    {
+      "id": "N04",
+      "prompt": "Help me with this: Reviewing a generated or edited pipeline.",
+      "belongsTo": "quality-code-review"
+    },
+    {
+      "id": "N05",
+      "prompt": "Help me with this: A requirement says for each item, per file, per table, repeat until or poll.",
+      "belongsTo": "adf-loops"
+    },
+    {
+      "id": "N06",
+      "prompt": "Help me with this: Any generation or build run of pipeline JSON.",
+      "belongsTo": "adf-pipeline-generator"
+    },
+    {
+      "id": "N07",
+      "prompt": "Help me with this: Judging a finished build (Gate B).",
+      "belongsTo": "quality-judging"
+    }
+  ]
+}

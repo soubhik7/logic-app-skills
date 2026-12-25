@@ -21,6 +21,7 @@
 | appsetting() missing in ANY env file; setting-key drift; secret-like settings not Key Vault refs; connections.json using undefined settings |
 | unknown action/trigger type or invalid Liquid kind (registry) |
 | runAfter cycle among sibling actions (B-406) |
+| more than one action with no runAfter in the same sibling set/branch (B-412 - ambiguous/disconnected scope start, the usual signature of hallucinated wiring) |
 | expression parse (B-407): unbalanced quotes/parens/brackets, unterminated @{...}, function name not in verified-registry.json expressionFunctions |
 | traceability (B-409, only with -Spec <workflow-spec.json>): a spec step id with no action in any workflow.json and not marked outOfScope |
 | Service Bus or Recurrence trigger without runtimeConfiguration.concurrency.runs, or runs not a whole number 1-30; maximumWaitingRuns < 1 (central pipeline gate, TRG-16) |

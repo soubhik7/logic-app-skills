@@ -1,0 +1,81 @@
+{
+  "schemaVersion": 1,
+  "skill": "orchestration-sdlc",
+  "reviewStatus": "draft",
+  "note": "Generated from whenToUse / decision tables / rules / checklist (should) and the nearest other skills (should_not). A skill owner reviews, edits and sets reviewStatus to reviewed.",
+  "thresholds": {
+    "shouldPickRate": 0.8,
+    "shouldNotPickRate": 0.2
+  },
+  "should": [
+    {
+      "id": "S01",
+      "prompt": "Help me with this: The user hands over a BRD, HLD or LLD."
+    },
+    {
+      "id": "S02",
+      "prompt": "Help me with this: The user asks for a full end-to-end solution."
+    },
+    {
+      "id": "S03",
+      "prompt": "What is the rule for orchestration sdlc: Skip a gate, or write pipeline JSON before Gate A is approved."
+    },
+    {
+      "id": "S04",
+      "prompt": "What is the rule for orchestration sdlc: Run a gate as: a short summary (15 lines at most: produced, decisions, assumed defaults, open questions), all open questions in one batch each with a proposed default, then wait for approval."
+    },
+    {
+      "id": "S05",
+      "prompt": "What is the rule for orchestration sdlc: On \"just build it\": mark every unknown ASSUMED-DEFAULT, record it in the artifact, list it prominently in the final summary and continue."
+    },
+    {
+      "id": "S06",
+      "prompt": "What is the rule for orchestration sdlc: Claim completeness beyond what the validator and the review showed."
+    },
+    {
+      "id": "S07",
+      "prompt": "Review checklist for orchestration sdlc: Both gates were run."
+    },
+    {
+      "id": "S08",
+      "prompt": "Review checklist for orchestration sdlc: Assumed defaults are listed."
+    }
+  ],
+  "should_not": [
+    {
+      "id": "N01",
+      "prompt": "Help me with this: The input is an LLD and the output is pipeline files.",
+      "belongsTo": "orchestration-lld-build"
+    },
+    {
+      "id": "N02",
+      "prompt": "Help me with this: The user asks to edit or update a skill.",
+      "belongsTo": "governance-skills"
+    },
+    {
+      "id": "N03",
+      "prompt": "Help me with this: Before declaring a pipeline complete.",
+      "belongsTo": "quality-gates"
+    },
+    {
+      "id": "N04",
+      "prompt": "Help me with this: A build reports a gap and the user supplies an ADF JSON export.",
+      "belongsTo": "governance-skill-learning"
+    },
+    {
+      "id": "N05",
+      "prompt": "Help me with this: A requirement says for each item, per file, per table, repeat until or poll.",
+      "belongsTo": "adf-loops"
+    },
+    {
+      "id": "N06",
+      "prompt": "Help me with this: Adding Lookup, Get Metadata, Filter, Set Variable, Append Variable, Wait, Delete or Validation.",
+      "belongsTo": "adf-activities-core"
+    },
+    {
+      "id": "N07",
+      "prompt": "Help me with this: A requirement says if, otherwise, depending on or switch.",
+      "belongsTo": "adf-conditions"
+    }
+  ]
+}

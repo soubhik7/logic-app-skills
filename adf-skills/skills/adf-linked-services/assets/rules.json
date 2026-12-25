@@ -1,0 +1,87 @@
+{
+    "schemaVersion": 1,
+    "name": "adf-linked-services",
+    "group": "adf",
+    "title": "Linked services and datasets",
+    "description": "Rules for Azure Data Factory linked services, datasets and global parameters - managed identity first, Key Vault references for secrets, parameterised datasets, environment values through global parameters and no secrets in the repository. Use when defining connections to data stores, APIs and Key Vault.",
+    "status": "approved",
+    "since": "1.0.0",
+    "phase": "build",
+    "profiles": [
+        "A",
+        "B"
+    ],
+    "summary": "Linked services authenticate with managed identity or Key Vault references and carry no environment name. Datasets are parameterised and reference a linked service. Environment values are global parameters or deployment overrides.",
+    "whenToUse": [
+        "Creating or reviewing a linked service or dataset",
+        "Deciding how credentials and environment values are provided"
+    ],
+    "loadFirst": [
+        "standards-project"
+    ],
+    "contract": {
+        "provides": [
+            "connection:linkedService",
+            "connection:dataset"
+        ],
+        "modes": [
+            "create"
+        ]
+    },
+    "related": [
+        "adf-activities-external",
+        "adf-activities-data",
+        "standards-shared-assets",
+        "quality-security-review",
+        "adf-catalog"
+    ],
+    "catalogRefs": [
+        "connection.*",
+        "dataset.*",
+        "config.*",
+        "standard.naming.linkedServices",
+        "standard.naming.datasets"
+    ],
+    "rules": [
+        {
+            "id": "LS-01",
+            "level": "must",
+            "text": "Prefer managed identity; otherwise reference a Key Vault secret (AzureKeyVaultSecret) for every credential (rule R2)."
+        },
+        {
+            "id": "LS-02",
+            "level": "mustNot",
+            "text": "Store a key, password, SAS token or connection string containing a key in any file of the project."
+        },
+        {
+            "id": "LS-03",
+            "level": "must",
+            "text": "Name linked services LS_<System> without the environment; the environment value is a global parameter or a deployment override (rule R1)."
+        },
+        {
+            "id": "LS-04",
+            "level": "must",
+            "text": "A Key Vault linked service exists before any linked service references a secret from it."
+        },
+        {
+            "id": "LS-05",
+            "level": "should",
+            "text": "Parameterise datasets (container, folder, file, table, schema) so one dataset serves many activities."
+        },
+        {
+            "id": "LS-06",
+            "level": "must",
+            "text": "Self-hosted integration runtime is named only when the LLD requires private network access; otherwise use the auto-resolve runtime."
+        }
+    ],
+    "checklist": [
+        {
+            "id": "LS-CL-1",
+            "text": "No secret value anywhere"
+        },
+        {
+            "id": "LS-CL-2",
+            "text": "Environment values are global parameters"
+        }
+    ]
+}

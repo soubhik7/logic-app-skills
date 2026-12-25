@@ -40,6 +40,9 @@ export interface ProfileView {
 }
 
 /** Full auto build: progress and what came out of each workflow. */
+/** The AI use of one workflow build. `extra` = requests that repeated, repaired or corrected an earlier answer. */
+export interface BuildUsageView { requests: number; extra: number; localHits: number; inputTokens: number; outputTokens: number }
+
 export interface AutoRunView {
     running: boolean;
     total: number;
@@ -52,8 +55,9 @@ export interface AutoRunView {
     /**
      * unverified = accepted steps not built on a verifiedInRepo / coreWdl catalog entry (the report's UNVERIFIED
      * list: what a person checks first at Gate B); skipped = outline items left out because no catalog entry fits.
+     * usage = what building the workflow took (recommendations, repairs and corrections; not the analysis or judges).
      */
-    results: Array<{ workflow: string; profile?: string; steps: number; todos: number; errors: number; warnings?: number; unverified?: number; skipped?: number; saved?: string; report?: string; stopped?: string }>;
+    results: Array<{ workflow: string; profile?: string; steps: number; todos: number; errors: number; warnings?: number; unverified?: number; skipped?: number; saved?: string; report?: string; stopped?: string; usage?: BuildUsageView }>;
     startedAt: number;
     endedAt?: number;
     stoppedReason?: string;

@@ -1,0 +1,92 @@
+{
+    "schemaVersion": 1,
+    "name": "adf-pipeline-new",
+    "group": "adf",
+    "title": "Create a new ADF pipeline",
+    "description": "Step-by-step procedure for creating a new Azure Data Factory pipeline from a requirement or LLD section: choose the profile, create the pipeline file from the project skeleton, add parameters and variables, add activities one by one with explicit dependencies, wire the failure path and audit, then validate. Use when starting a pipeline from scratch.",
+    "status": "approved",
+    "since": "1.0.0",
+    "phase": "build",
+    "profiles": [
+        "A",
+        "B"
+    ],
+    "summary": "Build a pipeline in a fixed order: profile and skeleton, parameters and variables, activities in dependency order, failure path and audit, trigger, validation. Each step uses a catalogue shape.",
+    "whenToUse": [
+        "Creating a pipeline that does not exist yet",
+        "Turning an LLD section into pipeline JSON"
+    ],
+    "loadFirst": [
+        "standards-project",
+        "governance-grounding"
+    ],
+    "contract": {
+        "provides": [
+            "pipeline:create"
+        ],
+        "modes": [
+            "create"
+        ]
+    },
+    "related": [
+        "adf-pipeline-generator",
+        "adf-triggers",
+        "adf-error-handling",
+        "adf-validate",
+        "adf-catalog"
+    ],
+    "catalogRefs": [
+        "standard.skeleton.*",
+        "standard.layout",
+        "pattern.errorHandling.common"
+    ],
+    "rules": [
+        {
+            "id": "NEW-01",
+            "level": "must",
+            "text": "Pick the profile first (standard.profiles): A for a batch ingestion pipeline, B for an orchestrator that calls child pipelines."
+        },
+        {
+            "id": "NEW-02",
+            "level": "must",
+            "text": "Start from the profile skeleton and keep its parameters, variables and failure path."
+        },
+        {
+            "id": "NEW-03",
+            "level": "must",
+            "text": "Add activities in dependency order; every activity except the first has an explicit dependsOn naming its predecessor and condition."
+        },
+        {
+            "id": "NEW-04",
+            "level": "must",
+            "text": "Name the pipeline, activities and parameters by the naming standards; a name given in the LLD wins verbatim."
+        },
+        {
+            "id": "NEW-05",
+            "level": "must",
+            "text": "Existing pipelines are not overwritten; report EXISTS and stop for that pipeline."
+        },
+        {
+            "id": "NEW-06",
+            "level": "should",
+            "text": "Run adf-validate after every few activities, not only at the end."
+        }
+    ],
+    "checklist": [
+        {
+            "id": "NEW-CL-1",
+            "text": "Pipeline file is at pipeline/<name>.json"
+        },
+        {
+            "id": "NEW-CL-2",
+            "text": "Failure path and audit calls exist"
+        },
+        {
+            "id": "NEW-CL-3",
+            "text": "adf-validate reports 0 errors"
+        }
+    ],
+    "next": [
+        "adf-validate"
+    ]
+}

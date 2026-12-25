@@ -1,0 +1,66 @@
+{
+    "catalog": "settings",
+    "schemaVersion": 1,
+    "skillsVersion": "1.0.0",
+    "description": "Activity settings shared by many activities.",
+    "entries": [
+        {
+            "id": "setting.activityPolicy",
+            "kind": "setting",
+            "title": "Activity policy (timeout, retry, secure input/output)",
+            "summary": "policy: { timeout \"d.hh:mm:ss\", retry, retryIntervalInSeconds, secureInput, secureOutput }. Set it on every activity that calls something outside the pipeline.",
+            "tags": [
+                "policy",
+                "timeout",
+                "retry",
+                "secureinput",
+                "secureoutput"
+            ],
+            "profiles": [
+                "A",
+                "B"
+            ],
+            "verification": {
+                "tier": "coreWdl",
+                "evidence": [
+                    "docs:learn.microsoft.com/azure/data-factory/concepts-pipelines-activities"
+                ]
+            },
+            "skills": [
+                "adf-error-handling",
+                "adf-activities-core"
+            ],
+            "related": [
+                "rule.R4"
+            ],
+            "json": {
+                "path": "policy",
+                "shapes": {
+                    "standard": {
+                        "policy": {
+                            "timeout": "0.01:00:00",
+                            "retry": 2,
+                            "retryIntervalInSeconds": 30,
+                            "secureOutput": false,
+                            "secureInput": false
+                        }
+                    },
+                    "secrets": {
+                        "policy": {
+                            "timeout": "0.00:05:00",
+                            "retry": 0,
+                            "retryIntervalInSeconds": 30,
+                            "secureOutput": true,
+                            "secureInput": true
+                        }
+                    }
+                }
+            },
+            "standards": [
+                "Timeout format d.hh:mm:ss; the default is 0.12:00:00 (12 hours).",
+                "Retry only transient failures; an activity that is not idempotent keeps retry 0.",
+                "secureInput / secureOutput true hides the values from the run log - needed wherever a secret passes through."
+            ]
+        }
+    ]
+}

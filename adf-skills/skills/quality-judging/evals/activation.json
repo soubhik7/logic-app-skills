@@ -1,0 +1,81 @@
+{
+  "schemaVersion": 1,
+  "skill": "quality-judging",
+  "reviewStatus": "draft",
+  "note": "Generated from whenToUse / decision tables / rules / checklist (should) and the nearest other skills (should_not). A skill owner reviews, edits and sets reviewStatus to reviewed.",
+  "thresholds": {
+    "shouldPickRate": 0.8,
+    "shouldNotPickRate": 0.2
+  },
+  "should": [
+    {
+      "id": "S01",
+      "prompt": "Help me with this: Judging a finished build (Gate B)."
+    },
+    {
+      "id": "S02",
+      "prompt": "Help me with this: Writing acceptance criteria."
+    },
+    {
+      "id": "S03",
+      "prompt": "Help me with this: Checking reliability, security, performance, observability or cost NFRs."
+    },
+    {
+      "id": "S04",
+      "prompt": "What is the rule for quality judging: Answer with JSON only that matches assets/verdict.schema.json: judge, integration, verdict (pass, fail or needs-human), criteria[] with id, pass and evidence."
+    },
+    {
+      "id": "S05",
+      "prompt": "What is the rule for quality judging: Every criterion needs evidence: the file and path or JSON pointer plus the LLD section, acceptance id or NFR id. No evidence means pass is false."
+    },
+    {
+      "id": "S06",
+      "prompt": "What is the rule for quality judging: A judge never builds, fixes or edits files, and never judges its own work."
+    },
+    {
+      "id": "S07",
+      "prompt": "What is the rule for quality judging: The verdict is pass only when every criterion passes; needs-human when the LLD is ambiguous for a criterion."
+    },
+    {
+      "id": "S08",
+      "prompt": "What is the rule for quality judging: An approved deviation decision makes a differing implementation pass; cite its decision id."
+    }
+  ],
+  "should_not": [
+    {
+      "id": "N01",
+      "prompt": "Help me with this: You need the exact JSON of an activity, trigger, linked service or dataset.",
+      "belongsTo": "adf-catalog"
+    },
+    {
+      "id": "N02",
+      "prompt": "Help me with this: Reviewing a generated or edited pipeline.",
+      "belongsTo": "quality-code-review"
+    },
+    {
+      "id": "N03",
+      "prompt": "Help me with this: Before declaring a pipeline complete.",
+      "belongsTo": "quality-gates"
+    },
+    {
+      "id": "N04",
+      "prompt": "Help me with this: A requirement says for each item, per file, per table, repeat until or poll.",
+      "belongsTo": "adf-loops"
+    },
+    {
+      "id": "N05",
+      "prompt": "Help me with this: The input is an LLD and the output is pipeline files.",
+      "belongsTo": "orchestration-lld-build"
+    },
+    {
+      "id": "N06",
+      "prompt": "Help me with this: The user hands over a BRD, HLD or LLD.",
+      "belongsTo": "orchestration-sdlc"
+    },
+    {
+      "id": "N07",
+      "prompt": "Help me with this: Any generation or build run of pipeline JSON.",
+      "belongsTo": "adf-pipeline-generator"
+    }
+  ]
+}

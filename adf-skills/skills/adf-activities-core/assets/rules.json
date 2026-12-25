@@ -1,0 +1,103 @@
+{
+    "schemaVersion": 1,
+    "name": "adf-activities-core",
+    "group": "adf",
+    "title": "Core activities",
+    "description": "Rules for the Azure Data Factory control and utility activities - Lookup, Get Metadata, Filter, Set Variable, Append Variable, Wait, Delete, Validation - including explicit activity policy, firstRowOnly, variable declaration and the parallel-branch race rule. Use when adding or reviewing these activities.",
+    "status": "approved",
+    "since": "1.0.0",
+    "phase": "build",
+    "profiles": [
+        "A",
+        "B"
+    ],
+    "summary": "Every activity with external effects sets an explicit policy; variables are declared before use and are not written from parallel branches; Lookup is for small sets only.",
+    "whenToUse": [
+        "Adding Lookup, Get Metadata, Filter, Set Variable, Append Variable, Wait, Delete or Validation",
+        "Reviewing activity policy and variable use"
+    ],
+    "loadFirst": [
+        "standards-project"
+    ],
+    "contract": {
+        "provides": [
+            "action:lookup",
+            "action:getMetadata",
+            "action:filter",
+            "action:setVariable",
+            "action:appendVariable",
+            "action:wait",
+            "action:delete",
+            "action:validation"
+        ],
+        "modes": [
+            "create"
+        ]
+    },
+    "related": [
+        "adf-loops",
+        "adf-conditions",
+        "adf-expressions",
+        "adf-pipeline-new",
+        "quality-performance-limits",
+        "adf-catalog"
+    ],
+    "catalogRefs": [
+        "action.lookup",
+        "action.getMetadata",
+        "action.filter",
+        "action.setVariable",
+        "action.appendVariable",
+        "action.wait",
+        "action.delete",
+        "action.validation",
+        "setting.activityPolicy"
+    ],
+    "rules": [
+        {
+            "id": "ACT-01",
+            "level": "must",
+            "text": "Every activity that calls an external system sets policy.timeout and policy.retry explicitly; the 12-hour default is never kept silently (rule R4)."
+        },
+        {
+            "id": "ACT-07",
+            "level": "should",
+            "text": "Lookup sets firstRowOnly deliberately: true for one row, false for a set (maximum 5,000 rows / 4 MB)."
+        },
+        {
+            "id": "VAR-01",
+            "level": "must",
+            "text": "Declare every variable under pipeline variables before a Set Variable or Append Variable uses it."
+        },
+        {
+            "id": "CPX-03",
+            "level": "mustNot",
+            "text": "Set the same variable from two parallel branches (race); join the branches first or use separate variables."
+        },
+        {
+            "id": "ACT-08",
+            "level": "should",
+            "text": "Use Get Metadata plus an IfCondition (or Validation) to test a file exists; do not let Copy fail on a missing file."
+        },
+        {
+            "id": "ACT-09",
+            "level": "must",
+            "text": "Delete activities name the dataset and set enableLogging deliberately; never delete with a wildcard that can match more than the intended folder."
+        },
+        {
+            "id": "ACT-10",
+            "level": "should",
+            "text": "Keep Wait activities short and justified; prefer a trigger or an Until loop with a bounded timeout."
+        }
+    ],
+    "checklist": [
+        {
+            "id": "ACT-CL-1",
+            "text": "All external activities have an explicit policy"
+        },
+        {
+            "id": "ACT-CL-2",
+            "text": "Every variable is declared"
+        }
+    ]
+}

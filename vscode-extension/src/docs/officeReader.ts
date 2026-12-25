@@ -6,7 +6,8 @@
  *   Excel       every sheet as "| a | b |" rows (mapping sheets)
  * Pictures that still need the AI stay in the text as [[IMAGE:<id>]] markers at their position.
  */
-import { unzipSync, strFromU8 } from 'fflate';
+import { strFromU8 } from 'fflate';
+import { safeUnzip, ZipLimitError } from './safeUnzip';
 import { decodeEntities, parseAttrs, parseRels, textsOf } from './xml';
 import { drawioFromPng, parseDrawio, readVsdx, renderPage, sniffImage, type GEdge, type GNode } from './diagramReader';
 
@@ -33,7 +34,10 @@ const MAX_SHEET_ROWS = 3000;
 const MAX_SHEET_CHARS = 200_000;
 
 function unzip(buf: Uint8Array, what: string): Record<string, Uint8Array> {
-    try { return unzipSync(buf); } catch { throw new Error(`The ${what} file could not be opened (not a valid ${what} document)`); }
+    try { return safeUnzip(buf); } catch (e) {
+        if (e instanceof ZipLimitError) { throw new Error(`The ${what} file was not read: ${e.message}`); }
+        throw new Error(`The ${what} file could not be opened (not a valid ${what} document)`);
+    }
 }
 
 /** Picture bytes → text for the document: a read diagram, a marker for the AI, or a note. */
@@ -124,8 +128,9 @@ export function docxXmlToText(xml: string, resolve?: (ref: DocxRef) => string): 
 export function readDocx(buf: Uint8Array, opts: PictureOptions): OfficeRead {
     let files: Record<string, Uint8Array>;
     try {
-        files = unzipSync(buf, { filter: f => f.name.startsWith('word/') });
-    } catch {
+        files = safeUnzip(buf, 'word/');
+    } catch (e) {
+        if (e instanceof ZipLimitError) { throw new Error(`The .docx file was not read: ${e.message}`); }
         throw new Error('The .docx file could not be opened (not a valid Word document)');
     }
     const docXml = files['word/document.xml'];

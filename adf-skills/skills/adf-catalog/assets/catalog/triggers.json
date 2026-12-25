@@ -1,0 +1,456 @@
+{
+    "catalog": "triggers",
+    "schemaVersion": 1,
+    "skillsVersion": "1.0.0",
+    "description": "Triggers that start a pipeline: schedule, tumbling window, storage events and custom events - their typeProperties, the values they hand to the pipeline and when to choose which. Source: Microsoft Learn (Azure Data Factory) - pipeline execution and triggers.",
+    "entries": [
+        {
+            "id": "trigger.schedule",
+            "kind": "trigger",
+            "title": "Schedule trigger",
+            "summary": "Starts pipelines on a wall-clock schedule (minute, hour, day, week, month) in a time zone. One trigger can start many pipelines; it has no memory of missed runs.",
+            "tags": [
+                "schedule",
+                "recurrence",
+                "cron",
+                "daily",
+                "hourly",
+                "timer",
+                "batch"
+            ],
+            "profiles": [
+                "A",
+                "B"
+            ],
+            "verification": {
+                "tier": "coreWdl",
+                "evidence": [
+                    "docs:learn.microsoft.com/azure/data-factory/how-to-create-schedule-trigger"
+                ]
+            },
+            "skills": [
+                "adf-triggers"
+            ],
+            "related": [
+                "trigger.tumblingWindow",
+                "standard.naming.triggers"
+            ],
+            "about": {
+                "designerName": "Schedule",
+                "type": "ScheduleTrigger"
+            },
+            "parameters": [
+                {
+                    "name": "frequency",
+                    "path": "typeProperties.recurrence.frequency",
+                    "type": "string",
+                    "required": true,
+                    "allowed": [
+                        "Minute",
+                        "Hour",
+                        "Day",
+                        "Week",
+                        "Month"
+                    ]
+                },
+                {
+                    "name": "interval",
+                    "path": "typeProperties.recurrence.interval",
+                    "type": "integer",
+                    "required": true,
+                    "default": 1
+                },
+                {
+                    "name": "startTime",
+                    "path": "typeProperties.recurrence.startTime",
+                    "type": "string",
+                    "required": true,
+                    "example": "2025-01-01T02:00:00Z",
+                    "description": "ISO 8601; the first run"
+                },
+                {
+                    "name": "timeZone",
+                    "path": "typeProperties.recurrence.timeZone",
+                    "type": "string",
+                    "required": true,
+                    "default": "UTC",
+                    "example": "UTC"
+                },
+                {
+                    "name": "schedule",
+                    "path": "typeProperties.recurrence.schedule",
+                    "type": "object",
+                    "required": false,
+                    "description": "hours, minutes, weekDays, monthDays for finer schedules",
+                    "example": {
+                        "hours": [
+                            2
+                        ],
+                        "minutes": [
+                            0
+                        ]
+                    }
+                }
+            ],
+            "codeView": {
+                "TR_Daily_0200_UTC": {
+                    "type": "ScheduleTrigger",
+                    "typeProperties": {
+                        "recurrence": {
+                            "frequency": "Day",
+                            "interval": 1,
+                            "startTime": "2025-01-01T02:00:00Z",
+                            "timeZone": "UTC"
+                        }
+                    }
+                }
+            },
+            "outputs": [
+                {
+                    "expression": "@trigger().scheduledTime",
+                    "description": "the scheduled time (pass it to the pipeline as a parameter)"
+                }
+            ],
+            "standards": [
+                "Always set timeZone (UTC unless the business needs local time) and startTime (TRG-04).",
+                "A schedule trigger does not backfill and does not wait for the previous run: use a tumbling window trigger when every window must run exactly once.",
+                "The trigger is created Stopped; start it after publishing (the deployment, not the file, starts it)."
+            ]
+        },
+        {
+            "id": "trigger.tumblingWindow",
+            "kind": "trigger",
+            "title": "Tumbling window trigger",
+            "summary": "Fires for contiguous, non-overlapping time windows; backfills past windows, retries per window and can wait for another trigger. One trigger starts exactly one pipeline.",
+            "tags": [
+                "tumbling",
+                "window",
+                "backfill",
+                "incremental",
+                "delta",
+                "dependency",
+                "retry"
+            ],
+            "profiles": [
+                "A",
+                "B"
+            ],
+            "verification": {
+                "tier": "coreWdl",
+                "evidence": [
+                    "docs:learn.microsoft.com/azure/data-factory/how-to-create-tumbling-window-trigger"
+                ]
+            },
+            "skills": [
+                "adf-triggers",
+                "adf-incremental-load"
+            ],
+            "related": [
+                "trigger.schedule",
+                "pattern.incremental.window"
+            ],
+            "about": {
+                "designerName": "Tumbling window",
+                "type": "TumblingWindowTrigger"
+            },
+            "parameters": [
+                {
+                    "name": "frequency",
+                    "path": "typeProperties.frequency",
+                    "type": "string",
+                    "required": true,
+                    "allowed": [
+                        "Minute",
+                        "Hour",
+                        "Month"
+                    ]
+                },
+                {
+                    "name": "interval",
+                    "path": "typeProperties.interval",
+                    "type": "integer",
+                    "required": true,
+                    "default": 1
+                },
+                {
+                    "name": "startTime",
+                    "path": "typeProperties.startTime",
+                    "type": "string",
+                    "required": true,
+                    "example": "2025-01-01T00:00:00Z"
+                },
+                {
+                    "name": "delay",
+                    "path": "typeProperties.delay",
+                    "type": "string",
+                    "required": false,
+                    "default": "00:00:00",
+                    "description": "wait after the window ends before the run starts (late data)"
+                },
+                {
+                    "name": "maxConcurrency",
+                    "path": "typeProperties.maxConcurrency",
+                    "type": "integer",
+                    "required": true,
+                    "default": 1,
+                    "description": "1-50 windows running at once",
+                    "projectStandard": "set explicitly (TRG-05); 1 unless windows are independent"
+                },
+                {
+                    "name": "retryPolicy",
+                    "path": "typeProperties.retryPolicy",
+                    "type": "object",
+                    "required": false,
+                    "example": {
+                        "count": 2,
+                        "intervalInSeconds": 30
+                    }
+                },
+                {
+                    "name": "parameters",
+                    "path": "parameters",
+                    "type": "object",
+                    "required": true,
+                    "description": "pipeline parameters bound to the window",
+                    "example": {
+                        "WindowStart": "@trigger().outputs.windowStartTime",
+                        "WindowEnd": "@trigger().outputs.windowEndTime"
+                    }
+                }
+            ],
+            "codeView": {
+                "TR_Hourly_Window": {
+                    "type": "TumblingWindowTrigger",
+                    "typeProperties": {
+                        "frequency": "Hour",
+                        "interval": 1,
+                        "startTime": "2025-01-01T00:00:00Z",
+                        "delay": "00:00:00",
+                        "maxConcurrency": 1,
+                        "retryPolicy": {
+                            "count": 2,
+                            "intervalInSeconds": 30
+                        }
+                    },
+                    "parameters": {
+                        "WindowStart": "@trigger().outputs.windowStartTime",
+                        "WindowEnd": "@trigger().outputs.windowEndTime"
+                    }
+                }
+            },
+            "outputs": [
+                {
+                    "expression": "@trigger().outputs.windowStartTime",
+                    "description": "window start"
+                },
+                {
+                    "expression": "@trigger().outputs.windowEndTime",
+                    "description": "window end"
+                }
+            ],
+            "standards": [
+                "The pipeline must declare WindowStart / WindowEnd parameters and use them in its source query - the window, not utcnow(), defines the data (idempotent reruns).",
+                "A start time in the past backfills every window since: check the volume first.",
+                "A tumbling window trigger starts one pipeline; use an orchestrator pipeline for several."
+            ]
+        },
+        {
+            "id": "trigger.blobEvent",
+            "kind": "trigger",
+            "title": "Storage event trigger",
+            "summary": "Starts a pipeline when a blob is created or deleted in a Blob / ADLS Gen2 account (Event Grid underneath); passes folderPath and fileName.",
+            "tags": [
+                "event",
+                "blob",
+                "file",
+                "arrival",
+                "eventgrid",
+                "adls"
+            ],
+            "profiles": [
+                "A",
+                "B"
+            ],
+            "verification": {
+                "tier": "coreWdl",
+                "evidence": [
+                    "docs:learn.microsoft.com/azure/data-factory/how-to-create-event-trigger"
+                ]
+            },
+            "skills": [
+                "adf-triggers"
+            ],
+            "related": [
+                "trigger.customEvent",
+                "action.getMetadata"
+            ],
+            "about": {
+                "designerName": "Storage events",
+                "type": "BlobEventsTrigger"
+            },
+            "parameters": [
+                {
+                    "name": "scope",
+                    "path": "typeProperties.scope",
+                    "type": "string",
+                    "required": true,
+                    "description": "resource id of the storage account",
+                    "example": "/subscriptions/<TODO:subscription id>/resourceGroups/<TODO:resource group>/providers/Microsoft.Storage/storageAccounts/<TODO:account>"
+                },
+                {
+                    "name": "events",
+                    "path": "typeProperties.events",
+                    "type": "array",
+                    "required": true,
+                    "allowed": [
+                        "Microsoft.Storage.BlobCreated",
+                        "Microsoft.Storage.BlobDeleted"
+                    ],
+                    "example": [
+                        "Microsoft.Storage.BlobCreated"
+                    ]
+                },
+                {
+                    "name": "blobPathBeginsWith",
+                    "path": "typeProperties.blobPathBeginsWith",
+                    "type": "string",
+                    "required": false,
+                    "example": "/landing/blobs/orders/"
+                },
+                {
+                    "name": "blobPathEndsWith",
+                    "path": "typeProperties.blobPathEndsWith",
+                    "type": "string",
+                    "required": false,
+                    "example": ".csv"
+                },
+                {
+                    "name": "ignoreEmptyBlobs",
+                    "path": "typeProperties.ignoreEmptyBlobs",
+                    "type": "boolean",
+                    "required": false,
+                    "default": true
+                },
+                {
+                    "name": "parameters",
+                    "path": "parameters",
+                    "type": "object",
+                    "required": true,
+                    "example": {
+                        "FolderPath": "@triggerBody().folderPath",
+                        "FileName": "@triggerBody().fileName"
+                    }
+                }
+            ],
+            "codeView": {
+                "TR_Blob_Created": {
+                    "type": "BlobEventsTrigger",
+                    "typeProperties": {
+                        "scope": "/subscriptions/<TODO:subscription id>/resourceGroups/<TODO:resource group>/providers/Microsoft.Storage/storageAccounts/<TODO:account>",
+                        "events": [
+                            "Microsoft.Storage.BlobCreated"
+                        ],
+                        "blobPathBeginsWith": "/landing/blobs/orders/",
+                        "blobPathEndsWith": ".csv",
+                        "ignoreEmptyBlobs": true
+                    },
+                    "parameters": {
+                        "FolderPath": "@triggerBody().folderPath",
+                        "FileName": "@triggerBody().fileName"
+                    }
+                }
+            },
+            "standards": [
+                "Needs the Microsoft.EventGrid resource provider registered and the factory identity allowed on the storage account.",
+                "A file written in several chunks raises BlobCreated early: have the producer write a marker file or rename on completion, and filter with blobPathEndsWith.",
+                "Events are at-least-once: the pipeline must be idempotent for the same file."
+            ]
+        },
+        {
+            "id": "trigger.customEvent",
+            "kind": "trigger",
+            "title": "Custom event trigger",
+            "summary": "Starts a pipeline from an Event Grid custom topic event, filtered by subject and event type.",
+            "tags": [
+                "event",
+                "custom",
+                "eventgrid",
+                "topic"
+            ],
+            "profiles": [
+                "A",
+                "B"
+            ],
+            "verification": {
+                "tier": "documentedUnverified",
+                "evidence": [
+                    "docs:learn.microsoft.com/azure/data-factory/how-to-create-custom-event-trigger"
+                ]
+            },
+            "skills": [
+                "adf-triggers"
+            ],
+            "related": [
+                "trigger.blobEvent"
+            ],
+            "about": {
+                "designerName": "Custom events",
+                "type": "CustomEventsTrigger"
+            },
+            "parameters": [
+                {
+                    "name": "scope",
+                    "path": "typeProperties.scope",
+                    "type": "string",
+                    "required": true,
+                    "example": "/subscriptions/<TODO:subscription id>/resourceGroups/<TODO:resource group>/providers/Microsoft.EventGrid/topics/<TODO:topic>"
+                },
+                {
+                    "name": "events",
+                    "path": "typeProperties.events",
+                    "type": "array",
+                    "required": true,
+                    "example": [
+                        "<TODO:event type>"
+                    ]
+                },
+                {
+                    "name": "subjectBeginsWith",
+                    "path": "typeProperties.subjectBeginsWith",
+                    "type": "string",
+                    "required": false
+                },
+                {
+                    "name": "subjectEndsWith",
+                    "path": "typeProperties.subjectEndsWith",
+                    "type": "string",
+                    "required": false
+                },
+                {
+                    "name": "parameters",
+                    "path": "parameters",
+                    "type": "object",
+                    "required": false,
+                    "example": {
+                        "Subject": "@triggerBody().event.subject"
+                    }
+                }
+            ],
+            "codeView": {
+                "TR_Custom_Event": {
+                    "type": "CustomEventsTrigger",
+                    "typeProperties": {
+                        "scope": "/subscriptions/<TODO:subscription id>/resourceGroups/<TODO:resource group>/providers/Microsoft.EventGrid/topics/<TODO:topic>",
+                        "events": [
+                            "<TODO:event type>"
+                        ],
+                        "subjectBeginsWith": "/orders/"
+                    },
+                    "parameters": {
+                        "Subject": "@triggerBody().event.subject"
+                    }
+                }
+            }
+        }
+    ]
+}

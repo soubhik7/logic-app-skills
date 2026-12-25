@@ -1,0 +1,71 @@
+{
+    "schemaVersion": 1,
+    "name": "quality-gates",
+    "group": "quality",
+    "title": "Quality gates",
+    "description": "Final pipeline quality-gate evaluation and report for Azure Data Factory - gates for requirements, structure, naming, linked services and secrets, retry and timeout, idempotency, logging and audit, tests, environment configuration and compliance with the central skills - each marked Passed, Failed, Blocked or Not Applicable with mandatory evidence. Use before declaring any pipeline complete.",
+    "status": "approved",
+    "since": "1.0.0",
+    "phase": "verify",
+    "profiles": [
+        "A",
+        "B"
+    ],
+    "summary": "Every gate is Passed, Failed, Blocked or Not Applicable, and Passed needs evidence. Anything resting on an UNVERIFIED element is at best Blocked. The overall result is READY, READY WITH BLOCKERS or NOT READY, never production-ready.",
+    "whenToUse": [
+        "Before declaring a pipeline complete",
+        "Writing the final report or a review"
+    ],
+    "loadFirst": [
+        "governance-grounding"
+    ],
+    "related": [
+        "adf-validate",
+        "quality-judging",
+        "quality-security-review",
+        "quality-code-review",
+        "adf-unit-testing"
+    ],
+    "rules": [
+        {
+            "id": "QG-01",
+            "level": "mustNot",
+            "text": "Report a gate Passed without evidence. \"Looks right\", \"should work\" and \"per the skill\" are not evidence."
+        },
+        {
+            "id": "QG-02",
+            "level": "must",
+            "text": "Anything that depends on an UNVERIFIED element is at best Blocked."
+        },
+        {
+            "id": "QG-03",
+            "level": "must",
+            "text": "Overall READY only when every gate is Passed or Not Applicable; any Failed means NOT READY; any Blocked without a Failed means READY WITH BLOCKERS, never production-ready."
+        },
+        {
+            "id": "QG-04",
+            "level": "must",
+            "text": "Commands shown as evidence must have been run in the session; quote the exit code or summary line."
+        },
+        {
+            "id": "QG-05",
+            "level": "must",
+            "text": "Run project scripts under the existing execution policy."
+        },
+        {
+            "id": "QG-06",
+            "level": "mustNot",
+            "text": "Relax or work around the execution policy; if it blocks a script, mark the gate Blocked, report the message and let the user decide."
+        }
+    ],
+    "checklist": [
+        {
+            "id": "QG-CL-1",
+            "text": "Each gate has a status and evidence"
+        },
+        {
+            "id": "QG-CL-2",
+            "text": "Overall result follows QG-03"
+        }
+    ]
+}

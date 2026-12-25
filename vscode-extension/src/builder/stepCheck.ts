@@ -141,6 +141,8 @@ export interface RepairOptions {
     /** True once the request was cancelled: no further call is made. */
     cancelled?: () => boolean;
     log?: (line: string) => void;
+    /** Hides values that must not leave this machine before a definition is sent, and puts them back in the answer. */
+    protect?: (name: string, definition: JsonObject) => { definition: JsonObject; restore: <T>(v: T) => T };
 }
 
 /**
@@ -162,8 +164,9 @@ export async function repairRecommendations(recs: RepairTarget[], doc: WorkflowD
         calls++;
         const n = `${findings.length} finding${findings.length > 1 ? 's' : ''}`;
         try {
-            const answer = await ask(repairRequest({ name: own, definition: r.definition }, findings, doc), `Fix ${own} (${n})`);
-            const fixed = acceptRepair(r.definition, answer, doc, reg, own, findings.length);
+            const safe = opts.protect?.(own, r.definition) ?? { definition: r.definition, restore: <T>(v: T) => v };
+            const answer = await ask(repairRequest({ name: own, definition: safe.definition }, findings, doc), `Fix ${own} (${n})`);
+            const fixed = acceptRepair(r.definition, safe.restore(answer), doc, reg, own, findings.length);
             if (!fixed) { opts.log?.(`${own}: repair call did not improve the definition — findings kept as warnings`); continue; }
             delete fixed.runAfter;
             r.definition = fixed;

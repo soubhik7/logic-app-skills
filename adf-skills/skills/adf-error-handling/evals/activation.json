@@ -1,0 +1,81 @@
+{
+  "schemaVersion": 1,
+  "skill": "adf-error-handling",
+  "reviewStatus": "draft",
+  "note": "Generated from whenToUse / decision tables / rules / checklist (should) and the nearest other skills (should_not). A skill owner reviews, edits and sets reviewStatus to reviewed.",
+  "thresholds": {
+    "shouldPickRate": 0.8,
+    "shouldNotPickRate": 0.2
+  },
+  "should": [
+    {
+      "id": "S01",
+      "prompt": "Help me with this: Every pipeline build."
+    },
+    {
+      "id": "S02",
+      "prompt": "Help me with this: Reviewing what happens when an activity fails."
+    },
+    {
+      "id": "S03",
+      "prompt": "What is the rule for adf error handling: Every pipeline has a failure handler: an activity with dependsOn condition Failed that reports the error (rule R3)."
+    },
+    {
+      "id": "S04",
+      "prompt": "What is the rule for adf error handling: Choose the error pattern by profile: pattern.errorHandling.common, .batch or .orchestrator."
+    },
+    {
+      "id": "S05",
+      "prompt": "What is the rule for adf error handling: End the failure path with a Fail activity that sets message and errorCode so the run is reported as failed."
+    },
+    {
+      "id": "S06",
+      "prompt": "What is the rule for adf error handling: Capture the error text from the failed activity output with an expression; never swallow it."
+    },
+    {
+      "id": "S07",
+      "prompt": "What is the rule for adf error handling: Use dependsOn Completed only for cleanup that must always run."
+    },
+    {
+      "id": "S08",
+      "prompt": "What is the rule for adf error handling: Mask a failure with a Succeeded-only path after an activity that can fail without a handler."
+    }
+  ],
+  "should_not": [
+    {
+      "id": "N01",
+      "prompt": "Help me with this: Reviewing logging and correlation.",
+      "belongsTo": "standards-logging"
+    },
+    {
+      "id": "N02",
+      "prompt": "Help me with this: Adding a Web, Web Hook, Azure Function or notebook activity.",
+      "belongsTo": "adf-activities-external"
+    },
+    {
+      "id": "N03",
+      "prompt": "What is the rule for adf troubleshooting: Name the failing activity, its type and the exact error code or message before proposing a fix.",
+      "belongsTo": "adf-troubleshooting"
+    },
+    {
+      "id": "N04",
+      "prompt": "Help me with this: Reviewing a generated or edited pipeline.",
+      "belongsTo": "quality-code-review"
+    },
+    {
+      "id": "N05",
+      "prompt": "Help me with this: After generating or editing a pipeline.",
+      "belongsTo": "adf-validate"
+    },
+    {
+      "id": "N06",
+      "prompt": "Help me with this: The user asks to edit or update a skill.",
+      "belongsTo": "governance-skills"
+    },
+    {
+      "id": "N07",
+      "prompt": "Help me with this: A requirement says if, otherwise, depending on or switch.",
+      "belongsTo": "adf-conditions"
+    }
+  ]
+}

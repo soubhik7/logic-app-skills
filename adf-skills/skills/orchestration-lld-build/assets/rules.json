@@ -1,0 +1,158 @@
+{
+    "schemaVersion": 1,
+    "name": "orchestration-lld-build",
+    "group": "orchestration",
+    "title": "Build from an LLD",
+    "description": "Orchestrates building Azure Data Factory pipelines from an LLD: readiness check, solution spec, one pipeline spec per pipeline, Gate A with the design brief, building in plan order, validation after each pipeline and Gate B with the build report. Use when the input is an LLD document and the output is pipeline, trigger, linked service and dataset files.",
+    "status": "approved",
+    "since": "1.0.0",
+    "phase": "generate",
+    "profiles": [
+        "A",
+        "B"
+    ],
+    "summary": "Extract a spec from the LLD (decision table LBO-DT-sections), ask about every gap, get Gate A approval, then build one artifact at a time, validate and report at Gate B. Create-only.",
+    "whenToUse": [
+        "The input is an LLD and the output is pipeline files",
+        "Mapping LLD sections to pipeline parts"
+    ],
+    "loadFirst": [
+        "standards-project",
+        "governance-grounding"
+    ],
+    "related": [
+        "orchestration-sdlc",
+        "design-intake",
+        "adf-pipeline-generator",
+        "adf-validate",
+        "standards-shared-assets",
+        "quality-gates"
+    ],
+    "rules": [
+        {
+            "id": "LBO-01",
+            "level": "mustNot",
+            "text": "Modify, overwrite or regenerate over an existing pipeline or artifact. This skill is create-only; an existing target is reported as EXISTS and left untouched."
+        },
+        {
+            "id": "LBO-02",
+            "level": "mustNot",
+            "text": "Build any artifact before Gate A is approved (spec, capability map and open questions)."
+        },
+        {
+            "id": "LBO-03",
+            "level": "must",
+            "text": "Every artifact carries its LLD reference and every activity the LLD step number; tokens without an LLD source are <TODO:...> or ASSUMED-DEFAULT, never invented."
+        },
+        {
+            "id": "LBO-04",
+            "level": "must",
+            "text": "Route capabilities only from the skill contracts in the catalogue index, not from memory."
+        },
+        {
+            "id": "LBO-05",
+            "level": "must",
+            "text": "Run the validator on every generated pipeline and reach 0 errors before Gate B; report warnings."
+        },
+        {
+            "id": "LBO-06",
+            "level": "must",
+            "text": "Secrets appear only as names (Key Vault secret names, global parameter names); never copy secret values from the LLD into any file."
+        },
+        {
+            "id": "LBO-07",
+            "level": "should",
+            "text": "One solution spec per LLD; record the LLD version and hash so a revised LLD is detected."
+        },
+        {
+            "id": "LBO-08",
+            "level": "should",
+            "text": "Build one artifact at a time in plan order; shared files are edited by one agent only (ORC-05)."
+        },
+        {
+            "id": "LBO-09",
+            "level": "must",
+            "text": "Ask the user about every gap before Gate A (existing asset, new asset or stub); never assume an asset exists or invent its contract."
+        },
+        {
+            "id": "LBO-10",
+            "level": "must",
+            "text": "Do not extract a spec while the readiness check reports an open blocker; resolve it with the user first."
+        },
+        {
+            "id": "LBO-11",
+            "level": "must",
+            "text": "Every ASSUMED-DEFAULT item in the Gate A summary has an approval id."
+        },
+        {
+            "id": "LBO-12",
+            "level": "must",
+            "text": "Strip personal data from the LLD before any other stage reads it; never write personal data into specs, decisions, reports or chat."
+        }
+    ],
+    "decisionTables": [
+        {
+            "id": "LBO-DT-sections",
+            "title": "How LLD sections map to the build",
+            "rows": [
+                {
+                    "lld": "Overview, purpose, scope",
+                    "spec": "solution.id, summary, pipelines list; profile A (batch ingestion) or B (orchestrator)"
+                },
+                {
+                    "lld": "Sources and targets, connectivity per environment",
+                    "spec": "linked services and datasets; global parameters per environment (names, never secrets)"
+                },
+                {
+                    "lld": "Schedule, event or window",
+                    "spec": "trigger (adf-triggers decision table TRG-DT-choose)"
+                },
+                {
+                    "lld": "Processing steps",
+                    "spec": "activities in order; step.id = LLD step number; loops, conditions and child pipelines as the skills dictate"
+                },
+                {
+                    "lld": "Error handling and notifications",
+                    "spec": "failure handler, Fail activity and audit calls (adf-error-handling)"
+                },
+                {
+                    "lld": "Logging and audit",
+                    "spec": "audit calls per standards-logging; correlation id from the pipeline run id"
+                },
+                {
+                    "lld": "Authentication, security, Key Vault",
+                    "spec": "linked service authentication: managed identity or Key Vault reference; secrets as names only"
+                },
+                {
+                    "lld": "Data mapping and sample payloads",
+                    "spec": "Copy mapping or data flow reference; a missing mapping sheet becomes an open question, not invented fields"
+                },
+                {
+                    "lld": "Volumes and performance",
+                    "spec": "ForEach batchCount, Copy parallelism and policy timeouts (quality-performance-limits)"
+                },
+                {
+                    "lld": "Test section",
+                    "spec": "test matrix (adf-unit-testing)"
+                },
+                {
+                    "lld": "Empty, TBD or NA sections; open topics",
+                    "spec": "open questions with a proposed default; NA means no artifact"
+                }
+            ]
+        }
+    ],
+    "checklist": [
+        {
+            "id": "LBO-CL-1",
+            "text": "Gate A was approved before any file was written"
+        },
+        {
+            "id": "LBO-CL-2",
+            "text": "Validator reached 0 errors before Gate B"
+        }
+    ],
+    "next": [
+        "quality-gates"
+    ]
+}

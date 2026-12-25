@@ -1,0 +1,81 @@
+{
+  "schemaVersion": 1,
+  "skill": "adf-shared-pipeline",
+  "reviewStatus": "draft",
+  "note": "Generated from whenToUse / decision tables / rules / checklist (should) and the nearest other skills (should_not). A skill owner reviews, edits and sets reviewStatus to reviewed.",
+  "thresholds": {
+    "shouldPickRate": 0.8,
+    "shouldNotPickRate": 0.2
+  },
+  "should": [
+    {
+      "id": "S01",
+      "prompt": "Help me with this: Reusing a shared pipeline."
+    },
+    {
+      "id": "S02",
+      "prompt": "What is the rule for adf shared pipeline: Execute Pipeline names the child with typeProperties.pipeline.referenceName and sets waitOnCompletion explicitly (true when later steps need its result)."
+    },
+    {
+      "id": "S03",
+      "prompt": "What is the rule for adf shared pipeline: Pass every child input as an explicit parameter; the child does not read the caller's variables."
+    },
+    {
+      "id": "S04",
+      "prompt": "What is the rule for adf shared pipeline: Reuse an existing shared pipeline (standards-shared-assets) before writing a new child."
+    },
+    {
+      "id": "S05",
+      "prompt": "What is the rule for adf shared pipeline: A child that can fail ends in Fail, so a waiting parent sees the failure."
+    },
+    {
+      "id": "S06",
+      "prompt": "What is the rule for adf shared pipeline: Create circular pipeline calls."
+    },
+    {
+      "id": "S07",
+      "prompt": "Review checklist for adf shared pipeline: Child exists or is a shared asset or a TODO."
+    },
+    {
+      "id": "S08",
+      "prompt": "Review checklist for adf shared pipeline: waitOnCompletion is explicit."
+    }
+  ],
+  "should_not": [
+    {
+      "id": "N01",
+      "prompt": "Help me with this: A build needs logging, notification or another shared capability.",
+      "belongsTo": "standards-shared-assets"
+    },
+    {
+      "id": "N02",
+      "prompt": "Help me with this: A requirement says for each item, per file, per table, repeat until or poll.",
+      "belongsTo": "adf-loops"
+    },
+    {
+      "id": "N03",
+      "prompt": "Help me with this: A requirement says if, otherwise, depending on or switch.",
+      "belongsTo": "adf-conditions"
+    },
+    {
+      "id": "N04",
+      "prompt": "Help me with this: Any generation or build run of pipeline JSON.",
+      "belongsTo": "adf-pipeline-generator"
+    },
+    {
+      "id": "N05",
+      "prompt": "Help me with this: Creating or reviewing a linked service or dataset.",
+      "belongsTo": "adf-linked-services"
+    },
+    {
+      "id": "N06",
+      "prompt": "Help me with this: Before declaring a pipeline complete.",
+      "belongsTo": "quality-gates"
+    },
+    {
+      "id": "N07",
+      "prompt": "Help me with this: You need the exact JSON of an activity, trigger, linked service or dataset.",
+      "belongsTo": "adf-catalog"
+    }
+  ]
+}

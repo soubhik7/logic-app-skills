@@ -1,0 +1,81 @@
+{
+  "schemaVersion": 1,
+  "skill": "quality-gates",
+  "reviewStatus": "draft",
+  "note": "Generated from whenToUse / decision tables / rules / checklist (should) and the nearest other skills (should_not). A skill owner reviews, edits and sets reviewStatus to reviewed.",
+  "thresholds": {
+    "shouldPickRate": 0.8,
+    "shouldNotPickRate": 0.2
+  },
+  "should": [
+    {
+      "id": "S01",
+      "prompt": "Help me with this: Before declaring a pipeline complete."
+    },
+    {
+      "id": "S02",
+      "prompt": "Help me with this: Writing the final report or a review."
+    },
+    {
+      "id": "S03",
+      "prompt": "What is the rule for quality gates: Report a gate Passed without evidence. \"Looks right\", \"should work\" and \"per the skill\" are not evidence."
+    },
+    {
+      "id": "S04",
+      "prompt": "What is the rule for quality gates: Anything that depends on an UNVERIFIED element is at best Blocked."
+    },
+    {
+      "id": "S05",
+      "prompt": "What is the rule for quality gates: Overall READY only when every gate is Passed or Not Applicable; any Failed means NOT READY; any Blocked without a Failed means READY WITH BLOCKERS, never production-ready."
+    },
+    {
+      "id": "S06",
+      "prompt": "What is the rule for quality gates: Commands shown as evidence must have been run in the session; quote the exit code or summary line."
+    },
+    {
+      "id": "S07",
+      "prompt": "What is the rule for quality gates: Run project scripts under the existing execution policy."
+    },
+    {
+      "id": "S08",
+      "prompt": "What is the rule for quality gates: Relax or work around the execution policy; if it blocks a script, mark the gate Blocked, report the message and let the user decide."
+    }
+  ],
+  "should_not": [
+    {
+      "id": "N01",
+      "prompt": "Help me with this: The input is an LLD and the output is pipeline files.",
+      "belongsTo": "orchestration-lld-build"
+    },
+    {
+      "id": "N02",
+      "prompt": "Help me with this: Reviewing a generated or edited pipeline.",
+      "belongsTo": "quality-code-review"
+    },
+    {
+      "id": "N03",
+      "prompt": "Help me with this: A pipeline handles credentials, tokens or personal data.",
+      "belongsTo": "quality-security-review"
+    },
+    {
+      "id": "N04",
+      "prompt": "Help me with this: The user hands over a BRD, HLD or LLD.",
+      "belongsTo": "orchestration-sdlc"
+    },
+    {
+      "id": "N05",
+      "prompt": "Help me with this: Sizing loops, copies and lookups.",
+      "belongsTo": "quality-performance-limits"
+    },
+    {
+      "id": "N06",
+      "prompt": "What is the rule for adf troubleshooting: Name the failing activity, its type and the exact error code or message before proposing a fix.",
+      "belongsTo": "adf-troubleshooting"
+    },
+    {
+      "id": "N07",
+      "prompt": "Help me with this: A requirement says delta, incremental, since last run, watermark, window or paging.",
+      "belongsTo": "adf-incremental-load"
+    }
+  ]
+}

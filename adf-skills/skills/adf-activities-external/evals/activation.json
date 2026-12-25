@@ -1,0 +1,81 @@
+{
+  "schemaVersion": 1,
+  "skill": "adf-activities-external",
+  "reviewStatus": "draft",
+  "note": "Generated from whenToUse / decision tables / rules / checklist (should) and the nearest other skills (should_not). A skill owner reviews, edits and sets reviewStatus to reviewed.",
+  "thresholds": {
+    "shouldPickRate": 0.8,
+    "shouldNotPickRate": 0.2
+  },
+  "should": [
+    {
+      "id": "S01",
+      "prompt": "Help me with this: Adding a Web, Web Hook, Azure Function or notebook activity."
+    },
+    {
+      "id": "S02",
+      "prompt": "Help me with this: Calling a REST API with authentication."
+    },
+    {
+      "id": "S03",
+      "prompt": "What is the rule for adf activities external: The url of a Web activity is built from a global or pipeline parameter, never a hard-coded host (rule R1)."
+    },
+    {
+      "id": "S04",
+      "prompt": "What is the rule for adf activities external: Put a secret into a header, body or authentication password as a literal; use managed identity or read the secret from Key Vault with secure input and output."
+    },
+    {
+      "id": "S05",
+      "prompt": "What is the rule for adf activities external: Set secureInput and secureOutput on any activity that handles a token or secret so it does not appear in run logs."
+    },
+    {
+      "id": "S06",
+      "prompt": "What is the rule for adf activities external: Handle the failure and non-2xx outcome explicitly; a Web activity fails the pipeline on a non-success code unless handled."
+    },
+    {
+      "id": "S07",
+      "prompt": "What is the rule for adf activities external: Keep Web responses under 4 MB; page or filter on the server side."
+    },
+    {
+      "id": "S08",
+      "prompt": "What is the rule for adf activities external: Use Web Hook only for callbacks that really complete asynchronously, and set its timeout."
+    }
+  ],
+  "should_not": [
+    {
+      "id": "N01",
+      "prompt": "Help me with this: Reviewing what happens when an activity fails.",
+      "belongsTo": "adf-error-handling"
+    },
+    {
+      "id": "N02",
+      "prompt": "Help me with this: Creating or reviewing a linked service or dataset.",
+      "belongsTo": "adf-linked-services"
+    },
+    {
+      "id": "N03",
+      "prompt": "Help me with this: A pipeline handles credentials, tokens or personal data.",
+      "belongsTo": "quality-security-review"
+    },
+    {
+      "id": "N04",
+      "prompt": "Help me with this: Reviewing logging and correlation.",
+      "belongsTo": "standards-logging"
+    },
+    {
+      "id": "N05",
+      "prompt": "What is the rule for governance grounding: Produce from memory: activity types and their typeProperties beyond catalogue shapes; expression function names or signatures; linked service types and properties; REST endpoints, headers, scopes and URLs; pipeline, dataset, container, table, secret or global parameter names the LLD did not state; payload field names; limits and quotas; Azure resource names, regions or SKUs; person or team names.",
+      "belongsTo": "governance-grounding"
+    },
+    {
+      "id": "N06",
+      "prompt": "Help me with this: Generating the test matrix of a pipeline.",
+      "belongsTo": "adf-unit-testing"
+    },
+    {
+      "id": "N07",
+      "prompt": "Help me with this: Start of every ADF task.",
+      "belongsTo": "standards-project"
+    }
+  ]
+}

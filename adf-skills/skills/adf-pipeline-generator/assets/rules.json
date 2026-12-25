@@ -1,0 +1,112 @@
+{
+    "schemaVersion": 1,
+    "name": "adf-pipeline-generator",
+    "group": "adf",
+    "title": "Pipeline generator rules",
+    "description": "The core rules every generated Azure Data Factory pipeline must follow: create-only, no build before the design is approved, one pipeline file per pipeline, explicit dependencies, TODO placeholders instead of invented values, and how the generator reports what it could not decide. Use for every generation or build run.",
+    "status": "approved",
+    "since": "1.0.0",
+    "phase": "generate",
+    "profiles": [
+        "A",
+        "B"
+    ],
+    "summary": "The generator creates, it does not modify. It never builds before Gate A, never invents values, always writes explicit dependsOn and reports every TODO and UNVERIFIED item.",
+    "whenToUse": [
+        "Any generation or build run of pipeline JSON",
+        "Deciding what the generator may and may not do"
+    ],
+    "loadFirst": [
+        "standards-project",
+        "governance-grounding"
+    ],
+    "contract": {
+        "provides": [
+            "pipeline:generate"
+        ],
+        "modes": [
+            "create"
+        ]
+    },
+    "related": [
+        "adf-pipeline-new",
+        "adf-validate",
+        "orchestration-lld-build",
+        "quality-gates",
+        "adf-catalog"
+    ],
+    "catalogRefs": [
+        "standard.layout",
+        "standard.alwaysFirst",
+        "rule.*"
+    ],
+    "rules": [
+        {
+            "id": "GEN-01",
+            "level": "mustNot",
+            "text": "Modify, overwrite or regenerate over an existing pipeline, dataset, linked service or trigger. This skill is create-only; an existing target is reported as EXISTS and left untouched."
+        },
+        {
+            "id": "GEN-02",
+            "level": "mustNot",
+            "text": "Generate any file before the Design Brief is approved at Gate A."
+        },
+        {
+            "id": "GEN-03",
+            "level": "must",
+            "text": "Write one pipeline per file under pipeline/, with the file name equal to the pipeline name."
+        },
+        {
+            "id": "GEN-04",
+            "level": "must",
+            "text": "Every activity has an explicit dependsOn except the first; the order of activities in the file never implies execution order."
+        },
+        {
+            "id": "GEN-05",
+            "level": "must",
+            "text": "A value without an LLD source is a <TODO:...> placeholder or a recorded ASSUMED-DEFAULT, never an invented value."
+        },
+        {
+            "id": "GEN-06",
+            "level": "must",
+            "text": "dependsOn names only activities of the same container (pipeline, or the same branch of a container activity)."
+        },
+        {
+            "id": "GEN-07",
+            "level": "must",
+            "text": "Environment values come from global parameters or linked service properties, never literals (rule R1)."
+        },
+        {
+            "id": "GEN-08",
+            "level": "mustNot",
+            "text": "Write a secret value; use Key Vault references and managed identity (rule R2)."
+        },
+        {
+            "id": "GEN-09",
+            "level": "should",
+            "text": "Keep JSON in the layout ADF Studio writes: 4-space indent, standard key order (rule R8)."
+        },
+        {
+            "id": "GEN-10",
+            "level": "must",
+            "text": "Finish with the validator and report errors, warnings, TODO and UNVERIFIED items in the build report."
+        }
+    ],
+    "checklist": [
+        {
+            "id": "GEN-CL-1",
+            "text": "No existing file was changed"
+        },
+        {
+            "id": "GEN-CL-2",
+            "text": "Every dependsOn resolves inside its container"
+        },
+        {
+            "id": "GEN-CL-3",
+            "text": "TODO and UNVERIFIED items are listed in the report"
+        }
+    ],
+    "next": [
+        "adf-validate"
+    ]
+}

@@ -1,0 +1,93 @@
+/**
+ * LLD facts against the steps built for them (FACT-CONFLICT / FACT-MISSING): a meaning check that needs no
+ * AI call. The analysis records, for a fact, the outline step and the catalog parameter it fills, and the
+ * tool checks its quote in the LLD. When that step's definition holds a different literal in that
+ * parameter, the workflow contradicts the LLD.
+ *
+ *   - conflict: the parameter has a literal value and none of its values matches the fact (a warning);
+ *   - missing:  the step does not set the parameter at all (information: the parameter may be optional or
+ *     filled another way).
+ * Values that are expressions, app settings, placeholders or TODOs cannot be compared and are left alone,
+ * and so is a fact whose value is prose (has a space): only names, numbers, URLs and enums are compared.
+ * Only verified facts (quote found in the LLD) with a step and a parameter are used.
+ * Pure logic (no vscode import).
+ */
+import type { LldFact } from '../shared/types';
+import type { Issue } from './validate';
+import { leafPaths } from './assemble';
+import { type JsonObject, type WorkflowDoc, findAction, isObject, triggersOf } from './workflowModel';
+
+export interface FactFinding {
+    fact: string;
+    kind: 'conflict' | 'missing';
+    message: string;
+}
+
+const lastSegment = (p: string) => (p.split('.').pop() ?? p).replace(/\[\]$/, '').toLowerCase();
+const norm = (v: string) => v.trim().replace(/^["'`]+|["'`]+$/g, '').trim().toLowerCase();
+/** A value that is not a plain literal: expression, placeholder, TODO or fact reference. */
+const open = (s: string) => /^\s*@|<TODO:|\[(?:PII|SECRET|CONFIDENTIAL|HIDDEN):|\{\{/.test(s);
+
+/** The facts that are for this step: verified, with a parameter, and the step id (or TRIGGER) given. */
+export function factsForStep(facts: Iterable<LldFact>, kind: 'trigger' | 'action', stepRef: string | undefined): LldFact[] {
+    const want = kind === 'trigger' ? 'trigger' : stepRef?.toLowerCase();
+    if (!want) { return []; }
+    return [...facts].filter(f => f.verified && !!f.param?.trim() && !!f.value.trim() && f.step?.toLowerCase() === want);
+}
+
+/** Findings for one definition against the facts for its step. */
+export function factFindings(definition: JsonObject, facts: LldFact[]): FactFinding[] {
+    if (!facts.length) { return []; }
+    const leaves = leafPaths(definition);
+    const out: FactFinding[] = [];
+    for (const f of facts) {
+        const param = lastSegment(f.param!);
+        const hits = leaves.filter(l => lastSegment(l.path) === param);
+        if (!hits.length) {
+            out.push({ fact: f.id, kind: 'missing', message: `LLD fact ${f.id} (${f.key} = "${f.value}") is for "${f.param}", which this step does not set (FACT-MISSING)` });
+            continue;
+        }
+        const values = hits.flatMap(h => Array.isArray(h.value) ? h.value : [h.value])
+            .filter(v => v !== null && v !== undefined && typeof v !== 'object').map(v => String(v));
+        const literals = values.filter(v => v.trim() && !open(v));
+        const want = norm(f.value);
+        // Only a single-token value (a name, number, URL, enum) is compared: prose ("5 minutes") is not.
+        if (!literals.length || /\s/.test(want) || want.length > 200) { continue; }
+        const NUM = /^-?\d+(\.\d+)?$/;
+        const matches = literals.some(v => {
+            const n = norm(v);
+            if (n === want) { return true; }
+            if (NUM.test(n) || NUM.test(want)) { return Number(n) === Number(want); }
+            return (n.length >= 3 && want.includes(n)) || (want.length >= 3 && n.includes(want));
+        });
+        if (!matches) {
+            out.push({ fact: f.id, kind: 'conflict', message: `LLD fact ${f.id} says ${f.key} = "${f.value}", but "${f.param}" is "${literals[0].slice(0, 80)}" (FACT-CONFLICT)` });
+        }
+    }
+    return out;
+}
+
+/**
+ * Workflow-level issues: every accepted step built for an outline item, checked against the facts for that
+ * item. `steps` = accepted steps (name, kind, stepRef); `facts` = the facts the workflow may use.
+ */
+export function factIssues(doc: WorkflowDoc, steps: Array<{ name: string; kind: 'trigger' | 'action'; stepRef?: string }>, facts: Iterable<LldFact>): Issue[] {
+    const list = [...facts];
+    if (!list.length) { return []; }
+    const issues: Issue[] = [];
+    const seen = new Set<string>();
+    // The last step built for an outline item is the one the workflow has now.
+    for (const s of [...steps].reverse()) {
+        const ref = s.kind === 'trigger' ? 'TRIGGER' : s.stepRef;
+        if (!ref || seen.has(ref.toLowerCase())) { continue; }
+        seen.add(ref.toLowerCase());
+        const node = s.kind === 'trigger' ? triggersOf(doc.definition)[s.name] : findAction(doc.definition, s.name)?.action;
+        if (!isObject(node)) { continue; }
+        for (const f of factFindings(node, factsForStep(list, s.kind, s.stepRef))) {
+            issues.push(f.kind === 'conflict'
+                ? { severity: 'warning', message: `'${s.name}': ${f.message}`, target: s.name, rule: 'FACT-CONFLICT' }
+                : { severity: 'info', message: `'${s.name}': ${f.message}`, target: s.name, rule: 'FACT-MISSING' });
+        }
+    }
+    return issues;
+}

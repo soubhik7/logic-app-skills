@@ -11,7 +11,7 @@ import { lib, stubFetch, json, sse, anthropicSse, CLAUDE_MODEL_JSON } from './he
 import { BuilderSession, newSessionData } from '../src/builder/session';
 import { buildRecommendPrompt, parseAnalysis, parseRecommendations, type RecommendContext } from '../src/ai/prompts';
 import { promptText, appendToPrompt, type Prompt, type PromptInput, type CallUsage } from '../src/ai/prompt';
-import { splitSections, selectSections, sectionMap, sectionNumbers, chooseLldMode, SMALL_DOCS_CHARS } from '../src/ai/lldContext';
+import { splitSections, selectSections, sectionMap, sectionNumbers, sectionBudget, sectionsAskedFor, chooseLldMode, SMALL_DOCS_CHARS, SMALL_DOCS_UNCACHED_CHARS } from '../src/ai/lldContext';
 import { buildJudgePrompt, judgeLldText, JUDGE_LLD_CHARS } from '../src/learning/judge';
 import { routeSkills, stepExtraSkills, GOVERNANCE_SKILLS } from '../src/ai/skillRouter';
 import { ResponseCache } from '../src/ai/responseCache';
@@ -134,8 +134,10 @@ test('relevant LLD mode: section map in the prefix, the step\'s own section quot
 });
 
 test('LLD mode: auto sends small or provider-cached documents whole, large ones by section', () => {
-    assert.equal(chooseLldMode('auto', SMALL_DOCS_CHARS, false, true), 'full');
-    assert.equal(chooseLldMode('auto', SMALL_DOCS_CHARS + 1, false, true), 'relevant');
+    assert.equal(chooseLldMode('auto', SMALL_DOCS_CHARS, true, true), 'full');
+    assert.equal(chooseLldMode('auto', SMALL_DOCS_UNCACHED_CHARS, false, true), 'full');
+    assert.equal(chooseLldMode('auto', SMALL_DOCS_UNCACHED_CHARS + 1, false, true), 'relevant', 'no cache: the documents would be paid on every call');
+    assert.deepEqual([sectionBudget(true), sectionBudget(false), sectionBudget(false, 3), sectionBudget(false, 20)], [18_000, 8_000, 11_000, 18_000]);
     assert.equal(chooseLldMode('auto', 200_000, true, true), 'full', 'Claude caches the prefix: the whole LLD is cheaper than fresh excerpts');
     assert.equal(chooseLldMode('relevant', 1_000, true, true), 'relevant');
     assert.equal(chooseLldMode('relevant', 200_000, false, false), 'full', 'no outline: the steps come from the whole LLD');
@@ -378,4 +380,15 @@ test('trigger step: the outline\'s trigger shapes and close alternatives, not ev
     bare.addDocument('lld.md', SMALL_LLD, undefined, []);
     bare.startBuilding(lib(), -1);
     assert.ok(bare.candidateIds(lib()).length > 5);
+});
+
+test('sectionsAskedFor: a section the answer names and was not shown is returned; shown or unknown ones are not', () => {
+    const sections = splitSections([{ name: 'lld.md', role: 'lld', text: bigLld() } as never]);
+    const api = sections.find(s => /Partner API call/.test(s.path))!;
+    assert.ok(api, 'the section exists');
+    const answer = { definition: { inputs: { uri: '<TODO:see LLD Section 7>' } } };
+    assert.deepEqual(sectionsAskedFor(answer, sections, []).map(s => s.order), [api.order]);
+    assert.deepEqual(sectionsAskedFor(answer, sections, [api]), [], 'already shown');
+    assert.deepEqual(sectionsAskedFor({ uri: '<TODO:see LLD Section 99>' }, sections, []), [], 'no such section');
+    assert.deepEqual(sectionsAskedFor({ uri: '<TODO:partner url>' }, sections, []), [], 'an ordinary TODO asks for nothing');
 });

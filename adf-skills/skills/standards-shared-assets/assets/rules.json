@@ -1,0 +1,65 @@
+{
+    "schemaVersion": 1,
+    "name": "standards-shared-assets",
+    "group": "standards",
+    "title": "Shared assets",
+    "description": "Registry of shared Azure Data Factory assets (shared pipelines, linked services, datasets, stored procedures, notification endpoints) and the rules for reusing them - ask before assuming an asset exists, record user answers as proposals, never record secrets. Use when a build needs a capability that a shared asset may already provide.",
+    "status": "approved",
+    "since": "1.0.0",
+    "phase": "reference",
+    "profiles": [
+        "A",
+        "B"
+    ],
+    "summary": "Reuse an approved shared asset before building a new one. An asset that is not registered is a gap and is resolved by the user: existing, new or stub. Registry entries hold names only, never secrets.",
+    "whenToUse": [
+        "A build needs logging, notification or another shared capability",
+        "Recording a shared asset the user told you about"
+    ],
+    "loadFirst": [
+        "governance-grounding"
+    ],
+    "related": [
+        "governance-grounding",
+        "orchestration-lld-build",
+        "adf-shared-pipeline",
+        "standards-logging"
+    ],
+    "rules": [
+        {
+            "id": "SA-01",
+            "level": "mustNot",
+            "text": "Record a secret value, key, password, certificate, connection string or token in an asset entry, proposal or intake file; names of global parameters and Key Vault secrets only."
+        },
+        {
+            "id": "SA-02",
+            "level": "mustNot",
+            "text": "Assume an asset exists or invent its endpoint or contract; a gap is resolved only by the user's answer (existing, new or stub)."
+        },
+        {
+            "id": "SA-03",
+            "level": "must",
+            "text": "Capture user answers as a proposal; the registry file changes only in the central skills repository."
+        },
+        {
+            "id": "SA-04",
+            "level": "must",
+            "text": "User-provided assets enter as proposed and are reported as PARTIAL or UNVERIFIED until the skill owners approve them."
+        },
+        {
+            "id": "SA-05",
+            "level": "should",
+            "text": "Prefer reusing an approved asset over building a new artifact for the same capability."
+        }
+    ],
+    "checklist": [
+        {
+            "id": "SA-CL-1",
+            "text": "Every gap has a user answer"
+        },
+        {
+            "id": "SA-CL-2",
+            "text": "No secret in any asset entry"
+        }
+    ]
+}

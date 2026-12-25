@@ -1,0 +1,109 @@
+{
+    "schemaVersion": 1,
+    "name": "adf-unit-testing",
+    "group": "adf",
+    "title": "Pipeline unit tests",
+    "description": "How pipeline tests are derived for Azure Data Factory: one test case per activity branch and decision (success, failure, empty input, boundary, retry), written as an input-to-expected-path matrix that can be run with a debug run or a test harness. Use when generating or reviewing the test matrix of a pipeline.",
+    "status": "approved",
+    "since": "1.0.0",
+    "phase": "verify",
+    "profiles": [
+        "A",
+        "B"
+    ],
+    "summary": "Tests are a matrix: one row per branch or decision of the pipeline, with input, the expected activities that run, the expected ones that are skipped and the expected outcome. Test data never contains real personal data or secrets.",
+    "whenToUse": [
+        "Generating the test matrix of a pipeline",
+        "Reviewing whether the branches of a pipeline are covered"
+    ],
+    "loadFirst": [
+        "governance-grounding"
+    ],
+    "related": [
+        "adf-conditions",
+        "adf-loops",
+        "adf-error-handling",
+        "quality-gates",
+        "quality-judging"
+    ],
+    "rules": [
+        {
+            "id": "UT-01",
+            "level": "mustNot",
+            "text": "Put real personal data, secrets or production connection details into a test case or fixture."
+        },
+        {
+            "id": "UT-02",
+            "level": "must",
+            "text": "Every IfCondition and Switch branch, every Until exit and every failure path has at least one test case."
+        },
+        {
+            "id": "UT-03",
+            "level": "must",
+            "text": "Every test case states input, expected activities that run, expected activities skipped and the expected pipeline outcome."
+        },
+        {
+            "id": "UT-04",
+            "level": "should",
+            "text": "Include the empty-input and boundary case for every Lookup, Filter and ForEach."
+        },
+        {
+            "id": "UT-05",
+            "level": "should",
+            "text": "Include one retry or timeout case for every external activity with an explicit policy."
+        },
+        {
+            "id": "UT-06",
+            "level": "mustNot",
+            "text": "Mark a test as passed without a recorded run or a recorded reason it cannot be run."
+        },
+        {
+            "id": "UT-07",
+            "level": "must",
+            "text": "Test ids are stable (T-001...) so reports and traceability can refer to them."
+        }
+    ],
+    "decisionTables": [
+        {
+            "id": "UT-DT-matrix",
+            "title": "Test cases per construct",
+            "description": "Minimum cases per pipeline construct.",
+            "rows": [
+                {
+                    "construct": "IfCondition",
+                    "cases": "true branch; false branch; expression input missing"
+                },
+                {
+                    "construct": "Switch",
+                    "cases": "each case; default; value not matching any case"
+                },
+                {
+                    "construct": "ForEach",
+                    "cases": "empty set; one item; many items; failing item"
+                },
+                {
+                    "construct": "Until",
+                    "cases": "exits on first check; exits after retries; timeout reached"
+                },
+                {
+                    "construct": "Copy / external activity",
+                    "cases": "success; transient failure then retry; permanent failure; timeout"
+                },
+                {
+                    "construct": "Failure path",
+                    "cases": "each activity that can fail reaches the handler and ends in Fail"
+                }
+            ]
+        }
+    ],
+    "checklist": [
+        {
+            "id": "UT-CL-1",
+            "text": "Every branch has a test row"
+        },
+        {
+            "id": "UT-CL-2",
+            "text": "Fixtures contain no personal data or secrets"
+        }
+    ]
+}

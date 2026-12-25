@@ -1,0 +1,72 @@
+{
+    "schemaVersion": 1,
+    "name": "adf-catalog",
+    "group": "adf",
+    "title": "ADF catalogue - exact shapes",
+    "description": "The machine-readable catalogue of Azure Data Factory building blocks (activities, triggers, linked services, datasets, patterns, expressions, standards) with exact JSON shapes, parameters and evidence tiers. Use when you need the exact JSON of an activity, trigger, linked service or dataset, or the project standard for one.",
+    "status": "approved",
+    "since": "1.0.0",
+    "phase": "reference",
+    "profiles": [
+        "A",
+        "B"
+    ],
+    "summary": "The catalogue is the single source for exact ADF JSON shapes. Every entry has an id, a kind, parameters, a codeView with the JSON and a verification tier. Skills point at entry ids; this skill explains how to read and cite them.",
+    "whenToUse": [
+        "You need the exact JSON of an activity, trigger, linked service or dataset",
+        "You need the project standard behind a rule (naming, layout, limits)",
+        "You add or correct a catalogue entry (learning flow)"
+    ],
+    "loadFirst": [],
+    "related": [
+        "governance-grounding",
+        "adf-pipeline-generator",
+        "adf-validate",
+        "governance-skill-learning"
+    ],
+    "catalogRefs": [
+        "action.*",
+        "trigger.*",
+        "connection.*",
+        "dataset.*",
+        "pattern.*",
+        "standard.*"
+    ],
+    "rules": [
+        {
+            "id": "CAT-01",
+            "level": "must",
+            "text": "Take an exact shape from the catalogue entry (codeView) and fill its parameters; do not rebuild the JSON from memory."
+        },
+        {
+            "id": "CAT-02",
+            "level": "must",
+            "text": "Cite the entry id (for example action.copy) whenever a step, finding or note relies on a catalogue shape."
+        },
+        {
+            "id": "CAT-03",
+            "level": "mustNot",
+            "text": "Treat an entry whose tier is documentedUnverified or skillGuidance as proven; report it as UNVERIFIED in the build report."
+        },
+        {
+            "id": "CAT-04",
+            "level": "should",
+            "text": "Prefer entries tagged with the profile of the current project (A batch ingestion, B orchestrator)."
+        },
+        {
+            "id": "CAT-05",
+            "level": "must",
+            "text": "An entry that is not in the catalogue is not invented: leave a <TODO:...> and raise an open question."
+        }
+    ],
+    "checklist": [
+        {
+            "id": "CAT-CL-1",
+            "text": "Every action in the pipeline traces to a catalogue entry id or a <TODO:...>"
+        },
+        {
+            "id": "CAT-CL-2",
+            "text": "No documentedUnverified entry is presented as verified"
+        }
+    ]
+}

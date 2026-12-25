@@ -1,0 +1,61 @@
+{
+    "schemaVersion": 1,
+    "name": "quality-security-review",
+    "group": "quality",
+    "title": "Security review",
+    "description": "Security review checklist for Azure Data Factory pipelines - secrets and Key Vault, managed identity, secure input and output on activities, least privilege, public endpoints, private networking and logging of sensitive data - with a findings table format. Use before Gate B or when a pipeline handles credentials, tokens or personal data.",
+    "status": "approved",
+    "since": "1.0.0",
+    "phase": "review",
+    "profiles": [
+        "A",
+        "B"
+    ],
+    "summary": "Look for secrets in files, literal credentials in activities, tokens in run logs, broad access and personal data in audit payloads. Report findings with severity, location and fix.",
+    "whenToUse": [
+        "Before Gate B",
+        "A pipeline handles credentials, tokens or personal data"
+    ],
+    "loadFirst": [
+        "governance-grounding"
+    ],
+    "related": [
+        "adf-linked-services",
+        "adf-activities-external",
+        "quality-code-review",
+        "quality-gates"
+    ],
+    "rules": [
+        {
+            "id": "SEC-01",
+            "level": "must",
+            "text": "No secret, key, token or connection string with a key in any file; credentials come from Key Vault or managed identity."
+        },
+        {
+            "id": "SEC-02",
+            "level": "must",
+            "text": "Activities that handle tokens or secrets set secureInput and secureOutput."
+        },
+        {
+            "id": "SEC-03",
+            "level": "should",
+            "text": "Managed identities and Key Vault access use least privilege (get on secrets, not full control)."
+        },
+        {
+            "id": "SEC-04",
+            "level": "must",
+            "text": "Audit and error messages never contain personal data or secrets beyond business ids."
+        },
+        {
+            "id": "SEC-05",
+            "level": "should",
+            "text": "Prefer private endpoints or managed virtual network integration runtime when the LLD requires private access."
+        }
+    ],
+    "checklist": [
+        {
+            "id": "SEC-CL-1",
+            "text": "Findings table written with severity and fix"
+        }
+    ]
+}

@@ -280,16 +280,18 @@ test('full auto asks once to correct a read out of order; with review on it stop
     let mode: 'order' | 'ungrounded' = 'order';
     let corrections = 0;
     __test.modelReply = (prompt: string) => {
-        const wfOneStep = prompt.includes('NEXT single step of wf-one') && !prompt.includes('next step IS the trigger') && !prompt.includes('"Post_Order"');
-        if (!wfOneStep) { return base(prompt); }
-        if (mode === 'ungrounded') { return http({}); }
         if (prompt.includes('CHECK FINDINGS ON YOUR LAST ANSWER')) {
             corrections++;
             assert.match(prompt, /REF-ORDER/, 'the correction names the finding');
-            assert.doesNotMatch(prompt, /up to 2 genuinely different alternatives/, 'one recommendation, no alternatives');
-            return http({}, 'action.http');
+            assert.match(prompt, /ACTION NAME: Post_Order/);
+            assert.ok(prompt.length < 4_000, `a small request, not the build prompt (${prompt.length} chars)`);
+            const { definition } = JSON.parse(http({}, 'action.http')).recommendations[0];
+            return JSON.stringify({ definition });
         }
-        // Reads the Catch scope, which runs after Try: a read out of order.
+        const wfOneStep = prompt.includes('NEXT single step of wf-one') && !prompt.includes('next step IS the trigger') && !prompt.includes('"Post_Order"');
+        if (!wfOneStep) { return base(prompt); }
+        if (mode === 'ungrounded') { return http({}); }
+        // Reads the Catch scope, which runs after Try: a read out of order no placement can fix.
         return http({ headers: { 'x-prior': "@{result('Catch')}" } }, 'action.http');
     };
     try {

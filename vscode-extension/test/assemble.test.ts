@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import * as assert from 'node:assert/strict';
 import { lib } from './helpers';
 import {
-    assemblyPlan, assemble, applyInvariants, checkAgainstEntry, entryForNode, missingReferences, outOfOrderReferences, unsupportedLiterals,
+    assemblyPlan, assemble, slotsFromDefinition, applyInvariants, checkAgainstEntry, entryForNode, missingReferences, outOfOrderReferences, unsupportedLiterals,
     slotEntryForPrompt, leafPaths, type AssemblyPlan,
 } from '../src/builder/assemble';
 import { catalogIssues } from '../src/builder/catalogCheck';
@@ -222,4 +222,29 @@ test('assemblyPlan: derived ServiceProvider shape, defaulted parameter paths and
     assert.equal(d.inputs.parameters.tableName, 'dbo.Orders');
     // Entries with no recorded parameters stay free-form (nothing is invented).
     assert.equal(typeof assemblyPlan(l, 'op.sql.getRows'), 'string');
+});
+
+test('slotsFromDefinition: extracts slot parameters and settings from free-form definition', () => {
+    const p = plan('op.serviceBus.sendMessage');
+    const freeformDef = {
+        type: 'ServiceProvider',
+        inputs: {
+            parameters: {
+                entityName: "@appsetting('Orders_In')",
+                message: { contentData: "@body('Transform')", contentType: 'application/json' },
+            },
+            serviceProviderConfiguration: {
+                connectionName: 'serviceBus',
+                operationId: 'sendMessage',
+                serviceProviderId: '/serviceProviders/serviceBus',
+            },
+        },
+    };
+    const extracted = slotsFromDefinition(p, freeformDef);
+    assert.ok(extracted);
+    assert.equal(extracted?.parameters?.entityName, "@appsetting('Orders_In')");
+    assert.deepEqual(extracted?.parameters?.message, { contentData: "@body('Transform')", contentType: 'application/json' });
+    const rebuilt = assemble(p, extracted!);
+    assert.equal((rebuilt.definition as any).inputs.parameters.entityName, "@appsetting('Orders_In')");
+    assert.equal((rebuilt.definition as any).inputs.serviceProviderConfiguration.operationId, 'sendMessage');
 });

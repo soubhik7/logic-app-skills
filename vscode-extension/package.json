@@ -319,7 +319,7 @@
             "full"
           ],
           "enumDescriptions": [
-            "Whole documents when they are small (≤ 24,000 characters), or when the engine caches the prompt prefix (Claude) and caching them costs less over the workflow's steps than sending sections; otherwise the section map plus the sections each step needs",
+            "Whole documents when they are small (≤ 24,000 characters; ≤ 8,000 for an engine without prompt caching, such as GitHub Copilot), or when the engine caches the prompt prefix (Claude) and caching them costs less over the workflow's steps than sending sections; otherwise the section map plus the sections each step needs",
             "Always the section map plus the LLD sections each step needs (fewest tokens; the analysis always reads the whole LLD)",
             "Always the whole documents on every step (most tokens; the previous behaviour)"
           ],
@@ -400,12 +400,12 @@
             "off"
           ],
           "enumDescriptions": [
-            "Full auto build only, when the whole LLD is in the prompt (then every item's sections are there too)",
-            "Full auto build, whatever the LLD mode",
+            "Full auto build, on every model but the small ones",
+            "Full auto build, on every model",
             "Never — every step is its own request (the previous behaviour)"
           ],
           "default": "auto",
-          "markdownDescription": "**Token saver — full auto build.** The next plain outline items (a catalog candidate, no parallel branches, an existing container, not changed in the LLD) are recommended in one request instead of one request each. Every planned item is still checked against the workflow as it is when its turn comes; an item that does not fit — and everything after it — is recommended step by step, as before. Step-by-step building is never affected."
+          "markdownDescription": "**Token saver — full auto build.** Connected outline items that go into the same container (at most 8) are recommended in one request instead of one request each. Every item is still checked against the workflow as it is when its turn comes; an item that does not fit is recommended on its own and the others are kept. An item without a catalog candidate, waiting for an answer or changed in the LLD is always its own request. Step-by-step building is never affected."
         },
         "logicAppBuilder.tokens.slimPrompt": {
           "type": "boolean",
@@ -425,7 +425,7 @@
         "logicAppBuilder.build.autoFix": {
           "type": "boolean",
           "default": true,
-          "markdownDescription": "**Full auto: correct a step once.** When the primary recommendation reads an action that would not run before it (`REF-ORDER`) or has a value that contradicts a verified LLD fact for that step (`FACT-CONFLICT`), full auto build asks once more with only those findings added, on the same prompt tier and with one recommendation. The new answer is used only when it is for the same outline item and has fewer such findings; otherwise the first one is kept, with its warnings. Off = the first answer is accepted with its warnings."
+          "markdownDescription": "**Correct a step once.** When the primary recommendation reads an action that would not run before it (`REF-ORDER`), has a value that contradicts a verified LLD fact for that step (`FACT-CONFLICT`) or repeats the action beside it (`DUPLICATE`), one small request (only that step, its findings and the names it may use) asks for a correction, in the step-by-step and the full auto build. The new answer is used only when it keeps the step's type and operation and has fewer such findings; otherwise the first one is kept, with its warnings. Off = the first answer is accepted with its warnings."
         },
         "logicAppBuilder.build.autoReview": {
           "type": "boolean",

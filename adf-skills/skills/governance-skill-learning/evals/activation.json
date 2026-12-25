@@ -1,0 +1,81 @@
+{
+  "schemaVersion": 1,
+  "skill": "governance-skill-learning",
+  "reviewStatus": "draft",
+  "note": "Generated from whenToUse / decision tables / rules / checklist (should) and the nearest other skills (should_not). A skill owner reviews, edits and sets reviewStatus to reviewed.",
+  "thresholds": {
+    "shouldPickRate": 0.8,
+    "shouldNotPickRate": 0.2
+  },
+  "should": [
+    {
+      "id": "S01",
+      "prompt": "Help me with this: A build reports a gap and the user supplies an ADF JSON export."
+    },
+    {
+      "id": "S02",
+      "prompt": "Help me with this: Proposing a verified entry from an existing pipeline."
+    },
+    {
+      "id": "S03",
+      "prompt": "What is the rule for governance skill learning: Edit adf-catalog or any rules.json inside a project repository, or promote a learned entry without a Skill Change Proposal reviewed by the skills owner."
+    },
+    {
+      "id": "S04",
+      "prompt": "What is the rule for governance skill learning: Mark an entry verifiedInRepo without a real ADF export or pipeline file as evidence; documentation or memory only is documentedUnverified."
+    },
+    {
+      "id": "S05",
+      "prompt": "What is the rule for governance skill learning: Strip environment values, secrets, tenant and subscription ids and real URLs from the export before it enters a proposal; keep global parameter references and <placeholders>."
+    },
+    {
+      "id": "S06",
+      "prompt": "What is the rule for governance skill learning: Copy type names and property names exactly as exported; never normalise or rename them."
+    },
+    {
+      "id": "S07",
+      "prompt": "What is the rule for governance skill learning: Add one example per learned entry (profile, source evidence) so the generator and reviewers have a verified reference."
+    },
+    {
+      "id": "S08",
+      "prompt": "Review checklist for governance skill learning: Export is sanitised."
+    }
+  ],
+  "should_not": [
+    {
+      "id": "N01",
+      "prompt": "Help me with this: The user asks to edit or update a skill.",
+      "belongsTo": "governance-skills"
+    },
+    {
+      "id": "N02",
+      "prompt": "Help me with this: You need the exact JSON of an activity, trigger, linked service or dataset.",
+      "belongsTo": "adf-catalog"
+    },
+    {
+      "id": "N03",
+      "prompt": "Help me with this: The user hands over a BRD, HLD or LLD.",
+      "belongsTo": "orchestration-sdlc"
+    },
+    {
+      "id": "N04",
+      "prompt": "What is the rule for adf troubleshooting: Name the failing activity, its type and the exact error code or message before proposing a fix.",
+      "belongsTo": "adf-troubleshooting"
+    },
+    {
+      "id": "N05",
+      "prompt": "Help me with this: A requirement says delta, incremental, since last run, watermark, window or paging.",
+      "belongsTo": "adf-incremental-load"
+    },
+    {
+      "id": "N06",
+      "prompt": "Help me with this: Creating or changing a pipeline trigger.",
+      "belongsTo": "adf-triggers"
+    },
+    {
+      "id": "N07",
+      "prompt": "Help me with this: Generating the test matrix of a pipeline.",
+      "belongsTo": "adf-unit-testing"
+    }
+  ]
+}

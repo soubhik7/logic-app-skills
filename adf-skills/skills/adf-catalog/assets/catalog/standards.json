@@ -1,0 +1,880 @@
+{
+    "catalog": "standards",
+    "schemaVersion": 1,
+    "skillsVersion": "1.0.0",
+    "description": "Project standards as data: application profiles, repository layout, naming, pipeline skeletons, limits and the mandatory rules R1-R10. Source: standards-project.",
+    "entries": [
+        {
+            "id": "standard.profiles",
+            "kind": "standard",
+            "title": "Application profiles (A = batch ingestion, B = orchestrator / event-driven)",
+            "summary": "Pick the profile before building anything; the profile decides trigger, failure path, logging and naming. Rules of A apply to B unless a topic skill has a B section.",
+            "tags": [
+                "profiles",
+                "standards",
+                "batch",
+                "orchestrator"
+            ],
+            "profiles": [
+                "A",
+                "B"
+            ],
+            "verification": {
+                "tier": "skillGuidance",
+                "evidence": [
+                    "skill:standards-project"
+                ]
+            },
+            "skills": [
+                "standards-project"
+            ],
+            "rows": [
+                {
+                    "aspect": "purpose",
+                    "A": "Scheduled or windowed batch ingestion / ELT: Copy and data flows from sources to the lake or warehouse",
+                    "B": "Orchestration: a master pipeline calls child pipelines; event-driven file processing"
+                },
+                {
+                    "aspect": "triggers",
+                    "A": "Schedule or tumbling window (one pipeline per trigger for tumbling)",
+                    "B": "Storage event, or one schedule on the master pipeline"
+                },
+                {
+                    "aspect": "scopes",
+                    "A": "Failure handler after each load activity: audit, then Fail",
+                    "B": "Failure handler after each child call: collect or audit, then Fail"
+                },
+                {
+                    "aspect": "catch ends with",
+                    "A": "Audit_Log_Failure + Fail activity with a stable errorCode",
+                    "B": "Audit_Log_Failure + Fail (or an error list reported after the loop)"
+                },
+                {
+                    "aspect": "activities",
+                    "A": "Copy, Lookup, Get Metadata, Stored procedure, Execute Data Flow",
+                    "B": "Execute Pipeline, ForEach, If Condition / Switch, Lookup, Web"
+                },
+                {
+                    "aspect": "naming",
+                    "A": "PL_<Domain>_<Verb>_<Entity>",
+                    "B": "PL_<Domain>_Master_<Process> and PL_<Domain>_Child_<Verb><Entity>"
+                },
+                {
+                    "aspect": "kind",
+                    "A": "Pipeline",
+                    "B": "Pipeline"
+                },
+                {
+                    "aspect": "settings",
+                    "A": "Global parameters per environment; secrets in Key Vault through linked services",
+                    "B": "Global parameters per environment; secrets in Key Vault through linked services"
+                },
+                {
+                    "aspect": "logging",
+                    "A": "Audit table through a stored procedure (Audit_Log_* side branches)",
+                    "B": "Audit table through a stored procedure, written by the master; children return counts"
+                },
+                {
+                    "aspect": "concurrency",
+                    "A": "Pipeline concurrency 1 unless runs are independent; tumbling maxConcurrency set",
+                    "B": "ForEach batchCount sized to the downstream; children may run in parallel"
+                }
+            ],
+            "standards": [
+                "When unsure which profile applies, ask.",
+                "Security and reliability rules apply to both."
+            ]
+        },
+        {
+            "id": "standard.alwaysFirst",
+            "kind": "standard",
+            "title": "Always first (every task)",
+            "summary": "Integrity check, grounding, read-only skills.",
+            "tags": [
+                "governance",
+                "start",
+                "integrity"
+            ],
+            "profiles": [
+                "A",
+                "B"
+            ],
+            "verification": {
+                "tier": "skillGuidance",
+                "evidence": [
+                    "skill:standards-project"
+                ]
+            },
+            "skills": [
+                "standards-project",
+                "governance-skills",
+                "governance-grounding"
+            ],
+            "steps": [
+                "Run the skills integrity check (governance-skills); stop on failure.",
+                "Load governance-grounding: no invented activity types, parameters, linked services, names, endpoints, secrets or limits.",
+                "Skills, registry and governance files are read-only; gaps go to Skill Change Proposals."
+            ]
+        },
+        {
+            "id": "standard.layout",
+            "kind": "standard",
+            "title": "Repository layout (ADF Git integration)",
+            "summary": "One folder per factory resource type; the file name is the resource name. Do not deviate.",
+            "tags": [
+                "layout",
+                "folders",
+                "git"
+            ],
+            "profiles": [
+                "A",
+                "B"
+            ],
+            "verification": {
+                "tier": "skillGuidance",
+                "evidence": [
+                    "skill:standards-project"
+                ]
+            },
+            "skills": [
+                "standards-project"
+            ],
+            "lines": [
+                "<project>/",
+                "  pipeline/<name>.json            # { name, properties: { activities, parameters, variables } }",
+                "  trigger/<name>.json             # { name, properties: { type, typeProperties, pipelines } }",
+                "  linkedService/<name>.json",
+                "  dataset/<name>.json",
+                "  dataflow/<name>.json",
+                "  globalParameters/<project>.json # { name, properties: { <param>: { type, value } } }",
+                "  <project>.versions/<pipeline>/vN/ # archived versions of a rebuilt pipeline"
+            ]
+        },
+        {
+            "id": "standard.naming.pipelines",
+            "kind": "standard",
+            "title": "Pipeline naming",
+            "summary": "PL_<Domain>_<Verb>_<Entity> (Pascal case, underscores). Master pipelines PL_<Domain>_Master_<Process>, children PL_<Domain>_Child_<Verb><Entity>. A name given in the LLD wins, verbatim. Never rename a published pipeline: triggers and callers reference it.",
+            "tags": [
+                "naming",
+                "pipeline"
+            ],
+            "profiles": [
+                "A",
+                "B"
+            ],
+            "verification": {
+                "tier": "skillGuidance",
+                "evidence": [
+                    "skill:standards-project"
+                ]
+            },
+            "skills": [
+                "standards-project"
+            ],
+            "rows": [
+                {
+                    "profile": "A",
+                    "pattern": "PL_<Domain>_<Verb>_<Entity>",
+                    "example": "PL_Sales_Load_Orders"
+                },
+                {
+                    "profile": "B (master)",
+                    "pattern": "PL_<Domain>_Master_<Process>",
+                    "example": "PL_Sales_Master_DailyLoad"
+                },
+                {
+                    "profile": "B (child)",
+                    "pattern": "PL_<Domain>_Child_<Verb><Entity>",
+                    "example": "PL_Sales_Child_LoadTable"
+                },
+                {
+                    "profile": "LLD-given",
+                    "pattern": "verbatim from the LLD",
+                    "example": "PL_Finance_Ingest_Invoices"
+                }
+            ]
+        },
+        {
+            "id": "standard.naming.activities",
+            "kind": "standard",
+            "title": "Activity naming",
+            "summary": "Verb_Noun_With_Underscores, unique in the pipeline (also inside containers), at most 55 characters, none of . + ? / < > * % & : \\ ' \" # . Audit calls are named Audit_<Event>.",
+            "tags": [
+                "naming",
+                "activities"
+            ],
+            "profiles": [
+                "A",
+                "B"
+            ],
+            "verification": {
+                "tier": "skillGuidance",
+                "evidence": [
+                    "skill:standards-project"
+                ]
+            },
+            "skills": [
+                "standards-project",
+                "quality-code-review"
+            ],
+            "rows": [
+                {
+                    "item": "audit / logger calls",
+                    "rule": "Audit_<Event> (Audit_Log_Start, Audit_Log_Failure) - recognised as side branches"
+                },
+                {
+                    "item": "failure end",
+                    "rule": "Fail_<What> (Fail_Pipeline)"
+                },
+                {
+                    "item": "loop and branch containers",
+                    "rule": "For_Each_<Item>, If_<Condition>, Switch_<Value>, Until_<State>"
+                },
+                {
+                    "item": "child calls",
+                    "rule": "Execute_<Child>"
+                },
+                {
+                    "item": "data movement",
+                    "rule": "Copy_<Source>_To_<Sink>"
+                }
+            ]
+        },
+        {
+            "id": "standard.naming.datasets",
+            "kind": "standard",
+            "title": "Dataset naming",
+            "summary": "DS_<Store>_<Format or Entity>, parameterised: DS_Adls_Parquet, DS_AzureSql_Table.",
+            "tags": [
+                "naming",
+                "dataset"
+            ],
+            "profiles": [
+                "A",
+                "B"
+            ],
+            "verification": {
+                "tier": "skillGuidance",
+                "evidence": [
+                    "skill:standards-project"
+                ]
+            },
+            "skills": [
+                "standards-project"
+            ]
+        },
+        {
+            "id": "standard.naming.linkedServices",
+            "kind": "standard",
+            "title": "Linked service naming",
+            "summary": "LS_<System>: LS_KeyVault, LS_AdlsGen2, LS_AzureSqlDb. The name carries no environment: the environment value is a global parameter or an override at deployment.",
+            "tags": [
+                "naming",
+                "linked-service"
+            ],
+            "profiles": [
+                "A",
+                "B"
+            ],
+            "verification": {
+                "tier": "skillGuidance",
+                "evidence": [
+                    "skill:standards-project"
+                ]
+            },
+            "skills": [
+                "standards-project",
+                "adf-linked-services"
+            ]
+        },
+        {
+            "id": "standard.naming.triggers",
+            "kind": "standard",
+            "title": "Trigger naming",
+            "summary": "TR_<Kind>_<When or What>: TR_Daily_0200_UTC, TR_Blob_Orders_Created.",
+            "tags": [
+                "naming",
+                "trigger"
+            ],
+            "profiles": [
+                "A",
+                "B"
+            ],
+            "verification": {
+                "tier": "skillGuidance",
+                "evidence": [
+                    "skill:standards-project"
+                ]
+            },
+            "skills": [
+                "standards-project",
+                "adf-triggers"
+            ]
+        },
+        {
+            "id": "standard.naming.parameters",
+            "kind": "standard",
+            "title": "Parameter, variable and global parameter naming",
+            "summary": "Pipeline parameters and variables PascalCase (WindowStart, ErrorMessage); global parameters camelCase (apiBaseUrl, environmentName). Keep the style of the pipeline you edit.",
+            "tags": [
+                "naming",
+                "parameters",
+                "variables"
+            ],
+            "profiles": [
+                "A",
+                "B"
+            ],
+            "verification": {
+                "tier": "skillGuidance",
+                "evidence": [
+                    "skill:standards-project"
+                ]
+            },
+            "skills": [
+                "standards-project"
+            ]
+        },
+        {
+            "id": "standard.variables",
+            "kind": "standard",
+            "title": "Variables are declared once, at the pipeline",
+            "summary": "Declare every variable (String, Boolean, Array) under the pipeline variables; SetVariable and AppendVariable only name a declared variable. Use parameters for inputs.",
+            "tags": [
+                "variables",
+                "declare"
+            ],
+            "profiles": [
+                "A",
+                "B"
+            ],
+            "verification": {
+                "tier": "skillGuidance",
+                "evidence": [
+                    "skill:standards-project"
+                ]
+            },
+            "skills": [
+                "standards-project",
+                "adf-activities-core"
+            ],
+            "related": [
+                "action.setVariable"
+            ]
+        },
+        {
+            "id": "standard.logging.correlation",
+            "kind": "standard",
+            "title": "Correlation id",
+            "summary": "pipeline().RunId (and the parent run id passed as a parameter) identifies a run in every audit row and child call.",
+            "tags": [
+                "logging",
+                "correlation",
+                "runid"
+            ],
+            "profiles": [
+                "A",
+                "B"
+            ],
+            "verification": {
+                "tier": "skillGuidance",
+                "evidence": [
+                    "skill:standards-logging"
+                ]
+            },
+            "skills": [
+                "standards-logging"
+            ],
+            "related": [
+                "pattern.logging.audit"
+            ]
+        },
+        {
+            "id": "standard.skeleton.profileA.batch",
+            "kind": "standard",
+            "title": "Pipeline skeleton - Profile A (batch ingestion)",
+            "summary": "Start of every batch pipeline: window parameters and an error message variable; the steps add the load, the audit calls and the failure path.",
+            "tags": [
+                "skeleton",
+                "template",
+                "pipeline",
+                "batch"
+            ],
+            "profiles": [
+                "A"
+            ],
+            "verification": {
+                "tier": "skillGuidance",
+                "evidence": [
+                    "skill:standards-project"
+                ]
+            },
+            "skills": [
+                "standards-project",
+                "adf-pipeline-new"
+            ],
+            "codeView": {
+                "definition": {
+                    "parameters": {
+                        "WindowStart": {
+                            "type": "String",
+                            "defaultValue": ""
+                        },
+                        "WindowEnd": {
+                            "type": "String",
+                            "defaultValue": ""
+                        }
+                    },
+                    "variables": {
+                        "ErrorMessage": {
+                            "type": "String"
+                        }
+                    },
+                    "actions": {},
+                    "triggers": {}
+                },
+                "kind": "Pipeline"
+            }
+        },
+        {
+            "id": "standard.skeleton.profileB.orchestrator",
+            "kind": "standard",
+            "title": "Pipeline skeleton - Profile B (orchestrator)",
+            "summary": "Start of every master pipeline: a run date parameter and a list of failed children; the steps add the child calls and the failure path.",
+            "tags": [
+                "skeleton",
+                "template",
+                "pipeline",
+                "orchestrator"
+            ],
+            "profiles": [
+                "B"
+            ],
+            "verification": {
+                "tier": "skillGuidance",
+                "evidence": [
+                    "skill:standards-project"
+                ]
+            },
+            "skills": [
+                "standards-project",
+                "adf-pipeline-new"
+            ],
+            "codeView": {
+                "definition": {
+                    "parameters": {
+                        "RunDate": {
+                            "type": "String",
+                            "defaultValue": ""
+                        }
+                    },
+                    "variables": {
+                        "FailedChildren": {
+                            "type": "Array"
+                        },
+                        "ErrorMessage": {
+                            "type": "String"
+                        }
+                    },
+                    "actions": {},
+                    "triggers": {}
+                },
+                "kind": "Pipeline"
+            }
+        },
+        {
+            "id": "standard.pipeline.limits",
+            "kind": "standard",
+            "title": "Pipeline limits to design around",
+            "summary": "Activity name 55 characters; activities per pipeline 120 (inner activities count); parameters per pipeline 50; ForEach 100,000 items and batchCount 50; Lookup 5,000 rows / 4 MB; Web response 4 MB; activity timeout default 12 hours, Until 7 days. Limits change: confirm in the current Data Factory limits page.",
+            "tags": [
+                "limits",
+                "quotas",
+                "performance"
+            ],
+            "profiles": [
+                "A",
+                "B"
+            ],
+            "verification": {
+                "tier": "documentedUnverified",
+                "evidence": [
+                    "docs:learn.microsoft.com/azure/azure-resource-manager/management/azure-subscription-service-limits"
+                ]
+            },
+            "skills": [
+                "quality-performance-limits",
+                "standards-project"
+            ],
+            "rows": [
+                {
+                    "limit": "activity name",
+                    "value": "55 characters"
+                },
+                {
+                    "limit": "activities per pipeline (including inner)",
+                    "value": "120"
+                },
+                {
+                    "limit": "parameters per pipeline",
+                    "value": "50"
+                },
+                {
+                    "limit": "ForEach items / batchCount",
+                    "value": "100,000 / 50"
+                },
+                {
+                    "limit": "Lookup",
+                    "value": "5,000 rows, 4 MB"
+                },
+                {
+                    "limit": "Web activity response",
+                    "value": "4 MB"
+                },
+                {
+                    "limit": "default activity timeout",
+                    "value": "12 hours (Until: 7 days)"
+                },
+                {
+                    "limit": "concurrent pipeline runs per pipeline",
+                    "value": "set pipeline concurrency; default unlimited within the factory limit"
+                }
+            ]
+        },
+        {
+            "id": "standard.newSettingTouchList",
+            "kind": "standard",
+            "title": "When adding a global parameter, linked service or dataset",
+            "summary": "Files to touch together.",
+            "tags": [
+                "configuration",
+                "checklist"
+            ],
+            "profiles": [
+                "A",
+                "B"
+            ],
+            "verification": {
+                "tier": "skillGuidance",
+                "evidence": [
+                    "skill:standards-project"
+                ]
+            },
+            "skills": [
+                "standards-project",
+                "adf-linked-services"
+            ],
+            "rows": [
+                {
+                    "change": "new global parameter",
+                    "touch": "globalParameters/<project>.json for every environment, the CI/CD override file, README"
+                },
+                {
+                    "change": "new linked service",
+                    "touch": "linkedService/<name>.json, Key Vault secret, managed identity role assignment, integration runtime if private"
+                },
+                {
+                    "change": "new dataset",
+                    "touch": "dataset/<name>.json, its linked service, parameter defaults"
+                },
+                {
+                    "change": "new trigger",
+                    "touch": "trigger/<name>.json, deployment step that starts it"
+                }
+            ]
+        },
+        {
+            "id": "standard.overrides",
+            "kind": "standard",
+            "title": "When the LLD says something different (resolution order)",
+            "summary": "Security and reliability never bend; an explicit approved design wins over defaults; a silent LLD gets the default marked ASSUMED-DEFAULT; a contradiction of a mandatory rule becomes a question plus a decision D-n.",
+            "tags": [
+                "overrides",
+                "lld",
+                "decisions"
+            ],
+            "profiles": [
+                "A",
+                "B"
+            ],
+            "verification": {
+                "tier": "skillGuidance",
+                "evidence": [
+                    "skill:standards-project"
+                ]
+            },
+            "skills": [
+                "standards-project",
+                "design-intake"
+            ],
+            "steps": [
+                "1. Security and reliability rules never bend (no secrets or hard-coded environment values, explicit failure path, explicit timeouts).",
+                "2. An explicit statement in the approved design / LLD / user message wins over a project default.",
+                "3. If the LLD is silent, use the project default and mark it ASSUMED-DEFAULT.",
+                "4. If the LLD contradicts a mandatory rule: list it as a question with a recommendation; record the outcome as a decision (D-n)."
+            ]
+        },
+        {
+            "id": "rule.R1",
+            "kind": "rule",
+            "title": "R1 No hard-coded environment values",
+            "summary": "URLs, storage accounts, containers, servers, database names and environment names come from global parameters or linked service properties; add the global parameter for every environment.",
+            "tags": [
+                "rule",
+                "mandatory",
+                "configuration"
+            ],
+            "profiles": [
+                "A",
+                "B"
+            ],
+            "verification": {
+                "tier": "skillGuidance",
+                "evidence": [
+                    "skill:standards-project"
+                ]
+            },
+            "skills": [
+                "standards-project",
+                "adf-linked-services"
+            ],
+            "level": "must"
+        },
+        {
+            "id": "rule.R2",
+            "kind": "rule",
+            "title": "R2 No secrets in the repo",
+            "summary": "Secrets are Key Vault secret references in linked services (or a Key Vault Web call with secure input/output); never a key, SAS token, password or connection string with a key in a file.",
+            "tags": [
+                "rule",
+                "mandatory",
+                "security"
+            ],
+            "profiles": [
+                "A",
+                "B"
+            ],
+            "verification": {
+                "tier": "skillGuidance",
+                "evidence": [
+                    "skill:standards-project"
+                ]
+            },
+            "skills": [
+                "standards-project",
+                "quality-security-review"
+            ],
+            "level": "must"
+        },
+        {
+            "id": "rule.R3",
+            "kind": "rule",
+            "title": "R3 Failure path and audit",
+            "summary": "Every pipeline has a failure handler that ends in a Fail activity and audit calls (start, success, failure) as side branches.",
+            "tags": [
+                "rule",
+                "mandatory",
+                "error-handling",
+                "logging"
+            ],
+            "profiles": [
+                "A",
+                "B"
+            ],
+            "verification": {
+                "tier": "skillGuidance",
+                "evidence": [
+                    "skill:standards-project"
+                ]
+            },
+            "skills": [
+                "standards-project",
+                "adf-error-handling",
+                "standards-logging"
+            ],
+            "level": "must"
+        },
+        {
+            "id": "rule.R4",
+            "kind": "rule",
+            "title": "R4 Explicit policy on every external activity",
+            "summary": "Copy, Lookup, Web, Function, Stored procedure, Script, Data flow and notebook activities set timeout and retry; never keep the 12-hour default silently.",
+            "tags": [
+                "rule",
+                "mandatory",
+                "policy"
+            ],
+            "profiles": [
+                "A",
+                "B"
+            ],
+            "verification": {
+                "tier": "skillGuidance",
+                "evidence": [
+                    "skill:standards-project"
+                ]
+            },
+            "skills": [
+                "standards-project",
+                "adf-error-handling"
+            ],
+            "level": "must"
+        },
+        {
+            "id": "rule.R5",
+            "kind": "rule",
+            "title": "R5 Explicit runAfter",
+            "summary": "Dependencies are the only thing that orders activities; the first activity has none, every other names its predecessor and status.",
+            "tags": [
+                "rule",
+                "mandatory",
+                "dependson"
+            ],
+            "profiles": [
+                "A",
+                "B"
+            ],
+            "verification": {
+                "tier": "skillGuidance",
+                "evidence": [
+                    "skill:standards-project"
+                ]
+            },
+            "skills": [
+                "standards-project"
+            ],
+            "level": "must"
+        },
+        {
+            "id": "rule.R6",
+            "kind": "rule",
+            "title": "R6 Respect the nesting limits",
+            "summary": "No ForEach/Until inside ForEach/Until; no If/Switch inside If/Switch; move the inner part to a child pipeline.",
+            "tags": [
+                "rule",
+                "mandatory",
+                "nesting"
+            ],
+            "profiles": [
+                "A",
+                "B"
+            ],
+            "verification": {
+                "tier": "skillGuidance",
+                "evidence": [
+                    "skill:standards-project"
+                ]
+            },
+            "skills": [
+                "standards-project",
+                "adf-loops",
+                "adf-conditions"
+            ],
+            "level": "must"
+        },
+        {
+            "id": "rule.R7",
+            "kind": "rule",
+            "title": "R7 Idempotent loads",
+            "summary": "A rerun of a window or a failed run must not duplicate data: window or watermark driven reads and merge / delete-insert writes.",
+            "tags": [
+                "rule",
+                "mandatory",
+                "idempotency"
+            ],
+            "profiles": [
+                "A",
+                "B"
+            ],
+            "verification": {
+                "tier": "skillGuidance",
+                "evidence": [
+                    "skill:standards-project"
+                ]
+            },
+            "skills": [
+                "standards-project",
+                "adf-incremental-load"
+            ],
+            "level": "must"
+        },
+        {
+            "id": "rule.R8",
+            "kind": "rule",
+            "title": "R8 JSON formatting",
+            "summary": "4-space indent in pipeline, trigger, linked service and dataset files; keys in the order ADF Studio writes them.",
+            "tags": [
+                "rule",
+                "formatting"
+            ],
+            "profiles": [
+                "A",
+                "B"
+            ],
+            "verification": {
+                "tier": "skillGuidance",
+                "evidence": [
+                    "skill:standards-project"
+                ]
+            },
+            "skills": [
+                "standards-project"
+            ],
+            "level": "should"
+        },
+        {
+            "id": "rule.R9",
+            "kind": "rule",
+            "title": "R9 Validate and document every change",
+            "summary": "Run adf-validate after any change; update the README when the flow changed.",
+            "tags": [
+                "rule",
+                "mandatory",
+                "validation"
+            ],
+            "profiles": [
+                "A",
+                "B"
+            ],
+            "verification": {
+                "tier": "skillGuidance",
+                "evidence": [
+                    "skill:standards-project"
+                ]
+            },
+            "skills": [
+                "standards-project",
+                "adf-validate"
+            ],
+            "level": "must"
+        },
+        {
+            "id": "rule.R10",
+            "kind": "rule",
+            "title": "R10 Skills and evidence are read-only",
+            "summary": "Never modify the skills folder, verified-registry.json or governance files in a project; report anything not evidenced as UNVERIFIED.",
+            "tags": [
+                "rule",
+                "mandatory",
+                "governance"
+            ],
+            "profiles": [
+                "A",
+                "B"
+            ],
+            "verification": {
+                "tier": "skillGuidance",
+                "evidence": [
+                    "skill:standards-project"
+                ]
+            },
+            "skills": [
+                "standards-project",
+                "governance-skills",
+                "governance-grounding"
+            ],
+            "level": "must"
+        }
+    ]
+}

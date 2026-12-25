@@ -30,6 +30,8 @@ export interface Slot {
     description?: string;
     /** What the catalog codeView shows at this path — a value from a reference project, never copied. */
     sample?: unknown;
+    /** Fields of each item when the value is a list of objects inside a list item. */
+    itemFields?: Slot[];
 }
 
 export interface SettingSlot {
@@ -104,7 +106,7 @@ const isOpen = (v: unknown) => isExpression(v) || isTodo(v) || isProtected(v);
 
 function validPath(p: string): boolean {
     const segs = p.split('.');
-    return segs.length > 0 && segs.every(s => SEGMENT.test(s)) && segs.filter(s => s.endsWith('[]')).length <= 1 && !segs[segs.length - 1].endsWith('[]');
+    return segs.length > 0 && segs.every(s => SEGMENT.test(s)) && segs.filter(s => s.endsWith('[]')).length <= 2 && !segs[segs.length - 1].endsWith('[]');
 }
 
 /** Every leaf of a JSON value as a path ("inputs.variables[].name"); arrays of objects are walked with []. */
@@ -207,10 +209,16 @@ function paramPath(p: Record<string, unknown>, cv: JsonObject): string {
 }
 
 function sampleAt(cv: JsonObject, path: string): unknown {
-    if (!path.includes('[]')) { return getAt(cv, path); }
-    const [head, tail] = path.split('[].');
+    const [head, tail] = splitAtList(path);
+    if (tail === undefined) { return getAt(cv, path); }
     const list = getAt(cv, head);
-    return Array.isArray(list) && isObject(list[0]) ? getAt(list[0], tail) : undefined;
+    return Array.isArray(list) && isObject(list[0]) ? sampleAt(list[0], tail) : undefined;
+}
+
+/** "inputs.variables[].name" → ["inputs.variables", "name"]; the second part keeps a list inside the list ("b[].c"). */
+function splitAtList(path: string): [string, string | undefined] {
+    const i = path.indexOf('[].');
+    return i < 0 ? [path, undefined] : [path.slice(0, i), path.slice(i + 3)];
 }
 
 const planCache = new WeakMap<SkillsLibrary, Map<string, AssemblyPlan | string>>();
@@ -261,10 +269,19 @@ function computePlan(lib: SkillsLibrary, entryId: string): AssemblyPlan | string
         const sample = sampleAt(cv, path);
         if (sample !== undefined) { slot.sample = sample; }
         if (path.includes('[]')) {
-            const [head, field] = path.split('[].');
-            const root = head.split('.').pop()!.replace(/\[\]$/, '');
+            const [head, field] = splitAtList(path) as [string, string];
+            const root = head.split('.').pop()!;
             const arr = arrays.get(head) ?? { root, path: head, fields: [] };
-            arr.fields.push({ ...slot, name: field });
+            const [list, inner] = splitAtList(field);
+            if (inner === undefined) {
+                arr.fields.push({ ...slot, name: field });
+            } else {
+                // A list inside each item: one field that takes a list of objects, with its own fields.
+                let f = arr.fields.find(x => x.name === list);
+                if (!f) { f = { name: list, path: `${head}[].${list}`, type: 'array of objects', required: false, itemFields: [] }; arr.fields.push(f); }
+                f.required = f.required || slot.required;
+                (f.itemFields ??= []).push({ ...slot, name: inner });
+            }
             arrays.set(head, arr);
         } else {
             slots.push(slot);
@@ -339,13 +356,14 @@ function computePlan(lib: SkillsLibrary, entryId: string): AssemblyPlan | string
 /** The entry as the model sees it in slot mode: what to give values for — no codeView (its values are samples). */
 export function slotEntryForPrompt(lib: SkillsLibrary, plan: AssemblyPlan): Record<string, unknown> {
     const e = lib.getEntry(plan.entryId);
-    const param = (s: Slot) => {
+    const param = (s: Slot): Record<string, unknown> => {
         const o: Record<string, unknown> = { name: s.name, type: s.type ?? 'any', required: s.required };
         if (s.allowed) { o.allowed = s.allowed; }
         if (s.default !== undefined) { o.default = s.default; }
         if (s.projectStandard) { o.projectStandard = s.projectStandard; }
         if (s.example !== undefined) { o.example = s.example; }
         if (s.description) { o.description = s.description; }
+        if (s.itemFields) { o.itemFields = s.itemFields.map(param); }
         return o;
     };
     return {
@@ -454,6 +472,47 @@ function resolveSetting(plan: AssemblyPlan, key: string): SettingSlot | undefine
     return short.length === 1 ? short[0] : undefined;
 }
 
+/** The items of a list parameter, from the model's values; without values, one item of TODOs when a field is required. */
+function buildItems(root: string, fields: Slot[], value: unknown, entryId: string, warnings: string[], missing: string[]): JsonObject[] {
+    const list = isObject(value) ? [value] : value;
+    if (!Array.isArray(list) || !list.length) {
+        const required = fields.filter(f => f.required);
+        if (!required.length) { return []; }
+        const item: JsonObject = {};
+        for (const f of required) {
+            if (f.itemFields) { setAt(item, f.name, buildItems(`${root}[].${f.name}`, f.itemFields, undefined, entryId, warnings, missing)); continue; }
+            setAt(item, f.name, `<TODO:${f.name}>`);
+            missing.push(`${root}[].${f.name}`);
+        }
+        return [item];
+    }
+    return list.slice(0, 50).map(raw => {
+        const src = isObject(raw) ? raw : {};
+        const item: JsonObject = {};
+        const known = new Set<string>();
+        for (const f of fields) {
+            const top = f.name.split('.')[0];
+            const key = Object.keys(src).find(k => k === f.name || normName(k) === normName(f.name));
+            known.add(key ?? top);
+            let v: unknown = key !== undefined ? src[key] : getAt(src, f.name);
+            if (f.itemFields) {
+                const inner = buildItems(`${root}[].${f.name}`, f.itemFields, v, entryId, warnings, missing);
+                if (inner.length && (v !== undefined || f.required)) { setAt(item, f.name, inner); }
+                continue;
+            }
+            if (v === null || v === undefined) {
+                if (f.default !== undefined) { v = clone(f.default); }
+                else if (f.required) { missing.push(`${root}[].${f.name}`); v = `<TODO:${f.name}>`; }
+                else { continue; }
+            }
+            setAt(item, f.name, fitValue(f, v, entryId, warnings));
+        }
+        const extra = Object.keys(src).filter(k => !known.has(k));
+        if (extra.length) { warnings.push(`${root}[] field(s) ${extra.join(', ')} are not in catalog ${entryId} — left out`); }
+        return item;
+    });
+}
+
 /**
  * Builds the trigger / action from the model's values. Never copies a codeView value except the
  * operation identity; a required parameter the answer does not give becomes "<TODO:name>".
@@ -512,33 +571,9 @@ export function assemble(plan: AssemblyPlan, answer: SlotAnswer, opts: { connect
         setAt(def, s.path, fitValue(s, v, plan.entryId, warnings));
     }
     for (const a of plan.arrays) {
-        let list = lookup(a.root, a.path);
-        if (isObject(list)) { list = [list]; }
-        const items: JsonObject[] = [];
-        if (Array.isArray(list) && list.length) {
-            filled.push(a.root);
-            for (const raw of list.slice(0, 50)) {
-                const src = isObject(raw) ? raw : {};
-                const item: JsonObject = {};
-                for (const f of a.fields) {
-                    const key = Object.keys(src).find(k => k === f.name || normName(k) === normName(f.name));
-                    let v: unknown = key !== undefined ? src[key] : undefined;
-                    if (v === null || v === undefined) {
-                        if (f.default !== undefined) { v = clone(f.default); }
-                        else if (f.required) { missing.push(`${a.root}[].${f.name}`); v = `<TODO:${f.name}>`; }
-                        else { continue; }
-                    }
-                    item[f.name] = fitValue(f, v, plan.entryId, warnings);
-                }
-                const extra = Object.keys(src).filter(k => !a.fields.some(f => f.name === k || normName(k) === normName(f.name)));
-                if (extra.length) { warnings.push(`${a.root}[] field(s) ${extra.join(', ')} are not in catalog ${plan.entryId} — left out`); }
-                items.push(item);
-            }
-        } else if (a.fields.some(f => f.required)) {
-            const item: JsonObject = {};
-            for (const f of a.fields.filter(x => x.required)) { item[f.name] = `<TODO:${f.name}>`; missing.push(`${a.root}[].${f.name}`); }
-            items.push(item);
-        }
+        const list = lookup(a.root, a.path);
+        const items = buildItems(a.root, a.fields, list, plan.entryId, warnings, missing);
+        if ((Array.isArray(list) && list.length) || isObject(list)) { filled.push(a.root); }
         if (items.length) { setAt(def, a.path, items); }
     }
     const unknown = Object.keys(params).filter(k => !used.has(k));
@@ -567,6 +602,95 @@ export function assemble(plan: AssemblyPlan, answer: SlotAnswer, opts: { connect
     }
     applyInvariants(def);
     return { definition: def, warnings, filled, missing, defaults };
+}
+
+/**
+ * Extracts slot values (parameters, settings, connection) from a free-form definition
+ * according to an AssemblyPlan so that the definition can be deterministically re-assembled.
+ */
+export function slotsFromDefinition(plan: AssemblyPlan, def: JsonObject): SlotAnswer | undefined {
+    if (!isObject(def)) { return undefined; }
+    const parameters: Record<string, unknown> = {};
+    for (const s of plan.slots) {
+        const v = getAt(def, s.path);
+        if (v !== undefined) {
+            parameters[s.name] = v;
+        }
+    }
+    for (const a of plan.arrays) {
+        const list = getAt(def, a.path);
+        if (Array.isArray(list)) {
+            const items: JsonObject[] = [];
+            for (const item of list) {
+                if (isObject(item)) {
+                    const row: JsonObject = {};
+                    for (const f of a.fields) {
+                        const val = getAt(item, f.name);
+                        if (val !== undefined) { row[f.name] = val as Json; }
+                    }
+                    items.push(row);
+                }
+            }
+            if (items.length) { parameters[a.root] = items; }
+        }
+    }
+    const settings: Record<string, unknown> = {};
+    for (const s of plan.settings) {
+        const v = getAt(def, s.path);
+        if (v !== undefined) { settings[s.id] = v; }
+    }
+    let connection: string | undefined;
+    if (plan.connection) {
+        const c = getAt(def, plan.connection.path);
+        if (typeof c === 'string' && c.trim()) { connection = c.trim(); }
+    }
+    return Object.keys(parameters).length || Object.keys(settings).length || connection
+        ? { ...(Object.keys(parameters).length ? { parameters } : {}), ...(Object.keys(settings).length ? { settings } : {}), ...(connection ? { connection } : {}) }
+        : undefined;
+}
+
+/**
+ * What a definition has that `rebuilt` does not: paths that are missing, fewer than before (list items) or
+ * hold another value. The parts the catalog decides (type, operation identity, connection), the wiring and
+ * empty objects do not count. Empty = the rebuild kept everything.
+ */
+export function lostInRebuild(plan: AssemblyPlan, original: JsonObject, rebuilt: JsonObject): string[] {
+    const own = new Set(['type', 'kind', plan.connection?.path ?? '', ...plan.identity.map(i => i.path)]);
+    const count = (def: JsonObject) => {
+        const out = new Map<string, string[]>();
+        for (const l of leafPaths(def)) {
+            if (own.has(l.path) || covers('runAfter', l.path) || (isObject(l.value) && !Object.keys(l.value).length)) { continue; }
+            const v = typeof l.value === 'object' ? JSON.stringify(l.value) : String(l.value).trim().toLowerCase();
+            out.set(l.path, [...(out.get(l.path) ?? []), v]);
+        }
+        return out;
+    };
+    const has = count(rebuilt);
+    return [...count(original)].filter(([path, values]) => {
+        const kept = [...(has.get(path) ?? [])];
+        return values.some(v => {
+            const i = kept.indexOf(v);
+            if (i < 0) { return true; }
+            kept.splice(i, 1);
+            return false;
+        });
+    }).map(([path]) => path);
+}
+
+/**
+ * A model-written definition built again from its catalog entry, so the type, the operation identity and the
+ * connection come from the catalog. Only when nothing is lost: a definition with a property the entry does
+ * not describe is what the model must send for such a property, and is kept as written (`lost` names it).
+ */
+export function rebuildFromDefinition(plan: AssemblyPlan, def: JsonObject, opts: { connectionKeys?: string[] } = {}): { result?: AssembleResult; lost: string[] } {
+    if (String(def.type ?? '').toLowerCase() !== plan.type.toLowerCase()) { return { lost: ['type'] }; }
+    const changed = plan.identity.filter(i => { const v = getAt(def, i.path); return v !== undefined && v !== i.value; }).map(i => i.path);
+    if (changed.length) { return { lost: changed }; }
+    const slots = slotsFromDefinition(plan, def);
+    if (!slots) { return { lost: [] }; }
+    const result = assemble(plan, slots, opts);
+    const lost = lostInRebuild(plan, def, result.definition);
+    return lost.length ? { lost } : { result, lost };
 }
 
 /**

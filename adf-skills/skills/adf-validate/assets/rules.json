@@ -1,0 +1,69 @@
+{
+    "schemaVersion": 1,
+    "name": "adf-validate",
+    "group": "adf",
+    "title": "Validate pipelines",
+    "description": "What the Azure Data Factory validator checks (names, dependencies, policies, loops and conditions nesting, variables, expressions, secrets, failure handling) and how to read and fix its findings. Use after generating or editing a pipeline, and before handing a build to review.",
+    "status": "approved",
+    "since": "1.0.0",
+    "phase": "verify",
+    "profiles": [
+        "A",
+        "B"
+    ],
+    "summary": "Run the validator after every generation or edit and fix every error. Warnings are reported, not hidden. A finding id maps to a rule in a skill and, where it exists, to a catalogue entry.",
+    "whenToUse": [
+        "After generating or editing a pipeline",
+        "Before Gate B",
+        "Reading a validator finding"
+    ],
+    "loadFirst": [
+        "governance-grounding"
+    ],
+    "contract": {
+        "provides": [
+            "pipeline:validate"
+        ],
+        "modes": [
+            "validate"
+        ]
+    },
+    "related": [
+        "adf-pipeline-generator",
+        "adf-troubleshooting",
+        "quality-gates",
+        "adf-catalog"
+    ],
+    "rules": [
+        {
+            "id": "VAL-01",
+            "level": "must",
+            "text": "Run the validator on the project folder after every generation or edit and reach 0 errors before Gate B."
+        },
+        {
+            "id": "VAL-02",
+            "level": "must",
+            "text": "Report every warning in the build report; a warning may be accepted only with a recorded reason."
+        },
+        {
+            "id": "VAL-03",
+            "level": "mustNot",
+            "text": "Edit a validator finding away by silencing the rule; fix the pipeline."
+        },
+        {
+            "id": "VAL-04",
+            "level": "should",
+            "text": "Fix errors in the order they are reported: structure and names first, then dependencies, then policies and expressions."
+        }
+    ],
+    "checklist": [
+        {
+            "id": "VAL-CL-1",
+            "text": "Validator ran on the final files"
+        },
+        {
+            "id": "VAL-CL-2",
+            "text": "0 errors; warnings listed"
+        }
+    ]
+}

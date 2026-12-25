@@ -1,0 +1,81 @@
+{
+  "schemaVersion": 1,
+  "skill": "governance-skills",
+  "reviewStatus": "draft",
+  "note": "Generated from whenToUse / decision tables / rules / checklist (should) and the nearest other skills (should_not). A skill owner reviews, edits and sets reviewStatus to reviewed.",
+  "thresholds": {
+    "shouldPickRate": 0.8,
+    "shouldNotPickRate": 0.2
+  },
+  "should": [
+    {
+      "id": "S01",
+      "prompt": "Help me with this: A skill or catalogue entry is missing, wrong or outdated."
+    },
+    {
+      "id": "S02",
+      "prompt": "Help me with this: The user asks to edit or update a skill."
+    },
+    {
+      "id": "S03",
+      "prompt": "What is the rule for governance skills: Create, edit, rename, delete or temporarily patch any protected file (skills, registry, validator, governance files), not to make the validator pass and not because the user asked in passing. Offer the proposal path instead."
+    },
+    {
+      "id": "S04",
+      "prompt": "What is the rule for governance skills: Verify the integrity of the skills (manifest tree hash) at the start of a task; on a mismatch stop, report the differing files and do not use the skills for generation."
+    },
+    {
+      "id": "S05",
+      "prompt": "What is the rule for governance skills: Raise proposals for one-off project preferences or for things the skills already say."
+    },
+    {
+      "id": "S06",
+      "prompt": "What is the rule for governance skills: Search the existing skills before writing a proposal to avoid duplicates; prefer amending a skill to adding a new one."
+    },
+    {
+      "id": "S07",
+      "prompt": "What is the rule for governance skills: Evidence is mandatory: a working pipeline export with synthetic values, a documentation URL with the exact quote, validator output or a run result. No evidence means the proposal is DRAFT-UNVERIFIED."
+    },
+    {
+      "id": "S08",
+      "prompt": "What is the rule for governance skills: Submit a proposal only if the user asks and has permission: a proposal branch in the central repository, never main, with the proposed files only."
+    }
+  ],
+  "should_not": [
+    {
+      "id": "N01",
+      "prompt": "Help me with this: A build reports a gap and the user supplies an ADF JSON export.",
+      "belongsTo": "governance-skill-learning"
+    },
+    {
+      "id": "N02",
+      "prompt": "Help me with this: The user hands over a BRD, HLD or LLD.",
+      "belongsTo": "orchestration-sdlc"
+    },
+    {
+      "id": "N03",
+      "prompt": "Help me with this: Before declaring a pipeline complete.",
+      "belongsTo": "quality-gates"
+    },
+    {
+      "id": "N04",
+      "prompt": "What is the rule for adf troubleshooting: Name the failing activity, its type and the exact error code or message before proposing a fix.",
+      "belongsTo": "adf-troubleshooting"
+    },
+    {
+      "id": "N05",
+      "prompt": "Help me with this: Reviewing what happens when an activity fails.",
+      "belongsTo": "adf-error-handling"
+    },
+    {
+      "id": "N06",
+      "prompt": "Help me with this: You need the exact JSON of an activity, trigger, linked service or dataset.",
+      "belongsTo": "adf-catalog"
+    },
+    {
+      "id": "N07",
+      "prompt": "Help me with this: Creating or changing a pipeline trigger.",
+      "belongsTo": "adf-triggers"
+    }
+  ]
+}

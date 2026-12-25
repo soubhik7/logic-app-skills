@@ -1,0 +1,149 @@
+{
+    "catalog": "conditions",
+    "schemaVersion": 1,
+    "skillsVersion": "1.0.0",
+    "description": "Branching patterns: If Condition versus Switch, the nesting limits and typical conditions (rows copied, file exists). Action shapes are in activities.json.",
+    "entries": [
+        {
+            "id": "cond.decisionTable",
+            "kind": "decisionTable",
+            "title": "If Condition or Switch?",
+            "summary": "Two outcomes: If Condition. Three or more outcomes on one value: Switch. Neither may be nested in itself.",
+            "tags": [
+                "condition",
+                "decision",
+                "if",
+                "switch"
+            ],
+            "profiles": [
+                "A",
+                "B"
+            ],
+            "verification": {
+                "tier": "skillGuidance",
+                "evidence": [
+                    "skill:adf-conditions"
+                ]
+            },
+            "skills": [
+                "adf-conditions"
+            ],
+            "rows": [
+                {
+                    "goal": "Two branches on a boolean",
+                    "use": "If Condition",
+                    "entry": "action.ifCondition"
+                },
+                {
+                    "goal": "Many branches on one string value",
+                    "use": "Switch with a default",
+                    "entry": "action.switch"
+                },
+                {
+                    "goal": "A condition inside a branch",
+                    "use": "Move the inner branch to a child pipeline (no If/Switch inside If/Switch)",
+                    "entry": "pattern.childPipeline.call"
+                },
+                {
+                    "goal": "Run something only when the previous failed",
+                    "use": "runAfter FAILED, not an If",
+                    "entry": "setting.runAfter"
+                }
+            ]
+        },
+        {
+            "id": "cond.pattern.rowsCopied",
+            "kind": "conditionPattern",
+            "title": "Branch on rows copied",
+            "summary": "If Condition on the Copy output (rowsCopied greater than 0) - skip the rest of the load when nothing arrived.",
+            "tags": [
+                "if",
+                "rowscopied",
+                "empty",
+                "nothing-to-do"
+            ],
+            "profiles": [
+                "A",
+                "B"
+            ],
+            "verification": {
+                "tier": "skillGuidance",
+                "evidence": [
+                    "docs:learn.microsoft.com/azure/data-factory/copy-activity-monitoring"
+                ]
+            },
+            "skills": [
+                "adf-conditions",
+                "adf-activities-data"
+            ],
+            "related": [
+                "action.ifCondition",
+                "action.copy"
+            ],
+            "codeView": {
+                "If_Rows_Copied": {
+                    "type": "IfCondition",
+                    "typeProperties": {
+                        "expression": "@greater(activity('Copy_Source_To_Sink').output.rowsCopied, 0)"
+                    },
+                    "actions": {},
+                    "else": {
+                        "actions": {}
+                    },
+                    "runAfter": {
+                        "Copy_Source_To_Sink": [
+                            "SUCCEEDED"
+                        ]
+                    }
+                }
+            }
+        },
+        {
+            "id": "cond.pattern.fileExists",
+            "kind": "conditionPattern",
+            "title": "Branch on file exists",
+            "summary": "Get Metadata (exists) then If Condition on output.exists.",
+            "tags": [
+                "if",
+                "exists",
+                "getmetadata",
+                "file"
+            ],
+            "profiles": [
+                "A",
+                "B"
+            ],
+            "verification": {
+                "tier": "skillGuidance",
+                "evidence": [
+                    "docs:learn.microsoft.com/azure/data-factory/control-flow-get-metadata-activity"
+                ]
+            },
+            "skills": [
+                "adf-conditions",
+                "adf-activities-core"
+            ],
+            "related": [
+                "action.getMetadata",
+                "action.ifCondition"
+            ],
+            "codeView": {
+                "If_File_Exists": {
+                    "type": "IfCondition",
+                    "typeProperties": {
+                        "expression": "@activity('Get_File_Exists').output.exists"
+                    },
+                    "actions": {},
+                    "else": {
+                        "actions": {}
+                    },
+                    "runAfter": {
+                        "Get_File_Exists": [
+                            "SUCCEEDED"
+                        ]
+                    }
+                }
+            }
+        }
+    ]
+}

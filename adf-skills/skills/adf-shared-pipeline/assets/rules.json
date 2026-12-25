@@ -1,0 +1,80 @@
+{
+    "schemaVersion": 1,
+    "name": "adf-shared-pipeline",
+    "group": "adf",
+    "title": "Child and shared pipelines",
+    "description": "Rules for calling child pipelines with Execute Pipeline in Azure Data Factory - when to split a pipeline, how to pass parameters, waitOnCompletion, returning values and reusing shared pipelines instead of duplicating logic. Use for orchestrators, nested loops or conditions, and shared logging pipelines.",
+    "status": "approved",
+    "since": "1.0.0",
+    "phase": "build",
+    "profiles": [
+        "A",
+        "B"
+    ],
+    "summary": "Split a pipeline when a loop or condition would nest, when logic repeats or when an orchestrator coordinates steps. The caller names the child exactly, passes parameters explicitly and says whether it waits.",
+    "whenToUse": [
+        "A loop or condition would nest inside another",
+        "Building an orchestrator (profile B)",
+        "Reusing a shared pipeline"
+    ],
+    "loadFirst": [
+        "standards-project"
+    ],
+    "contract": {
+        "provides": [
+            "action:executePipeline"
+        ],
+        "modes": [
+            "create"
+        ]
+    },
+    "related": [
+        "adf-loops",
+        "adf-conditions",
+        "standards-shared-assets",
+        "adf-error-handling",
+        "adf-catalog"
+    ],
+    "catalogRefs": [
+        "action.executePipeline",
+        "pattern.childPipeline.call",
+        "pattern.errorHandling.orchestrator"
+    ],
+    "rules": [
+        {
+            "id": "ACT-06",
+            "level": "must",
+            "text": "Execute Pipeline names the child with typeProperties.pipeline.referenceName and sets waitOnCompletion explicitly (true when later steps need its result)."
+        },
+        {
+            "id": "SHP-01",
+            "level": "must",
+            "text": "Pass every child input as an explicit parameter; the child does not read the caller's variables."
+        },
+        {
+            "id": "SHP-02",
+            "level": "should",
+            "text": "Reuse an existing shared pipeline (standards-shared-assets) before writing a new child."
+        },
+        {
+            "id": "SHP-03",
+            "level": "must",
+            "text": "A child that can fail ends in Fail, so a waiting parent sees the failure."
+        },
+        {
+            "id": "SHP-04",
+            "level": "mustNot",
+            "text": "Create circular pipeline calls."
+        }
+    ],
+    "checklist": [
+        {
+            "id": "SHP-CL-1",
+            "text": "Child exists or is a shared asset or a TODO"
+        },
+        {
+            "id": "SHP-CL-2",
+            "text": "waitOnCompletion is explicit"
+        }
+    ]
+}

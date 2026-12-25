@@ -1,0 +1,81 @@
+{
+  "schemaVersion": 1,
+  "skill": "adf-catalog",
+  "reviewStatus": "draft",
+  "note": "Generated from whenToUse / decision tables / rules / checklist (should) and the nearest other skills (should_not). A skill owner reviews, edits and sets reviewStatus to reviewed.",
+  "thresholds": {
+    "shouldPickRate": 0.8,
+    "shouldNotPickRate": 0.2
+  },
+  "should": [
+    {
+      "id": "S01",
+      "prompt": "Help me with this: You need the exact JSON of an activity, trigger, linked service or dataset."
+    },
+    {
+      "id": "S02",
+      "prompt": "Help me with this: You add or correct a catalogue entry (learning flow)."
+    },
+    {
+      "id": "S03",
+      "prompt": "What is the rule for adf catalog: Take an exact shape from the catalogue entry (codeView) and fill its parameters; do not rebuild the JSON from memory."
+    },
+    {
+      "id": "S04",
+      "prompt": "What is the rule for adf catalog: Cite the entry id (for example action.copy) whenever a step, finding or note relies on a catalogue shape."
+    },
+    {
+      "id": "S05",
+      "prompt": "What is the rule for adf catalog: Treat an entry whose tier is documentedUnverified or skillGuidance as proven; report it as UNVERIFIED in the build report."
+    },
+    {
+      "id": "S06",
+      "prompt": "What is the rule for adf catalog: Prefer entries tagged with the profile of the current project (A batch ingestion, B orchestrator)."
+    },
+    {
+      "id": "S07",
+      "prompt": "What is the rule for adf catalog: An entry that is not in the catalogue is not invented: leave a <TODO:...> and raise an open question."
+    },
+    {
+      "id": "S08",
+      "prompt": "Review checklist for adf catalog: Every action in the pipeline traces to a catalogue entry id or a <TODO:...>."
+    }
+  ],
+  "should_not": [
+    {
+      "id": "N01",
+      "prompt": "Help me with this: Start of every ADF task.",
+      "belongsTo": "standards-project"
+    },
+    {
+      "id": "N02",
+      "prompt": "Help me with this: A build reports a gap and the user supplies an ADF JSON export.",
+      "belongsTo": "governance-skill-learning"
+    },
+    {
+      "id": "N03",
+      "prompt": "Help me with this: The input is an LLD and the output is pipeline files.",
+      "belongsTo": "orchestration-lld-build"
+    },
+    {
+      "id": "N04",
+      "prompt": "Help me with this: Creating or reviewing a linked service or dataset.",
+      "belongsTo": "adf-linked-services"
+    },
+    {
+      "id": "N05",
+      "prompt": "Help me with this: Adding a Copy, Stored Procedure or Script activity.",
+      "belongsTo": "adf-activities-data"
+    },
+    {
+      "id": "N06",
+      "prompt": "Help me with this: Reviewing a generated or edited pipeline.",
+      "belongsTo": "quality-code-review"
+    },
+    {
+      "id": "N07",
+      "prompt": "Help me with this: Generating the test matrix of a pipeline.",
+      "belongsTo": "adf-unit-testing"
+    }
+  ]
+}

@@ -1,0 +1,134 @@
+{
+  "schemaVersion": 1,
+  "mode": "offline-tfidf-proxy",
+  "skills": {
+    "adf-activities-core": {
+      "shouldPickRate": 1,
+      "shouldNotPickRate": 0
+    },
+    "adf-activities-data": {
+      "shouldPickRate": 1,
+      "shouldNotPickRate": 0
+    },
+    "adf-activities-external": {
+      "shouldPickRate": 1,
+      "shouldNotPickRate": 0
+    },
+    "adf-catalog": {
+      "shouldPickRate": 1,
+      "shouldNotPickRate": 0
+    },
+    "adf-conditions": {
+      "shouldPickRate": 1,
+      "shouldNotPickRate": 0
+    },
+    "adf-data-flows": {
+      "shouldPickRate": 1,
+      "shouldNotPickRate": 0
+    },
+    "adf-error-handling": {
+      "shouldPickRate": 1,
+      "shouldNotPickRate": 0
+    },
+    "adf-expressions": {
+      "shouldPickRate": 1,
+      "shouldNotPickRate": 0
+    },
+    "adf-incremental-load": {
+      "shouldPickRate": 1,
+      "shouldNotPickRate": 0
+    },
+    "adf-linked-services": {
+      "shouldPickRate": 1,
+      "shouldNotPickRate": 0
+    },
+    "adf-loops": {
+      "shouldPickRate": 1,
+      "shouldNotPickRate": 0
+    },
+    "adf-pipeline-generator": {
+      "shouldPickRate": 1,
+      "shouldNotPickRate": 0
+    },
+    "adf-pipeline-new": {
+      "shouldPickRate": 1,
+      "shouldNotPickRate": 0
+    },
+    "adf-shared-pipeline": {
+      "shouldPickRate": 1,
+      "shouldNotPickRate": 0
+    },
+    "adf-triggers": {
+      "shouldPickRate": 1,
+      "shouldNotPickRate": 0
+    },
+    "adf-troubleshooting": {
+      "shouldPickRate": 1,
+      "shouldNotPickRate": 0
+    },
+    "adf-unit-testing": {
+      "shouldPickRate": 1,
+      "shouldNotPickRate": 0
+    },
+    "adf-validate": {
+      "shouldPickRate": 1,
+      "shouldNotPickRate": 0
+    },
+    "design-intake": {
+      "shouldPickRate": 1,
+      "shouldNotPickRate": 0
+    },
+    "governance-grounding": {
+      "shouldPickRate": 1,
+      "shouldNotPickRate": 0
+    },
+    "governance-skill-learning": {
+      "shouldPickRate": 1,
+      "shouldNotPickRate": 0
+    },
+    "governance-skills": {
+      "shouldPickRate": 1,
+      "shouldNotPickRate": 0
+    },
+    "orchestration-lld-build": {
+      "shouldPickRate": 1,
+      "shouldNotPickRate": 0
+    },
+    "orchestration-sdlc": {
+      "shouldPickRate": 1,
+      "shouldNotPickRate": 0
+    },
+    "quality-code-review": {
+      "shouldPickRate": 1,
+      "shouldNotPickRate": 0
+    },
+    "quality-gates": {
+      "shouldPickRate": 1,
+      "shouldNotPickRate": 0
+    },
+    "quality-judging": {
+      "shouldPickRate": 1,
+      "shouldNotPickRate": 0
+    },
+    "quality-performance-limits": {
+      "shouldPickRate": 1,
+      "shouldNotPickRate": 0
+    },
+    "quality-security-review": {
+      "shouldPickRate": 1,
+      "shouldNotPickRate": 0
+    },
+    "standards-logging": {
+      "shouldPickRate": 1,
+      "shouldNotPickRate": 0
+    },
+    "standards-project": {
+      "shouldPickRate": 1,
+      "shouldNotPickRate": 0
+    },
+    "standards-shared-assets": {
+      "shouldPickRate": 1,
+      "shouldNotPickRate": 0
+    }
+  }
+}

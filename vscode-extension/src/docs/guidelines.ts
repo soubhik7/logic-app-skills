@@ -72,6 +72,27 @@ export function parseSources(raw: unknown): GuidelineSpec[] {
     return out;
 }
 
+/**
+ * Hosts a guideline link may never name: this machine and link-local / cloud-metadata addresses.
+ * A workspace setting can list links, so without this a cloned repo could make the extension call
+ * a local service or the instance metadata endpoint and pass the answer to the AI. Private LAN
+ * addresses stay allowed (on-premises Confluence). WHATWG URL parsing has already turned decimal / hex /
+ * octal IPv4 spellings into dotted form. A DNS name that resolves to such an address is not caught here.
+ */
+export function isBlockedGuidelineHost(hostname: string): boolean {
+    const h = hostname.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.$/, '');
+    if (h === 'localhost' || h.endsWith('.localhost') || h === 'metadata.google.internal' || h === 'metadata') { return true; }
+    const v4 = /^(\d{1,3})\.(\d{1,3})\.\d{1,3}\.\d{1,3}$/.exec(h);
+    if (v4) { const a = Number(v4[1]); const b = Number(v4[2]); return a === 0 || a === 127 || (a === 169 && b === 254); }
+    if (h.includes(':')) {
+        const mapped = /^::ffff:(?:(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})|([0-9a-f]{1,4}):([0-9a-f]{1,4}))$/.exec(h);
+        if (mapped?.[1]) { return isBlockedGuidelineHost(mapped[1]); }
+        if (mapped?.[2]) { const hi = parseInt(mapped[2], 16); return isBlockedGuidelineHost(`${hi >> 8}.${hi & 255}.0.0`); }
+        return h === '::' || h === '::1' || /^fe[89ab][0-9a-f]:/.test(h);
+    }
+    return false;
+}
+
 /** Recognises the kind of a configured link and where to fetch it. Throws a readable error. */
 export function resolveGuideline(raw: string): ResolvedGuideline {
     const s = raw.trim();
@@ -80,6 +101,7 @@ export function resolveGuideline(raw: string): ResolvedGuideline {
     try { u = new URL(s); } catch { throw new Error(`Not a valid link: ${s}`); }
     if (u.protocol !== 'https:') { throw new Error(`Only https links are fetched (${u.protocol.replace(':', '')} is not)`); }
     if (u.username || u.password) { throw new Error('Put credentials in Settings ▸ Project guidelines, not in the link'); }
+    if (isBlockedGuidelineHost(u.hostname)) { throw new Error('Links to this computer or to a link-local / metadata address are not fetched'); }
     const host = u.hostname.toLowerCase();
     const parts = u.pathname.split('/').filter(Boolean).map(decodeURIComponent);
 

@@ -1,0 +1,605 @@
+{
+    "catalog": "patterns",
+    "schemaVersion": 1,
+    "skillsVersion": "1.0.0",
+    "description": "Reusable pipeline patterns: parallel and join, the failure path, audit logging, incremental load, child pipelines and secrets at run time. Source: Microsoft Learn (Azure Data Factory) tutorials and the project skills.",
+    "entries": [
+        {
+            "id": "pattern.P1",
+            "kind": "pattern",
+            "title": "Parallel branches and join (fan-out / fan-in)",
+            "summary": "Activities that depend on the same predecessor run in parallel; the activity that needs all of them lists every branch in runAfter (an AND) - the join.",
+            "tags": [
+                "parallel",
+                "join",
+                "fan-out",
+                "fan-in",
+                "dependson"
+            ],
+            "profiles": [
+                "A",
+                "B"
+            ],
+            "verification": {
+                "tier": "coreWdl",
+                "evidence": [
+                    "docs:learn.microsoft.com/azure/data-factory/tutorial-control-flow"
+                ]
+            },
+            "skills": [
+                "adf-activities-core",
+                "quality-performance-limits"
+            ],
+            "related": [
+                "setting.runAfter",
+                "action.copy"
+            ],
+            "codeView": {
+                "actions": {
+                    "Copy_Orders": {
+                        "type": "Copy",
+                        "runAfter": {}
+                    },
+                    "Copy_Customers": {
+                        "type": "Copy",
+                        "runAfter": {}
+                    },
+                    "Run_Transform": {
+                        "type": "ExecuteDataFlow",
+                        "runAfter": {
+                            "Copy_Orders": [
+                                "SUCCEEDED"
+                            ],
+                            "Copy_Customers": [
+                                "SUCCEEDED"
+                            ]
+                        }
+                    }
+                }
+            },
+            "standards": [
+                "Join before anything that needs both results, and before a Fail activity that would otherwise cut off a branch still running.",
+                "Two parallel branches never write the same variable (CPX-03).",
+                "A join with SUCCEEDED only is skipped when a branch fails - add the failure handler on each branch."
+            ]
+        },
+        {
+            "id": "pattern.errorHandling.common",
+            "kind": "pattern",
+            "title": "Failure path ending in Fail",
+            "summary": "Every load activity gets a failure handler: record the error, then a Fail activity so the run is reported Failed. A handled failure without a Fail ends as Succeeded.",
+            "tags": [
+                "error-handling",
+                "fail",
+                "handler",
+                "failed",
+                "alert"
+            ],
+            "profiles": [
+                "A",
+                "B"
+            ],
+            "verification": {
+                "tier": "coreWdl",
+                "evidence": [
+                    "docs:learn.microsoft.com/azure/data-factory/tutorial-pipeline-failure-error-handling"
+                ]
+            },
+            "skills": [
+                "adf-error-handling",
+                "quality-gates"
+            ],
+            "related": [
+                "action.fail",
+                "setting.runAfter",
+                "pattern.logging.audit"
+            ],
+            "codeView": {
+                "actions": {
+                    "Copy_Source_To_Sink": {
+                        "type": "Copy",
+                        "runAfter": {}
+                    },
+                    "Audit_Log_Failure": {
+                        "type": "SqlServerStoredProcedure",
+                        "runAfter": {
+                            "Copy_Source_To_Sink": [
+                                "FAILED"
+                            ]
+                        }
+                    },
+                    "Fail_Pipeline": {
+                        "type": "Fail",
+                        "typeProperties": {
+                            "message": "@concat('Load failed: ', activity('Copy_Source_To_Sink').error.message)",
+                            "errorCode": "LOAD_FAILED"
+                        },
+                        "runAfter": {
+                            "Audit_Log_Failure": [
+                                "COMPLETED"
+                            ]
+                        }
+                    }
+                }
+            },
+            "standards": [
+                "The Fail activity runs after the audit call with COMPLETED so a failing log call still ends in Fail (ERR-03).",
+                "Several activities can share one handler by listing them all in its runAfter with FAILED only when \"any of them failed\" is wanted - note that runAfter is an AND, so use one handler per activity or an If on a status variable."
+            ]
+        },
+        {
+            "id": "pattern.errorHandling.batch",
+            "kind": "pattern",
+            "title": "Batch ingestion failure path (Profile A)",
+            "summary": "Per load activity: audit the failure with the error message, then Fail with a stable error code; the run shows Failed in monitoring and alerts fire on the pipeline failed metric.",
+            "tags": [
+                "error-handling",
+                "batch",
+                "copy",
+                "audit",
+                "fail"
+            ],
+            "profiles": [
+                "A"
+            ],
+            "verification": {
+                "tier": "skillGuidance",
+                "evidence": [
+                    "skill:adf-error-handling"
+                ]
+            },
+            "skills": [
+                "adf-error-handling",
+                "standards-logging"
+            ],
+            "related": [
+                "pattern.errorHandling.common",
+                "pattern.logging.audit"
+            ],
+            "steps": [
+                "Copy / data flow activity (policy: timeout + retry for transient errors)",
+                "Audit_Log_Failure (stored procedure) runAfter [FAILED] - side branch, never blocks Fail",
+                "Fail_Pipeline runAfter Audit_Log_Failure [COMPLETED] - message = activity error message, errorCode = stable code"
+            ],
+            "standards": [
+                "Retry belongs in the activity policy; the failure path runs only after the retries are used up."
+            ]
+        },
+        {
+            "id": "pattern.errorHandling.orchestrator",
+            "kind": "pattern",
+            "title": "Orchestrator failure path (Profile B)",
+            "summary": "The parent calls child pipelines with waitOnCompletion true; a failed child fails the parent at once unless the parent collects the error and continues.",
+            "tags": [
+                "error-handling",
+                "orchestrator",
+                "child",
+                "executepipeline",
+                "fail"
+            ],
+            "profiles": [
+                "B"
+            ],
+            "verification": {
+                "tier": "skillGuidance",
+                "evidence": [
+                    "skill:adf-error-handling"
+                ]
+            },
+            "skills": [
+                "adf-error-handling",
+                "adf-shared-pipeline"
+            ],
+            "related": [
+                "pattern.errorHandling.common",
+                "action.executePipeline"
+            ],
+            "steps": [
+                "ExecutePipeline per child with waitOnCompletion true",
+                "Failure handler after each child: append the child name to an Array variable (AppendVariable) or audit it",
+                "After the last child: If the error list is not empty -> Fail with the list; else continue"
+            ],
+            "standards": [
+                "Do not swallow a child failure: either the parent fails or the error list is reported in the audit and the run."
+            ]
+        },
+        {
+            "id": "pattern.logging.audit",
+            "kind": "pattern",
+            "title": "Audit log calls as side branches",
+            "summary": "Start, success and failure of a pipeline are written to an audit table (stored procedure) or audit service (Web). The calls hang beside the business flow; a failing log call never fails the load.",
+            "tags": [
+                "logging",
+                "audit",
+                "observability",
+                "correlation",
+                "runid",
+                "log"
+            ],
+            "profiles": [
+                "A",
+                "B"
+            ],
+            "verification": {
+                "tier": "skillGuidance",
+                "evidence": [
+                    "skill:standards-logging"
+                ]
+            },
+            "skills": [
+                "standards-logging",
+                "adf-error-handling"
+            ],
+            "related": [
+                "action.storedProcedure",
+                "action.webActivity",
+                "pattern.errorHandling.common"
+            ],
+            "codeView": {
+                "actions": {
+                    "Audit_Log_Start": {
+                        "type": "SqlServerStoredProcedure",
+                        "typeProperties": {
+                            "storedProcedureName": "[etl].[usp_LogPipelineRun]",
+                            "storedProcedureParameters": {
+                                "RunId": {
+                                    "value": "@{pipeline().RunId}",
+                                    "type": "String"
+                                },
+                                "PipelineName": {
+                                    "value": "@{pipeline().Pipeline}",
+                                    "type": "String"
+                                },
+                                "Status": {
+                                    "value": "Started",
+                                    "type": "String"
+                                }
+                            }
+                        },
+                        "linkedServiceName": {
+                            "referenceName": "LS_AzureSqlDb",
+                            "type": "LinkedServiceReference"
+                        },
+                        "runAfter": {}
+                    },
+                    "Audit_Log_Success": {
+                        "type": "SqlServerStoredProcedure",
+                        "typeProperties": {
+                            "storedProcedureName": "[etl].[usp_LogPipelineRun]",
+                            "storedProcedureParameters": {
+                                "RunId": {
+                                    "value": "@{pipeline().RunId}",
+                                    "type": "String"
+                                },
+                                "Status": {
+                                    "value": "Succeeded",
+                                    "type": "String"
+                                }
+                            }
+                        },
+                        "linkedServiceName": {
+                            "referenceName": "LS_AzureSqlDb",
+                            "type": "LinkedServiceReference"
+                        },
+                        "runAfter": {
+                            "Copy_Source_To_Sink": [
+                                "SUCCEEDED"
+                            ]
+                        }
+                    }
+                }
+            },
+            "standards": [
+                "Name the calls Audit_<Event> so they are recognised as side branches (LOG-14).",
+                "Log pipeline().RunId, pipeline().Pipeline, trigger name / time, rows read and copied; never row data or secrets.",
+                "The start log shares its runAfter with the first business activity; the end log runs after the last business activity; nothing business runs after a log."
+            ]
+        },
+        {
+            "id": "pattern.incremental.watermark",
+            "kind": "pattern",
+            "title": "Watermark incremental load",
+            "summary": "Lookup the old watermark, Lookup the new maximum, Copy rows between them, then update the watermark only after the Copy succeeded.",
+            "tags": [
+                "watermark",
+                "incremental",
+                "delta",
+                "lookup",
+                "copy",
+                "high-water"
+            ],
+            "profiles": [
+                "A",
+                "B"
+            ],
+            "verification": {
+                "tier": "skillGuidance",
+                "evidence": [
+                    "docs:learn.microsoft.com/azure/data-factory/tutorial-incremental-copy-overview"
+                ]
+            },
+            "skills": [
+                "adf-incremental-load",
+                "adf-activities-data"
+            ],
+            "related": [
+                "action.lookup",
+                "action.copy",
+                "action.storedProcedure",
+                "pattern.incremental.window"
+            ],
+            "codeView": {
+                "actions": {
+                    "Lookup_Old_Watermark": {
+                        "type": "Lookup",
+                        "runAfter": {}
+                    },
+                    "Lookup_New_Watermark": {
+                        "type": "Lookup",
+                        "runAfter": {}
+                    },
+                    "Copy_Delta": {
+                        "type": "Copy",
+                        "runAfter": {
+                            "Lookup_Old_Watermark": [
+                                "SUCCEEDED"
+                            ],
+                            "Lookup_New_Watermark": [
+                                "SUCCEEDED"
+                            ]
+                        }
+                    },
+                    "Update_Watermark": {
+                        "type": "SqlServerStoredProcedure",
+                        "runAfter": {
+                            "Copy_Delta": [
+                                "SUCCEEDED"
+                            ]
+                        }
+                    }
+                }
+            },
+            "standards": [
+                "The source query filters with > old AND <= new so a rerun after a failure repeats the same range.",
+                "Update the watermark in its own activity after the Copy succeeded - never before.",
+                "Use the source modified column (not the pipeline clock) unless the source has no reliable one."
+            ]
+        },
+        {
+            "id": "pattern.incremental.window",
+            "kind": "pattern",
+            "title": "Window-based incremental load (tumbling window)",
+            "summary": "A tumbling window trigger hands WindowStart / WindowEnd to the pipeline; the source query reads exactly that window, so reruns and backfills are idempotent without a watermark table.",
+            "tags": [
+                "tumbling",
+                "window",
+                "incremental",
+                "backfill",
+                "idempotent"
+            ],
+            "profiles": [
+                "A",
+                "B"
+            ],
+            "verification": {
+                "tier": "skillGuidance",
+                "evidence": [
+                    "docs:learn.microsoft.com/azure/data-factory/tutorial-incremental-copy-overview"
+                ]
+            },
+            "skills": [
+                "adf-incremental-load",
+                "adf-triggers"
+            ],
+            "related": [
+                "trigger.tumblingWindow",
+                "action.copy"
+            ],
+            "standards": [
+                "Pipeline parameters WindowStart and WindowEnd; source query uses >= WindowStart AND < WindowEnd.",
+                "The sink write is idempotent for a window (delete-by-window then insert, or merge)."
+            ]
+        },
+        {
+            "id": "pattern.fileMove",
+            "kind": "pattern",
+            "title": "Archive then delete (move a file)",
+            "summary": "A Copy to the archive location followed by a Delete of the source, each after the previous succeeded - ADF has no move activity.",
+            "tags": [
+                "move",
+                "archive",
+                "copy",
+                "delete",
+                "file"
+            ],
+            "profiles": [
+                "A",
+                "B"
+            ],
+            "verification": {
+                "tier": "skillGuidance",
+                "evidence": [
+                    "docs:learn.microsoft.com/azure/data-factory/delete-activity"
+                ]
+            },
+            "skills": [
+                "adf-activities-core",
+                "adf-activities-data"
+            ],
+            "related": [
+                "action.copy",
+                "action.delete"
+            ],
+            "codeView": {
+                "actions": {
+                    "Copy_To_Archive": {
+                        "type": "Copy",
+                        "runAfter": {}
+                    },
+                    "Delete_Source_File": {
+                        "type": "Delete",
+                        "runAfter": {
+                            "Copy_To_Archive": [
+                                "SUCCEEDED"
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        {
+            "id": "pattern.childPipeline.call",
+            "kind": "pattern",
+            "title": "Call a child pipeline per item",
+            "summary": "A ForEach over a Lookup / Get Metadata result runs an Execute Pipeline per item; the child holds the logic that may not nest (inner loops, If inside If).",
+            "tags": [
+                "child",
+                "foreach",
+                "executepipeline",
+                "metadata-driven",
+                "orchestrator"
+            ],
+            "profiles": [
+                "A",
+                "B"
+            ],
+            "verification": {
+                "tier": "skillGuidance",
+                "evidence": [
+                    "docs:learn.microsoft.com/azure/data-factory/control-flow-execute-pipeline-activity"
+                ]
+            },
+            "skills": [
+                "adf-shared-pipeline",
+                "adf-loops"
+            ],
+            "related": [
+                "action.forEach",
+                "action.executePipeline",
+                "loop.forEach.parallel"
+            ],
+            "codeView": {
+                "actions": {
+                    "Lookup_Tables": {
+                        "type": "Lookup",
+                        "runAfter": {}
+                    },
+                    "For_Each_Table": {
+                        "type": "ForEach",
+                        "typeProperties": {
+                            "items": "@activity('Lookup_Tables').output.value",
+                            "isSequential": false,
+                            "batchCount": 4
+                        },
+                        "actions": {
+                            "Execute_Load_Table": {
+                                "type": "ExecutePipeline",
+                                "typeProperties": {
+                                    "pipeline": {
+                                        "referenceName": "PL_Child_LoadTable",
+                                        "type": "PipelineReference"
+                                    },
+                                    "waitOnCompletion": true,
+                                    "parameters": {
+                                        "TableName": "@item().TableName"
+                                    }
+                                },
+                                "runAfter": {}
+                            }
+                        },
+                        "runAfter": {
+                            "Lookup_Tables": [
+                                "SUCCEEDED"
+                            ]
+                        }
+                    }
+                }
+            },
+            "standards": [
+                "Pass the parent RunId so child audit rows can be joined to the parent.",
+                "Return values with a SetVariable of type pipelineReturnValue in the child."
+            ]
+        },
+        {
+            "id": "pattern.tokens.keyVault",
+            "kind": "pattern",
+            "title": "Read a secret at run time from Key Vault",
+            "summary": "A Web activity with managed identity reads a secret from the vault REST API; the next activity uses it with secureInput / secureOutput true so the value never reaches the run log.",
+            "tags": [
+                "keyvault",
+                "secret",
+                "token",
+                "web",
+                "secureoutput",
+                "managed-identity"
+            ],
+            "profiles": [
+                "A",
+                "B"
+            ],
+            "verification": {
+                "tier": "skillGuidance",
+                "evidence": [
+                    "docs:learn.microsoft.com/azure/data-factory/how-to-use-azure-key-vault-secrets-pipeline-activities"
+                ]
+            },
+            "skills": [
+                "adf-activities-external",
+                "adf-linked-services"
+            ],
+            "related": [
+                "action.webActivity",
+                "config.keyVaultReference"
+            ],
+            "codeView": {
+                "actions": {
+                    "Get_Api_Secret": {
+                        "type": "WebActivity",
+                        "policy": {
+                            "timeout": "0.00:01:00",
+                            "retry": 0,
+                            "retryIntervalInSeconds": 30,
+                            "secureOutput": true,
+                            "secureInput": false
+                        },
+                        "typeProperties": {
+                            "url": "@concat(pipeline().globalParameters.keyVaultUrl, 'secrets/api-key?api-version=7.0')",
+                            "method": "GET",
+                            "authentication": {
+                                "type": "MSI",
+                                "resource": "https://vault.azure.net"
+                            }
+                        },
+                        "runAfter": {}
+                    },
+                    "Call_Api": {
+                        "type": "WebActivity",
+                        "policy": {
+                            "timeout": "0.00:05:00",
+                            "retry": 2,
+                            "retryIntervalInSeconds": 30,
+                            "secureOutput": false,
+                            "secureInput": true
+                        },
+                        "typeProperties": {
+                            "url": "@concat(pipeline().globalParameters.apiBaseUrl, '/v1/orders')",
+                            "method": "GET",
+                            "headers": {
+                                "x-api-key": "@activity('Get_Api_Secret').output.value"
+                            }
+                        },
+                        "runAfter": {
+                            "Get_Api_Secret": [
+                                "SUCCEEDED"
+                            ]
+                        }
+                    }
+                }
+            },
+            "standards": [
+                "secureOutput true on the activity that returns the secret, secureInput true on the one that uses it.",
+                "Prefer a Key Vault linked-service reference where the connector supports it (config.keyVaultReference); this pattern is for a value an activity needs as text."
+            ]
+        }
+    ]
+}

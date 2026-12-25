@@ -1,0 +1,5 @@
+{
+    "schemaVersion": 1,
+    "description": "Registry of existing reusable Azure Data Factory assets (shared pipelines, linked services, datasets, stored procedures, notification endpoints) and the capabilities they provide. Names only, never secret values. Add entries through a Skill Change Proposal.",
+    "assets": []
+}

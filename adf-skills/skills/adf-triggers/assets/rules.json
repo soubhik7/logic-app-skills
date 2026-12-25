@@ -1,0 +1,129 @@
+{
+    "schemaVersion": 1,
+    "name": "adf-triggers",
+    "group": "adf",
+    "title": "Triggers",
+    "description": "How to define Azure Data Factory triggers in this project - schedule, tumbling window, storage event (blob events) and custom event triggers - with start time, time zone, max concurrency, retry policy, parameter mapping and the one-trigger-per-pipeline rule. Use when creating or changing a pipeline trigger.",
+    "status": "approved",
+    "since": "1.0.0",
+    "phase": "build",
+    "profiles": [
+        "A",
+        "B"
+    ],
+    "summary": "Choose the trigger by the need (decision table TRG-DT-choose). Always UTC and an explicit start time; tumbling windows set maxConcurrency and map window start and end to pipeline parameters. Exact shapes: catalogue triggers.json.",
+    "whenToUse": [
+        "Creating or changing a pipeline trigger",
+        "Deciding between schedule, tumbling window and event triggers"
+    ],
+    "loadFirst": [
+        "standards-project"
+    ],
+    "contract": {
+        "provides": [
+            "trigger:schedule",
+            "trigger:tumblingWindow",
+            "trigger:blobEvent",
+            "trigger:customEvent"
+        ],
+        "modes": [
+            "create"
+        ]
+    },
+    "related": [
+        "adf-pipeline-new",
+        "adf-incremental-load",
+        "adf-error-handling",
+        "quality-performance-limits",
+        "adf-catalog"
+    ],
+    "catalogRefs": [
+        "trigger.*",
+        "standard.naming.triggers"
+    ],
+    "rules": [
+        {
+            "id": "TRG-01",
+            "level": "must",
+            "text": "At most one trigger per pipeline in this project; a pipeline called only by another pipeline has none."
+        },
+        {
+            "id": "TRG-02",
+            "level": "must",
+            "text": "Name triggers TR_<Kind>_<When or What> and reference the pipeline by its exact name."
+        },
+        {
+            "id": "TRG-03",
+            "level": "must",
+            "text": "Pass trigger values to pipeline parameters with the trigger expressions (@trigger().outputs.windowStartTime, @triggerBody()...), never by constants."
+        },
+        {
+            "id": "TRG-04",
+            "level": "must",
+            "text": "Schedule and tumbling window triggers set timeZone (UTC) and startTime."
+        },
+        {
+            "id": "TRG-05",
+            "level": "must",
+            "text": "Tumbling window triggers set maxConcurrency (default 1 when order matters) and a retry policy."
+        },
+        {
+            "id": "TRG-06",
+            "level": "should",
+            "text": "Use a tumbling window for window-driven loads that must not skip or overlap; use a schedule trigger for fixed times."
+        },
+        {
+            "id": "TRG-07",
+            "level": "must",
+            "text": "Event triggers filter by container, path prefix and suffix so unrelated files do not start the pipeline."
+        },
+        {
+            "id": "TRG-08",
+            "level": "mustNot",
+            "text": "Create a trigger in the started state; triggers are deployed stopped and started by the release step."
+        }
+    ],
+    "decisionTables": [
+        {
+            "id": "TRG-DT-choose",
+            "title": "Which trigger",
+            "rows": [
+                {
+                    "need": "Run at fixed times (daily at 02:00 UTC)",
+                    "trigger": "ScheduleTrigger",
+                    "entry": "trigger.schedule"
+                },
+                {
+                    "need": "Process each time window once, with retry and backfill",
+                    "trigger": "TumblingWindowTrigger",
+                    "entry": "trigger.tumblingWindow"
+                },
+                {
+                    "need": "React to a file arriving in storage",
+                    "trigger": "BlobEventsTrigger",
+                    "entry": "trigger.blobEvent"
+                },
+                {
+                    "need": "React to an Event Grid custom topic event",
+                    "trigger": "CustomEventsTrigger",
+                    "entry": "trigger.customEvent"
+                },
+                {
+                    "need": "Run only when another pipeline calls it",
+                    "trigger": "none (Execute Pipeline)",
+                    "entry": "action.executePipeline"
+                }
+            ]
+        }
+    ],
+    "checklist": [
+        {
+            "id": "TRG-CL-1",
+            "text": "One trigger at most, UTC time zone"
+        },
+        {
+            "id": "TRG-CL-2",
+            "text": "Window values reach parameters through trigger expressions"
+        }
+    ]
+}

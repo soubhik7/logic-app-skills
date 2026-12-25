@@ -1,0 +1,2370 @@
+{
+    "catalog": "activities",
+    "schemaVersion": 1,
+    "skillsVersion": "1.0.0",
+    "description": "Activities of the Azure Data Factory control flow and data movement: shape, parameters, outputs and the rules that apply. Source: Microsoft Learn (Azure Data Factory) - activity reference.",
+    "entries": [
+        {
+            "id": "action.copy",
+            "kind": "action",
+            "title": "Copy data",
+            "summary": "Copies data from a source dataset to a sink dataset on an integration runtime. The workhorse of batch ingestion; parallelism and DIU are set only when the volume needs them.",
+            "tags": [
+                "copy",
+                "ingest",
+                "source",
+                "sink",
+                "dataset",
+                "staging",
+                "diu"
+            ],
+            "profiles": [
+                "A",
+                "B"
+            ],
+            "verification": {
+                "tier": "coreWdl",
+                "evidence": [
+                    "docs:learn.microsoft.com/azure/data-factory/copy-activity-overview"
+                ]
+            },
+            "skills": [
+                "adf-activities-data",
+                "adf-linked-services",
+                "adf-error-handling"
+            ],
+            "related": [
+                "connection.azureBlobStorage",
+                "connection.azureSqlDatabase",
+                "dataset.delimitedText",
+                "setting.runAfter",
+                "pattern.incremental.watermark"
+            ],
+            "about": {
+                "designerName": "Copy data",
+                "designerGroup": "Move and transform",
+                "type": "Copy"
+            },
+            "parameters": [
+                {
+                    "name": "inputs",
+                    "path": "inputs",
+                    "type": "array",
+                    "required": true,
+                    "description": "One dataset reference: the source",
+                    "example": [
+                        {
+                            "referenceName": "DS_Source",
+                            "type": "DatasetReference"
+                        }
+                    ]
+                },
+                {
+                    "name": "outputs",
+                    "path": "outputs",
+                    "type": "array",
+                    "required": true,
+                    "description": "One dataset reference: the sink",
+                    "example": [
+                        {
+                            "referenceName": "DS_Sink",
+                            "type": "DatasetReference"
+                        }
+                    ]
+                },
+                {
+                    "name": "source",
+                    "path": "typeProperties.source",
+                    "type": "object",
+                    "required": true,
+                    "description": "Source type and its read settings (e.g. DelimitedTextSource + AzureBlobStorageReadSettings, AzureSqlSource + sqlReaderQuery)"
+                },
+                {
+                    "name": "sink",
+                    "path": "typeProperties.sink",
+                    "type": "object",
+                    "required": true,
+                    "description": "Sink type and its write settings (e.g. ParquetSink, AzureSqlSink + writeBehavior)"
+                },
+                {
+                    "name": "enableStaging",
+                    "path": "typeProperties.enableStaging",
+                    "type": "boolean",
+                    "required": false,
+                    "default": false
+                },
+                {
+                    "name": "policy",
+                    "path": "policy",
+                    "type": "object",
+                    "required": true,
+                    "projectStandard": "explicit timeout and retry on every external-facing activity (rule ACT-01); the default timeout is 12 hours",
+                    "example": {
+                        "timeout": "0.01:00:00",
+                        "retry": 0,
+                        "retryIntervalInSeconds": 30,
+                        "secureOutput": false,
+                        "secureInput": false
+                    }
+                }
+            ],
+            "settings": {
+                "applicable": [
+                    "setting.runAfter"
+                ]
+            },
+            "codeView": {
+                "Copy_Source_To_Sink": {
+                    "type": "Copy",
+                    "policy": {
+                        "timeout": "0.01:00:00",
+                        "retry": 0,
+                        "retryIntervalInSeconds": 30,
+                        "secureOutput": false,
+                        "secureInput": false
+                    },
+                    "typeProperties": {
+                        "source": {
+                            "type": "DelimitedTextSource",
+                            "storeSettings": {
+                                "type": "AzureBlobStorageReadSettings",
+                                "recursive": true
+                            },
+                            "formatSettings": {
+                                "type": "DelimitedTextReadSettings"
+                            }
+                        },
+                        "sink": {
+                            "type": "AzureSqlSink",
+                            "writeBehavior": "insert"
+                        },
+                        "enableStaging": false
+                    },
+                    "inputs": [
+                        {
+                            "referenceName": "DS_Source",
+                            "type": "DatasetReference"
+                        }
+                    ],
+                    "outputs": [
+                        {
+                            "referenceName": "DS_Sink",
+                            "type": "DatasetReference"
+                        }
+                    ],
+                    "runAfter": {}
+                }
+            },
+            "outputs": [
+                {
+                    "expression": "@activity('Copy_Source_To_Sink').output.rowsCopied",
+                    "description": "rows written to the sink"
+                },
+                {
+                    "expression": "@activity('Copy_Source_To_Sink').output.rowsRead",
+                    "description": "rows read from the source"
+                },
+                {
+                    "expression": "@activity('Copy_Source_To_Sink').output.copyDuration",
+                    "description": "seconds"
+                }
+            ],
+            "standards": [
+                "Source and sink are dataset references; names, containers, tables and folders come from dataset parameters or global parameters - never literals in the pipeline.",
+                "Leave parallelCopies and dataIntegrationUnits on Auto until a measured run shows a bottleneck (ACT-03).",
+                "Set a policy: timeout that fits the job and a retry count for transient errors.",
+                "Keep row counts (rowsRead, rowsCopied) for the audit log."
+            ],
+            "pitfalls": [
+                "A sink that truncates before load (preCopyScript) makes a retry safe only when the whole load is repeated.",
+                "Staging needs an Azure Storage linked service; enable it only for Synapse / Snowflake style bulk loads."
+            ]
+        },
+        {
+            "id": "action.lookup",
+            "kind": "action",
+            "title": "Lookup",
+            "summary": "Reads one row (firstRowOnly true) or a set of rows (max 5,000 rows and 4 MB) from a dataset - a control table, a watermark, a file list.",
+            "tags": [
+                "lookup",
+                "query",
+                "watermark",
+                "control-table",
+                "config",
+                "metadata"
+            ],
+            "profiles": [
+                "A",
+                "B"
+            ],
+            "verification": {
+                "tier": "coreWdl",
+                "evidence": [
+                    "docs:learn.microsoft.com/azure/data-factory/control-flow-lookup-activity"
+                ]
+            },
+            "skills": [
+                "adf-activities-core",
+                "adf-incremental-load"
+            ],
+            "related": [
+                "action.forEach",
+                "pattern.incremental.watermark",
+                "setting.runAfter"
+            ],
+            "about": {
+                "designerName": "Lookup",
+                "designerGroup": "General",
+                "type": "Lookup"
+            },
+            "parameters": [
+                {
+                    "name": "source",
+                    "path": "typeProperties.source",
+                    "type": "object",
+                    "required": true,
+                    "description": "Source type and query, e.g. { type: AzureSqlSource, sqlReaderQuery: \"SELECT ...\" }"
+                },
+                {
+                    "name": "dataset",
+                    "path": "typeProperties.dataset",
+                    "type": "object",
+                    "required": true,
+                    "example": {
+                        "referenceName": "DS_Control",
+                        "type": "DatasetReference"
+                    }
+                },
+                {
+                    "name": "firstRowOnly",
+                    "path": "typeProperties.firstRowOnly",
+                    "type": "boolean",
+                    "required": true,
+                    "default": true,
+                    "projectStandard": "say it explicitly: true for one row, false for a set"
+                },
+                {
+                    "name": "policy",
+                    "path": "policy",
+                    "type": "object",
+                    "required": true,
+                    "projectStandard": "explicit timeout and retry on every external-facing activity (rule ACT-01); the default timeout is 12 hours",
+                    "example": {
+                        "timeout": "0.01:00:00",
+                        "retry": 0,
+                        "retryIntervalInSeconds": 30,
+                        "secureOutput": false,
+                        "secureInput": false
+                    }
+                }
+            ],
+            "settings": {
+                "applicable": [
+                    "setting.runAfter"
+                ]
+            },
+            "codeView": {
+                "Lookup_Watermark": {
+                    "type": "Lookup",
+                    "policy": {
+                        "timeout": "0.01:00:00",
+                        "retry": 0,
+                        "retryIntervalInSeconds": 30,
+                        "secureOutput": false,
+                        "secureInput": false
+                    },
+                    "typeProperties": {
+                        "source": {
+                            "type": "AzureSqlSource",
+                            "sqlReaderQuery": "SELECT WatermarkValue FROM etl.Watermark WHERE TableName = 'Orders'"
+                        },
+                        "dataset": {
+                            "referenceName": "DS_Control",
+                            "type": "DatasetReference"
+                        },
+                        "firstRowOnly": true
+                    },
+                    "runAfter": {}
+                }
+            },
+            "outputs": [
+                {
+                    "expression": "@activity('Lookup_Watermark').output.firstRow.WatermarkValue",
+                    "description": "a column of the first row"
+                },
+                {
+                    "expression": "@activity('Lookup_Watermark').output.value",
+                    "description": "the rows when firstRowOnly is false"
+                }
+            ],
+            "standards": [
+                "Over 5,000 rows or 4 MB the activity fails - page the query or use a Copy activity into a staging table.",
+                "Build the query with parameters or global parameters; never concatenate untrusted values into it."
+            ],
+            "pitfalls": [
+                "firstRowOnly true returns output.firstRow; false returns output.value (an array) - mixing them gives an empty expression."
+            ]
+        },
+        {
+            "id": "action.getMetadata",
+            "kind": "action",
+            "title": "Get Metadata",
+            "summary": "Reads metadata of a file or folder dataset: exists, childItems, lastModified, size, itemName, structure.",
+            "tags": [
+                "metadata",
+                "exists",
+                "childitems",
+                "lastmodified",
+                "file-list",
+                "folder"
+            ],
+            "profiles": [
+                "A",
+                "B"
+            ],
+            "verification": {
+                "tier": "coreWdl",
+                "evidence": [
+                    "docs:learn.microsoft.com/azure/data-factory/control-flow-get-metadata-activity"
+                ]
+            },
+            "skills": [
+                "adf-activities-core",
+                "adf-validate"
+            ],
+            "related": [
+                "action.forEach",
+                "action.filter",
+                "action.validation"
+            ],
+            "about": {
+                "designerName": "Get Metadata",
+                "designerGroup": "General",
+                "type": "GetMetadata"
+            },
+            "parameters": [
+                {
+                    "name": "dataset",
+                    "path": "typeProperties.dataset",
+                    "type": "object",
+                    "required": true,
+                    "example": {
+                        "referenceName": "DS_Landing_Folder",
+                        "type": "DatasetReference"
+                    }
+                },
+                {
+                    "name": "fieldList",
+                    "path": "typeProperties.fieldList",
+                    "type": "array",
+                    "required": true,
+                    "allowed": [
+                        "exists",
+                        "childItems",
+                        "itemName",
+                        "itemType",
+                        "lastModified",
+                        "size",
+                        "structure",
+                        "columnCount",
+                        "contentMD5"
+                    ],
+                    "example": [
+                        "childItems"
+                    ]
+                },
+                {
+                    "name": "policy",
+                    "path": "policy",
+                    "type": "object",
+                    "required": true,
+                    "projectStandard": "explicit timeout and retry on every external-facing activity (rule ACT-01); the default timeout is 12 hours",
+                    "example": {
+                        "timeout": "0.01:00:00",
+                        "retry": 0,
+                        "retryIntervalInSeconds": 30,
+                        "secureOutput": false,
+                        "secureInput": false
+                    }
+                }
+            ],
+            "settings": {
+                "applicable": [
+                    "setting.runAfter"
+                ]
+            },
+            "codeView": {
+                "Get_Landing_Files": {
+                    "type": "GetMetadata",
+                    "policy": {
+                        "timeout": "0.01:00:00",
+                        "retry": 0,
+                        "retryIntervalInSeconds": 30,
+                        "secureOutput": false,
+                        "secureInput": false
+                    },
+                    "typeProperties": {
+                        "dataset": {
+                            "referenceName": "DS_Landing_Folder",
+                            "type": "DatasetReference"
+                        },
+                        "fieldList": [
+                            "childItems"
+                        ]
+                    },
+                    "runAfter": {}
+                }
+            },
+            "outputs": [
+                {
+                    "expression": "@activity('Get_Landing_Files').output.childItems",
+                    "description": "array of { name, type } for a folder"
+                },
+                {
+                    "expression": "@activity('Get_Landing_Files').output.exists",
+                    "description": "true when the item exists"
+                }
+            ],
+            "standards": [
+                "Ask only for the fields you use; childItems on a very large folder is slow.",
+                "Follow childItems with a Filter on type = File before a ForEach."
+            ]
+        },
+        {
+            "id": "action.delete",
+            "kind": "action",
+            "title": "Delete",
+            "summary": "Deletes files or folders from a file store, optionally logging what it deleted. Used for cleanup after a successful load.",
+            "tags": [
+                "delete",
+                "cleanup",
+                "archive",
+                "files"
+            ],
+            "profiles": [
+                "A",
+                "B"
+            ],
+            "verification": {
+                "tier": "coreWdl",
+                "evidence": [
+                    "docs:learn.microsoft.com/azure/data-factory/delete-activity"
+                ]
+            },
+            "skills": [
+                "adf-activities-core"
+            ],
+            "related": [
+                "action.copy",
+                "pattern.fileMove"
+            ],
+            "about": {
+                "designerName": "Delete",
+                "designerGroup": "General",
+                "type": "Delete"
+            },
+            "parameters": [
+                {
+                    "name": "dataset",
+                    "path": "typeProperties.dataset",
+                    "type": "object",
+                    "required": true,
+                    "example": {
+                        "referenceName": "DS_Landing_File",
+                        "type": "DatasetReference"
+                    }
+                },
+                {
+                    "name": "enableLogging",
+                    "path": "typeProperties.enableLogging",
+                    "type": "boolean",
+                    "required": false,
+                    "default": false
+                },
+                {
+                    "name": "storeSettings",
+                    "path": "typeProperties.storeSettings",
+                    "type": "object",
+                    "required": true,
+                    "example": {
+                        "type": "AzureBlobStorageReadSettings",
+                        "recursive": false
+                    }
+                },
+                {
+                    "name": "policy",
+                    "path": "policy",
+                    "type": "object",
+                    "required": true,
+                    "projectStandard": "explicit timeout and retry on every external-facing activity (rule ACT-01); the default timeout is 12 hours",
+                    "example": {
+                        "timeout": "0.01:00:00",
+                        "retry": 0,
+                        "retryIntervalInSeconds": 30,
+                        "secureOutput": false,
+                        "secureInput": false
+                    }
+                }
+            ],
+            "settings": {
+                "applicable": [
+                    "setting.runAfter"
+                ]
+            },
+            "codeView": {
+                "Delete_Processed_File": {
+                    "type": "Delete",
+                    "policy": {
+                        "timeout": "0.01:00:00",
+                        "retry": 0,
+                        "retryIntervalInSeconds": 30,
+                        "secureOutput": false,
+                        "secureInput": false
+                    },
+                    "typeProperties": {
+                        "dataset": {
+                            "referenceName": "DS_Landing_File",
+                            "type": "DatasetReference"
+                        },
+                        "enableLogging": false,
+                        "storeSettings": {
+                            "type": "AzureBlobStorageReadSettings",
+                            "recursive": false
+                        }
+                    },
+                    "runAfter": {}
+                }
+            },
+            "standards": [
+                "Delete only after the load that used the file succeeded (runAfter SUCCEEDED).",
+                "Prefer an archive Copy first (pattern.fileMove); a delete cannot be undone without soft delete on the storage account."
+            ]
+        },
+        {
+            "id": "action.validation",
+            "kind": "action",
+            "title": "Validation",
+            "summary": "Waits until a file or folder exists (and optionally has a minimum size) or a timeout passes; fails on timeout.",
+            "tags": [
+                "validation",
+                "wait-for-file",
+                "exists",
+                "sleep",
+                "timeout"
+            ],
+            "profiles": [
+                "A",
+                "B"
+            ],
+            "verification": {
+                "tier": "coreWdl",
+                "evidence": [
+                    "docs:learn.microsoft.com/azure/data-factory/control-flow-validation-activity"
+                ]
+            },
+            "skills": [
+                "adf-validate",
+                "adf-activities-core"
+            ],
+            "related": [
+                "action.getMetadata",
+                "action.fail"
+            ],
+            "about": {
+                "designerName": "Validation",
+                "designerGroup": "General",
+                "type": "Validation"
+            },
+            "parameters": [
+                {
+                    "name": "dataset",
+                    "path": "typeProperties.dataset",
+                    "type": "object",
+                    "required": true,
+                    "example": {
+                        "referenceName": "DS_Landing_File",
+                        "type": "DatasetReference"
+                    }
+                },
+                {
+                    "name": "timeout",
+                    "path": "typeProperties.timeout",
+                    "type": "string",
+                    "required": true,
+                    "example": "0.00:10:00",
+                    "projectStandard": "always set; the default is 12 hours"
+                },
+                {
+                    "name": "sleep",
+                    "path": "typeProperties.sleep",
+                    "type": "integer",
+                    "required": false,
+                    "default": 10,
+                    "description": "seconds between checks"
+                },
+                {
+                    "name": "minimumSize",
+                    "path": "typeProperties.minimumSize",
+                    "type": "integer",
+                    "required": false
+                }
+            ],
+            "settings": {
+                "applicable": [
+                    "setting.runAfter"
+                ]
+            },
+            "codeView": {
+                "Wait_For_File": {
+                    "type": "Validation",
+                    "typeProperties": {
+                        "dataset": {
+                            "referenceName": "DS_Landing_File",
+                            "type": "DatasetReference"
+                        },
+                        "timeout": "0.00:10:00",
+                        "sleep": 10,
+                        "minimumSize": 1
+                    },
+                    "runAfter": {}
+                }
+            },
+            "standards": [
+                "Pair with a Fail activity (or a failure handler) so a missing file is reported, not silently skipped."
+            ]
+        },
+        {
+            "id": "action.filter",
+            "kind": "action",
+            "title": "Filter",
+            "summary": "Applies a condition to an array and returns the items that match (output.Value).",
+            "tags": [
+                "filter",
+                "array",
+                "childitems",
+                "condition"
+            ],
+            "profiles": [
+                "A",
+                "B"
+            ],
+            "verification": {
+                "tier": "coreWdl",
+                "evidence": [
+                    "docs:learn.microsoft.com/azure/data-factory/control-flow-filter-activity"
+                ]
+            },
+            "skills": [
+                "adf-activities-core",
+                "adf-loops"
+            ],
+            "related": [
+                "action.getMetadata",
+                "action.forEach"
+            ],
+            "about": {
+                "designerName": "Filter",
+                "designerGroup": "Iteration & conditionals",
+                "type": "Filter"
+            },
+            "parameters": [
+                {
+                    "name": "items",
+                    "path": "typeProperties.items",
+                    "type": "expression",
+                    "required": true,
+                    "example": "@activity('Get_Landing_Files').output.childItems"
+                },
+                {
+                    "name": "condition",
+                    "path": "typeProperties.condition",
+                    "type": "expression",
+                    "required": true,
+                    "example": "@equals(item().type, 'File')"
+                }
+            ],
+            "settings": {
+                "applicable": [
+                    "setting.runAfter"
+                ]
+            },
+            "codeView": {
+                "Filter_Files": {
+                    "type": "Filter",
+                    "typeProperties": {
+                        "items": "@activity('Get_Landing_Files').output.childItems",
+                        "condition": "@equals(item().type, 'File')"
+                    },
+                    "runAfter": {}
+                }
+            },
+            "outputs": [
+                {
+                    "expression": "@activity('Filter_Files').output.Value",
+                    "description": "the matching items (capital V)"
+                }
+            ]
+        },
+        {
+            "id": "action.forEach",
+            "kind": "action",
+            "title": "ForEach",
+            "summary": "Runs its inner activities once per item of an array; sequential or in parallel (batchCount up to 50, default 20). Cannot be nested in another ForEach or Until.",
+            "tags": [
+                "foreach",
+                "loop",
+                "iterate",
+                "parallel",
+                "sequential",
+                "batchcount"
+            ],
+            "profiles": [
+                "A",
+                "B"
+            ],
+            "verification": {
+                "tier": "coreWdl",
+                "evidence": [
+                    "docs:learn.microsoft.com/azure/data-factory/control-flow-for-each-activity"
+                ]
+            },
+            "skills": [
+                "adf-loops",
+                "quality-performance-limits"
+            ],
+            "related": [
+                "loop.forEach.parallel",
+                "loop.forEach.sequential",
+                "setting.runAfter",
+                "action.executePipeline"
+            ],
+            "about": {
+                "designerName": "ForEach",
+                "designerGroup": "Iteration & conditionals",
+                "type": "ForEach"
+            },
+            "parameters": [
+                {
+                    "name": "items",
+                    "path": "typeProperties.items",
+                    "type": "expression",
+                    "required": true,
+                    "example": "@activity('Lookup_Tables').output.value"
+                },
+                {
+                    "name": "isSequential",
+                    "path": "typeProperties.isSequential",
+                    "type": "boolean",
+                    "required": true,
+                    "default": false,
+                    "projectStandard": "true when iterations share state, write the same target or set variables"
+                },
+                {
+                    "name": "batchCount",
+                    "path": "typeProperties.batchCount",
+                    "type": "integer",
+                    "required": false,
+                    "default": 10,
+                    "description": "parallel iterations, 1-50 (ignored when isSequential is true)"
+                }
+            ],
+            "settings": {
+                "applicable": [
+                    "setting.runAfter"
+                ]
+            },
+            "codeView": {
+                "For_Each_Table": {
+                    "type": "ForEach",
+                    "typeProperties": {
+                        "items": "@activity('Lookup_Tables').output.value",
+                        "isSequential": false,
+                        "batchCount": 10
+                    },
+                    "actions": {},
+                    "runAfter": {}
+                }
+            },
+            "standards": [
+                "Items must be an array; at most 100,000 items.",
+                "No ForEach/Until inside a ForEach/Until: move the inner loop to a child pipeline (LOOP-14).",
+                "Inside a parallel ForEach never set a pipeline variable (all iterations share it) - use a child pipeline or isSequential true.",
+                "Size batchCount to what the source and sink can bear, not to the maximum."
+            ]
+        },
+        {
+            "id": "action.ifCondition",
+            "kind": "action",
+            "title": "If Condition",
+            "summary": "Runs the activities of one of two branches (True / False) depending on a boolean expression. Cannot be nested in another If Condition or Switch.",
+            "tags": [
+                "if",
+                "condition",
+                "branch",
+                "boolean"
+            ],
+            "profiles": [
+                "A",
+                "B"
+            ],
+            "verification": {
+                "tier": "coreWdl",
+                "evidence": [
+                    "docs:learn.microsoft.com/azure/data-factory/control-flow-if-condition-activity"
+                ]
+            },
+            "skills": [
+                "adf-conditions"
+            ],
+            "related": [
+                "action.switch",
+                "cond.pattern.rowsCopied",
+                "setting.runAfter"
+            ],
+            "about": {
+                "designerName": "If Condition",
+                "designerGroup": "Iteration & conditionals",
+                "type": "IfCondition"
+            },
+            "parameters": [
+                {
+                    "name": "expression",
+                    "path": "typeProperties.expression",
+                    "type": "expression",
+                    "required": true,
+                    "example": "@greater(activity('Lookup_Count').output.firstRow.cnt, 0)"
+                }
+            ],
+            "settings": {
+                "applicable": [
+                    "setting.runAfter"
+                ]
+            },
+            "codeView": {
+                "If_Rows_Found": {
+                    "type": "IfCondition",
+                    "typeProperties": {
+                        "expression": "@greater(activity('Lookup_Count').output.firstRow.cnt, 0)"
+                    },
+                    "actions": {},
+                    "else": {
+                        "actions": {}
+                    },
+                    "runAfter": {}
+                }
+            },
+            "standards": [
+                "The expression must return a boolean; wrap a lookup value in int() / bool() when it arrives as a string.",
+                "No If/Switch inside an If/Switch (COND-03): use a child pipeline or one Switch."
+            ]
+        },
+        {
+            "id": "action.switch",
+            "kind": "action",
+            "title": "Switch",
+            "summary": "Runs the activities of the case whose value equals the expression, else the default case.",
+            "tags": [
+                "switch",
+                "case",
+                "branch",
+                "default"
+            ],
+            "profiles": [
+                "A",
+                "B"
+            ],
+            "verification": {
+                "tier": "coreWdl",
+                "evidence": [
+                    "docs:learn.microsoft.com/azure/data-factory/control-flow-switch-activity"
+                ]
+            },
+            "skills": [
+                "adf-conditions"
+            ],
+            "related": [
+                "action.ifCondition",
+                "setting.runAfter"
+            ],
+            "about": {
+                "designerName": "Switch",
+                "designerGroup": "Iteration & conditionals",
+                "type": "Switch"
+            },
+            "parameters": [
+                {
+                    "name": "on",
+                    "path": "typeProperties.on",
+                    "type": "expression",
+                    "required": true,
+                    "example": "@pipeline().parameters.LoadType"
+                }
+            ],
+            "settings": {
+                "applicable": [
+                    "setting.runAfter"
+                ]
+            },
+            "codeView": {
+                "Switch_Load_Type": {
+                    "type": "Switch",
+                    "typeProperties": {
+                        "on": "@pipeline().parameters.LoadType"
+                    },
+                    "cases": {
+                        "Full": {
+                            "actions": {}
+                        },
+                        "Delta": {
+                            "actions": {}
+                        }
+                    },
+                    "default": {
+                        "actions": {}
+                    },
+                    "runAfter": {}
+                }
+            },
+            "standards": [
+                "Always give a default case; an unexpected value should fail loudly (a Fail activity) rather than do nothing.",
+                "Case values are strings; compare numbers as text."
+            ]
+        },
+        {
+            "id": "action.until",
+            "kind": "action",
+            "title": "Until",
+            "summary": "Repeats its inner activities until an expression is true or the timeout passes. The default timeout is 7 days - always set one.",
+            "tags": [
+                "until",
+                "loop",
+                "poll",
+                "paging",
+                "timeout"
+            ],
+            "profiles": [
+                "A",
+                "B"
+            ],
+            "verification": {
+                "tier": "coreWdl",
+                "evidence": [
+                    "docs:learn.microsoft.com/azure/data-factory/control-flow-until-activity"
+                ]
+            },
+            "skills": [
+                "adf-loops",
+                "adf-incremental-load"
+            ],
+            "related": [
+                "loop.until.poll",
+                "action.wait",
+                "setting.runAfter"
+            ],
+            "about": {
+                "designerName": "Until",
+                "designerGroup": "Iteration & conditionals",
+                "type": "Until"
+            },
+            "parameters": [
+                {
+                    "name": "expression",
+                    "path": "typeProperties.expression",
+                    "type": "expression",
+                    "required": true,
+                    "example": "@equals(variables('Done'), true)"
+                },
+                {
+                    "name": "timeout",
+                    "path": "typeProperties.timeout",
+                    "type": "string",
+                    "required": true,
+                    "example": "0.01:00:00",
+                    "projectStandard": "always set (LOOP-10)"
+                }
+            ],
+            "settings": {
+                "applicable": [
+                    "setting.runAfter"
+                ]
+            },
+            "codeView": {
+                "Until_Job_Finished": {
+                    "type": "Until",
+                    "typeProperties": {
+                        "expression": "@equals(variables('Done'), true)",
+                        "timeout": "0.01:00:00"
+                    },
+                    "actions": {},
+                    "runAfter": {}
+                }
+            },
+            "standards": [
+                "There is no iteration counter limit: the timeout is the only guard.",
+                "Cannot be nested in a ForEach or another Until (LOOP-14)."
+            ]
+        },
+        {
+            "id": "action.wait",
+            "kind": "action",
+            "title": "Wait",
+            "summary": "Pauses the pipeline for a number of seconds - between polls or to respect a rate limit.",
+            "tags": [
+                "wait",
+                "delay",
+                "sleep",
+                "poll"
+            ],
+            "profiles": [
+                "A",
+                "B"
+            ],
+            "verification": {
+                "tier": "coreWdl",
+                "evidence": [
+                    "docs:learn.microsoft.com/azure/data-factory/control-flow-wait-activity"
+                ]
+            },
+            "skills": [
+                "adf-activities-core"
+            ],
+            "related": [
+                "action.until"
+            ],
+            "about": {
+                "designerName": "Wait",
+                "designerGroup": "General",
+                "type": "Wait"
+            },
+            "parameters": [
+                {
+                    "name": "waitTimeInSeconds",
+                    "path": "typeProperties.waitTimeInSeconds",
+                    "type": "integer",
+                    "required": true,
+                    "example": 30
+                }
+            ],
+            "settings": {
+                "applicable": [
+                    "setting.runAfter"
+                ]
+            },
+            "codeView": {
+                "Wait_Before_Poll": {
+                    "type": "Wait",
+                    "typeProperties": {
+                        "waitTimeInSeconds": 30
+                    },
+                    "runAfter": {}
+                }
+            }
+        },
+        {
+            "id": "action.fail",
+            "kind": "action",
+            "title": "Fail",
+            "summary": "Ends the pipeline run as Failed with a custom message and error code - the explicit end of a failure path.",
+            "tags": [
+                "fail",
+                "error",
+                "terminate",
+                "errorcode",
+                "message"
+            ],
+            "profiles": [
+                "A",
+                "B"
+            ],
+            "verification": {
+                "tier": "coreWdl",
+                "evidence": [
+                    "docs:learn.microsoft.com/azure/data-factory/control-flow-fail-activity"
+                ]
+            },
+            "skills": [
+                "adf-error-handling",
+                "adf-activities-core"
+            ],
+            "related": [
+                "pattern.errorHandling.common",
+                "setting.runAfter"
+            ],
+            "about": {
+                "designerName": "Fail",
+                "designerGroup": "Iteration & conditionals",
+                "type": "Fail"
+            },
+            "parameters": [
+                {
+                    "name": "message",
+                    "path": "typeProperties.message",
+                    "type": "string | expression",
+                    "required": true,
+                    "example": "@concat('Load failed: ', activity('Copy_Source_To_Sink').error.message)"
+                },
+                {
+                    "name": "errorCode",
+                    "path": "typeProperties.errorCode",
+                    "type": "string",
+                    "required": true,
+                    "example": "LOAD_FAILED"
+                }
+            ],
+            "settings": {
+                "applicable": [
+                    "setting.runAfter"
+                ]
+            },
+            "codeView": {
+                "Fail_Pipeline": {
+                    "type": "Fail",
+                    "typeProperties": {
+                        "message": "@concat('Load failed: ', activity('Copy_Source_To_Sink').error.message)",
+                        "errorCode": "LOAD_FAILED"
+                    },
+                    "runAfter": {}
+                }
+            },
+            "standards": [
+                "Without a Fail activity a handled failure leaves the pipeline run Succeeded: the failure path must end here (ERR-03).",
+                "Never put secrets or full payloads in the message."
+            ]
+        },
+        {
+            "id": "action.setVariable",
+            "kind": "action",
+            "title": "Set variable",
+            "summary": "Sets a pipeline variable (String, Boolean or Array), or the pipeline return value for a parent pipeline.",
+            "tags": [
+                "variable",
+                "set",
+                "state",
+                "returnvalue"
+            ],
+            "profiles": [
+                "A",
+                "B"
+            ],
+            "verification": {
+                "tier": "coreWdl",
+                "evidence": [
+                    "docs:learn.microsoft.com/azure/data-factory/control-flow-set-variable-activity"
+                ]
+            },
+            "skills": [
+                "adf-activities-core",
+                "adf-expressions"
+            ],
+            "related": [
+                "action.appendVariable",
+                "standard.variables"
+            ],
+            "about": {
+                "designerName": "Set variable",
+                "designerGroup": "General",
+                "type": "SetVariable"
+            },
+            "parameters": [
+                {
+                    "name": "variableName",
+                    "path": "typeProperties.variableName",
+                    "type": "string",
+                    "required": true,
+                    "example": "ErrorMessage",
+                    "projectStandard": "declared under the pipeline variables (VAR-01)"
+                },
+                {
+                    "name": "value",
+                    "path": "typeProperties.value",
+                    "type": "string | expression",
+                    "required": true,
+                    "example": "@activity('Copy_Source_To_Sink').error.message"
+                }
+            ],
+            "settings": {
+                "applicable": [
+                    "setting.runAfter"
+                ]
+            },
+            "codeView": {
+                "Set_Error_Message": {
+                    "type": "SetVariable",
+                    "typeProperties": {
+                        "variableName": "ErrorMessage",
+                        "value": "@activity('Copy_Source_To_Sink').error.message"
+                    },
+                    "runAfter": {}
+                }
+            },
+            "standards": [
+                "Variables are pipeline-wide and strings, booleans or arrays only; use parameters for inputs.",
+                "No two parallel branches write the same variable (CPX-03); no SetVariable inside a parallel ForEach.",
+                "A variable cannot reference itself in its own value."
+            ]
+        },
+        {
+            "id": "action.appendVariable",
+            "kind": "action",
+            "title": "Append variable",
+            "summary": "Appends a value to an Array variable.",
+            "tags": [
+                "variable",
+                "append",
+                "array",
+                "collect"
+            ],
+            "profiles": [
+                "A",
+                "B"
+            ],
+            "verification": {
+                "tier": "coreWdl",
+                "evidence": [
+                    "docs:learn.microsoft.com/azure/data-factory/control-flow-append-variable-activity"
+                ]
+            },
+            "skills": [
+                "adf-activities-core",
+                "adf-loops"
+            ],
+            "related": [
+                "action.setVariable"
+            ],
+            "about": {
+                "designerName": "Append variable",
+                "designerGroup": "General",
+                "type": "AppendVariable"
+            },
+            "parameters": [
+                {
+                    "name": "variableName",
+                    "path": "typeProperties.variableName",
+                    "type": "string",
+                    "required": true,
+                    "example": "FailedFiles"
+                },
+                {
+                    "name": "value",
+                    "path": "typeProperties.value",
+                    "type": "string | expression",
+                    "required": true,
+                    "example": "@item().name"
+                }
+            ],
+            "settings": {
+                "applicable": [
+                    "setting.runAfter"
+                ]
+            },
+            "codeView": {
+                "Append_Failed_File": {
+                    "type": "AppendVariable",
+                    "typeProperties": {
+                        "variableName": "FailedFiles",
+                        "value": "@item().name"
+                    },
+                    "runAfter": {}
+                }
+            },
+            "standards": [
+                "Inside a ForEach use isSequential true, or append from a child pipeline and return the list."
+            ]
+        },
+        {
+            "id": "action.executePipeline",
+            "kind": "action",
+            "title": "Execute Pipeline",
+            "summary": "Calls another pipeline of the same factory with parameters; waitOnCompletion true makes the caller wait and receive its return value.",
+            "tags": [
+                "child",
+                "pipeline",
+                "call",
+                "orchestrate",
+                "parameters",
+                "wait"
+            ],
+            "profiles": [
+                "A",
+                "B"
+            ],
+            "verification": {
+                "tier": "coreWdl",
+                "evidence": [
+                    "docs:learn.microsoft.com/azure/data-factory/control-flow-execute-pipeline-activity"
+                ]
+            },
+            "skills": [
+                "adf-shared-pipeline",
+                "adf-loops"
+            ],
+            "related": [
+                "pattern.childPipeline.call",
+                "action.forEach",
+                "setting.runAfter"
+            ],
+            "about": {
+                "designerName": "Execute Pipeline",
+                "designerGroup": "General",
+                "type": "ExecutePipeline"
+            },
+            "parameters": [
+                {
+                    "name": "pipeline",
+                    "path": "typeProperties.pipeline",
+                    "type": "object",
+                    "required": true,
+                    "example": {
+                        "referenceName": "PL_Child_LoadTable",
+                        "type": "PipelineReference"
+                    }
+                },
+                {
+                    "name": "waitOnCompletion",
+                    "path": "typeProperties.waitOnCompletion",
+                    "type": "boolean",
+                    "required": true,
+                    "default": true
+                },
+                {
+                    "name": "parameters",
+                    "path": "typeProperties.parameters",
+                    "type": "object",
+                    "required": false,
+                    "example": {
+                        "TableName": "@item().TableName"
+                    }
+                },
+                {
+                    "name": "policy",
+                    "path": "policy",
+                    "type": "object",
+                    "required": false
+                }
+            ],
+            "settings": {
+                "applicable": [
+                    "setting.runAfter"
+                ]
+            },
+            "codeView": {
+                "Execute_Load_Table": {
+                    "type": "ExecutePipeline",
+                    "typeProperties": {
+                        "pipeline": {
+                            "referenceName": "PL_Child_LoadTable",
+                            "type": "PipelineReference"
+                        },
+                        "waitOnCompletion": true,
+                        "parameters": {
+                            "TableName": "@item().TableName"
+                        }
+                    },
+                    "runAfter": {}
+                }
+            },
+            "outputs": [
+                {
+                    "expression": "@activity('Execute_Load_Table').output.pipelineReturnValue.rowsCopied",
+                    "description": "a value the child set with pipelineReturnValue"
+                },
+                {
+                    "expression": "@activity('Execute_Load_Table').output.pipelineRunId",
+                    "description": "the child run id (for correlation)"
+                }
+            ],
+            "standards": [
+                "The child must exist (referenceName) - build it first or mark it <TODO:>.",
+                "Pass the parent run id as a parameter for correlation (standard.logging.correlation).",
+                "The way around the nesting limits: a ForEach body that needs its own loop calls a child pipeline."
+            ]
+        },
+        {
+            "id": "action.webActivity",
+            "kind": "action",
+            "title": "Web",
+            "summary": "Calls a REST endpoint (GET, POST, PUT, DELETE) with headers, body and optional authentication (managed identity, basic, client certificate). The response timeout is at most 1 minute for a synchronous call; the response is capped at 4 MB.",
+            "tags": [
+                "web",
+                "http",
+                "rest",
+                "api",
+                "managed-identity",
+                "keyvault",
+                "token",
+                "audit-log"
+            ],
+            "profiles": [
+                "A",
+                "B"
+            ],
+            "verification": {
+                "tier": "coreWdl",
+                "evidence": [
+                    "docs:learn.microsoft.com/azure/data-factory/control-flow-web-activity"
+                ]
+            },
+            "skills": [
+                "adf-activities-external",
+                "adf-error-handling",
+                "adf-linked-services"
+            ],
+            "related": [
+                "pattern.logging.audit",
+                "pattern.tokens.keyVault",
+                "connection.restService",
+                "config.globalParameters",
+                "setting.runAfter"
+            ],
+            "about": {
+                "designerName": "Web",
+                "designerGroup": "General",
+                "type": "WebActivity"
+            },
+            "parameters": [
+                {
+                    "name": "url",
+                    "path": "typeProperties.url",
+                    "type": "expression",
+                    "required": true,
+                    "projectStandard": "from a global or pipeline parameter - never a literal (ACT-04)",
+                    "example": "@concat(pipeline().globalParameters.apiBaseUrl, '/v1/orders')"
+                },
+                {
+                    "name": "method",
+                    "path": "typeProperties.method",
+                    "type": "string",
+                    "required": true,
+                    "allowed": [
+                        "GET",
+                        "POST",
+                        "PUT",
+                        "PATCH",
+                        "DELETE"
+                    ]
+                },
+                {
+                    "name": "headers",
+                    "path": "typeProperties.headers",
+                    "type": "object",
+                    "required": false,
+                    "projectStandard": "secret headers are expressions that read Key Vault (ACT-05), never literals",
+                    "example": {
+                        "Content-Type": "application/json"
+                    }
+                },
+                {
+                    "name": "body",
+                    "path": "typeProperties.body",
+                    "type": "any",
+                    "required": false
+                },
+                {
+                    "name": "authentication",
+                    "path": "typeProperties.authentication",
+                    "type": "object",
+                    "required": false,
+                    "description": "MSI { type, resource }; Basic; ClientCertificate. Prefer MSI.",
+                    "example": {
+                        "type": "MSI",
+                        "resource": "https://management.azure.com/"
+                    }
+                },
+                {
+                    "name": "policy",
+                    "path": "policy",
+                    "type": "object",
+                    "required": true,
+                    "projectStandard": "explicit timeout and retry on every external-facing activity (rule ACT-01); the default timeout is 12 hours",
+                    "example": {
+                        "timeout": "0.01:00:00",
+                        "retry": 0,
+                        "retryIntervalInSeconds": 30,
+                        "secureOutput": false,
+                        "secureInput": false
+                    }
+                }
+            ],
+            "settings": {
+                "applicable": [
+                    "setting.runAfter"
+                ]
+            },
+            "codeView": {
+                "Call_Orders_Api": {
+                    "type": "WebActivity",
+                    "policy": {
+                        "timeout": "0.00:05:00",
+                        "retry": 2,
+                        "retryIntervalInSeconds": 30,
+                        "secureOutput": false,
+                        "secureInput": true
+                    },
+                    "typeProperties": {
+                        "url": "@concat(pipeline().globalParameters.apiBaseUrl, '/v1/orders')",
+                        "method": "POST",
+                        "headers": {
+                            "Content-Type": "application/json"
+                        },
+                        "body": {
+                            "runId": "@{pipeline().RunId}"
+                        },
+                        "authentication": {
+                            "type": "MSI",
+                            "resource": "https://management.azure.com/"
+                        }
+                    },
+                    "runAfter": {}
+                }
+            },
+            "outputs": [
+                {
+                    "expression": "@activity('Call_Orders_Api').output",
+                    "description": "the response body (JSON is parsed)"
+                },
+                {
+                    "expression": "@activity('Call_Orders_Api').output.value",
+                    "description": "a property of the response"
+                }
+            ],
+            "standards": [
+                "URL from parameters (ACT-04); secrets from Key Vault with secureInput / secureOutput true on the activity that handles them (ACT-05).",
+                "Any non-2xx status fails the activity - handle an accepted 404 with a failure-path check.",
+                "No calls to user-supplied URLs (SSRF): targets come from global parameters only."
+            ]
+        },
+        {
+            "id": "action.webHook",
+            "kind": "action",
+            "title": "WebHook",
+            "summary": "Calls an endpoint with a callback URL and waits until the endpoint calls back or the timeout passes (default 10 minutes).",
+            "tags": [
+                "webhook",
+                "callback",
+                "async",
+                "approval"
+            ],
+            "profiles": [
+                "A",
+                "B"
+            ],
+            "verification": {
+                "tier": "documentedUnverified",
+                "evidence": [
+                    "docs:learn.microsoft.com/azure/data-factory/control-flow-webhook-activity"
+                ]
+            },
+            "skills": [
+                "adf-activities-external"
+            ],
+            "related": [
+                "action.webActivity",
+                "action.fail"
+            ],
+            "about": {
+                "designerName": "Webhook",
+                "designerGroup": "General",
+                "type": "WebHook"
+            },
+            "parameters": [
+                {
+                    "name": "url",
+                    "path": "typeProperties.url",
+                    "type": "expression",
+                    "required": true,
+                    "example": "@pipeline().globalParameters.approvalUrl"
+                },
+                {
+                    "name": "method",
+                    "path": "typeProperties.method",
+                    "type": "string",
+                    "required": true,
+                    "allowed": [
+                        "POST"
+                    ]
+                },
+                {
+                    "name": "body",
+                    "path": "typeProperties.body",
+                    "type": "any",
+                    "required": false
+                },
+                {
+                    "name": "timeout",
+                    "path": "typeProperties.timeout",
+                    "type": "string",
+                    "required": true,
+                    "example": "00:10:00"
+                },
+                {
+                    "name": "reportStatusOnCallBack",
+                    "path": "typeProperties.reportStatusOnCallBack",
+                    "type": "boolean",
+                    "required": false,
+                    "default": true
+                }
+            ],
+            "settings": {
+                "applicable": [
+                    "setting.runAfter"
+                ]
+            },
+            "codeView": {
+                "Wait_For_Approval": {
+                    "type": "WebHook",
+                    "typeProperties": {
+                        "url": "@pipeline().globalParameters.approvalUrl",
+                        "method": "POST",
+                        "body": {
+                            "callBackUri": "@{pipeline().RunId}"
+                        },
+                        "timeout": "00:10:00",
+                        "reportStatusOnCallBack": true
+                    },
+                    "runAfter": {}
+                }
+            },
+            "standards": [
+                "The callee must call the callback URI (callBackUri in the body); otherwise the activity runs until the timeout and fails."
+            ]
+        },
+        {
+            "id": "action.azureFunction",
+            "kind": "action",
+            "title": "Azure Function",
+            "summary": "Calls an HTTP-triggered Azure Function through an Azure Function linked service; the response must be a JSON object.",
+            "tags": [
+                "function",
+                "azure-function",
+                "custom-code",
+                "http"
+            ],
+            "profiles": [
+                "A",
+                "B"
+            ],
+            "verification": {
+                "tier": "coreWdl",
+                "evidence": [
+                    "docs:learn.microsoft.com/azure/data-factory/control-flow-azure-function-activity"
+                ]
+            },
+            "skills": [
+                "adf-activities-external",
+                "adf-linked-services"
+            ],
+            "related": [
+                "connection.azureFunction",
+                "action.webActivity"
+            ],
+            "about": {
+                "designerName": "Azure Function",
+                "designerGroup": "Azure Function",
+                "type": "AzureFunctionActivity"
+            },
+            "parameters": [
+                {
+                    "name": "functionName",
+                    "path": "typeProperties.functionName",
+                    "type": "string",
+                    "required": true,
+                    "example": "TransformOrder"
+                },
+                {
+                    "name": "method",
+                    "path": "typeProperties.method",
+                    "type": "string",
+                    "required": true,
+                    "allowed": [
+                        "GET",
+                        "POST",
+                        "PUT",
+                        "DELETE",
+                        "PATCH"
+                    ]
+                },
+                {
+                    "name": "body",
+                    "path": "typeProperties.body",
+                    "type": "any",
+                    "required": false
+                },
+                {
+                    "name": "linkedServiceName",
+                    "path": "linkedServiceName",
+                    "type": "object",
+                    "required": true,
+                    "example": {
+                        "referenceName": "LS_AzureFunction",
+                        "type": "LinkedServiceReference"
+                    }
+                },
+                {
+                    "name": "policy",
+                    "path": "policy",
+                    "type": "object",
+                    "required": true,
+                    "projectStandard": "explicit timeout and retry on every external-facing activity (rule ACT-01); the default timeout is 12 hours",
+                    "example": {
+                        "timeout": "0.01:00:00",
+                        "retry": 0,
+                        "retryIntervalInSeconds": 30,
+                        "secureOutput": false,
+                        "secureInput": false
+                    }
+                }
+            ],
+            "settings": {
+                "applicable": [
+                    "setting.runAfter"
+                ]
+            },
+            "codeView": {
+                "Run_Transform_Function": {
+                    "type": "AzureFunctionActivity",
+                    "policy": {
+                        "timeout": "0.01:00:00",
+                        "retry": 0,
+                        "retryIntervalInSeconds": 30,
+                        "secureOutput": false,
+                        "secureInput": false
+                    },
+                    "typeProperties": {
+                        "functionName": "TransformOrder",
+                        "method": "POST",
+                        "body": {
+                            "runId": "@{pipeline().RunId}"
+                        }
+                    },
+                    "linkedServiceName": {
+                        "referenceName": "LS_AzureFunction",
+                        "type": "LinkedServiceReference"
+                    },
+                    "runAfter": {}
+                }
+            },
+            "standards": [
+                "Maximum 230 seconds for the call (HTTP timeout of the function host); use Durable Functions + a status poll for longer work."
+            ]
+        },
+        {
+            "id": "action.storedProcedure",
+            "kind": "action",
+            "title": "Stored procedure",
+            "summary": "Runs a stored procedure on a SQL linked service with typed parameters - the usual audit log, upsert or watermark update.",
+            "tags": [
+                "stored-procedure",
+                "sql",
+                "audit",
+                "watermark",
+                "upsert"
+            ],
+            "profiles": [
+                "A",
+                "B"
+            ],
+            "verification": {
+                "tier": "coreWdl",
+                "evidence": [
+                    "docs:learn.microsoft.com/azure/data-factory/transform-data-using-stored-procedure"
+                ]
+            },
+            "skills": [
+                "adf-activities-data",
+                "standards-logging"
+            ],
+            "related": [
+                "pattern.logging.audit",
+                "pattern.incremental.watermark",
+                "connection.azureSqlDatabase"
+            ],
+            "about": {
+                "designerName": "Stored procedure",
+                "designerGroup": "General",
+                "type": "SqlServerStoredProcedure"
+            },
+            "parameters": [
+                {
+                    "name": "storedProcedureName",
+                    "path": "typeProperties.storedProcedureName",
+                    "type": "string",
+                    "required": true,
+                    "example": "[etl].[usp_LogPipelineRun]"
+                },
+                {
+                    "name": "storedProcedureParameters",
+                    "path": "typeProperties.storedProcedureParameters",
+                    "type": "object",
+                    "required": false,
+                    "example": {
+                        "RunId": {
+                            "value": "@{pipeline().RunId}",
+                            "type": "String"
+                        }
+                    }
+                },
+                {
+                    "name": "linkedServiceName",
+                    "path": "linkedServiceName",
+                    "type": "object",
+                    "required": true,
+                    "example": {
+                        "referenceName": "LS_AzureSqlDb",
+                        "type": "LinkedServiceReference"
+                    }
+                },
+                {
+                    "name": "policy",
+                    "path": "policy",
+                    "type": "object",
+                    "required": true,
+                    "projectStandard": "explicit timeout and retry on every external-facing activity (rule ACT-01); the default timeout is 12 hours",
+                    "example": {
+                        "timeout": "0.01:00:00",
+                        "retry": 0,
+                        "retryIntervalInSeconds": 30,
+                        "secureOutput": false,
+                        "secureInput": false
+                    }
+                }
+            ],
+            "settings": {
+                "applicable": [
+                    "setting.runAfter"
+                ]
+            },
+            "codeView": {
+                "Log_Run_Start": {
+                    "type": "SqlServerStoredProcedure",
+                    "policy": {
+                        "timeout": "0.01:00:00",
+                        "retry": 0,
+                        "retryIntervalInSeconds": 30,
+                        "secureOutput": false,
+                        "secureInput": false
+                    },
+                    "typeProperties": {
+                        "storedProcedureName": "[etl].[usp_LogPipelineRun]",
+                        "storedProcedureParameters": {
+                            "RunId": {
+                                "value": "@{pipeline().RunId}",
+                                "type": "String"
+                            },
+                            "PipelineName": {
+                                "value": "@{pipeline().Pipeline}",
+                                "type": "String"
+                            },
+                            "Status": {
+                                "value": "Started",
+                                "type": "String"
+                            }
+                        }
+                    },
+                    "linkedServiceName": {
+                        "referenceName": "LS_AzureSqlDb",
+                        "type": "LinkedServiceReference"
+                    },
+                    "runAfter": {}
+                }
+            },
+            "standards": [
+                "Pass values as typed procedure parameters - never build SQL text from pipeline values.",
+                "Log calls are side branches: a failing log must not fail the load (pattern.logging.audit)."
+            ]
+        },
+        {
+            "id": "action.script",
+            "kind": "action",
+            "title": "Script",
+            "summary": "Runs one or more SQL statements (Query returns rows, NonQuery changes data) on a SQL linked service.",
+            "tags": [
+                "script",
+                "sql",
+                "ddl",
+                "merge",
+                "truncate"
+            ],
+            "profiles": [
+                "A",
+                "B"
+            ],
+            "verification": {
+                "tier": "documentedUnverified",
+                "evidence": [
+                    "docs:learn.microsoft.com/azure/data-factory/transform-data-using-script"
+                ]
+            },
+            "skills": [
+                "adf-activities-data"
+            ],
+            "related": [
+                "action.storedProcedure",
+                "connection.azureSqlDatabase"
+            ],
+            "about": {
+                "designerName": "Script",
+                "designerGroup": "General",
+                "type": "Script"
+            },
+            "parameters": [
+                {
+                    "name": "scripts",
+                    "path": "typeProperties.scripts",
+                    "type": "array",
+                    "required": true,
+                    "example": [
+                        {
+                            "type": "NonQuery",
+                            "text": "TRUNCATE TABLE stg.Orders"
+                        }
+                    ]
+                },
+                {
+                    "name": "linkedServiceName",
+                    "path": "linkedServiceName",
+                    "type": "object",
+                    "required": true,
+                    "example": {
+                        "referenceName": "LS_AzureSqlDb",
+                        "type": "LinkedServiceReference"
+                    }
+                },
+                {
+                    "name": "policy",
+                    "path": "policy",
+                    "type": "object",
+                    "required": true,
+                    "projectStandard": "explicit timeout and retry on every external-facing activity (rule ACT-01); the default timeout is 12 hours",
+                    "example": {
+                        "timeout": "0.01:00:00",
+                        "retry": 0,
+                        "retryIntervalInSeconds": 30,
+                        "secureOutput": false,
+                        "secureInput": false
+                    }
+                }
+            ],
+            "settings": {
+                "applicable": [
+                    "setting.runAfter"
+                ]
+            },
+            "codeView": {
+                "Truncate_Staging": {
+                    "type": "Script",
+                    "policy": {
+                        "timeout": "0.01:00:00",
+                        "retry": 0,
+                        "retryIntervalInSeconds": 30,
+                        "secureOutput": false,
+                        "secureInput": false
+                    },
+                    "typeProperties": {
+                        "scripts": [
+                            {
+                                "type": "NonQuery",
+                                "text": "TRUNCATE TABLE stg.Orders"
+                            }
+                        ]
+                    },
+                    "linkedServiceName": {
+                        "referenceName": "LS_AzureSqlDb",
+                        "type": "LinkedServiceReference"
+                    },
+                    "runAfter": {}
+                }
+            },
+            "standards": [
+                "Static statements only; values that change come from a stored procedure with parameters."
+            ]
+        },
+        {
+            "id": "action.executeDataFlow",
+            "kind": "action",
+            "title": "Data flow",
+            "summary": "Runs a mapping data flow on a managed Spark cluster (Azure integration runtime) with a chosen core count.",
+            "tags": [
+                "dataflow",
+                "mapping-data-flow",
+                "spark",
+                "transform",
+                "compute"
+            ],
+            "profiles": [
+                "A",
+                "B"
+            ],
+            "verification": {
+                "tier": "coreWdl",
+                "evidence": [
+                    "docs:learn.microsoft.com/azure/data-factory/control-flow-execute-data-flow-activity"
+                ]
+            },
+            "skills": [
+                "adf-data-flows"
+            ],
+            "related": [
+                "action.copy",
+                "standard.profiles"
+            ],
+            "about": {
+                "designerName": "Data flow",
+                "designerGroup": "Move and transform",
+                "type": "ExecuteDataFlow"
+            },
+            "parameters": [
+                {
+                    "name": "dataflow",
+                    "path": "typeProperties.dataflow",
+                    "type": "object",
+                    "required": true,
+                    "example": {
+                        "referenceName": "DF_CleanOrders",
+                        "type": "DataFlowReference"
+                    }
+                },
+                {
+                    "name": "compute",
+                    "path": "typeProperties.compute",
+                    "type": "object",
+                    "required": true,
+                    "example": {
+                        "coreCount": 8,
+                        "computeType": "General"
+                    }
+                },
+                {
+                    "name": "traceLevel",
+                    "path": "typeProperties.traceLevel",
+                    "type": "string",
+                    "required": false,
+                    "allowed": [
+                        "Fine",
+                        "Coarse",
+                        "None"
+                    ],
+                    "default": "Coarse"
+                },
+                {
+                    "name": "policy",
+                    "path": "policy",
+                    "type": "object",
+                    "required": true,
+                    "projectStandard": "explicit timeout and retry on every external-facing activity (rule ACT-01); the default timeout is 12 hours",
+                    "example": {
+                        "timeout": "0.01:00:00",
+                        "retry": 0,
+                        "retryIntervalInSeconds": 30,
+                        "secureOutput": false,
+                        "secureInput": false
+                    }
+                }
+            ],
+            "settings": {
+                "applicable": [
+                    "setting.runAfter"
+                ]
+            },
+            "codeView": {
+                "Run_Clean_Orders": {
+                    "type": "ExecuteDataFlow",
+                    "policy": {
+                        "timeout": "0.02:00:00",
+                        "retry": 0,
+                        "retryIntervalInSeconds": 30,
+                        "secureOutput": false,
+                        "secureInput": false
+                    },
+                    "typeProperties": {
+                        "dataflow": {
+                            "referenceName": "DF_CleanOrders",
+                            "type": "DataFlowReference"
+                        },
+                        "compute": {
+                            "coreCount": 8,
+                            "computeType": "General"
+                        },
+                        "traceLevel": "Coarse"
+                    },
+                    "runAfter": {}
+                }
+            },
+            "standards": [
+                "Cold start of the cluster takes minutes; set a time to live on the Azure integration runtime when several data flows run in a row.",
+                "Start with 8 cores General Purpose; resize from the monitoring page, not by guess."
+            ]
+        },
+        {
+            "id": "action.databricksNotebook",
+            "kind": "action",
+            "title": "Databricks notebook",
+            "summary": "Runs a Databricks notebook on a Databricks linked service with base parameters.",
+            "tags": [
+                "databricks",
+                "notebook",
+                "spark"
+            ],
+            "profiles": [
+                "A",
+                "B"
+            ],
+            "verification": {
+                "tier": "documentedUnverified",
+                "evidence": [
+                    "docs:learn.microsoft.com/azure/data-factory/transform-data-databricks-notebook"
+                ]
+            },
+            "skills": [
+                "adf-activities-data",
+                "adf-linked-services"
+            ],
+            "related": [
+                "connection.databricks"
+            ],
+            "about": {
+                "designerName": "Notebook",
+                "designerGroup": "Databricks",
+                "type": "DatabricksNotebook"
+            },
+            "parameters": [
+                {
+                    "name": "notebookPath",
+                    "path": "typeProperties.notebookPath",
+                    "type": "string",
+                    "required": true,
+                    "example": "/Shared/transform_orders"
+                },
+                {
+                    "name": "baseParameters",
+                    "path": "typeProperties.baseParameters",
+                    "type": "object",
+                    "required": false,
+                    "example": {
+                        "run_id": "@{pipeline().RunId}"
+                    }
+                },
+                {
+                    "name": "linkedServiceName",
+                    "path": "linkedServiceName",
+                    "type": "object",
+                    "required": true,
+                    "example": {
+                        "referenceName": "LS_Databricks",
+                        "type": "LinkedServiceReference"
+                    }
+                },
+                {
+                    "name": "policy",
+                    "path": "policy",
+                    "type": "object",
+                    "required": true,
+                    "projectStandard": "explicit timeout and retry on every external-facing activity (rule ACT-01); the default timeout is 12 hours",
+                    "example": {
+                        "timeout": "0.01:00:00",
+                        "retry": 0,
+                        "retryIntervalInSeconds": 30,
+                        "secureOutput": false,
+                        "secureInput": false
+                    }
+                }
+            ],
+            "settings": {
+                "applicable": [
+                    "setting.runAfter"
+                ]
+            },
+            "codeView": {
+                "Run_Transform_Notebook": {
+                    "type": "DatabricksNotebook",
+                    "policy": {
+                        "timeout": "0.02:00:00",
+                        "retry": 0,
+                        "retryIntervalInSeconds": 30,
+                        "secureOutput": false,
+                        "secureInput": false
+                    },
+                    "typeProperties": {
+                        "notebookPath": "/Shared/transform_orders",
+                        "baseParameters": {
+                            "run_id": "@{pipeline().RunId}"
+                        }
+                    },
+                    "linkedServiceName": {
+                        "referenceName": "LS_Databricks",
+                        "type": "LinkedServiceReference"
+                    },
+                    "runAfter": {}
+                }
+            },
+            "standards": [
+                "Use a job cluster or a pool in the linked service; an interactive cluster left running is the main cost leak."
+            ]
+        },
+        {
+            "id": "action.synapseNotebook",
+            "kind": "action",
+            "title": "Synapse notebook",
+            "summary": "Runs a Synapse notebook on a Spark pool.",
+            "tags": [
+                "synapse",
+                "notebook",
+                "spark"
+            ],
+            "profiles": [
+                "A",
+                "B"
+            ],
+            "verification": {
+                "tier": "documentedUnverified",
+                "evidence": [
+                    "docs:learn.microsoft.com/azure/data-factory/transform-data-synapse-notebook"
+                ]
+            },
+            "skills": [
+                "adf-activities-data"
+            ],
+            "related": [
+                "connection.synapse"
+            ],
+            "about": {
+                "designerName": "Synapse notebook",
+                "designerGroup": "Synapse",
+                "type": "SynapseNotebook"
+            },
+            "parameters": [
+                {
+                    "name": "notebook",
+                    "path": "typeProperties.notebook",
+                    "type": "object",
+                    "required": true,
+                    "example": {
+                        "referenceName": "transform_orders",
+                        "type": "NotebookReference"
+                    }
+                },
+                {
+                    "name": "sparkPool",
+                    "path": "typeProperties.sparkPool",
+                    "type": "object",
+                    "required": true,
+                    "example": {
+                        "referenceName": "sparkpool01",
+                        "type": "BigDataPoolReference"
+                    }
+                },
+                {
+                    "name": "parameters",
+                    "path": "typeProperties.parameters",
+                    "type": "object",
+                    "required": false
+                },
+                {
+                    "name": "policy",
+                    "path": "policy",
+                    "type": "object",
+                    "required": true,
+                    "projectStandard": "explicit timeout and retry on every external-facing activity (rule ACT-01); the default timeout is 12 hours",
+                    "example": {
+                        "timeout": "0.01:00:00",
+                        "retry": 0,
+                        "retryIntervalInSeconds": 30,
+                        "secureOutput": false,
+                        "secureInput": false
+                    }
+                }
+            ],
+            "settings": {
+                "applicable": [
+                    "setting.runAfter"
+                ]
+            },
+            "codeView": {
+                "Run_Synapse_Notebook": {
+                    "type": "SynapseNotebook",
+                    "policy": {
+                        "timeout": "0.02:00:00",
+                        "retry": 0,
+                        "retryIntervalInSeconds": 30,
+                        "secureOutput": false,
+                        "secureInput": false
+                    },
+                    "typeProperties": {
+                        "notebook": {
+                            "referenceName": "transform_orders",
+                            "type": "NotebookReference"
+                        },
+                        "sparkPool": {
+                            "referenceName": "sparkpool01",
+                            "type": "BigDataPoolReference"
+                        }
+                    },
+                    "runAfter": {}
+                }
+            }
+        },
+        {
+            "id": "setting.runAfter",
+            "kind": "setting",
+            "title": "Activity dependencies (runAfter)",
+            "summary": "How activities are ordered: an activity runs after the listed activities reach the listed status. Inside the builder: { \"<Previous>\": [\"SUCCEEDED\"] }; the pipeline file stores it as dependsOn with dependencyConditions.",
+            "tags": [
+                "dependson",
+                "runafter",
+                "succeeded",
+                "failed",
+                "skipped",
+                "completed",
+                "order"
+            ],
+            "profiles": [
+                "A",
+                "B"
+            ],
+            "verification": {
+                "tier": "coreWdl",
+                "evidence": [
+                    "docs:learn.microsoft.com/azure/data-factory/tutorial-control-flow"
+                ]
+            },
+            "skills": [
+                "adf-error-handling",
+                "standards-project"
+            ],
+            "related": [
+                "pattern.P1",
+                "pattern.errorHandling.common"
+            ],
+            "json": {
+                "path": "runAfter",
+                "shapes": {
+                    "onSuccess": {
+                        "runAfter": {
+                            "Previous_Activity": [
+                                "SUCCEEDED"
+                            ]
+                        }
+                    },
+                    "onFailure": {
+                        "runAfter": {
+                            "Previous_Activity": [
+                                "FAILED"
+                            ]
+                        }
+                    },
+                    "always": {
+                        "runAfter": {
+                            "Previous_Activity": [
+                                "COMPLETED"
+                            ]
+                        }
+                    }
+                }
+            },
+            "standards": [
+                "Succeeded: run when the previous activity succeeded; Failed: only after a failure (the handler); Skipped: when the previous was skipped; Completed: after either success or failure.",
+                "Several dependencies are an AND: the activity runs when every listed condition holds. Two failure handlers of different activities therefore never both fire - use one handler per activity or a Completed + If Condition on the status.",
+                "The pipeline run is Succeeded when every leaf activity succeeded or its failure was handled by a Failed dependency; end a handled failure with a Fail activity to keep the run Failed (ERR-03)."
+            ]
+        }
+    ]
+}

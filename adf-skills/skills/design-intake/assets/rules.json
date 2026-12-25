@@ -1,0 +1,65 @@
+{
+    "schemaVersion": 1,
+    "name": "design-intake",
+    "group": "design",
+    "title": "Design intake and design brief",
+    "description": "How a design document is turned into the design brief for Azure Data Factory - extract sources, targets, steps, schedule, error handling, logging and security, map every LLD box to a pipeline part, list open questions with proposed defaults and wait for approval before any pipeline JSON is written. Use at the start of a build from an LLD or a described requirement.",
+    "status": "approved",
+    "since": "1.0.0",
+    "phase": "lld",
+    "profiles": [
+        "A",
+        "B"
+    ],
+    "summary": "The design brief is the traceability anchor: every LLD step maps to an activity name, every unknown is an open question with a proposed default, and nothing is generated until the user approves it.",
+    "whenToUse": [
+        "Starting a build from an LLD or a requirement",
+        "Preparing Gate A"
+    ],
+    "loadFirst": [
+        "standards-project"
+    ],
+    "related": [
+        "orchestration-lld-build",
+        "orchestration-sdlc",
+        "governance-grounding",
+        "adf-pipeline-new"
+    ],
+    "rules": [
+        {
+            "id": "INT-01",
+            "level": "mustNot",
+            "text": "Write pipeline JSON until the design brief is approved by the user."
+        },
+        {
+            "id": "INT-02",
+            "level": "must",
+            "text": "Every LLD box or arrow appears in the brief or is marked out of scope with a reason."
+        },
+        {
+            "id": "INT-03",
+            "level": "must",
+            "text": "Every activity name in the brief is the exact name used in the pipeline."
+        },
+        {
+            "id": "INT-04",
+            "level": "must",
+            "text": "Keep the brief in the repository; it is the traceability anchor."
+        },
+        {
+            "id": "INT-05",
+            "level": "mustNot",
+            "text": "Invent systems, endpoints, field names or secret names; unknown means a question."
+        }
+    ],
+    "checklist": [
+        {
+            "id": "INT-CL-1",
+            "text": "Open questions each have a proposed default"
+        },
+        {
+            "id": "INT-CL-2",
+            "text": "Brief approved"
+        }
+    ]
+}
