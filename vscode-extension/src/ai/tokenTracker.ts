@@ -69,6 +69,14 @@ const SECTIONS: Array<[RegExp, string, string]> = [
     [/^ENGINEER FEEDBACK/, 'feedback', 'Engineer feedback'],
 ];
 
+/** The judges' prompts have headings of their own (learning/judge.ts); used only when a prompt has no "=== TITLE ===". */
+const PLAIN_HEADINGS = /^(RULES \(skill|RUBRIC:|NAMING STANDARD \(|NFR CATALOGUE:|VERDICT SCHEMA \(|REQUIREMENTS \(LLD|LLD \(personal data|DESIGN CONTEXT \(|DECISIONS OF THE ENGINEER \(|CHECKED BY THE TOOL IN CODE \(|BUILT-IN CHECK FINDINGS:|workflow\.json:)/gm;
+const PLAIN_SECTIONS: Array<[string, string, string]> = [
+    ['RULES', 'governance', 'Governance rules'], ['RUBRIC', 'other', 'Judge rubric'], ['NAMING', 'other', 'Naming standard'], ['NFR', 'other', 'Quality catalogue'],
+    ['VERDICT', 'output', 'Output contract'], ['REQUIREMENTS', 'outline', 'Outline'], ['LLD', 'documents', 'Documents (whole)'], ['DESIGN', 'lldSections', 'LLD sections for this step'],
+    ['DECISIONS', 'questions', 'Questions and answers'], ['CHECKED', 'other', 'Checked in code'], ['BUILT-IN', 'other', 'Built-in check findings'], ['workflow.json', 'workflowJson', 'Workflow JSON'],
+];
+
 function classify(title: string): { id: string; title: string } {
     const hit = SECTIONS.find(([re]) => re.test(title));
     return hit ? { id: hit[1], title: hit[2] } : { id: 'other', title: title.slice(0, 80) };
@@ -76,14 +84,17 @@ function classify(title: string): { id: string; title: string } {
 
 /**
  * Splits a prompt at its "=== TITLE ===" headers into sections (same-id sections of one part are
- * merged). Text before the first header is the core rules; a prompt without any header is one
+ * merged), or at the judges' own headings. Text before the first header is the core rules; a prompt without any is one
  * 'whole' section (it cannot be split, so it is not reported as "other").
  * `tokens` is filled in proportionally to `totalTokens`.
  */
 export function promptSections(prompt: PromptInput, totalTokens?: number): TokenSectionView[] {
     const parts: Array<{ text: string; stable: boolean }> = isPrompt(prompt) ? [{ text: prompt.stable, stable: true }, { text: prompt.dynamic, stable: false }] : [{ text: prompt, stable: false }];
-    const header = /^=== (.+?) ===[ \t]*$/gm;
-    const sectioned = parts.some(part => new RegExp(header.source, 'm').test(part.text));
+    const marked = /^=== (.+?) ===[ \t]*$/gm;
+    const has = (rx: RegExp) => parts.some(part => new RegExp(rx.source, 'm').test(part.text));
+    const plain = !has(marked) && has(PLAIN_HEADINGS);
+    const header = plain ? PLAIN_HEADINGS : marked;
+    const sectioned = plain || has(marked);
     const out: TokenSectionView[] = [];
     const add = (id: string, title: string, chars: number, stable: boolean) => {
         if (chars <= 0) { return; }
@@ -98,7 +109,8 @@ export function promptSections(prompt: PromptInput, totalTokens?: number): Token
         if (pre.trim()) { add(pi === 0 && heads.length ? 'core' : 'other', pi === 0 && heads.length ? 'Core rules' : 'Prompt', pre.length, part.stable); }
         heads.forEach((h, i) => {
             const end = i + 1 < heads.length ? heads[i + 1].index! : part.text.length;
-            const c = classify(h[1].trim());
+            const own = plain ? PLAIN_SECTIONS.find(([start]) => h[1].startsWith(start)) : undefined;
+            const c = own ? { id: own[1], title: own[2] } : classify(h[1].trim());
             add(c.id, c.title, end - h.index!, part.stable);
         });
     });
@@ -221,7 +233,7 @@ export class TokenTracker {
             this.kindTotals(call.kind).localHits++;
         } else {
             this.applyUsage(call, r.usage, r.answerChars);
-            this.countSent(call);
+            this.countSent(call, r.usage?.costUsd);
         }
         this.onChange();
     }
@@ -233,7 +245,7 @@ export class TokenTracker {
         if (detail) { call.detail = detail.slice(0, 300); }
         if (usage && ((usage.inputTokens ?? 0) + (usage.cacheReadTokens ?? 0) + (usage.cacheWriteTokens ?? 0)) > 0) {
             this.applyUsage(call, usage, undefined);
-            this.countSent(call);
+            this.countSent(call, usage.costUsd);
         }
         this.onChange();
     }
@@ -245,9 +257,9 @@ export class TokenTracker {
     }
 
     /** A request that reached the engine: session, per-activity and engine totals. */
-    private countSent(call: TokenCallView): void {
+    private countSent(call: TokenCallView, reportedUsd?: number): void {
         this.totals.requests++;
-        this.priceCall(call);
+        this.priceCall(call, reportedUsd);
         const k = this.kindTotals(call.kind);
         k.requests++;
         k.inputTokens += call.inputTokens;
@@ -256,11 +268,35 @@ export class TokenTracker {
         this.engines.add(`${call.provider}/${call.model}`);
     }
 
-    private priceCall(call: TokenCallView): void {
-        const pr = this.pricer(call.provider, call.model);
+    /** The price of the model asked for: the engineer's own first, then that of the model that answered. */
+    private priceInfo(provider: string, model: string, answeredBy?: string): PriceInfo {
+        const asked = this.pricer(provider, model);
+        if (!answeredBy || asked.price?.basis === 'custom') { return asked; }
+        const real = this.pricer(provider, answeredBy);
+        return real.price ? real : asked;
+    }
+
+    /**
+     * Calls recorded without a price that have one now (a price added in the settings, a newer price list): their
+     * cost goes into the totals. Called once the pricer is set, after the numbers of an earlier window were read.
+     */
+    priceOpenCalls(): void {
+        for (const c of this.calls) {
+            if (c.costUsd !== undefined || c.fromCache || !(c.status === 'done' || (c.status !== 'running' && c.source !== 'estimate')) || this.totals.unpricedCalls <= 0) { continue; }
+            this.totals.unpricedCalls--;
+            this.priceCall(c);
+            this.kindTotals(c.kind).costUsd += c.costUsd ?? 0;
+        }
+    }
+
+    private priceCall(call: TokenCallView, reportedUsd?: number): void {
+        const pr = this.priceInfo(call.provider, call.model, call.answeredBy);
         if (call.provider === 'copilot' && pr.requestPrice) {
             call.costUsd = pr.requestPrice;
             call.priceBasis = 'request';
+        } else if (reportedUsd !== undefined && pr.price?.basis !== 'custom') {
+            call.costUsd = reportedUsd;
+            call.priceBasis = 'reported';
         } else if (pr.price) {
             const read = call.cacheReadTokens ?? 0;
             const write = call.cacheWriteTokens ?? 0;
@@ -271,6 +307,7 @@ export class TokenTracker {
     }
 
     private applyUsage(call: TokenCallView, u: CallUsage | undefined, answerChars: number | undefined): void {
+        if (u?.model && u.model !== call.model) { call.answeredBy = u.model; }
         const reported = u && ((u.inputTokens ?? 0) + (u.cacheReadTokens ?? 0) + (u.cacheWriteTokens ?? 0)) > 0;
         if (reported) {
             call.inputTokens = (u!.inputTokens ?? 0) + (u!.cacheReadTokens ?? 0) + (u!.cacheWriteTokens ?? 0);
@@ -341,11 +378,13 @@ export class TokenTracker {
      * request left there is no next step: remaining is zero and the total is the session's.
      */
     forecast(f: ForecastInput): TokenForecastView {
-        const pr = this.pricer(f.provider, f.model);
+        const answeredBy = this.calls.find(c => c.provider === f.provider && c.model === f.model && c.answeredBy)?.answeredBy;
+        const pr = this.priceInfo(f.provider, f.model, answeredBy);
         const assumesPrefixCache = (f.provider === 'claude' || f.provider === 'claude-cli') && pr.ttl !== 'off';
         const out: TokenForecastView = {
             provider: f.provider,
             model: f.model,
+            ...(answeredBy ? { answeredBy } : {}),
             ...(f.contextWindow ? { contextWindow: f.contextWindow } : {}),
             remainingSteps: Math.max(0, f.remainingSteps),
             assumesPrefixCache,
@@ -363,7 +402,12 @@ export class TokenTracker {
         const stableShare = mean(basis.map(c => (c.promptChars ? c.stableChars / c.promptChars : 0)));
         const cached = assumesPrefixCache ? Math.round(tokens * stableShare) : 0;
         // With no known output size the dollars would be too low, so none are shown.
+        // An engine that says what a call cost knows better than tokens × price.
+        const reported = basis.flatMap(c => (c.provider === f.provider && c.priceBasis === 'reported' && c.costUsd !== undefined ? [c.costUsd] : []));
+        const useReported = reported.length === basis.length && pr.price?.basis !== 'custom';
+        if (useReported) { out.reportedCost = true; }
         const stepCost = f.provider === 'copilot' && pr.requestPrice ? pr.requestPrice
+            : useReported ? mean(reported)
             : pr.price && outputs.length ? costUsd(pr.price, { inputTokens: tokens - cached, outputTokens, cacheReadTokens: cached }, pr.ttl) : undefined;
         const n = out.remainingSteps;
         if (n > 0) { out.next = { tokens, outputTokens, cachedShare: assumesPrefixCache ? stableShare : 0, ...(stepCost !== undefined ? { costUsd: stepCost } : {}) }; }

@@ -111,6 +111,33 @@ test('assemble: settings by path, id or shape name; unknown parameters are repor
     assert.ok(iv.missing.includes('variables[].type'));
 });
 
+test('assemble: a setting given with its path around the value is not nested twice', () => {
+    const http = (settings: Record<string, unknown>) => assemble(plan('action.http'), { parameters: { method: 'POST', uri: "@appsetting('X')" }, settings: { 'inputs.retryPolicy': 'fixed', ...settings } }).definition as any;
+    // The live case: the catalog shows {"limit":{"timeout":"PT25S"}} for limit.timeout, and the answer repeated that form.
+    for (const given of ['PT1M', { timeout: 'PT1M' }, { limit: { timeout: 'PT1M' } }]) {
+        assert.deepEqual(http({ 'limit.timeout': given }).limit, { timeout: 'PT1M' }, JSON.stringify(given));
+    }
+    assert.deepEqual(http({ 'limit.timeout': '25s' }).limit, { timeout: 'PT25S' });
+    // Below "inputs" only the setting itself is taken, never a parameter next to it.
+    const policy = { type: 'fixed', count: 5, interval: 'PT20S' };
+    for (const given of [policy, { retryPolicy: policy }, { inputs: { retryPolicy: policy, uri: 'https://other' } }]) {
+        const d = http({ 'inputs.retryPolicy': given });
+        assert.deepEqual(d.inputs.retryPolicy, policy, JSON.stringify(given));
+        assert.equal(d.inputs.uri, "@appsetting('X')");
+    }
+    const tracked = { orderNumber: "@triggerBody()?['messageId']" };
+    const trigger = (settings: Record<string, unknown>) => assemble(plan('trigger.serviceBus.queue.peekLock'), { parameters: { queueName: 'q' }, settings }).definition as any;
+    for (const given of [tracked, { trackedProperties: tracked }]) { assert.deepEqual(trigger({ trackedProperties: given }).trackedProperties, tracked); }
+    // What belongs to the setting next to its value is kept.
+    for (const given of [{ runs: 10, maximumWaitingRuns: 20 }, { concurrency: { runs: 10, maximumWaitingRuns: 20 } }, { runtimeConfiguration: { concurrency: { runs: 10, maximumWaitingRuns: 20 } } }]) {
+        assert.deepEqual(trigger({ 'runtimeConfiguration.concurrency.runs': given }).runtimeConfiguration, { concurrency: { runs: 10, maximumWaitingRuns: 20 } }, JSON.stringify(given));
+    }
+    // The prompt shows the value that goes at the path, not the fragment around it.
+    const shown = (id: string, path: string) => (slotEntryForPrompt(lib(), plan(id)) as any).settings.find((x: any) => x.path === path).shapes;
+    assert.deepEqual(shown('action.http', 'limit.timeout'), { '25s': 'PT25S' });
+    assert.deepEqual(shown('trigger.serviceBus.queue.peekLock', 'runtimeConfiguration.concurrency.runs'), { serial: 1, bounded: 10 });
+});
+
 test('assemble: the catalog sample value is flagged when the model repeats it', () => {
     const p = plan('action.response');
     const r = assemble(p, { parameters: { statusCode: 500, body: { error: 'Failed to read approved integration requests.', runId: "@workflow()?['run']?['name']" } } });

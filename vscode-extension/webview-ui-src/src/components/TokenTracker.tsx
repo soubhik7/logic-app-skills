@@ -172,7 +172,7 @@ function CallRow({ c, t, open, onToggle }: { c: TokenCallView; t: T; open: boole
             </div>
             {open && (
                 <div className="act-body">
-                    <div className="tiny muted" style={{ marginTop: 6 }} dir="ltr">{c.provider} / {c.model}{c.lldMode ? ` · LLD ${c.lldMode}` : ''} · {sourceText(t, c)}</div>
+                    <div className="tiny muted" style={{ marginTop: 6 }} dir="ltr">{c.provider} / {c.model}{c.answeredBy ? ` (${c.answeredBy})` : ''}{c.lldMode ? ` · LLD ${c.lldMode}` : ''} · {sourceText(t, c)}</div>
                     {c.cacheWriteTokens ? <div className="tiny muted">{t('tok.cacheWrite', { n: compact(c.cacheWriteTokens) })}</div> : null}
                     {c.detail && <div className="small" style={{ color: c.status === 'error' ? 'var(--err)' : undefined, marginTop: 4 }}>{c.detail}</div>}
                     <Sections call={c} t={t} />
@@ -184,9 +184,11 @@ function CallRow({ c, t, open, onToggle }: { c: TokenCallView; t: T; open: boole
 
 function priceLine(t: T, f: TokenForecastView): string {
     if (f.requestPriceUsd) { return t('tok.priceRequest', { price: usd(f.requestPriceUsd) }); }
+    if (f.provider === 'bob' && f.price?.basis !== 'custom') { return t('tok.priceBob'); }
     if (!f.price) { return t('tok.priceNone', { model: f.model || f.provider }); }
     const vars = { key: f.price.key, input: rate(f.price.input), output: rate(f.price.output), read: rate(f.price.cacheRead), asOf: f.price.asOf };
     if (f.price.basis === 'custom') { return t('tok.priceCustom', vars); }
+    if (f.provider === 'claude-cli') { return t('tok.priceClaudeCode', vars); }
     if (f.price.basis === 'apiEquivalent') { return t('tok.priceEquiv', vars); }
     return t('tok.priceApi', vars);
 }
@@ -198,7 +200,7 @@ function Forecast({ f, t }: { f?: TokenForecastView; t: T }) {
     if (f.remaining) { rows.push({ label: t('tok.remaining', { r: requests(t, f.remainingSteps) }), tokens: t('tok.inOut', { in: compact(f.remaining.tokens), out: compact(f.remaining.outputTokens) }), cost: f.remaining.costUsd }); }
     if (f.total) { rows.push({ label: t('tok.total'), tokens: t('tok.tokensN', { n: compact(f.total.tokens) }), cost: f.total.costUsd }); }
     return (
-        <Collapsible id="tok.forecast" card className="tok-card" title={<span className="row small" style={{ gap: 6 }}><TrendingUp size={13} className="muted" /><span className="strong">{t('tok.forecast')}</span><span className="tiny muted ellipsis" dir="ltr">{f.provider} / {f.model}</span></span>}>
+        <Collapsible id="tok.forecast" card className="tok-card" title={<span className="row small" style={{ gap: 6 }}><TrendingUp size={13} className="muted" /><span className="strong">{t('tok.forecast')}</span><span className="tiny muted ellipsis" dir="ltr">{f.provider} / {f.answeredBy ?? f.model}</span></span>}>
             {rows.length ? (
                 <table className="tok-table">
                     <tbody>

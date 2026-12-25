@@ -22,6 +22,32 @@
 - **Duplicates.** When a redelivered message could create something twice and the LLD does not say what prevents it, the engineer is asked.
 - **No step twice.** A leftover step of an earlier outline is not built again. Variables go into the action the skeleton already has.
 - **Judges.** The quality judge now gets what the design decided (it saw only `workflow.json` before, so most criteria failed for lack of evidence) and whether every app setting is in every environment file. Both judges get the engineer's answers. The criteria did not change. The log names the criteria that did not pass.
+- **What the Catch sees (ERR-03).** `result('Try')` lists only the direct actions of the scope, so a failure inside a condition had no reason and description. The Catch step is told how to read such an action, and a workflow that misses one gets a warning.
+- **Names.** The quality judge gets the project's naming standard and the names the skeleton gives.
+- **Fixed: a tracked property written with its value** ("orderNumber = messageId of the message") was not recognised, so nothing noticed when a step left it out.
+- **Fixed: a setting written twice into its own path** (`limit.timeout.limit.timeout`), when the AI repeated the catalog's example form around the value. The prompt now shows the value alone, and an object where one value belongs is an error.
+- **Fixed: a TODO instead of a name the LLD gives in a table.** When the AI read a whole row as one value ("CorrelationId, string, messageId of the message"), it did not count as found. The value is now the first cell, and the others are shown as detail.
+- **A failed HTTP call goes to the Catch** (BIA-06). The analysis no longer adds a status check after the call.
+
+**Every open question comes with a recommended answer.**
+
+- **In full, under the question**, for components too. *Use this answer* saves it, *Edit first* copies it into the field, and *Use all recommended answers* saves the rest of a list. BLOCKER questions are left out of that: each is confirmed on its own.
+- **A proposal, not a fact.** The analysis writes it from the documents and marks what it assumes. Questions the tool asks itself, and outlines saved earlier, get one from fixed rules. The build does not use the one of a component until it is accepted. Whether a workflow is missing has no recommendation: that is a decision about the scope.
+- **Fewer questions.** Not asked any more: how a step is built, how a queue or a Key Vault is called, a component the documents describe fully, the method of a step called "POST …".
+
+**Cost for Claude Code and IBM Bob in the token panel.**
+
+- **Claude Code** reports the cost of each call and the model that answered; both are shown. It is the Anthropic list price: a claude.ai plan is not billed per request. A version without that figure is priced by its tokens.
+- **IBM Bob** reports the cost of each run (`stats.session_costs`), converted at 0.50 USD per Bobcoin. The forecast uses the average of the latest steps.
+- **Calls already recorded without a price** in the current session get one when it is known. Earlier sessions stay as they were.
+- **Judge prompts** are split into their parts like the others. New prices: Claude Opus 5.6 and Sonnet 5.6.
+
+**Smoother, and the same on Windows, macOS and Linux.**
+
+- **Glass themes** scroll at the full frame rate without a fast graphics card (about half before): only the side sheet is blurred.
+- **Idle build page:** the glow of the active place is no longer painted again on every frame.
+- **Dropdowns** have one look on every system. Room for the scrollbar is kept free, so opening a section does not move the page sideways, and scrollbars take the colours of the theme.
+- **Workbench: Reduce Motion** of VS Code is respected, not only the setting of the system.
 
 **Claude without a key, through Claude Code.**
 

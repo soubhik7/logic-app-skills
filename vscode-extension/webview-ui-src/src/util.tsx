@@ -183,6 +183,13 @@ export function highlightJson(text: string): ReactNode[] {
     return out;
 }
 
+/** A duration as a clock: 0:07, 2:41, 1:03:20. */
+export function clock(ms: number): string {
+    const s = Math.max(0, Math.floor(ms / 1000));
+    const [h, m, r] = [Math.floor(s / 3600), Math.floor(s / 60) % 60, String(s % 60).padStart(2, '0')];
+    return h ? `${h}:${String(m).padStart(2, '0')}:${r}` : `${m}:${r}`;
+}
+
 export function timeAgo(at: number): string {
     const s = Math.max(0, Math.round((Date.now() - at) / 1000));
     if (s < 60) { return `${s}s`; }

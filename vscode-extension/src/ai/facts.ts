@@ -36,6 +36,18 @@ export function verifyFact(value: string, quote: string | undefined, docsNorm: s
 }
 
 /**
+ * A table row the analysis gave as one value: "CorrelationId, string, messageId of the message" for
+ * "| CorrelationId | string | messageId of the message |". The value is what the row is about, its first cell; the
+ * other cells are detail. Taken as it was, a reference to the fact would write the whole row as the variable's name.
+ */
+function fromRow(value: string, quote: string | undefined, docsNorm: string): { value: string; detail: string } | undefined {
+    if (!quote?.includes('|') || !docsNorm.includes(normalizeForMatch(quote))) { return undefined; }
+    const [first, ...rest] = quote.split('|').map(c => c.replace(/[`*]/g, '').trim()).filter(Boolean);
+    const name = /^[`"']?([A-Za-z][\w.-]{3,79})[`"']?\s*[,;:=(|]/.exec(value)?.[1];
+    return name && rest.length && first.toLowerCase() === name.toLowerCase() ? { value: first, detail: rest.join(' | ') } : undefined;
+}
+
+/**
  * Facts from the analysis answer. `scopes`: workflow names of the outline (any other scope becomes
  * "global"); `steps`: outline step ids per workflow (a fact's step must be one of them or TRIGGER).
  */
@@ -48,7 +60,7 @@ export function parseFacts(raw: unknown, docsText: string, scopes: string[], ste
     for (const f of list.slice(0, MAX_FACTS * 2) as any[]) {
         if (!f || typeof f !== 'object') { continue; }
         const key = asString(f.key, 80).trim();
-        const value = typeof f.value === 'string' ? f.value.trim().slice(0, 300) : typeof f.value === 'number' || typeof f.value === 'boolean' ? String(f.value) : '';
+        let value = typeof f.value === 'string' ? f.value.trim().slice(0, 300) : typeof f.value === 'number' || typeof f.value === 'boolean' ? String(f.value) : '';
         if (!key || !value) { continue; }
         // A protected value never becomes a fact: it would be copied into definitions.
         if (/\[(?:PII|SECRET|CONFIDENTIAL|HIDDEN):/.test(value)) { continue; }
@@ -60,6 +72,9 @@ export function parseFacts(raw: unknown, docsText: string, scopes: string[], ste
         const stepRaw = asString(f.step, 40).trim();
         const stepOk = stepRaw && (stepRaw.toUpperCase() === 'TRIGGER' || (steps[scope] ?? []).includes(stepRaw));
         const param = asString(f.param, 80).trim();
+        let verified = verifyFact(value, quote, docsNorm);
+        const row = verified ? undefined : fromRow(value, quote, docsNorm);
+        if (row) { value = row.value; verified = true; }
         out.push({
             id: `F${out.length + 1}`,
             key,
@@ -69,7 +84,8 @@ export function parseFacts(raw: unknown, docsText: string, scopes: string[], ste
             ...(param && /^[A-Za-z_][\w.[\]-]{0,79}$/.test(param) ? { param } : {}),
             ...(asString(f.lldRef, 200).trim() ? { lldRef: asString(f.lldRef, 200).trim() } : {}),
             ...(quote ? { quote } : {}),
-            verified: verifyFact(value, quote, docsNorm),
+            ...(row ? { detail: row.detail } : {}),
+            verified,
         });
         if (out.length >= MAX_FACTS) { break; }
     }
@@ -112,7 +128,7 @@ export function factsText(facts: LldFact[] | undefined, workflow?: string, withI
     const lines: string[] = [];
     let used = 0;
     for (const f of [...list].sort((a, b) => Number(b.verified) - Number(a.verified))) {
-        const line = `- ${withIds ? `[${f.id}] ` : ''}${f.key} = ${f.value}${f.step ? ` [step ${f.step}${f.param ? `, parameter ${f.param}` : ''}]` : ''}${f.lldRef ? ` (${f.lldRef})` : ''}${f.verified ? '' : ' (UNVERIFIED: not found in the LLD as quoted — confirm before use)'}`;
+        const line = `- ${withIds ? `[${f.id}] ` : ''}${f.key} = ${f.value}${f.detail ? ` — the row says: ${f.detail}` : ''}${f.step ? ` [step ${f.step}${f.param ? `, parameter ${f.param}` : ''}]` : ''}${f.lldRef ? ` (${f.lldRef})` : ''}${f.verified ? '' : ' (UNVERIFIED: not found in the LLD as quoted — confirm before use)'}`;
         if (used + line.length > FACTS_PROMPT_CHARS) { lines.push(`- … ${list.length - lines.length} more facts`); break; }
         lines.push(line);
         used += line.length + 1;

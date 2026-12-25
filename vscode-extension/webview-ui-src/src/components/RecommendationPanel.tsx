@@ -8,7 +8,7 @@ import { act } from '../api';
 import { cx, typeIcon, typeBrand } from '../util';
 import { useT, type Key } from '../i18n';
 import { openSettings, openSkills } from '../ui';
-import { JsonBlock, TierPill, ConfidenceMeter, Section, BuiltByPill } from './common';
+import { JsonBlock, TierPill, ConfidenceMeter, Section, BuiltByPill, Elapsed } from './common';
 import { SlidePill } from './Motion';
 
 function nextOutlineItem(s: SessionView, triggerLabel: string): { label: string; title: string } | undefined {
@@ -28,6 +28,7 @@ function Thinking({ s }: { s: SessionView }) {
                 <Sparkles size={17} className="spark" />
                 <span className="strong">{t(`busy.${s.busy?.kind ?? 'recommend'}` as Key)}</span>
                 <div className="spacer" />
+                {s.busy && <Elapsed since={s.busy.startedAt} now={s.now} />}
                 <button className="btn sm" onClick={() => void act('cancel')}><Square size={12} />{t('common.stop')}</button>
             </div>
             <div className="small muted ellipsis" dir="auto" title={`${s.busy?.text ?? ''}\n\n${t('rec.thinkingDesc')}`} style={{ marginBottom: 10 }}>{s.busy?.text}</div>

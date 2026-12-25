@@ -117,8 +117,13 @@ export function parseBobOutput(stdout: string): BobResult | undefined {
 
 const count = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : 0);
 
+/** What one Bobcoin costs beyond a plan's allowance, and in a pack (bob.ibm.com/docs/ide/account/bobcoins). */
+export const BOBCOIN_USD = 0.5;
+
+/** `stats.session_costs` is the cost of the run; like --max-cost it is counted in Bobcoins. */
 export function bobUsage(stats: Record<string, unknown>): CallUsage {
-    return { inputTokens: count(stats.input_tokens), outputTokens: count(stats.output_tokens), cacheReadTokens: count(stats.cache_read_tokens), cacheWriteTokens: count(stats.cache_write_tokens) };
+    const coins = count(stats.session_costs);
+    return { ...(coins ? { costUsd: coins * BOBCOIN_USD } : {}), inputTokens: count(stats.input_tokens), outputTokens: count(stats.output_tokens), cacheReadTokens: count(stats.cache_read_tokens), cacheWriteTokens: count(stats.cache_write_tokens) };
 }
 
 /** Why a run produced no result object, in words the engineer can act on. */

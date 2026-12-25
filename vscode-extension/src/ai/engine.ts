@@ -18,7 +18,7 @@ import { ClaudeCliBackend, CLAUDE_CLI_DEFAULT_MODEL, signInProblem, type ClaudeC
 import { PERSONAL_BUILD } from '../shared/buildKind';
 import { completeStructured, listCopilotModels, chooseModel, promptBudgetChars, completeText, completeWithPictures, copilotPictureSupport, countTokensSafe, unavailableMessage } from './copilot';
 import { extractJsonObject } from './jsonExtract';
-import { type CallUsage, type KnownValue, type PromptInput, appendToPrompt, guardPrompt, promptText } from './prompt';
+import { type CallUsage, type KnownValue, type PromptInput, appendToPrompt, guardPrompt, promptText, addUsage } from './prompt';
 import { privacyOptions } from '../security/privacyConfig';
 import { describeCounts } from '../security/protect';
 import { ResponseCache } from './responseCache';
@@ -583,15 +583,7 @@ export async function completeJsonCached(client: LlmClient, prompt: PromptInput,
     // How to fill the JSON-text fields of the schema; after the cached prefix, so the prefix is unchanged.
     const sent = useSchema ? appendToPrompt(prompt, `\n\n${opts.structuredKind ? STRUCTURED_NOTE : PLAIN_SCHEMA_NOTE}`) : prompt;
     let usage: CallUsage | undefined;
-    const onUsage = (u: CallUsage) => {
-        usage = {
-            inputTokens: (usage?.inputTokens ?? 0) + (u.inputTokens ?? 0),
-            outputTokens: (usage?.outputTokens ?? 0) + (u.outputTokens ?? 0),
-            cacheReadTokens: (usage?.cacheReadTokens ?? 0) + (u.cacheReadTokens ?? 0),
-            cacheWriteTokens: (usage?.cacheWriteTokens ?? 0) + (u.cacheWriteTokens ?? 0),
-            source: u.source === 'tokenizer' || usage?.source === 'tokenizer' ? 'tokenizer' : 'provider',
-        };
-    };
+    const onUsage = (u: CallUsage) => { usage = addUsage(usage, u); };
     let answer: string;
     let value: unknown;
     /** What is cached: the answer as sent, or the repaired JSON when the answer itself does not parse. */

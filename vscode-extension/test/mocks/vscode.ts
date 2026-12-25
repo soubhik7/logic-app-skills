@@ -71,6 +71,8 @@ export const __test = {
     workspaceRoot: '',
     /** Answers a Copilot request: gets the prompt text, returns the model's reply text. */
     modelReply: (_prompt: string): string => '{}',
+    /** How long an answer takes (ms): the panel gets one state per 16 ms. */
+    modelDelay: 0,
     prompts: [] as string[],
     inputBoxValue: undefined as string | undefined,
     /** Options of the last showInputBox call (title, prompt, suggested value). */
@@ -101,6 +103,7 @@ const fakeModel = {
         const prompt = msgs.map(m => m.content).join('\n');
         __test.prompts.push(prompt);
         const reply = __test.modelReply(prompt);
+        if (__test.modelDelay) { await new Promise(r => setTimeout(r, __test.modelDelay)); }
         return { text: (async function* () { for (let i = 0; i < reply.length; i += 200) { yield reply.slice(i, i + 200); } })() };
     },
 };

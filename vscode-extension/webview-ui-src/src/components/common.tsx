@@ -2,7 +2,7 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type Reac
 import { Copy, Check, ChevronDown, Github, Zap, Square, Loader2, CheckCircle2, AlertTriangle, FileText, Workflow as WfIcon, X, PanelsTopLeft as Workflow2, FileDiff, ShieldAlert, Boxes, Cpu, Sparkles, Info } from 'lucide-react';
 import type { Confidence, ProviderId, Recommendation, SessionView } from '@shared/types';
 import { act, call } from '../api';
-import { highlightJson, tierInfo, cx } from '../util';
+import { highlightJson, tierInfo, cx, clock } from '../util';
 import { useT, type Key } from '../i18n';
 import { collapseEl, expandEl } from '../motion';
 
@@ -175,9 +175,27 @@ export function ProviderMark({ id, size = 18 }: { id: ProviderId; size?: number 
     );
 }
 
+const stepText = (x: { id?: string; title: string }) => (x.id ? `${x.id} ${x.title}` : x.title);
+
 /** The workflows of the outline not saved yet (full auto "all" builds these). */
 export function unsavedWorkflows(s: SessionView): number {
     return (s.analysis?.workflows ?? []).filter(w => !w.savedPath).length;
+}
+
+/**
+ * The time since a moment on the extension's clock, ticking every second: a request gives no sign of life before its
+ * answer. `now` is that clock when the view was made; the difference to the page's own clock is taken out.
+ */
+export function Elapsed({ since, now }: { since: number; now: number }) {
+    const t = useT();
+    const skew = useMemo(() => Date.now() - now, [now]);
+    const [, tick] = useState(0);
+    useEffect(() => {
+        const h = setInterval(() => tick(n => n + 1), 1000);
+        return () => clearInterval(h);
+    }, []);
+    // Hidden from screen readers: in a live region every second would be read out.
+    return <span className="elapsed" dir="ltr" aria-hidden="true" title={t('busy.elapsed')}>{clock(Date.now() - skew - since)}</span>;
 }
 
 /** Progress of a full auto build, then what it built: saved files, TODOs, errors, why it stopped. */
@@ -187,8 +205,15 @@ export function AutoRunCard({ s }: { s: SessionView }) {
     if (!r) { return null; }
     const saved = r.results.filter(x => x.saved).length;
     const remaining = unsavedWorkflows(s);
-    const done = r.running ? r.index : r.total;
-    const pct = Math.round((100 * Math.min(done, r.total)) / Math.max(1, r.total));
+    // One share per workflow, in it one part per outline item and one for saving and checking. Solid = decided; the
+    // moving part = what the running request is for. Nothing in between is guessed.
+    const live = r.live;
+    const parts = (live?.total ?? 0) + 1;
+    const saving = !!live && live.phase !== 'build';
+    const share = (n: number) => (100 * n) / parts / Math.max(1, r.total);
+    const pct = (100 * r.index) / Math.max(1, r.total) + share(live?.done ?? 0);
+    const asked = s.busy?.steps ?? [];
+    const activePct = Math.min(100 - pct, share(saving ? 1 : Math.min(asked.length, Math.max(0, parts - 1 - (live?.done ?? 0))) || 1));
     const cls = r.running ? 'info' : r.stoppedReason ? 'warn' : 'ok';
     return (
         <div className={cx('banner', cls)} style={{ marginBottom: 12, animation: 'rec-in .35s var(--ease)' }} aria-live="polite">
@@ -196,11 +221,20 @@ export function AutoRunCard({ s }: { s: SessionView }) {
             <div style={{ flex: 1, minWidth: 0 }}>
                 <div className="strong"><Zap size={13} style={{ marginInlineEnd: 4, verticalAlign: '-2px' }} />{r.running
                     ? t('auto.running', { i: r.index + 1, n: r.total })
-                    : r.stoppedReason ? t('auto.stopped', { saved, n: r.total }) : t('auto.finished', { saved, n: r.total })}</div>
+                    : r.stoppedReason ? t('auto.stopped', { saved, n: r.total }) : t('auto.finished', { saved, n: r.total })}
+                    {r.running ? <Elapsed since={r.startedAt} now={s.now} /> : r.endedAt ? <span className="elapsed" dir="ltr">{clock(r.endedAt - r.startedAt)}</span> : null}</div>
                 {r.running && (
                     <>
-                        <div className="small" style={{ marginTop: 2 }} dir="auto"><span className="mono" dir="ltr">{r.workflow}</span> · {t('auto.step', { n: r.step })}{s.busy ? ` · ${s.busy.text}` : ''}</div>
-                        <div className="bar" style={{ marginTop: 8 }}><i style={{ width: `${Math.max(4, pct)}%` }} /></div>
+                        <div className="small" style={{ marginTop: 2 }} dir="auto"><span className="mono" dir="ltr">{r.workflow}</span>{!!live?.total && <> · {t('auto.progress', { done: live.done, total: live.total })}</>}</div>
+                        <div className="bar live" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pct)} aria-label={t('auto.running', { i: r.index + 1, n: r.total })}>
+                            <i style={{ width: `${pct}%` }} /><b style={{ width: `${activePct}%` }} />
+                        </div>
+                        <div className="auto-now small">
+                            <span className="ellipsis" dir="auto" title={saving ? undefined : asked.map(stepText).join('\n')}>{live?.phase === 'judge' ? t('wf.judging') : live?.phase === 'save' ? t('busy.save')
+                                : asked.length ? t('auto.now', { steps: asked.map(stepText).join(' · ') }) : s.busy?.text}</span>
+                            {s.busy && <Elapsed since={s.busy.startedAt} now={s.now} />}
+                        </div>
+                        {asked.length > 0 && !saving && s.busy && <div className="tiny muted ellipsis" dir="auto" title={s.busy.text}>{s.busy.text}</div>}
                     </>
                 )}
                 {!r.running && r.stoppedReason && <div className="small" style={{ marginTop: 2 }} dir="auto">{r.stoppedReason === 'Stopped' ? t('auto.stoppedByYou') : r.stoppedReason}</div>}

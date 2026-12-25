@@ -861,7 +861,7 @@ export class BuilderSession {
         const a = this.data.analysis;
         return [
             ...this.data.documents.map(d => d.text),
-            ...(a?.openQuestions ?? []).map(q => `${q.answer ?? ''} ${q.proposedDefault ?? ''}`),
+            ...(a?.openQuestions ?? []).map(q => `${q.answer ?? ''} ${q.kind === 'component' ? '' : q.proposedDefault ?? ''}`),
             ...(a?.facts ?? []).map(f => f.value),
             ...(a?.appSettings ?? []),
             JSON.stringify(this.data.workflow.definition),

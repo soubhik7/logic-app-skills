@@ -58,7 +58,7 @@ export function resolveFactRefs<T>(v: T, facts: Map<string, LldFact>, use: FactU
         if (!f) { if (!use.unknown.includes(id)) { use.unknown.push(id); } return `<TODO:fact ${id} is not in the fact sheet>`; }
         if (!f.verified) {
             if (!use.unverified.includes(id)) { use.unverified.push(id); }
-            if (strict) { return `<TODO:confirm ${id} ${todoText(`${f.key} = ${f.value}`, 90)} (quote not found in the LLD)>`; }
+            if (strict) { return `<TODO:confirm ${id} ${todoText(`${f.key} = ${f.value}`, 90)} (not in the LLD word for word)>`; }
         }
         if (!use.used.includes(id)) { use.used.push(id); }
         return inExpression ? f.value.replace(/'/g, "''") : f.value;

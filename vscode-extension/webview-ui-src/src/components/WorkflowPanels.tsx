@@ -9,7 +9,8 @@ import { useMemo, useState } from 'react';
 import type { SessionView } from '@shared/types';
 import { act } from '../api';
 import { cx } from '../util';
-import { collectTodoItems, suggestQuestionValue } from '@shared/fixAll';
+import { collectTodoItems } from '@shared/fixAll';
+import { recommendedAnswer } from '@shared/recommendedAnswer';
 import { useT, type Key } from '../i18n';
 import { JsonBlock } from './common';
 import { openWorkflowEditor } from '../ui';
@@ -102,11 +103,12 @@ function FixAll({ s, onOpen }: { s: SessionView; onOpen: (n: string) => void }) 
                 </label>
             ))}
             {questions.map(q => {
-                const sg = suggestQuestionValue(q.question, q.proposedDefault);
+                const sg = recommendedAnswer(q, s.analysis);
                 return (
                     <label key={q.id} className="wfp-item fix-item">
                         <span className="strong small" dir="auto">{q.question}</span>
-                        <input className="input" dir="auto" value={qv[q.id] ?? ''} placeholder={sg ? t('fix.defaultPh', { v: sg }) : t('fix.answerPh')} onChange={e => setQv({ ...qv, [q.id]: e.target.value })} />
+                        <input className="input" dir="auto" value={qv[q.id] ?? ''} placeholder={t('fix.answerPh')} onChange={e => setQv({ ...qv, [q.id]: e.target.value })} />
+                        {sg && <span className="small muted" dir="auto">{t('fix.defaultPh', { v: sg })}</span>}
                         {sg && <button type="button" className="btn sm ghost fix-use" onClick={e => { e.preventDefault(); setQv({ ...qv, [q.id]: sg }); }}>{t('fix.useDefault')}</button>}
                     </label>
                 );

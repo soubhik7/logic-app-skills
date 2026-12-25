@@ -88,9 +88,12 @@ export function judgeLldText(inp: Pick<JudgeInput, 'lldText' | 'lldSections' | '
 }
 
 /** The naming standard in short: the rubric asks whether names follow it, so the judge has to see it. */
-function namingText(lib: SkillsLibrary): string {
-    return ['workflowFolder', 'actions', 'scopes', 'variables', 'appSettings', 'maps'].map(n => lib.getEntry(`standard.naming.${n}`, 'naming standard → judge prompt'))
-        .filter(e => !!e?.summary).map(e => `- ${e!.title}: ${e!.summary}`).join('\n');
+function namingText(lib: SkillsLibrary, skeletonId?: string): string {
+    const definition = lib.getEntry(skeletonId ?? 'standard.skeleton.profileA', 'skeleton names → judge prompt')?.codeView as { definition?: { actions?: Record<string, unknown> } } | undefined;
+    const skeleton = Object.keys(definition?.definition?.actions ?? {});
+    const standard = ['workflowFolder', 'actions', 'scopes', 'variables', 'appSettings', 'maps'].map(n => lib.getEntry(`standard.naming.${n}`, 'naming standard → judge prompt'))
+        .filter(e => !!e?.summary).map(e => `- ${e!.title}: ${e!.summary}`);
+    return [...standard, ...(standard.length && skeleton.length ? [`- Names the project's skeleton gives, used exactly as written: ${skeleton.join(', ')}`] : [])].join('\n');
 }
 
 /** Characters of answered questions a judge reads. */
@@ -120,7 +123,7 @@ export function buildJudgePrompt(kind: JudgeKind, inp: JudgeInput): string {
         ...o.steps.map(s => `- ${s.id}: ${s.title}${s.lldRef ? ` (${s.lldRef})` : ''}${s.status === 'skipped' ? ' [skipped by the user]' : ''}`),
     ].join('\n') : '(no outline — derive the requirements from the LLD sections)';
     const answers = answersText(inp.answers);
-    const naming = kind === 'llm' ? namingText(lib) : '';
+    const naming = kind === 'llm' ? namingText(lib, o?.skeletonId) : '';
     const fixed = 8000 + answers.length + naming.length + rules.length + schema.length + nfr.length + rubric.length + inp.workflowJson.length + (inp.preChecked?.length ?? 0);
     const lld = kind === 'product' ? judgeLldText(inp, Math.max(4000, Math.min(inp.maxLldChars ?? JUDGE_LLD_CHARS, inp.budgetChars - fixed))) : '';
     const design = kind === 'llm' ? judgeDesignText(inp, inp.budgetChars - fixed) : '';

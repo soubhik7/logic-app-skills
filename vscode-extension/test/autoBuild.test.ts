@@ -224,9 +224,13 @@ test('full auto builds and saves every workflow, each with its own profile, keep
     fs.mkdirSync(path.dirname(existing), { recursive: true });
     fs.writeFileSync(existing, '{"hand":"made"}');
 
+    __test.modelDelay = 50; // long enough for the panel to be told of every step
+    __test.config.set('learning.judgeOnSave', true);
     const started = await api('autoBuild', { all: true }) as SessionView;
     assert.ok(started.autoRun, 'the run is visible at once');
     const s = await waitFor(x => !!x.autoRun && !x.autoRun.running, 'auto run end');
+    __test.modelDelay = 0;
+    __test.config.set('learning.judgeOnSave', false);
     const run = s.autoRun!;
     assert.equal(run.stoppedReason, undefined, JSON.stringify(run));
     assert.equal(run.total, 2);
@@ -246,6 +250,18 @@ test('full auto builds and saves every workflow, each with its own profile, keep
     assert.ok(!JSON.stringify(one).includes('Alternative_Not_Taken'));
     assert.ok(fs.existsSync(path.join(root, 'src', project, 'GENERATION-REPORT-wf-two.md')));
     assert.ok(!__test.messages.some(m => /Build \d+ workflows? automatically/.test(m)), 'nothing to confirm: no open questions, nothing unsaved');
+
+    // The panel could follow it: steps decided of all, the row of the running workflow, what each request is for, the judges.
+    const seen: SessionView[] = panel.posted.filter((m: any) => m.type === 'state' || m.type === 'apiResponse').map((m: any) => m.state ?? m.result).filter((x: any) => x?.autoRun?.running);
+    assert.ok(seen.length && seen.every(x => x.autoRun!.live && x.now > 0));
+    for (const wf of ['wf-one', 'wf-two']) {
+        const mine = seen.filter(x => x.autoRun!.workflow === wf && x.autoRun!.live!.total);
+        assert.deepEqual([...new Set(mine.map(x => x.autoRun!.live!.done))], [0, 1, 2], `${wf}: trigger and step, one after the other`);
+        assert.ok(mine.every(x => x.autoRun!.live!.total === 2 && x.autoRun!.results[x.autoRun!.index].steps === x.autoRun!.live!.done), 'the row counts along');
+        assert.ok(mine.some(x => x.autoRun!.live!.phase === 'judge' && x.autoRun!.live!.done === 2), 'the judges after the last step are shown as such');
+    }
+    assert.deepEqual([...new Set(seen.flatMap(x => (x.busy?.steps ?? []).map(q => `${q.id ?? 'trigger'} ${q.title}`)))], ['trigger Queue peek-lock', '1 POST order', 'trigger HTTP request', '1 GET status']);
+    assert.equal(run.live, undefined, 'a finished run has no live progress');
 
     // Saved outline workflows are marked; "all" builds them again only when every one is saved.
     assert.deepEqual(s.analysis!.workflows.map(w => w.savedPath?.split(path.sep).join('/')), [`src/${project}/wf-one/workflow.json`, `src/${project}/wf-two/workflow.json`]);

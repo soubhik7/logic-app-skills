@@ -124,6 +124,10 @@ test('claude cli: failures say what to do, without folders or account data', asy
     await assert.rejects(b.complete('x', creds, 'sonnet'), (e: Error) => e.message === CLAUDE_CLI_SIGNED_OUT);
     assert.equal(b.signInView.state, 'signedOut', 'Settings shows it too');
     assert.equal(parseClaudeOutput(`warning\n${answer('B')}\n`)!.text, 'B');
+    // A small helper call of Claude Code is part of the cost, but not the model that answered.
+    const priced = parseClaudeOutput(answer('C', { total_cost_usd: 0.0035008, modelUsage: { 'claude-haiku-5-5': { costUSD: 0.0001288 }, 'claude-sonnet-5-5': { costUSD: 0.003372, canonicalModel: 'claude-sonnet-5-5' } } }))!.usage;
+    assert.deepEqual([priced.costUsd, priced.model], [0.0035008, 'claude-sonnet-5-5']);
+    assert.ok(!('costUsd' in parseClaudeOutput(answer('D'))!.usage), 'an older version reports none');
     assert.equal(parseClaudeOutput('{"type":"system"}'), undefined);
     const stop = new AbortController(); stop.abort();
     await assert.rejects(backend(PLAN).b.complete('x', creds, 'sonnet', { signal: stop.signal }), /^Error: Cancelled$/);

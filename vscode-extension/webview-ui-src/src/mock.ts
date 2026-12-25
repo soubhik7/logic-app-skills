@@ -258,9 +258,11 @@ function base(): SessionView {
                     { id: 'E2', title: 'Terminate the run as Failed', lldRef: '7', container: 'Catch', candidates: ['action.terminate'], status: 'pending' },
                 ],
             }],
+            components: [{ name: 'Partner Billing API', role: 'Receives the invoices', usedBy: ['wf-SolacetoPartner-Invoice'], how: 'POST through APIM', known: false, questionId: 'C1' }],
             openQuestions: [
+                { id: 'C1', severity: 'BLOCKER', kind: 'component', component: 'Partner Billing API', question: 'How do the workflows call it, and what does it answer?' },
                 { id: 'Q1', severity: 'MAJOR', question: 'Partner API resource path for invoice creation?', lldRef: '5', proposedDefault: '/invoices' },
-                { id: 'Q2', severity: 'MAJOR', question: 'Which partner HTTP status codes are non-retryable (dead-letter immediately)?', lldRef: '7' },
+                { id: 'Q2', severity: 'MAJOR', question: 'Which partner HTTP status codes are non-retryable (dead-letter immediately)?', lldRef: '7', proposedDefault: '400 to 499 are not retried: the partner refused the invoice, so the message is dead-lettered at once with reason PartnerRejected. 5xx, a timeout or no status code count as unavailable: 3 retries every 10 seconds, then dead-letter with reason PartnerUnavailable.' },
                 { id: 'Q3', severity: 'MINOR', question: 'Concurrency for the queue trigger?', proposedDefault: '10 (catalog default)', answer: '10' },
             ],
             appSettings: ['Invoice-SourceQueue', 'Invoice-ApiBaseUrl', 'Invoice-ApiSubscriptionKey'], connections: ['connection.serviceBus'], modelId: 'claude-sonnet-4.5', at: Date.now(),
@@ -292,6 +294,7 @@ function base(): SessionView {
             { severity: 'info', message: '1 <TODO:…> placeholder(s) to resolve before deployment', rule: 'GEN-05' },
         ],
         saveAsNewVersion: false,
+        now: Date.now(),
         canUndo: true,
         canRedo: false,
         canResumeBuild: true,
@@ -465,9 +468,11 @@ export function createMockHost(push: (s: SessionView) => void): (method: string,
     }
     if (screen === 'auto') {
         // A full auto build half-way: one workflow saved, the second being built.
-        s = { ...s, pending: undefined, busy: { kind: 'recommend', text: 'Choosing 4: Complete the message…', startedAt: Date.now() },
+        s = { ...s, pending: undefined, now: Date.now(),
+            busy: { kind: 'recommend', text: 'Claude Sonnet (latest) (Claude (signed in on this computer)) is applying 15 skill reads (9 catalog shapes) — ≈20,873 prompt tokens, 55% cacheable…', startedAt: Date.now() - 21_000,
+                steps: [{ id: '4', title: 'Complete the message' }, { id: 'E1', title: 'Dead-letter the message with the reason of the failed step' }] },
             settings: { ...s.settings, buildMode: 'auto' },
-            autoRun: { running: true, total: 2, index: 1, workflow: 'wf-SolacetoPartner-Invoice', step: 4, startedAt: Date.now() - 90_000,
+            autoRun: { running: true, total: 2, index: 1, workflow: 'wf-SolacetoPartner-Invoice', step: 4, startedAt: Date.now() - 90_000, live: { done: 4, total: 7, phase: 'build' },
                 results: [
                     { workflow: 'wf-get-partner-token', profile: 'B', steps: 5, todos: 1, errors: 0, saved: 'src/LogicApp/wf-get-partner-token/workflow.json', report: 'src/LogicApp/GENERATION-REPORT-wf-get-partner-token.md' },
                     { workflow: 'wf-SolacetoPartner-Invoice', profile: 'A', steps: 4, todos: 1, errors: 0 },
@@ -501,6 +506,10 @@ export function createMockHost(push: (s: SessionView) => void): (method: string,
         if (method === 'backToOutline') { s = { ...s, phase: 'outline' }; }
         if (method === 'backToBuild') { s = { ...s, phase: 'build' }; }
         if (method === 'setCursor') { s = { ...s, cursor: String(params.container), insertAt: undefined }; }
+        if ((method === 'answerQuestion' || method === 'answerQuestions') && s.analysis) {
+            const given = method === 'answerQuestion' ? { [String(params.id)]: params.answer } : params.answers as Record<string, unknown>;
+            s = { ...s, analysis: { ...s.analysis, openQuestions: s.analysis.openQuestions.map(q => (q.id in given ? { ...q, answer: String(given[q.id]) || undefined } : q)) } };
+        }
         if (method === 'approveTemplates' && s.analysis) { s = { ...s, analysis: { ...s.analysis, workflows: s.analysis.workflows.map(w => w.name === params.workflow ? { ...w, templatesApproved: true } : w) } }; }
         if (method === 'moveStep') { ((window as unknown as { __moves?: unknown[] }).__moves ??= []).push(params); }
         if (method === 'setInsertAt') {

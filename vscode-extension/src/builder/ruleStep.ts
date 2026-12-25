@@ -70,6 +70,8 @@ export function ruleStep(p: RuleStepInput): RawRecommendation | undefined {
         if (step.container === '$root' && cursor.depth > 0) { return undefined; }
     }
     const facts = stepFacts(p.facts, o.name, item.id);
+    // A fact from a table row: what the other cells say about the step needs the AI's reading.
+    if (facts.some(f => f.detail)) { return undefined; }
     // The template says the step uses more than the values on the fact sheet: that needs the AI's reading.
     if (template) {
         const other = template.inputs.filter(i => i.kind === 'step' || i.kind === 'component' || i.kind === 'missing' || (i.kind === 'trigger' && !isTrigger));

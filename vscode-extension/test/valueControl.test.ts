@@ -32,7 +32,7 @@ test('resolveFactRefs: an unverified fact is used with a note, and becomes a TOD
     assert.equal(resolveFactRefs('{{F4}}', facts, loose), 'https://p.example.com/x');
     assert.deepEqual(loose.unverified, ['F4']);
     const strict = newFactUse();
-    assert.match(resolveFactRefs('{{F4}}', facts, strict, true), /^<TODO:confirm F4 api\.url = https:\/\/p\.example\.com\/x \(quote not found in the LLD\)>$/);
+    assert.match(resolveFactRefs('{{F4}}', facts, strict, true), /^<TODO:confirm F4 api\.url = https:\/\/p\.example\.com\/x \(not in the LLD word for word\)>$/);
     assert.deepEqual(strict.used, []);
 });
 

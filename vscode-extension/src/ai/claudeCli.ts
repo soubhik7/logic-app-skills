@@ -120,6 +120,14 @@ export interface ClaudeResult { text: string; failed: boolean; usage: CallUsage 
 
 const count = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : 0);
 
+/** The model that answered: Claude Code lists every model of a run, a small helper call included; the answer is the dearest. */
+function answeredBy(modelUsage: unknown): string | undefined {
+    if (!modelUsage || typeof modelUsage !== 'object') { return undefined; }
+    const [top] = Object.entries(modelUsage as Record<string, { costUSD?: unknown; canonicalModel?: unknown } | undefined>).sort((a, b) => count(b[1]?.costUSD) - count(a[1]?.costUSD));
+    const id = top && (typeof top[1]?.canonicalModel === 'string' ? top[1].canonicalModel : top[0]);
+    return id && MODEL_PATTERN.test(id) ? id : undefined;
+}
+
 /** The `--output-format json` result object. */
 export function parseClaudeOutput(stdout: string): ClaudeResult | undefined {
     for (const s of [stdout.trim(), ...stdout.split(/\r?\n/).reverse().map(l => l.trim())]) {
@@ -128,11 +136,17 @@ export function parseClaudeOutput(stdout: string): ClaudeResult | undefined {
             const d = JSON.parse(s);
             if (d?.type !== 'result') { continue; }
             const u = d.usage ?? {};
+            const cost = d.total_cost_usd;
+            const model = answeredBy(d.modelUsage);
             return {
                 text: typeof d.result === 'string' ? d.result : '',
                 // A failed sign-in or a reached limit is reported as is_error with subtype "success".
                 failed: d.is_error === true || (typeof d.subtype === 'string' && d.subtype !== 'success'),
-                usage: { inputTokens: count(u.input_tokens), outputTokens: count(u.output_tokens), cacheReadTokens: count(u.cache_read_input_tokens), cacheWriteTokens: count(u.cache_creation_input_tokens) },
+                usage: {
+                    inputTokens: count(u.input_tokens), outputTokens: count(u.output_tokens), cacheReadTokens: count(u.cache_read_input_tokens), cacheWriteTokens: count(u.cache_creation_input_tokens),
+                    ...(typeof cost === 'number' && Number.isFinite(cost) && cost > 0 ? { costUsd: cost } : {}),
+                    ...(model ? { model } : {}),
+                },
             };
         } catch { /* not the result line */ }
     }

@@ -382,7 +382,7 @@ export function slotEntryForPrompt(lib: SkillsLibrary, plan: AssemblyPlan): Reco
         ...(plan.settings.length ? {
             settings: plan.settings.map(s => ({
                 path: s.path,
-                ...(s.shapes ? { shapes: s.shapes } : {}),
+                ...(s.shapes ? { shapes: shapeValues(s) } : {}),
                 ...(s.projectDefault ? { projectDefault: s.projectDefault } : {}),
                 // Which settings the reference uses — not its values, which are a project's choices.
                 ...(s.reference !== undefined ? { usedByReference: true } : {}),
@@ -453,6 +453,32 @@ function shapeRoot(shape: unknown, path: string): JsonObject {
     const out: JsonObject = {};
     setAt(out, path, clone(shape as Json));
     return out;
+}
+
+/**
+ * Puts a setting's value at its path. The catalog shows most settings as a fragment of the definition
+ * ({"limit": {"timeout": "PT25S"}} for limit.timeout), so an answer may repeat the path, or the end of it, around
+ * its value. Only the part that is not there yet is added; otherwise the path would be in the definition twice.
+ */
+function placeSetting(def: JsonObject, path: string, value: Json): void {
+    const segs = path.split('.');
+    const from = segs.findIndex((_, i) => getAt(value, segs.slice(i).join('.')) !== undefined);
+    if (from < 0) { setAt(def, path, clone(value)); return; }
+    // Under "inputs" only the value itself: what stands next to it there are parameters, not this setting.
+    if (segs[0] === 'inputs') { setAt(def, path, clone(getAt(value, segs.slice(from).join('.')) as Json)); return; }
+    const own = value as JsonObject;
+    const fragment: JsonObject = {};
+    if (from === 0) { fragment[segs[0]] = own[segs[0]]; } else { setAt(fragment, segs.slice(0, from).join('.'), own); }
+    deepMerge(def, fragment);
+}
+
+/** A setting's shapes as the values that go at its path; a shape that sets more than that path stays a fragment. */
+function shapeValues(s: SettingSlot): Record<string, unknown> {
+    return Object.fromEntries(Object.entries(s.shapes ?? {}).map(([name, shape]) => {
+        const root = isObject(shape) ? shapeRoot(shape, s.path) : undefined;
+        const at = root && leafPaths(root).every(l => covers(s.path, l.path)) ? getAt(root, s.path) : undefined;
+        return [name, at ?? shape];
+    }));
 }
 
 /** Puts a named shape of a setting into the definition; false when the shape means "leave it out". */
@@ -598,10 +624,7 @@ export function assemble(plan: AssemblyPlan, answer: SlotAnswer, opts: { connect
         if (s.path === TRACKED.path && !isObject(value)) { warnings.push(`Setting "${key}" needs names and values ({"orderId": "@…"}) — left out`); continue; }
         const shape = typeof value === 'string' && s.shapes && value in s.shapes ? s.shapes[value] : undefined;
         if (typeof shape === 'string') { continue; } // e.g. "omit retryPolicy entirely"
-        const v = (shape ?? value) as Json;
-        const root = s.path.split('.')[0];
-        if (shape !== undefined && isObject(v) && Object.keys(v).length === 1 && root in v && root !== 'inputs') { deepMerge(def, v); }
-        else { setAt(def, s.path, clone(v)); }
+        placeSetting(def, s.path, (shape ?? value) as Json);
     }
     // Settings the answer did not mention: an unconditional project default is applied; one the
     // catalog's reference shape uses is pointed out (it may matter — e.g. concurrency).

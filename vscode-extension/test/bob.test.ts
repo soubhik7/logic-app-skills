@@ -88,6 +88,8 @@ test('bob: the json result is found in clean, logged or pretty-printed output', 
     assert.equal(parseBobOutput('{"type":"message","text":"no result"}'), undefined);
     assert.equal(parseBobOutput('Error: not signed in'), undefined);
     assert.deepEqual(bobUsage({ input_tokens: 10, output_tokens: 2, cache_read_tokens: 5, cache_write_tokens: -1 }), { inputTokens: 10, outputTokens: 2, cacheReadTokens: 5, cacheWriteTokens: 0 });
+    assert.equal(bobUsage({ input_tokens: 10, session_costs: 0.12 }).costUsd, 0.06, 'Bobcoins at 0.50 USD');
+    assert.ok(!('costUsd' in bobUsage({ session_costs: 'x' })), 'no made-up cost');
 });
 
 test('bob: failures are explained without the key, the temp folder or the home folder', () => {

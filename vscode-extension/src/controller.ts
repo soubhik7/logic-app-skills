@@ -175,6 +175,7 @@ export class BuilderController implements vscode.Disposable {
                 ttl: provider === 'claude' ? promptCacheTtl() : provider === 'claude-cli' ? '1h' : 'off',
             };
         };
+        this.tokens.priceOpenCalls();
         // Workspace storage only: answers hold workspace data, so without a workspace they stay in memory.
         this.responseCache = new ResponseCache(context.storageUri?.fsPath);
         // Picture / PDF transcriptions an older version stored on disk hold unprotected document text.
@@ -597,13 +598,14 @@ export class BuilderController implements vscode.Disposable {
             decisions: d.decisions.slice(-120),
             pending: d.pending,
             busy: this.busy,
+            now: Date.now(),
             issues: this.issues,
             saved: d.saved,
             saveAsNewVersion: this.saveTargetTaken(),
             canUndo: d.history.length > 0,
             canRedo: (d.redo?.length ?? 0) > 0,
             canResumeBuild: this.session.hasBuild,
-            autoRun: this.autoRun ? { ...this.autoRun, results: this.autoRun.results.map(r => ({ ...r })) } : undefined,
+            autoRun: this.autoRunView(),
             lastError: this.lastError,
             lastAdded: d.lastAdded,
             learning: this.learning.view(),
@@ -770,8 +772,8 @@ export class BuilderController implements vscode.Disposable {
         return d.pending?.source === 'builder' ? pending : pending + 1;
     }
 
-    private setBusy(kind: BusyView['kind'], text: string): void {
-        this.busy = { kind, text, startedAt: Date.now() };
+    private setBusy(kind: BusyView['kind'], text: string, steps?: BusyView['steps']): void {
+        this.busy = { kind, text, startedAt: Date.now(), ...(steps?.length ? { steps } : {}) };
         this.changeEmitter.fire();
     }
 
@@ -779,11 +781,11 @@ export class BuilderController implements vscode.Disposable {
         if (this.busy) { this.busy = { ...this.busy, text }; this.changeEmitter.fire(); }
     }
 
-    private async run<T>(kind: BusyView['kind'], text: string, fn: (token: vscode.CancellationToken) => Promise<T>): Promise<T | undefined> {
+    private async run<T>(kind: BusyView['kind'], text: string, fn: (token: vscode.CancellationToken) => Promise<T>, steps?: BusyView['steps']): Promise<T | undefined> {
         if (this.busy) { throw new Error(`Busy: ${this.busy.text}`); }
         this.cts = new vscode.CancellationTokenSource();
         this.lastError = undefined;
-        this.setBusy(kind, text);
+        this.setBusy(kind, text, steps);
         try {
             return await fn(this.cts.token);
         } catch (e) {
@@ -1441,6 +1443,27 @@ export class BuilderController implements vscode.Disposable {
 
     public get autoRunning(): boolean { return !!this.autoRun?.running; }
 
+    /** The run with its last workflow is being saved (and judged): every step is decided. */
+    private autoSaving = false;
+
+    /** The run as it is right now: the counts of the workflow being built are read from the canvas, not kept until it ends. */
+    private autoRunView(): AutoRunView | undefined {
+        const run = this.autoRun;
+        if (!run) { return undefined; }
+        const results = run.results.map(r => ({ ...r }));
+        if (!run.running) { return { ...run, results }; }
+        const now = results[results.length - 1];
+        if (now && !now.saved && !now.stopped) {
+            const steps = this.session.data.steps;
+            now.steps = steps.length;
+            now.todos = steps.reduce((k, x) => k + x.todos.length, 0);
+        }
+        const o = this.session.outline;
+        const items = now && o ? [o.trigger, ...o.steps] : [];
+        const phase = !this.autoSaving ? 'build' : this.learning.judging ? 'judge' : 'save';
+        return { ...run, results, live: { done: items.filter(x => x.status !== 'pending').length, total: items.length, phase } };
+    }
+
     /**
      * Full auto: builds each chosen outline workflow without stopping — recommend, accept the primary
      * recommendation, repeat until the AI says the workflow is complete — then saves it (create-only,
@@ -1545,9 +1568,9 @@ export class BuilderController implements vscode.Disposable {
                     run.stoppedReason = stop === 'Stopped' ? 'Stopped' : `${w.name}: ${stop}`;
                     break;
                 }
-                run.workflow = `${w.name} — saving`;
+                this.autoSaving = true;
                 this.changed(false);
-                await this.save({ auto: true });
+                try { await this.save({ auto: true }); } finally { this.autoSaving = false; }
                 const saved = s.data.saved;
                 if (this.lastError || !saved) {
                     result.stopped = `not saved: ${this.lastError ?? 'nothing was written'}`;
@@ -1900,6 +1923,7 @@ export class BuilderController implements vscode.Disposable {
         const next = nextPendingStep(this.session.outline);
         const plan = opts.plan?.length ? opts.plan : undefined;
         const label = plan ? `outline items ${plan.map(s => s.id).join(', ')}` : !triggerName(d.workflow) ? 'the trigger' : next ? `${next.id ?? 'next step'}: ${next.title}` : 'the next step';
+        const asked = plan ?? (next ? [next] : []);
         return this.run('recommend', `Choosing ${label}…`, async token => {
             const activity = this.usage.begin('recommend', `${plan ? 'Plan' : 'Recommend'} ${label}`);
             try {
@@ -2138,7 +2162,7 @@ export class BuilderController implements vscode.Disposable {
                 this.usage.end(activity, (e as Error).message === 'Cancelled' ? 'cancelled' : 'error', (e as Error).message);
                 throw e;
             }
-        });
+        }, asked.map(x => ({ ...(x.id ? { id: x.id } : {}), title: x.title })));
     }
 
     /** The finished outline (in its exact state) for which the AI found no catalog entry for what is left. */
@@ -2244,6 +2268,7 @@ export class BuilderController implements vscode.Disposable {
     /** A repair / correction request: only the step and its findings. Its tokens are logged like those of a recommendation. */
     private async smallCall(label: string, client: LlmClient, request: string, token: vscode.CancellationToken): Promise<unknown> {
         this.extraRequests++;
+        this.progress(`${client.label}: ${label}…`);
         const r = await this.trackedJson('recommend', label, client, request, token, { kind: 'repair-step', effort: effortFor('repair') });
         this.output.appendLine(`[recommend] ${label}: ${describeUsage(r, request.length)}`);
         return r.value;
@@ -3081,6 +3106,12 @@ export class BuilderController implements vscode.Disposable {
                 return this.view();
             }
             case 'answerQuestion': this.answerQuestion(str('id'), str('answer')); return this.view();
+            case 'answerQuestions': {
+                for (const [id, answer] of Object.entries(p.answers && typeof p.answers === 'object' ? p.answers as Record<string, unknown> : {})) {
+                    if (typeof answer === 'string' && answer.trim()) { this.answerQuestion(id, answer.trim()); }
+                }
+                return this.view();
+            }
             case 'attachSample': await this.attachSample(str('id')); return this.view();
             case 'startBuilding': {
                 // Unanswered component / workflow / BLOCKER questions: the build would fill them with <TODO>s.

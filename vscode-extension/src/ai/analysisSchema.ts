@@ -48,6 +48,7 @@ const COMPONENT = object({
     known: optional(flag()),
     knownAs: optional(text(200)),
     question: optional(text(1_000)),
+    proposedDefault: optional(text(1_000)),
     severity: optional(oneOf(SEVERITY, 'MAJOR')),
 });
 

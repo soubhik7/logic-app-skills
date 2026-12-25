@@ -5,7 +5,7 @@ import { act } from '../api';
 import { cx } from '../util';
 import { useT } from '../i18n';
 import { openSettings } from '../ui';
-import { Toggle, ProviderMark, ResumeBuild, LldChangeBanner, CatalogDriftBanner, Collapsible, InfoTip } from './common';
+import { Toggle, ProviderMark, ResumeBuild, LldChangeBanner, CatalogDriftBanner, Collapsible, InfoTip, Elapsed } from './common';
 
 /** "Auto" plus every profile the loaded skills define — the extension has no profile of its own. */
 function profileChoices(s: SessionView): Array<{ id: ProfileChoice; summary: string; tip?: string }> {
@@ -192,6 +192,7 @@ export function SetupView({ s }: { s: SessionView }) {
                 <div className="action-bar-text">
                     <div className="row" style={{ gap: 6 }}>
                         <span className="strong">{analyzing ? t('busy.analyze') : t('setup.ready')}</span>
+                        {analyzing && s.busy && <Elapsed since={s.busy.startedAt} now={s.now} />}
                         {!analyzing && <InfoTip text={t('setup.readyDesc')} />}
                     </div>
                     {analyzing && <div className="small muted ellipsis">{s.busy?.text ?? t('setup.analyzingDesc')}</div>}

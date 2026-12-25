@@ -5,6 +5,7 @@
  * PowerShell validator, so "UNVERIFIED" here means the same thing as there.
  */
 import type { VerifiedRegistry } from '../skills/skillsLibrary';
+import { getAt } from './assemble';
 import { gapText, settlementGaps } from './settlement';
 import { openFactRefs } from './valueControl';
 import { undocumentedResults, unseenFailures, unseenText } from './catchView';
@@ -23,6 +24,13 @@ export interface Issue {
     /** Validator rule this mirrors, for traceability. */
     rule?: string;
 }
+
+/** Settings of a trigger or action that hold one value: an object there (a path written twice) is not a valid definition. */
+const SINGLE_VALUES = [
+    'limit.timeout', 'limit.count', 'operationOptions', 'splitOn', 'runtimeConfiguration.concurrency.runs', 'runtimeConfiguration.concurrency.repetitions',
+    'runtimeConfiguration.concurrency.maximumWaitingRuns', 'runtimeConfiguration.contentTransfer.transferMode',
+    'runtimeConfiguration.paginationPolicy.minimumItemCount', 'correlation.clientTrackingId',
+];
 
 const lower = (xs: string[] | undefined) => (xs ?? []).map(x => x.toLowerCase());
 
@@ -130,6 +138,12 @@ export function validateWorkflow(doc: WorkflowDoc, reg: VerifiedRegistry | undef
     const warn = (message: string, target?: string, rule?: string) => issues.push({ severity: 'warning', message, target, rule });
     const info = (message: string, target?: string, rule?: string) => issues.push({ severity: 'info', message, target, rule });
     const def = doc.definition;
+    const checkSingleValues = (name: string, node: JsonObject) => {
+        for (const path of SINGLE_VALUES) {
+            const v = getAt(node, path);
+            if (typeof v === 'object' && v !== null) { err(`'${name}' has ${JSON.stringify(v).slice(0, 80)} at ${path}, where a single value belongs`, name); }
+        }
+    };
 
     if (!['stateful', 'stateless'].includes(String(doc.kind).toLowerCase())) { err(`'kind' must be Stateful or Stateless (is '${doc.kind}')`); }
 
@@ -142,6 +156,7 @@ export function validateWorkflow(doc: WorkflowDoc, reg: VerifiedRegistry | undef
     for (const tn of tNames) {
         const t = triggers[tn];
         if (!isObject(t)) { err(`Trigger '${tn}' is not an object`, tn); continue; }
+        checkSingleValues(tn, t);
         const type = String(t.type ?? '');
         if (type.toLowerCase() === 'request') { isHttp = true; }
         if (reg && knownTriggerTypes.size && !knownTriggerTypes.has(type.toLowerCase())) {
@@ -199,6 +214,8 @@ export function validateWorkflow(doc: WorkflowDoc, reg: VerifiedRegistry | undef
                 if (!RUN_AFTER_STATUSES.includes(String(s).toUpperCase())) { err(`'${name}' has invalid runAfter status '${s}'`, name); }
             }
         }
+
+        checkSingleValues(name, a);
 
         const inputs = isObject(a.inputs) ? a.inputs : {};
         if (lt === 'initializevariable' && containerId !== '$root') { err(`InitializeVariable '${name}' must be at the top level`, name); }

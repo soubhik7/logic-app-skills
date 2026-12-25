@@ -180,9 +180,11 @@ const WORKFLOW_COUNT_RULES = `Decide HOW MANY workflows to build from ALL docume
 const COMPONENT_RULES = `List in "components" every shared component the workflows call or depend on: loggers (e.g. "Mars AIS Common Logger"), token / authentication services, lookup or enrichment APIs, crypto APIs, APIM APIs, Function Apps, child workflows, shared maps or schemas, monitoring hooks.
 - Compare each with KNOWN COMPONENTS. When one matches, set "known": true and "knownAs" to its id.
 - When none matches, or the documents do not say how the workflows call it, set "known": false and write "question" to the engineer: what the component is; how a workflow calls it (HTTP through APIM, child workflow, connector, Function); the endpoint and app setting names; authentication; the request / response contract; and ask them to paste or attach a SAMPLE — an existing workflow action, a payload, or code that calls it. severity BLOCKER when a step cannot be built without it, else MAJOR.
+- With every such question give "proposedDefault": the full answer you recommend, ready to use as it is — how the workflow calls the component, what it sends and gets back, what is a success and what an error. Take it from the documents and say "assumed" for each part they do not state. No invented endpoint, setting name or secret.
+- When the documents already say all the build needs to call it (address, headers, what is sent, what counts as success), write "question": "" — nothing is asked then. Never ask for a sample or a confirmation of what is written there.
 - Do not invent how an unknown component is called. Its steps reference it by name and get "<TODO:…>" until the engineer answers.`;
 
-const FACT_RULES = `- facts = the concrete values the build needs that the documents STATE: queue / topic / subscription names, endpoint paths, schedules, retry counts, timeouts, limits (trigger concurrency, batch size, lock duration), tracked properties, app setting names, field names, status codes. One entry per value: "key" a short dotted name, "value" exactly as written, "scope" the workflow it belongs to ("global" when it holds for all), "step" the outline step id that uses it ("TRIGGER" for the trigger), "param" the catalog parameter it fills when you know it, "lldRef" its section, and "quote" the sentence or table cell that holds it, copied character for character (8-200 characters). Only stated values — never a guess, a skill default or a [PII / SECRET / CONFIDENTIAL] placeholder; a value the documents do not give is an open question. The tool checks every quote against the documents. At most 120.`;
+const FACT_RULES = `- facts = the concrete values the build needs that the documents STATE: queue / topic / subscription names, endpoint paths, schedules, retry counts, timeouts, limits (trigger concurrency, batch size, lock duration), tracked properties, app setting names, field names, status codes. One entry per value, also when a table row or sentence holds several (a variable: its name is one entry, its value another): "key" a short dotted name, "value" exactly as written, "scope" the workflow it belongs to ("global" when it holds for all), "step" the outline step id that uses it ("TRIGGER" for the trigger), "param" the catalog parameter it fills when you know it, "lldRef" its section, and "quote" the sentence or table cell that holds it, copied character for character (8-200 characters). Only stated values — never a guess, a skill default or a [PII / SECRET / CONFIDENTIAL] placeholder; a value the documents do not give is an open question. The tool checks every quote against the documents. At most 120.`;
 
 export interface GivenAnswer { question: string; answer: string; component?: string; sample?: string }
 
@@ -257,7 +259,7 @@ ${section('DIAGRAMS', DIAGRAM_RULES)}
 - Logger calls (pattern.logging.commonLogger) are side branches, never links of the business chain (LOG-14). The start / received logger and the first business step after it get the SAME dependsOn (the step before the logger); the business step after that depends on the business step, never on a logger. The delivered / complete logger depends on the last business step and runs in parallel with the Response / settlement; nothing business-related lists a logger in dependsOn.
 ${COMPONENT_RULES}
 - openQuestions = every other fact the build needs that the documents do not give (BLOCKER = cannot build without it; MAJOR = can build with a <TODO>; MINOR = cosmetic), each with a proposedDefault: the value a skill gives, otherwise your best recommendation from the documents and the profile (a concrete value, never "<TODO…>" or "to confirm"). Ask about anything you are unsure of now, before the build — including whether the number of workflows is right when the documents leave it open.
-- Ask what the design has to decide, never how to build it: that is your work and the skills'. No question about how the Catch knows which action failed (actions('<name>')?['status'] and ?['error']), how a tracked property is set (a setting of every trigger and action), or whether settings go into every environment file (the tool writes them). Do not ask to confirm what the documents state or record as a decision.
+- Ask what the design has to decide, never how to build it: that is your work and the skills'. No question about how the Catch knows which action failed (actions('<name>')?['status'] and ?['error']), how a tracked property is set (a setting of every trigger and action), or whether settings go into every environment file (the tool writes them). An Http action that gets a non-2xx answer or times out FAILS and the Catch handles it (BIA-06): no step and no question to check the status after the call, except where the documents name a non-2xx status that is an accepted outcome. Do not ask to confirm what the documents state or record as a decision.
 - ANSWERS ALREADY GIVEN (when present) are the engineer's answers from an earlier pass: use them, and do not ask those questions again. A sample attached for a component tells you how it is called — the component then counts as answered.
 ${FACT_RULES}
 ${p.templates ? `${TEMPLATE_RULES}\n` : ''}`;
@@ -276,7 +278,7 @@ Return ONLY one JSON object, no prose, no code fences:
     "trigger": { "title": "...", "lldRef": "...", "candidates": ["trigger...."]${p.templates ? `, ${TEMPLATE_OUTPUT}` : ''} },
     "steps": [ { "id": "S1", "title": "imperative description", "lldRef": "Section 4 step 2", "container": "Try", "candidates": ["action...."], "notes": "facts from the LLD this step needs", "dependsOn": ["only when not simply the previous step"]${p.templates ? `, "template": { as for the trigger }` : ''} } ]
   } ],
-  "components": [ { "name": "as the documents call it", "role": "what it is for", "usedBy": ["wf-..."], "how": "how the documents say it is called, or empty", "known": true | false, "knownAs": "KNOWN COMPONENTS id when known", "question": "only when not known", "severity": "BLOCKER" | "MAJOR" } ],
+  "components": [ { "name": "as the documents call it", "role": "what it is for", "usedBy": ["wf-..."], "how": "how the documents say it is called, or empty", "known": true | false, "knownAs": "KNOWN COMPONENTS id when known", "question": "only when not known", "proposedDefault": "your recommended answer to it", "severity": "BLOCKER" | "MAJOR" } ],
   "openQuestions": [ { "id": "Q1", "severity": "BLOCKER" | "MAJOR" | "MINOR", "question": "...", "lldRef": "...", "proposedDefault": "..." } ],
   "appSettings": ["setting names the LLD implies"],
   "connections": ["connection catalog ids, e.g. connection.serviceBus"],
@@ -414,6 +416,9 @@ function profileIdsJson(lib: SkillsLibrary): string {
  */
 const PLATFORM_SERVICE = /^(?:azure\s+)?(?:service\s?bus|event\s?hubs?|key\s?vault|storage\s+(?:account|queue|container)|application\s+insights|log\s+analytics)\b/i;
 
+/** `knownAs` of a component the documents describe well enough to call it. */
+const DOCUMENTED = 'described in the documents';
+
 /** The question asked about a component the skills do not know. */
 export function componentQuestion(name: string): string {
     return `What is "${name}" and how do the workflows call it? Give the endpoint and app setting names, the authentication, the request / response contract — and paste or attach a sample (an existing workflow action, a payload or code) that calls it.`;
@@ -497,8 +502,10 @@ export function parseAnalysis(raw: unknown, lib: SkillsLibrary, modelId: string,
         const name = asString(c?.name, 160);
         if (!name || components.some(x => x.name.toLowerCase() === name.toLowerCase())) { continue; }
         const platform = PLATFORM_SERVICE.test(name) && !asString(c?.question, 1000);
-        const knownAs = platform ? 'a platform service: use its connection or app setting' : asString(c?.knownAs, 200);
-        const known = platform || (c?.known === true && !!knownAs && (!!lib.getEntry(knownAs) || assetIds.has(knownAs)));
+        // Not in the skills, but the documents say how it is called and the analysis has nothing to ask about it.
+        const documented = !platform && c?.known !== true && typeof c?.question === 'string' && !c.question.trim() && asString(c?.how, 400).length >= 20;
+        const knownAs = platform ? 'a platform service: use its connection or app setting' : documented ? DOCUMENTED : asString(c?.knownAs, 200);
+        const known = platform || documented || (c?.known === true && !!knownAs && (!!lib.getEntry(knownAs) || assetIds.has(knownAs)));
         const view: ComponentView = {
             name,
             role: asString(c?.role, 400) || undefined,
@@ -518,6 +525,7 @@ export function parseAnalysis(raw: unknown, lib: SkillsLibrary, modelId: string,
                 question: asString(c?.question, 1000) || componentQuestion(name),
                 kind: 'component',
                 component: name,
+                ...(asString(c?.proposedDefault, 1000) ? { proposedDefault: asString(c?.proposedDefault, 1000) } : {}),
                 ...(view.usedBy.length ? { lldRef: `used by ${view.usedBy.join(', ')}`.slice(0, 200) } : {}),
             });
             view.questionId = id;
@@ -703,7 +711,7 @@ function componentsText(c: RecommendContext, stepQuery: string): { list: string;
     const answers = new Map(c.openQuestions.filter(q => q.kind === 'component' && q.component).map(q => [q.component!.toLowerCase(), q]));
     const list = comps.map(k => {
         const q = answers.get(k.name.toLowerCase());
-        const state = k.known ? `known to the skills as ${k.knownAs}` : q?.answer || q?.sampleName ? 'described by the engineer (UNVERIFIED by the catalog)' : 'UNKNOWN — not answered: reference it with <TODO:…>, never invent its endpoint';
+        const state = k.known && k.knownAs === DOCUMENTED ? 'described in the documents: use what they state, nothing else' : k.known ? `known to the skills as ${k.knownAs}` : q?.answer || q?.sampleName ? 'described by the engineer (UNVERIFIED by the catalog)' : 'UNKNOWN — not answered: reference it with <TODO:…>, never invent its endpoint';
         return `- ${k.name}${k.role ? ` — ${k.role}` : ''}${k.usedBy.length ? ` (used by ${k.usedBy.join(', ')})` : ''}${k.how ? `; called: ${k.how}` : ''}; ${state}${q?.answer ? `\n  ENGINEER: ${q.answer}` : ''}${q?.sampleName ? `\n  SAMPLE: attached — see SAMPLE for ${k.name}` : ''}`;
     }).join('\n');
     const all = c.samples ?? [];
@@ -864,7 +872,7 @@ function stepEntries(c: RecommendContext): Array<Record<string, unknown>> {
     const items = c.planSteps?.length ? c.planSteps.map(s => ({ id: s.id, candidates: s.candidates }))
         : next ? [{ id: next.kind === 'trigger' ? 'TRIGGER' : next.id, candidates: c.candidateIds }] : [];
     const tracked = trackedFacts(c.facts ?? []);
-    const wanted = items.map(i => ({ ids: i.candidates, names: tracked.filter(f => f.step?.toLowerCase() === String(i.id).toLowerCase()).map(f => f.value.trim()) }));
+    const wanted = items.map(i => ({ ids: i.candidates, names: tracked.filter(f => f.step?.toLowerCase() === String(i.id).toLowerCase()).map(f => f.name) }));
     return c.candidateIds.map(id => {
         const plan = c.slotMode ? assemblyPlan(c.lib, id) : undefined;
         if (!plan || typeof plan !== 'object') { return c.lib.entryForPrompt(id, 1); }
@@ -1042,7 +1050,7 @@ ${lldMode === 'relevant' ? '- The LLD is quoted per step: LLD SECTIONS FOR THIS 
     const open = c.openQuestions.filter(q => !q.answer && concerns(q));
     const minor = open.filter(q => q.severity === 'MINOR').length;
     const unanswered = [
-        ...open.filter(q => q.severity !== 'MINOR').map(q => `- ${q.id} [${q.severity}] ${q.question}${q.proposedDefault ? ` (proposed default: ${q.proposedDefault})` : ''}`),
+        ...open.filter(q => q.severity !== 'MINOR').map(q => `- ${q.id} [${q.severity}] ${q.question}${q.proposedDefault && q.kind !== 'component' ? ` (proposed default: ${q.proposedDefault})` : ''}`),
         ...(minor ? [`- (${minor} MINOR cosmetic question${minor > 1 ? 's' : ''} not listed — use the skill defaults)`] : []),
     ].join('\n');
     const decisions = c.decisions.slice(-DECISIONS_IN_PROMPT).map(d => `- ${d.action.toUpperCase()} ${d.subject}${d.detail ? ` — ${d.detail}` : ''}`).join('\n');

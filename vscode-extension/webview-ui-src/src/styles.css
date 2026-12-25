@@ -58,6 +58,9 @@ code, .mono { font-family: var(--mono); font-size: 0.92em; }
 /* ── Layout ─────────────────────────────────────────────────────────────── */
 .app { display: flex; flex-direction: column; height: 100%; min-height: 0; }
 .main { flex: 1; min-height: 0; overflow: auto; }
+/* Windows and Linux draw scrollbars that take room: it is kept free, so nothing jumps sideways when a section opens. */
+:is(.main, .col-body:not(.canvas), .np-body, .settings-body, .drawer-body) { scrollbar-gutter: stable; scrollbar-width: thin; }
+html[data-theme] { scrollbar-color: color-mix(in srgb, var(--fg) 30%, transparent) transparent; }
 .page { max-width: 1180px; margin: 0 auto; padding: 20px 24px 40px; }
 .grid-2 { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 18px; }
 @media (max-width: 860px) { .grid-2 { grid-template-columns: 1fr; } }
@@ -84,6 +87,14 @@ code, .mono { font-family: var(--mono); font-size: 0.92em; }
 .dot.ok { background: var(--ok); box-shadow: 0 0 0 3px var(--ok-soft); }
 .dot.bad { background: var(--err); box-shadow: 0 0 0 3px var(--err-soft); }
 .select { background: var(--input-bg); color: var(--input-fg); border: 1px solid var(--input-border); border-radius: var(--radius-sm); padding: 4px 8px; max-width: 220px; }
+/* One look on Windows, macOS and Linux: the arrow is drawn here, not by the system. */
+select:is(.select, .p-select) {
+  appearance: none; -webkit-appearance: none; padding-inline-end: 24px;
+  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-size: 4px 4px; background-repeat: no-repeat; background-position: right 13px center, right 9px center;
+}
+[dir="rtl"] select:is(.select, .p-select) { background-position: left 9px center, left 13px center; }
+select:is(.select, .p-select) option { background-color: var(--code-bg); color: var(--input-fg); }
 /* Workflow switcher in the canvas header: as wide as the header allows, never wider. */
 .select.wf-switch { max-width: 100%; width: 100%; font-weight: 600; text-overflow: ellipsis; }
 
@@ -139,12 +150,13 @@ code, .mono { font-family: var(--mono); font-size: 0.92em; }
 .input, .textarea { width: 100%; background: var(--input-bg); color: var(--input-fg); border: 1px solid var(--input-border); border-radius: var(--radius-sm); padding: 7px 10px; outline: none; transition: border-color 0.15s, box-shadow 0.15s; }
 .input:focus, .textarea:focus { border-color: var(--focus); box-shadow: 0 0 0 3px var(--accent-soft); }
 .textarea { resize: vertical; min-height: 64px; }
+.textarea.short { min-height: 34px; }
 .textarea.code { font-family: var(--mono); font-size: 0.86em; min-height: 220px; line-height: 1.5; tab-size: 2; }
 .label { display: block; font-size: 0.82em; font-weight: 600; color: var(--muted); margin: 0 0 5px; text-transform: uppercase; letter-spacing: 0.05em; }
 .field { margin-bottom: 14px; }
 .hint { font-size: 0.82em; color: var(--muted); margin-top: 4px; }
 .segmented { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; }
-.seg { text-align: left; padding: 9px 11px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); cursor: pointer; transition: all 0.15s var(--ease); }
+.seg { text-align: left; padding: 9px 11px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); cursor: pointer; transition: background 0.15s var(--ease), border-color 0.15s var(--ease), box-shadow 0.15s var(--ease); }
 .seg:hover { background: var(--card-2); }
 .seg.on { border-color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
 .seg .t { font-weight: 650; }
@@ -199,6 +211,9 @@ code, .mono { font-family: var(--mono); font-size: 0.92em; }
 .wf-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
 .q { padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); }
 .q + .q { margin-top: 8px; }
+.q-rec { margin-top: 8px; padding: 8px 10px; border-inline-start: 3px solid var(--accent); border-radius: 6px; background: var(--accent-soft); }
+.q-rec-head { display: flex; align-items: center; gap: 5px; font-size: 0.85em; font-weight: 600; margin-bottom: 3px; }
+.q-rec-text { white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 
 /* ── Build view ─────────────────────────────────────────────────────────── */
 .build { display: grid; grid-template-columns: minmax(0, 0.48fr) 1px minmax(0, 0.52fr); height: 100%; min-height: 0; }
@@ -344,7 +359,7 @@ html:not([data-theme]) body.vscode-light .designer, html:not([data-theme]) body.
 .plus { display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%; background: var(--d-node); color: var(--d-edge); box-shadow: var(--d-shadow); cursor: pointer; transition: transform 0.15s var(--ease), background 0.15s, color 0.15s, box-shadow 0.15s; }
 .plus:hover, .plus:focus-visible, .edge-plus.open .plus { transform: scale(1.18); border-color: var(--d-blue); background: var(--d-blue); color: #fff; box-shadow: var(--d-shadow-up); }
 .plus:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-.edge-plus.active .plus { border: 1.5px dashed var(--accent); color: var(--accent-text); background: color-mix(in srgb, var(--accent) 14%, var(--d-node)); animation: slot-glow 2.4s ease-in-out infinite; }
+.edge-plus.active .plus { border: 1.5px dashed var(--accent); color: var(--accent-text); background: color-mix(in srgb, var(--accent) 14%, var(--d-node)); }
 .insert-note { position: absolute; top: 50%; inset-inline-start: calc(100% + 8px); transform: translateY(-50%); padding: 1px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-text); font-size: 11px; font-weight: 600; white-space: nowrap; pointer-events: none; }
 .plus-menu { position: absolute; top: calc(100% + 6px); left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; min-width: 190px; padding: 4px; border: 1px solid var(--d-node-border); border-radius: 6px; background: var(--d-node); box-shadow: 0 3.2px 7.2px rgba(0, 0, 0, 0.18), 0 0.6px 1.8px rgba(0, 0, 0, 0.14); animation: menu-pop 0.14s var(--ease); }
 .plus-menu button { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border: 0; border-radius: 4px; background: transparent; color: var(--fg); font: inherit; font-size: 12.5px; text-align: start; white-space: nowrap; cursor: pointer; }
@@ -387,7 +402,7 @@ html:not([data-theme]) body.vscode-light .edge-drop.block, html:not([data-theme]
 .slot:hover, .slot:focus-visible { border-color: var(--accent); box-shadow: var(--d-shadow-up); gap: 5px; padding: 0 10px 0 6px; }
 .slot-label { max-width: 0; overflow: hidden; opacity: 0; transition: max-width 0.2s var(--ease), opacity 0.15s; }
 .slot:hover .slot-label, .slot:focus-visible .slot-label { max-width: 240px; opacity: 1; }
-.slot.active { gap: 6px; height: 26px; padding: 0 12px; border: 1.5px dashed var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--d-node)); color: var(--accent-text); font-weight: 600; cursor: default; animation: slot-glow 2.4s ease-in-out infinite; }
+.slot.active { gap: 6px; height: 26px; padding: 0 12px; border: 1.5px dashed var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--d-node)); color: var(--accent-text); font-weight: 600; cursor: default; }
 .slot-json { justify-self: start; display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--muted); opacity: 0.5; cursor: pointer; }
 .leaf:hover .slot-json, .slot-json:focus-visible { opacity: 1; }
 .slot-json:hover { background: var(--hover); color: var(--fg); }
@@ -528,7 +543,7 @@ html:not([data-theme]) body.vscode-light .np, html:not([data-theme]) body.vscode
 .p-json-input { position: absolute; inset: 0; width: 100%; height: 100%; resize: none; overflow: hidden; background: transparent; color: transparent; caret-color: var(--fg); outline: none; }
 .p-json-input::placeholder { color: var(--muted); }
 .p-json-input::selection { background: color-mix(in srgb, var(--accent) 35%, transparent); }
-.p-select { appearance: auto; height: 30px; padding-block: 0; cursor: pointer; }
+.p-select { height: 30px; padding-block: 0; cursor: pointer; }
 .p-select:focus { padding-bottom: 0; }
 .p-input { min-width: 0; }
 .p-static { color: var(--muted); font-style: italic; }
@@ -706,7 +721,10 @@ html:not([data-theme]) body.vscode-light .np, html:not([data-theme]) body.vscode
 @keyframes node-in { 0% { opacity: 0; transform: translateY(-10px) scale(0.96); box-shadow: 0 0 0 0 color-mix(in srgb, var(--ok) 60%, transparent); } 55% { opacity: 1; transform: none; box-shadow: 0 0 0 7px color-mix(in srgb, var(--ok) 22%, transparent); } 100% { box-shadow: 0 0 0 0 transparent; } }
 @keyframes ghost-pulse { 0%, 100% { opacity: 0.75; } 50% { opacity: 1; } }
 @keyframes menu-pop { from { opacity: 0; transform: translateX(-50%) translateY(-4px) scale(0.96); } to { opacity: 1; transform: translateX(-50%); } }
-@keyframes slot-glow { 0%, 100% { box-shadow: 0 0 0 0 transparent; } 50% { box-shadow: 0 0 0 4px var(--accent-soft); } }
+/* Endless animations change only opacity and transform: the graphics card does those, the page is not painted again. */
+@keyframes slot-glow { 0%, 100% { opacity: 0; } 50% { opacity: 1; } }
+:is(.slot.active, .edge-plus.active .plus) { position: relative; }
+:is(.slot.active, .edge-plus.active .plus)::after { content: ''; position: absolute; inset: -1.5px; border-radius: inherit; box-shadow: 0 0 0 4px var(--accent-soft); pointer-events: none; animation: slot-glow 2.4s ease-in-out infinite; }
 @keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
 @keyframes spin-slow { from { transform: rotate(0); } to { transform: rotate(360deg); } }
 @keyframes toast-in { from { opacity: 0; transform: translateX(16px); } to { opacity: 1; transform: none; } }
@@ -721,10 +739,12 @@ html:not([data-theme]) body.vscode-light .np, html:not([data-theme]) body.vscode
   100% { transform: scale(0.85); opacity: 0.7; }
 }
 @keyframes pulse-glow {
-  0%, 100% { transform: scale(1); opacity: 0.85; filter: drop-shadow(0 0 2px var(--accent)); }
-  50% { transform: scale(1.15); opacity: 1; filter: drop-shadow(0 0 7px var(--accent)); }
+  0%, 100% { transform: scale(1); opacity: 0.7; }
+  50% { transform: scale(1.15); opacity: 1; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+/* The same for VS Code's own setting (Workbench: Reduce Motion). */
+body.vscode-reduce-motion :is(*, *::before, *::after) { animation: none !important; transition: none !important; }
 
 /* ── Named themes (Liquid Template Debugger palettes). No data-theme = VS Code tokens. ── */
 html[data-theme="dark"] { --bg: #0a0a12; --fg: #e2e8f0; --muted: #94a3b8; --border: rgba(255,255,255,0.08); --input-bg: #16161f; --input-border: rgba(255,255,255,0.12); --code-bg: #11111a; color-scheme: dark; }
@@ -751,14 +771,18 @@ html[data-theme="glass-light"] { --bg: #f8fafc; --fg: #0f172a; --muted: #5f738f;
 [data-theme] .toast { background: var(--card); color: var(--fg); }
 [data-theme] .input::placeholder, [data-theme] .textarea::placeholder { color: var(--muted); opacity: 0.8; }
 html[data-theme^="light"], html[data-theme="glass-light"] { --j-key: #0451a5; --j-str: #a31515; --j-num: #098658; --j-lit: #0000ff; --j-expr: #af00db; }
-html[data-theme^="glass"] body { background: radial-gradient(1200px 600px at 10% -10%, color-mix(in srgb, var(--accent) 22%, transparent), transparent 60%), radial-gradient(900px 500px at 110% 110%, color-mix(in srgb, var(--accent-2) 20%, transparent), transparent 60%), var(--bg); background-attachment: fixed; }
-html[data-theme^="glass"] :is(.card, .rec, .doc, .tl-item, .q, .thinking, .header, .stepper, .col-head, .drawer, .settings-nav, .settings-body) { backdrop-filter: blur(14px) saturate(140%); -webkit-backdrop-filter: blur(14px) saturate(140%); }
+html[data-theme^="glass"] body { background: radial-gradient(1200px 600px at 10% -10%, color-mix(in srgb, var(--accent) 22%, transparent), transparent 60%), radial-gradient(900px 500px at 110% 110%, color-mix(in srgb, var(--accent-2) 20%, transparent), transparent 60%), var(--bg); }
+/* Blur only what floats over other content. Cards lie on the smooth page gradient, where a blur shows nothing and
+   made every scrolled frame redraw each card (half the frame rate without a fast graphics card). */
+html[data-theme^="glass"] .drawer { backdrop-filter: blur(14px) saturate(140%); -webkit-backdrop-filter: blur(14px) saturate(140%); }
+/* The bar the page scrolls under is solid: no text shows through it, and nothing has to be blurred per frame. */
+html[data-theme^="glass"] .action-bar { background: linear-gradient(var(--card), var(--card)), var(--bg); }
 html[data-theme^="glass"] :is(.header, .stepper, .col-head) { background: color-mix(in srgb, var(--card) 80%, transparent); }
 
 /* ── Header extras ──────────────────────────────────────────────────────── */
 .ai-chip { display: inline-flex; align-items: center; gap: 7px; padding: 3px 4px 3px 10px; border-radius: 999px; border: 1px solid var(--border); background: var(--card); font-size: 0.85em; }
 .ai-chip .mark { width: 18px; height: 18px; border-radius: 5px; display: grid; place-items: center; color: #fff; font-weight: 800; font-size: 0.78em; flex: none; }
-.ai-chip .select { border-radius: 999px; padding: 2px 8px; }
+.ai-chip .select { border-radius: 999px; padding-block: 2px; padding-inline: 10px 24px; }
 .live-dot { position: relative; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); flex: none; }
 .live-dot::after { content: ''; position: absolute; inset: -4px; border-radius: 50%; background: var(--accent); opacity: 0.25; animation: breathe 2s ease-in-out infinite; }
 @keyframes breathe { 0%, 100% { opacity: 0.1; transform: scale(0.8); } 50% { opacity: 0.45; transform: scale(1.15); } }
@@ -824,6 +848,14 @@ html[data-theme^="glass"] :is(.header, .stepper, .col-head) { background: color-
 .skill-chip { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-text); font-size: 0.78em; font-weight: 600; border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent); animation: chip-in 0.35s var(--ease) both; }
 @keyframes chip-in { from { opacity: 0; transform: scale(0.85); } to { opacity: 1; transform: none; } }
 .bar { height: 5px; border-radius: 3px; background: var(--card-2); overflow: hidden; }
+.elapsed { margin-inline-start: 8px; font-weight: 500; font-size: 0.86em; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* Full auto: solid = steps decided; the part after it = what the running request is for, with a light moving through it. */
+.bar.live { display: flex; margin-top: 8px; height: 6px; }
+.bar.live > b { position: relative; overflow: hidden; background: color-mix(in srgb, var(--accent) 26%, transparent); border-radius: 3px; transition: width 0.4s var(--ease); }
+.bar.live > b::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--accent) 75%, transparent), transparent); animation: bar-work 1.6s ease-in-out infinite; }
+@keyframes bar-work { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+.auto-now { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-top: 6px; }
+.auto-now > .ellipsis { min-width: 0; flex: 1; }
 .bar > i { display: block; height: 100%; background: linear-gradient(90deg, var(--accent), var(--accent-2)); border-radius: 3px; transition: width 0.4s var(--ease); }
 .kind-badge { font-size: 0.72em; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; padding: 1px 7px; border-radius: 999px; background: var(--card-2); color: var(--muted); white-space: nowrap; }
 .kind-badge.analyze, .kind-badge.recommend { background: var(--accent-soft); color: var(--accent-text); }
@@ -974,7 +1006,7 @@ button.judge-c:focus-visible { outline: 2px solid var(--focus); outline-offset: 
 .analysis-progress-bar { width: 100%; height: 100%; background: linear-gradient(90deg, transparent 0%, var(--accent) 40%, var(--accent-2) 60%, transparent 100%); background-size: 200% 100%; animation: indeterminate-bar 1.8s cubic-bezier(0.4, 0, 0.2, 1) infinite; }
 .pulse-indicator { display: inline-flex; align-items: center; justify-content: center; position: relative; width: 30px; height: 30px; border-radius: 50%; background: var(--accent-soft); }
 .pulse-dot { position: absolute; width: 100%; height: 100%; border-radius: 50%; background: var(--accent); opacity: 0.3; animation: pulse-ring 1.8s cubic-bezier(0.2, 0.8, 0.2, 1) infinite; }
-.sparkle-pulse { color: var(--accent); animation: pulse-glow 2s ease-in-out infinite; }
+.sparkle-pulse { color: var(--accent); filter: drop-shadow(0 0 4px var(--accent)); animation: pulse-glow 2s ease-in-out infinite; }
 
 /* Choices: compact, label only (the description is the hover tip) */
 .segmented { grid-auto-flow: row; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); }

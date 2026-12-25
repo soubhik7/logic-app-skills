@@ -65,3 +65,17 @@ test('A-8: a valid WDL type the registry lacks is a warning; an invented type is
     assert.deepEqual(msgs('Switch').map(i => i.severity), ['warning']);
     assert.deepEqual(msgs('FooBar').map(i => i.severity), ['error']);
 });
+
+test('a setting that holds an object where one value belongs is an error', () => {
+    const wf = skeletonA();
+    const peek = lib().codeViewObject('trigger.serviceBus.queue.peekLock')!;
+    setTrigger(wf, peek.name!, peek.value as JsonObject);
+    const http = (limit: unknown) => ({ type: 'Http', limit, inputs: { method: 'POST', uri: "@{appsetting('Order-ApiUrl')}", retryPolicy: { type: 'none' } } }) as JsonObject;
+    insertAction(wf, 'Try', 'Post_Order', http({ timeout: { limit: { timeout: 'PT1M' } } }));
+    const found = (d: WorkflowDoc) => validateWorkflow(d, lib().registry).filter(i => i.message.includes('limit.timeout'));
+    assert.deepEqual(found(wf).map(i => [i.severity, i.target]), [['error', 'Post_Order']]);
+    const ok = skeletonA();
+    setTrigger(ok, peek.name!, peek.value as JsonObject);
+    insertAction(ok, 'Try', 'Post_Order', http({ timeout: 'PT1M' }));
+    assert.deepEqual(found(ok), []);
+});

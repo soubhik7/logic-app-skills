@@ -178,6 +178,19 @@ try {
     await layoutChecks();
     expect(await click('.banner button', 'Approve templates'), 'templates can be approved');
     expect((await text()).includes('Approved') && !(await text()).includes('Approve templates'), 'approved once: the button goes');
+    // Recommended answers: in full under every open question, one click to take one, one for the rest but the blockers
+    const recs = () => js(`[...document.querySelectorAll('.q-rec-text')].map(e => ({ text: e.textContent, cut: e.scrollWidth > e.clientWidth + 1 }))`);
+    const first = await recs();
+    expect(first.length === 3 && first.every(r => !r.cut), `every open question shows its recommended answer in full (${JSON.stringify(first)})`);
+    expect(await js(`[...document.querySelectorAll('select')].every(e => parseFloat(getComputedStyle(e).paddingInlineEnd) >= 20 && getComputedStyle(e).appearance === 'none')`), 'every dropdown has its own arrow, with room for it');
+    expect(first[0].text.startsWith('Plain HTTP action through APIM'), 'a component without one gets it from the rules');
+    expect(await click('.q button', 'Edit first'), 'the answer can be changed first');
+    expect(await js(`document.querySelector('.q textarea').value.startsWith('Plain HTTP action')`), 'it is copied into the field');
+    expect(await click('button', 'Use all 2 recommended answers'), 'all other answers with one click');
+    await sleep(150);
+    expect(await js(`[...document.querySelectorAll('.q textarea')].slice(1).every(t => t.value)`), 'the answers appear in their fields');
+    expect(await js(`document.querySelector('.q textarea').value.startsWith('Plain HTTP action') && !document.querySelector('.q .btn.sm:last-child').disabled`), 'the blocker is still to be saved');
+    expect((await recs()).length === 0, 'no recommendation is left');
     expect(await click('.resume-build button'), 'banner button works');
     expect(await js(`!!document.querySelector('.canvas')`), 'banner returns to the build view');
 
@@ -711,6 +724,15 @@ try {
     await shot('switcher-opened-1280');
     scenario = 'auto-open'; await open('#auto', '?theme=dark');
     expect(!(await js(`[...document.querySelectorAll('button')].some(b => b.textContent.includes('Open on canvas'))`)), 'no open-on-canvas while the auto run is running');
+    // Live progress: steps decided, what is asked for now, a clock that ticks.
+    expect((await text()).includes('4 of 7 steps') && (await text()).includes('Now: 4 Complete the message · E1 Dead-letter'), 'full auto: steps decided and the ones being worked on');
+    expect(await js(`document.querySelector('.bar.live').getAttribute('aria-valuenow')`) === '75', 'full auto: the bar counts steps, not only finished workflows');
+    expect(await js(`(() => { const w = [...document.querySelectorAll('.bar.live > *')].map(e => parseFloat(e.style.width)); return w[0] === 75 && w[1] === 12.5; })()`), 'full auto: solid part and working part');
+    const clocks = () => js(`[...document.querySelectorAll('.banner .elapsed')].map(e => e.textContent).join()`);
+    const c0 = await clocks(); await sleep(1200);
+    expect(/^1:3\d,0:2\d$/.test(c0) && (await clocks()) !== c0, `full auto: the clocks tick (${c0})`);
+    await layoutChecks();
+    await shot('auto-live');
 
     // 5d Learn from the actual workflow → review branch
     scenario = 'learn-from-workflow'; await open('#learnwf', '?theme=dark');

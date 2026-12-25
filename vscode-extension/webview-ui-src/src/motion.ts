@@ -8,7 +8,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 const reducedQuery = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
-export const reducedMotion = (): boolean => !!reducedQuery?.matches;
+export const reducedMotion = (): boolean => !!reducedQuery?.matches || !!document.body?.classList.contains('vscode-reduce-motion');
 
 // ── Easings ─────────────────────────────────────────────────────────────────
 export type Ease = (t: number) => number;

@@ -62,6 +62,13 @@ export interface AutoRunView {
     startedAt: number;
     endedAt?: number;
     stoppedReason?: string;
+    /** Where the workflow being built is now; only while running (made for each view). */
+    live?: {
+        /** Outline items decided (the trigger is one), of all. Items added while building count too. */
+        done: number;
+        total: number;
+        phase: 'build' | 'save' | 'judge';
+    };
 }
 
 export interface ModelView {
@@ -236,14 +243,17 @@ export interface TokenCallView {
     /** USD for this call (undefined = no price known for the model). */
     costUsd?: number;
     priceBasis?: TokenPriceBasis;
+    /** The model that answered, when `model` is a short name the engine resolves itself ("sonnet"). */
+    answeredBy?: string;
 }
 
 /**
  * 'api' = the provider's API list price; 'apiEquivalent' = what the same tokens cost at API list
  * prices (GitHub Copilot bills by plan); 'custom' = logicAppBuilder.tokens.prices;
- * 'request' = logicAppBuilder.tokens.copilotRequestPrice per request.
+ * 'request' = logicAppBuilder.tokens.copilotRequestPrice per request; 'reported' = the engine's own
+ * figure (Claude Code: at API list prices; IBM Bob: Bobcoins).
  */
-export type TokenPriceBasis = 'api' | 'apiEquivalent' | 'custom' | 'request';
+export type TokenPriceBasis = 'api' | 'apiEquivalent' | 'custom' | 'request' | 'reported';
 
 export interface TokenTotalsView {
     /** Requests actually sent to an AI engine. */
@@ -272,6 +282,10 @@ export interface TokenTotalsView {
 export interface TokenForecastView {
     provider: string;
     model: string;
+    /** The model behind a short name ("sonnet"), from the latest call. */
+    answeredBy?: string;
+    /** The dollars are what the engine reported for the latest steps, not tokens × price. */
+    reportedCost?: boolean;
     /** The model's input context window in tokens, when known. */
     contextWindow?: number;
     /** The next recommend call, from the latest recommend calls of this build. */
@@ -443,6 +457,8 @@ export interface LldFact {
     lldRef?: string;
     /** Short quote from the LLD that holds the value. */
     quote?: string;
+    /** The other cells of the table row the value was read from ("string | messageId of the message"): never put in, only shown. */
+    detail?: string;
     /** The quote was found in the documents and holds the value (checked in code, not by the AI). */
     verified: boolean;
     /** Fact-sheet version this value was last changed in. */
@@ -749,6 +765,8 @@ export interface BusyView {
     kind: 'analyze' | 'recommend' | 'save' | 'validate' | 'load' | 'describe';
     text: string;
     startedAt: number;
+    /** The outline items the running request is for. */
+    steps?: Array<{ id?: string; title: string }>;
 }
 
 /** The build and token switches shown in Settings → Build controls (VS Code settings logicAppBuilder.*). */
@@ -800,6 +818,8 @@ export interface SessionView {
     decisions: DecisionEntry[];
     pending?: PendingRecommendation;
     busy?: BusyView;
+    /** The extension's clock when this view was made: it may run on another computer than the panel (SSH, WSL, containers). */
+    now: number;
     issues: IssueView[];
     /** Set while the canvas is exactly what was saved (every change clears it). */
     saved?: SavedView;

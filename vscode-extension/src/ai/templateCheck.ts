@@ -47,6 +47,7 @@ const NAMED_PARAM = /(?:name|uri|url|path|method|folder|container|table|database
 
 /** Words that say what sort of value a parameter is, not which one: "queueName" asks for the queue. */
 const SORT_OF_VALUE = new Set(['name', 'uri', 'url', 'path', 'folder', 'full']);
+const HTTP_VERB = /\b(?:GET|POST|PUT|PATCH|DELETE)\b/;
 const ADDRESS = ['uri', 'url', 'path', 'endpoint', 'address', 'host'];
 
 /** What result('Try') gives a Catch: the platform creates it, no step does. */
@@ -71,6 +72,8 @@ export function missingValues(lib: SkillsLibrary, workflow: string, item: Templa
         .filter(s => !(s.name === 'name' && /variable$/i.test(plan.type)))
         .filter(s => s.required && NAMED_PARAM.test(s.name) && s.default === undefined && !known.has(s.name.toLowerCase()))
         .filter(s => !inputs.some(i => givenBy(i, s.name)))
+        // "POST the order to …" gives the method.
+        .filter(s => !(s.name.toLowerCase() === 'method' && HTTP_VERB.test(`${item.title} ${item.notes ?? ''}`)))
         .map(s => s.name);
 }
 

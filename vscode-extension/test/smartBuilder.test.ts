@@ -65,6 +65,39 @@ test('facts: parsed in code — scopes, duplicates, protected values, steps and 
     ]);
 });
 
+test('facts: a table row given as one value becomes its first cell, with the other cells as detail', () => {
+    const doc = `## 5 Variables
+| Name | Type | Value |
+| --- | --- | --- |
+| CorrelationId | string | messageId of the message |
+
+| Setting | Use | Key Vault |
+| Order-ApiSubscriptionKey | APIM subscription key | Yes |
+
+| Condition | Reason |
+| orderNumber is empty | InvalidOrder |`;
+    const facts = parseFacts([
+        { key: 'variables.CorrelationId', value: 'CorrelationId, string, messageId of the message', step: '2', param: 'name', quote: '| CorrelationId | string | messageId of the message |' },
+        { key: 'vars.correlationId', value: 'CorrelationId (string) = messageId of the message', quote: 'CorrelationId | string | messageId of the message' },
+        { key: 'settings.key', value: 'Order-ApiSubscriptionKey, Key Vault reference', quote: '| Order-ApiSubscriptionKey | APIM subscription key | Yes |' },
+        // Verbatim: as before. Another cell than the first, a row the documents do not have, no table row: still unverified.
+        { key: 'variables.source', value: 'messageId of the message', quote: '| CorrelationId | string | messageId of the message |' },
+        { key: 'error.reason', value: 'InvalidOrder, run Failed', quote: '| orderNumber is empty | InvalidOrder |' },
+        { key: 'variables.invented', value: 'RunId, string, the id of the run', quote: '| RunId | string | the id of the run |' },
+        { key: 'variables.prose', value: 'CorrelationId, string, from the message', quote: 'CorrelationId string messageId of the message' },
+    ], doc, ['wf-A'], { 'wf-A': ['2'] });
+    assert.deepEqual(facts.map(f => [f.value, f.detail, f.verified]), [
+        ['CorrelationId', 'string | messageId of the message', true],
+        ['CorrelationId', 'string | messageId of the message', true],
+        ['Order-ApiSubscriptionKey', 'APIM subscription key | Yes', true],
+        ['messageId of the message', undefined, true],
+        ['InvalidOrder, run Failed', undefined, false],
+        ['RunId, string, the id of the run', undefined, false],
+        ['CorrelationId, string, from the message', undefined, false],
+    ]);
+    assert.ok(factsText(facts, 'wf-A', true).includes('[F1] variables.CorrelationId = CorrelationId — the row says: string | messageId of the message'));
+});
+
 test('facts: versions, diff, prompt text and the facts a rule step may use', () => {
     const before = [fact('a', '1', { version: 1 }), fact('b', '2', { version: 1 })];
     const after = [fact('a', '1'), fact('b', '3'), fact('c', '4')];

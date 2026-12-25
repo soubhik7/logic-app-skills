@@ -8,6 +8,9 @@ import * as assert from 'node:assert/strict';
 import { TokenTracker, promptSections, estimateTokens, type PriceInfo } from '../src/ai/tokenTracker';
 import { TokenHistory } from '../src/ai/tokenHistory';
 import { resolvePrice, costUsd, BUILT_IN_PRICES } from '../src/ai/pricing';
+import { addUsage } from '../src/ai/prompt';
+import { buildJudgePrompt } from '../src/learning/judge';
+import { lib } from './helpers';
 
 const PROMPT = {
     stable: 'You are the build agent.\n=== SKILL RULES ===\nGRD-01 …\n=== BUILD SKILL RULES (chosen from the LLD) ===\nERR-01 …\n=== CATALOG IDS you may cite (id | title | tier) ===\naction.http | HTTP | verifiedInRepo\n=== TASK ===\nRecommend.\n=== OUTPUT ===\n{}\n',
@@ -289,4 +292,68 @@ test('forecast: plan-first batches and repair calls do not size the next step', 
     const f = tr.view({ provider: 'claude', model: 'claude-opus-5-5', remainingSteps: 3 }).forecast!;
     assert.deepEqual([f.next!.tokens, f.next!.outputTokens], [10_000, 1500]);
     assert.equal(tr.view().byKind.find(k => k.kind === 'recommend')!.requests, 3, 'they still count as spent');
+});
+
+const realPrices = (custom: Record<string, unknown> = {}) => (provider: string, model: string): PriceInfo => ({ price: resolvePrice(provider, model, custom), ttl: provider === 'claude-cli' ? '1h' : 'off' });
+
+test('Claude Code: the cost it reports is shown, the short name is priced as the model that answered', () => {
+    assert.equal(resolvePrice('claude-cli', 'sonnet')!.key, 'claude-sonnet-5-6', 'before the first call');
+    assert.equal(resolvePrice('copilot', 'sonnet'), undefined, 'a short name means nothing to other engines');
+    const tr = new TokenTracker();
+    tr.pricer = realPrices();
+    const cli = { provider: 'claude-cli', modelId: 'sonnet' };
+    tr.end(tr.begin('recommend', 'S1', cli, 'x'.repeat(300)), { fromCache: false, usage: { inputTokens: 100, outputTokens: 10, costUsd: 0.02, model: 'claude-sonnet-5-5' } });
+    const v = tr.view({ provider: 'claude-cli', model: 'sonnet', remainingSteps: 2 });
+    assert.deepEqual([v.calls[0].costUsd, v.calls[0].priceBasis, v.calls[0].answeredBy], [0.02, 'reported', 'claude-sonnet-5-5']);
+    assert.deepEqual([v.totals.costUsd, v.totals.unpricedCalls, v.byKind[0].costUsd], [0.02, 0, 0.02]);
+    assert.deepEqual([v.forecast!.price!.key, v.forecast!.answeredBy, v.forecast!.reportedCost], ['claude-sonnet-5-5', 'claude-sonnet-5-5', true]);
+    assert.ok(Math.abs(v.forecast!.remaining!.costUsd! - 0.04) < 1e-9 && Math.abs(v.forecast!.total!.costUsd! - 0.06) < 1e-9);
+    // An older version without a cost: tokens at list price. The engineer's own price wins over everything.
+    tr.end(tr.begin('judge', 'J', cli, 'x'), { fromCache: false, usage: { inputTokens: 1_000_000, outputTokens: 0 } });
+    assert.equal(tr.view().calls[0].costUsd, 2);
+    tr.pricer = realPrices({ sonnet: { input: 1, output: 1 } });
+    tr.end(tr.begin('judge', 'J', cli, 'x'), { fromCache: false, usage: { inputTokens: 1_000_000, outputTokens: 0, costUsd: 9, model: 'claude-sonnet-5-5' } });
+    assert.deepEqual([tr.view().calls[0].costUsd, tr.view().calls[0].priceBasis], [1, 'custom']);
+});
+
+test('IBM Bob: no model and no price, but the cost it reports, in the forecast too', () => {
+    const tr = new TokenTracker();
+    tr.pricer = realPrices();
+    const bob = { provider: 'bob', modelId: 'auto' };
+    for (const costUsd of [0.1, 0.3]) { tr.end(tr.begin('recommend', 'S', bob, 'x'), { fromCache: false, usage: { inputTokens: 100, outputTokens: 10, costUsd } }); }
+    const v = tr.view({ provider: 'bob', model: 'auto', remainingSteps: 1 });
+    assert.ok(Math.abs(v.totals.costUsd - 0.4) < 1e-9 && v.totals.unpricedCalls === 0);
+    assert.ok(Math.abs(v.forecast!.next!.costUsd! - 0.2) < 1e-9 && Math.abs(v.forecast!.total!.costUsd! - 0.6) < 1e-9);
+    tr.end(tr.begin('recommend', 'S', bob, 'x'), { fromCache: false, usage: { inputTokens: 100, outputTokens: 10 } });
+    assert.deepEqual([tr.view().calls[0].costUsd, tr.view().totals.unpricedCalls], [undefined, 1], 'nothing reported: nothing made up');
+});
+
+test('calls recorded without a price get one when it is known, once', () => {
+    const old = new TokenTracker();
+    const cli = { provider: 'claude-cli', modelId: 'sonnet' };
+    for (let i = 0; i < 2; i++) { old.end(old.begin('judge', 'J', cli, 'x'), { fromCache: false, usage: { inputTokens: 500_000, outputTokens: 0 } }); }
+    old.end(old.begin('judge', 'J', { provider: 'bob', modelId: 'auto' }, 'x'), { fromCache: false, usage: { inputTokens: 5, outputTokens: 1 } });
+    assert.equal(old.view().totals.unpricedCalls, 3);
+    const tr = new TokenTracker();
+    tr.restore(JSON.parse(JSON.stringify(old.snapshot())));
+    tr.pricer = realPrices();
+    tr.priceOpenCalls();
+    tr.priceOpenCalls();
+    const v = tr.view();
+    assert.deepEqual([v.totals.costUsd, v.totals.unpricedCalls, v.byKind[0].costUsd], [2, 1, 2]);
+});
+
+test('usage of an answer and its repair: tokens add up, a cost only when both have one', () => {
+    const a = addUsage(undefined, { inputTokens: 10, costUsd: 0.1, model: 'm1' });
+    assert.deepEqual([a.inputTokens, a.costUsd, a.model, a.source], [10, 0.1, 'm1', 'provider']);
+    assert.ok(Math.abs(addUsage(a, { inputTokens: 5, costUsd: 0.2 }).costUsd! - 0.3) < 1e-9);
+    assert.equal(addUsage(a, { inputTokens: 5 }).costUsd, undefined);
+});
+
+test('a judge prompt is split at its own headings', () => {
+    const p = buildJudgePrompt('llm', { lib: lib(), workflowName: 'wf-Order', workflowJson: '{"definition":{}}', lldText: '# 1 Limits\nTrigger concurrency: 10.', issues: [], language: 'English', budgetChars: 60_000, answers: [{ id: 'Q1', question: 'Timeout?', answer: 'PT1M' }] });
+    const s = promptSections(p, 1000);
+    for (const id of ['core', 'governance', 'output', 'questions', 'workflowJson']) { assert.ok(s.some(x => x.id === id), id); }
+    assert.ok(s.some(x => x.title === 'Judge rubric') && !s.some(x => x.id === 'whole'));
+    assert.equal(s.reduce((n, x) => n + x.chars, 0), p.length);
 });

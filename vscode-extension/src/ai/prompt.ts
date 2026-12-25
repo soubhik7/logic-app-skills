@@ -43,6 +43,23 @@ export interface CallUsage {
     cacheWriteTokens?: number;
     /** 'provider' = the engine's billing report (default); 'tokenizer' = counted locally (Copilot countTokens). */
     source?: 'provider' | 'tokenizer';
+    /** What the engine itself says the call cost, in USD (Claude Code, IBM Bob). */
+    costUsd?: number;
+    /** The model that answered, when the engine was asked for by a short name ("sonnet"). */
+    model?: string;
+}
+
+/** Two usage reports of one call (an answer and its repair) as one. The cost is known only when both have one. */
+export function addUsage(a: CallUsage | undefined, b: CallUsage): CallUsage {
+    const sum = (k: 'inputTokens' | 'outputTokens' | 'cacheReadTokens' | 'cacheWriteTokens') => (a?.[k] ?? 0) + (b[k] ?? 0);
+    const costUsd = b.costUsd === undefined || (a && a.costUsd === undefined) ? undefined : (a?.costUsd ?? 0) + b.costUsd;
+    const model = b.model ?? a?.model;
+    return {
+        inputTokens: sum('inputTokens'), outputTokens: sum('outputTokens'), cacheReadTokens: sum('cacheReadTokens'), cacheWriteTokens: sum('cacheWriteTokens'),
+        source: b.source === 'tokenizer' || a?.source === 'tokenizer' ? 'tokenizer' : 'provider',
+        ...(costUsd !== undefined ? { costUsd } : {}),
+        ...(model ? { model } : {}),
+    };
 }
 
 /**
