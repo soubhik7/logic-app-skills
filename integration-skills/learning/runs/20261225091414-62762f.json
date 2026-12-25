@@ -1,0 +1,219 @@
+{
+  "runId": "run-my2rxi3t-62762f",
+  "startedAt": "2026-12-25T09:14:14.633Z",
+  "endedAt": "2026-12-25T09:14:24.867Z",
+  "runner": "inst-b23dbc3fb7c62cea",
+  "model": "copilot/auto",
+  "skillsVersion": "4.2.0",
+  "batchesAnalyzed": 3,
+  "newBatches": 0,
+  "clusters": [
+    {
+      "key": "judge-finding:llm:ERR",
+      "kind": "judge-finding",
+      "title": "The llm judge keeps failing ERR",
+      "support": 3,
+      "distinctUsers": 1,
+      "rate": 1,
+      "eligible": false,
+      "reason": "judge findings count only after the judge is calibrated against human labels (JDG-06): no calibration result (evals/judges/calibration/result.json) — label a calibration set and run the calibration first"
+    },
+    {
+      "key": "judge-finding:llm:IDEM",
+      "kind": "judge-finding",
+      "title": "The llm judge keeps failing IDEM",
+      "support": 3,
+      "distinctUsers": 1,
+      "rate": 1,
+      "eligible": false,
+      "reason": "judge findings count only after the judge is calibrated against human labels (JDG-06): no calibration result (evals/judges/calibration/result.json) — label a calibration set and run the calibration first"
+    },
+    {
+      "key": "judge-finding:llm:MAINT",
+      "kind": "judge-finding",
+      "title": "The llm judge keeps failing MAINT",
+      "support": 3,
+      "distinctUsers": 1,
+      "rate": 1,
+      "eligible": false,
+      "reason": "judge findings count only after the judge is calibrated against human labels (JDG-06): no calibration result (evals/judges/calibration/result.json) — label a calibration set and run the calibration first"
+    },
+    {
+      "key": "judge-finding:llm:NAME",
+      "kind": "judge-finding",
+      "title": "The llm judge keeps failing NAME",
+      "support": 3,
+      "distinctUsers": 1,
+      "rate": 1,
+      "eligible": false,
+      "reason": "judge findings count only after the judge is calibrated against human labels (JDG-06): no calibration result (evals/judges/calibration/result.json) — label a calibration set and run the calibration first"
+    },
+    {
+      "key": "judge-finding:llm:PERF",
+      "kind": "judge-finding",
+      "title": "The llm judge keeps failing PERF",
+      "support": 3,
+      "distinctUsers": 1,
+      "rate": 1,
+      "eligible": false,
+      "reason": "judge findings count only after the judge is calibrated against human labels (JDG-06): no calibration result (evals/judges/calibration/result.json) — label a calibration set and run the calibration first"
+    },
+    {
+      "key": "judge-finding:llm:SEC",
+      "kind": "judge-finding",
+      "title": "The llm judge keeps failing SEC",
+      "support": 3,
+      "distinctUsers": 1,
+      "rate": 1,
+      "eligible": false,
+      "reason": "judge findings count only after the judge is calibrated against human labels (JDG-06): no calibration result (evals/judges/calibration/result.json) — label a calibration set and run the calibration first"
+    },
+    {
+      "key": "judge-finding:product:TRIGGER",
+      "kind": "judge-finding",
+      "title": "The product judge keeps failing TRIGGER",
+      "support": 3,
+      "distinctUsers": 1,
+      "rate": 1,
+      "eligible": false,
+      "reason": "judge findings count only after the judge is calibrated against human labels (JDG-06): no calibration result (evals/judges/calibration/result.json) — label a calibration set and run the calibration first"
+    },
+    {
+      "key": "judge-finding:product:2",
+      "kind": "judge-finding",
+      "title": "The product judge keeps failing 2",
+      "support": 2,
+      "distinctUsers": 1,
+      "rate": 0.67,
+      "eligible": false,
+      "reason": "judge findings count only after the judge is calibrated against human labels (JDG-06): no calibration result (evals/judges/calibration/result.json) — label a calibration set and run the calibration first"
+    },
+    {
+      "key": "judge-finding:product:5",
+      "kind": "judge-finding",
+      "title": "The product judge keeps failing 5",
+      "support": 2,
+      "distinctUsers": 1,
+      "rate": 0.67,
+      "eligible": false,
+      "reason": "judge findings count only after the judge is calibrated against human labels (JDG-06): no calibration result (evals/judges/calibration/result.json) — label a calibration set and run the calibration first"
+    },
+    {
+      "key": "catalog-drift:action.http:inputs.body.correlations.messageId",
+      "kind": "catalog-drift",
+      "title": "Users set \"inputs.body.correlations.messageId\" on action.http",
+      "support": 1,
+      "distinctUsers": 1,
+      "rate": 1,
+      "eligible": false,
+      "reason": "support 1 < 3"
+    },
+    {
+      "key": "judge-finding:llm:OBS",
+      "kind": "judge-finding",
+      "title": "The llm judge keeps failing OBS",
+      "support": 1,
+      "distinctUsers": 1,
+      "rate": 0.33,
+      "eligible": false,
+      "reason": "judge findings count only after the judge is calibrated against human labels (JDG-06): no calibration result (evals/judges/calibration/result.json) — label a calibration set and run the calibration first"
+    },
+    {
+      "key": "judge-finding:product:4",
+      "kind": "judge-finding",
+      "title": "The product judge keeps failing 4",
+      "support": 1,
+      "distinctUsers": 1,
+      "rate": 0.33,
+      "eligible": false,
+      "reason": "judge findings count only after the judge is calibrated against human labels (JDG-06): no calibration result (evals/judges/calibration/result.json) — label a calibration set and run the calibration first"
+    },
+    {
+      "key": "judge-finding:product:S1",
+      "kind": "judge-finding",
+      "title": "The product judge keeps failing S1",
+      "support": 1,
+      "distinctUsers": 1,
+      "rate": 0.33,
+      "eligible": false,
+      "reason": "judge findings count only after the judge is calibrated against human labels (JDG-06): no calibration result (evals/judges/calibration/result.json) — label a calibration set and run the calibration first"
+    },
+    {
+      "key": "judge-finding:product:S2",
+      "kind": "judge-finding",
+      "title": "The product judge keeps failing S2",
+      "support": 1,
+      "distinctUsers": 1,
+      "rate": 0.33,
+      "eligible": false,
+      "reason": "judge findings count only after the judge is calibrated against human labels (JDG-06): no calibration result (evals/judges/calibration/result.json) — label a calibration set and run the calibration first"
+    },
+    {
+      "key": "judge-finding:product:S4",
+      "kind": "judge-finding",
+      "title": "The product judge keeps failing S4",
+      "support": 1,
+      "distinctUsers": 1,
+      "rate": 0.33,
+      "eligible": false,
+      "reason": "judge findings count only after the judge is calibrated against human labels (JDG-06): no calibration result (evals/judges/calibration/result.json) — label a calibration set and run the calibration first"
+    },
+    {
+      "key": "judge-finding:product:S5",
+      "kind": "judge-finding",
+      "title": "The product judge keeps failing S5",
+      "support": 1,
+      "distinctUsers": 1,
+      "rate": 0.33,
+      "eligible": false,
+      "reason": "judge findings count only after the judge is calibrated against human labels (JDG-06): no calibration result (evals/judges/calibration/result.json) — label a calibration set and run the calibration first"
+    },
+    {
+      "key": "judge-finding:product:S7",
+      "kind": "judge-finding",
+      "title": "The product judge keeps failing S7",
+      "support": 1,
+      "distinctUsers": 1,
+      "rate": 0.33,
+      "eligible": false,
+      "reason": "judge findings count only after the judge is calibrated against human labels (JDG-06): no calibration result (evals/judges/calibration/result.json) — label a calibration set and run the calibration first"
+    },
+    {
+      "key": "rule-finding:CAT-SAMPLE:'…': '…' comes from the catalog sample of trigger.serviceBus",
+      "kind": "rule-finding",
+      "title": "Saved workflows keep failing CAT-SAMPLE: '…': '…' comes from the catalog sample of trigger.serviceBus.queue.peekLock (a reference project) — ",
+      "support": 1,
+      "distinctUsers": 1,
+      "rate": 0.33,
+      "eligible": false,
+      "reason": "support 1 < 3"
+    },
+    {
+      "key": "rule-finding:CAT-SAMPLE:'…': lockToken is the catalog'…'lockToken']\" (catalog op.ser",
+      "kind": "rule-finding",
+      "title": "Saved workflows keep failing CAT-SAMPLE: '…': lockToken is the catalog'…'lockToken']\" (catalog op.serviceBus.deadLetterQueueMessageV2) — use ",
+      "support": 1,
+      "distinctUsers": 1,
+      "rate": 0.33,
+      "eligible": false,
+      "reason": "support 1 < 3"
+    },
+    {
+      "key": "rule-finding:FACT-CONFLICT:'…': LLD fact F15 says invoice.connectionSetting = '…', but ",
+      "kind": "rule-finding",
+      "title": "Saved workflows keep failing FACT-CONFLICT: '…': LLD fact F15 says invoice.connectionSetting = '…', but '…' reads app setting '…' (FACT-CONFLICT",
+      "support": 1,
+      "distinctUsers": 1,
+      "rate": 0.33,
+      "eligible": false,
+      "reason": "support 1 < 3"
+    }
+  ],
+  "proposals": [],
+  "harness": {
+    "goldenCases": 2,
+    "reviewedGolden": 0,
+    "staleGolden": 0,
+    "judgeCalibration": "not calibrated — no calibration result (evals/judges/calibration/result.json) — label a calibration set and run the calibration first"
+  }
+}
