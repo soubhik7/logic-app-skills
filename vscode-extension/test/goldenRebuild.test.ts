@@ -199,9 +199,9 @@ test('judge calibration: agreement with human labels, a different model family, 
     } finally { rm(root); }
 });
 
-/** Builds where the product judge keeps failing the same criterion, from three users. */
+/** Builds where the product judge keeps failing the same criteria, from three users: one a skill holds, one of the case itself. */
 function judgeBatches(): ObservationBatch[] {
-    const build = (at: number) => ({ kind: 'build', at, steps: 8, edited: 0, ungrounded: 0, todos: 0, issues: [], judges: [{ judge: 'product', verdict: 'fail', failed: ['ACC-02'] }] }) as never;
+    const build = (at: number) => ({ kind: 'build', at, steps: 8, edited: 0, ungrounded: 0, todos: 0, issues: [], judges: [{ judge: 'product', verdict: 'fail', failed: ['ACC-02', 'ERR'] }] }) as never;
     return ['inst-jjjjjjjjjj01', 'inst-jjjjjjjjjj02', 'inst-jjjjjjjjjj03'].map((id, i) => batch(id, [build(Date.parse('2026-11-20T10:00:00Z') + i)]));
 }
 
@@ -213,7 +213,7 @@ test('learning loop: an uncalibrated judge never changes the skills; a calibrate
         const asked: string[] = [];
         const complete = async (p: string) => { asked.push(p); return { decision: 'no-change', title: 'n', problem: '', rationale: 'nothing to change', risk: 'low', operations: [] }; };
         let r = await runLearning({ hub, complete, model: 'fake', holder: 'h', force: true });
-        let j = r.clusters.find(c => c.kind === 'judge-finding')!;
+        let j = r.clusters.find(c => c.key === 'judge-finding:product:ERR')!;
         assert.ok(j, JSON.stringify(r.clusters));
         assert.equal(j.eligible, false);
         assert.match(j.reason!, /calibrated against human labels \(JDG-06\)/);
@@ -226,8 +226,12 @@ test('learning loop: an uncalibrated judge never changes the skills; a calibrate
             judgeModel: 'judge-1', judgeFamily: 'other', builderFamily: 'anthropic', inputsSha: judgeInputsSha(hubDir),
         }));
         r = await runLearning({ hub, complete, model: 'fake', holder: 'h', force: true });
-        j = r.clusters.find(c => c.kind === 'judge-finding')!;
+        j = r.clusters.find(c => c.key === 'judge-finding:product:ERR')!;
         assert.equal(j.eligible, true, j.reason);
+        assert.equal(asked.filter(p => p.includes('judge-finding')).length, 1);
+        // An acceptance criterion of one case is not guidance a skill holds: no AI call for it.
+        const own = r.clusters.find(c => c.key === 'judge-finding:product:ACC-02')!;
+        assert.deepEqual([own.eligible, own.owner], [false, 'skill-owners'], own.reason);
         assert.match(r.harness!.judgeCalibration, /^calibrated/);
     } finally { rm(hubDir); }
 });

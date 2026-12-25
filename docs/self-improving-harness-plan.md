@@ -1,6 +1,6 @@
 # Self improving harness engineering plan
 
-**Status:** Plan only. No implementation changes are included in this document.  
+**Status:** Reviewed against the code on 2026-12-25 and implemented in part. [Section 11](#11-review-and-status-2026-12-25) says which claims hold, what is done and what is open. To use the harness: [start here](harness-start-here.md).  
 **Purpose:** Make the repository's skill learning and evaluation system easier to use, more accurate, safer to update, and measurably economical with tokens.  
 **Related plan:** [Accuracy, token and speed plan](accuracy-and-token-plan.md) owns prompt and build-path accuracy work. This plan covers the wider learning lifecycle, evaluation evidence, skill changes, operating model, and connections between the existing harnesses.
 
@@ -302,6 +302,53 @@ Recommended first implementation slice: Phase 0 inventory/schema and Phase 1 rev
 - Outer-loop operations: `integration-skills/tools/learn/README.md`.
 - Calibration set rules: `integration-skills/evals/judges/calibration/README.md`.
 - Token and prompt engineering measurements: `docs/accuracy-and-token-plan.md`.
+- Using the harness: `docs/harness-start-here.md`.
 - This plan: lifecycle, dependencies, acceptance criteria, metrics, and remaining engineering work.
 
 Keep detailed policy values and mandatory rules in their authoritative policy/skill files. Documentation should link to those sources instead of creating competing copies.
+
+## 11. Review and status, 2026-12-25
+
+Every claim of section 2 was checked against the code by running it. All ten gaps are real. Two were worse than described.
+
+### 11.1 The gaps of section 2.3
+
+| Gap | Verdict | Now |
+|---|---|---|
+| Product acceptance evidence | Accepted | **Open, a person's work.** The harness reports it: `improve list` names the cases without criteria, and a row left as in the template does not count. All four cases of both products are concerned. |
+| Calibration corpus | Accepted | **Open, a person's work.** The judge stays uncounted until then. |
+| Outer judge runner | Accepted | **Open.** It needs a decision on model and credentials first. |
+| Outer workflow judges golden cases only | Accepted | **Open**, after the two above. Real builds do count already: shared observations feed the learning agent and the improvement list. |
+| Skill eval CI coverage | Modified: worse | In this repository no workflow ran at all, because `integration-skills/.github/` is not where GitHub looks. **Done:** `.github/workflows/harness.yml` runs every deterministic check. It protects a branch once the check is required there. |
+| No single operator journey | Accepted | **Done:** one command and one guide. |
+| Token use is not part of acceptance | Accepted | **Done:** the gate puts the prompts of the golden steps together with the old and the new skills. It refuses mandatory rules that are pushed out, and growth over the limit (`maxPromptGrowthPct`). A learning run reports its own tokens. |
+| The two harnesses can drift | Modified: they had | 19 of 25 files differed, and the golden check of the ADF gate looked for `workflow.json`, which ADF cases do not have, so it checked nothing. **Done:** one implementation, the differences in `domain.ts`, checked by `parity`. |
+| Promoted decisions | Accepted | **Open.** The repository holds no decision log to build or test a collector with. |
+| Operating path for new golden evidence | Accepted | **Done** as far as commands go (`golden add`, `golden review`, `improve list`). The reviews are open. |
+
+### 11.2 What the plan did not see
+
+Found by running the loop:
+
+- One learned rule could push a whole skill out of the build prompts. The gate refuses that now (`prompts`).
+- A rule learned into a skill without room was never shown to the model, and still counted as learned. The gate refuses that too (`reach`), and notes and anti-patterns, which no prompt shows, do not count as learned.
+- **30 mandatory rules and tables of 15 Logic Apps skills fit no build prompt today**, among them rules for error handling (ERR-10 to ERR-13), for the logging context (LOG-12, GEN-07, GEN-08) and for names in running text (GRD-13). The skill owners decide: `improve start logicapps-rules-hidden`.
+- Shared observations could hold values of a design, quoted in the message of a check. They are removed when an observation is written, and again when one is read.
+- The model was not told why the gate refused its proposal. It is now, and may correct it once (`maxRepairs`).
+- Nothing recorded how well the golden workflows are rebuilt and how long the prompts are. Both baselines are committed now, and CI compares with them.
+- What a skill edit cannot solve ended in a run report. It is a list now, and the improvement loop takes the parts that concern the code (`tools/harness`). Its first result: the queue one workflow listens to was held against the triggers of every other workflow of the design (11 of the 15 FACT-MISSING reports of a build).
+- An update of the managed skills removed the copy in use before the new one was in place.
+
+### 11.3 The phases
+
+| Phase | State |
+|---|---|
+| 0 Baseline and contract | Done, except one run identity shared by all reports |
+| 1 Trustworthy evidence | Open: criteria, sign-offs and labels are a person's work. The harness says what is missing |
+| 2 Outer loop | The deterministic part is done (CI). The judge and its runner are open |
+| 3 Evidence to proposal | Done for skills and code, each with a check that shows the effect. Open: promoted decisions, stale proposals |
+| 4 Token-aware learning | Done for the learning agent and the improvement loop. Open for the outer judge |
+| 5 Parity and contributor experience | Done |
+| 6 Operation | `status` and `improve list` replace the dashboard. Open: a regular look at them by an owner |
+
+Of the acceptance criteria in section 6, two are open: the model-backed path (outer judge), and reviewed golden cases with real criteria. Until the second is done, the golden numbers show agreement with an earlier build, not accuracy.

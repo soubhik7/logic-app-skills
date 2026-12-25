@@ -793,6 +793,10 @@ try {
     expect(await click('.proposal-head', 'exponential retry'), 'proposal expands');
     expect((await text()).includes('Stopped by the evals'), 'gate result visible in the proposal');
     expect((await text()).includes('Signal resolved'), 'failed check named');
+    const learnt = await text();
+    expect(['Golden cases rebuilt', 'Prompt size and mandatory rules', 'Reaches the prompts', 'An eval of a newer hub'].every(x => learnt.includes(x)), 'every eval has a name, also one this version does not know');
+    expect(!/learn\.[a-z]+/.test(learnt), 'no string key on the learning page');
+    expect(learnt.includes('Calls: 3 · 19K tokens'), 'what the last run cost');
     await shot('settings-learning-1280');
     await click('.settings-nav .nav-item', 'Appearance');
     await click('.theme-card', 'Light');
@@ -813,6 +817,7 @@ try {
     expect(hubNew.includes('Built-in values: this hub has no learning/policy.json yet'), 'the values are called built-in');
     expect(hubNew.includes('6 from the judges') && hubNew.includes('1 seen fewer than 3 times') && hubNew.includes('1 from fewer than 2 different users'), 'each group of signals has its own reason');
     expect(hubNew.includes('Learn from it: update the skills on a review branch'), 'the way to a review branch right now is named');
+    expect(!hubNew.includes('Calls:'), 'a run without an AI call shows no cost');
     await layoutChecks();
     await shot('settings-learning-new-hub');
     for (const lang of ['de', 'ja', 'ar']) { scenario = `learning-new-hub-${lang}`; await open('#settings-learning', `?theme=dark&hub=new&lang=${lang}`); await layoutChecks(); }

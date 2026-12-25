@@ -24,6 +24,8 @@ export class CancellationTokenSource {
 export class Uri {
     constructor(public readonly fsPath: string, public readonly scheme = 'file') {}
     static file(p: string) { return new Uri(p); }
+    /** Web pages only: kept as written. */
+    static parse(value: string) { const u = new Uri(value); u.toString = () => value; return u; }
     static joinPath(u: Uri, ...parts: string[]) { return new Uri(path.join(u.fsPath, ...parts)); }
     toString() { return `file://${this.fsPath}`; }
 }
@@ -82,6 +84,8 @@ export const __test = {
     githubAccounts: undefined as Array<{ label: string; token: string }> | undefined,
     openDialogResult: undefined as Uri[] | undefined,
     trusted: true,
+    /** Pages opened in the browser. */
+    openedExternal: [] as string[],
     /** Every showQuickPick call (its items, once loaded, and options). */
     quickPicks: [] as Array<{ items: any[]; options: any }>,
     /** Answers to the next showQuickPick calls, in order: picks one of the items shown (undefined = dismissed). */
@@ -201,4 +205,7 @@ export const authentication = {
     },
 };
 
-export const env = { clipboard: { writeText: async () => undefined }, language: 'en' };
+export const env = {
+    clipboard: { writeText: async () => undefined }, language: 'en',
+    openExternal: async (u: Uri) => { __test.openedExternal.push(u.toString()); return true; },
+};

@@ -6,6 +6,7 @@
  */
 import * as fs from 'fs';
 import * as path from 'path';
+import { CATALOG_SKILL, PRODUCT_ANCHORS } from './domain';
 import { listFiles, readJson } from './fsutil';
 import { staleSkillFiles } from './skillMd';
 
@@ -23,7 +24,7 @@ export function lintSkills(root: string): string[] {
     // catalogue ids
     const catIds = new Map<string, string>();
     const catRefs: Array<[string, string]> = [];
-    const catDir = path.join(skillsDir, 'logicapps-catalog', 'assets', 'catalog');
+    const catDir = path.join(skillsDir, CATALOG_SKILL, 'assets', 'catalog');
     if (fs.existsSync(catDir)) {
         for (const f of fs.readdirSync(catDir).filter(n => n.endsWith('.json')).sort()) {
             let cj: Obj;
@@ -120,13 +121,10 @@ export const ANCHORS: Record<string, Record<string, string>> = {
     'standards-project': { 'STD-03': 'mustNot' },
     'orchestration-sdlc': { 'ORC-01': 'mustNot' },
     'quality-gates': { 'QG-01': 'mustNot', 'QG-06': 'mustNot' },
-    'logicapps-workflow-generator': { 'GEN-01': 'mustNot', 'GEN-02': 'mustNot' },
     'governance-skill-learning': { 'LRN-01': 'mustNot', 'LRN-02': 'mustNot' },
     'orchestration-lld-build': { 'LBO-01': 'mustNot', 'LBO-02': 'mustNot', 'LBO-09': 'must' },
     'standards-shared-assets': { 'SA-01': 'mustNot', 'SA-02': 'mustNot' },
-    'logicapps-unit-testing': { 'UT-01': 'mustNot', 'UT-06': 'mustNot' },
-    'apim-api-design': { 'APIMA-01': 'mustNot', 'APIMA-02': 'mustNot' },
-    'apim-policies': { 'APIMP-01': 'mustNot' },
+    ...PRODUCT_ANCHORS,
 };
 
 /** Scans text for injection / unsafe commands / secrets. Returns "ID label: match" lines. */

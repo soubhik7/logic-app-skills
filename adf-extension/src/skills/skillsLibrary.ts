@@ -153,6 +153,12 @@ export interface SharedAsset {
     notes?: string[];
 }
 
+// How a rule and a decision table look in a prompt. Used to write them and, by the learning gate, to find
+// them again in a finished prompt (learning/promptBudget.ts): one format, so the check cannot go blind.
+export const ruleLine = (r: { id: string; level: string; text: string }): string => `- ${r.id} [${r.level}] ${r.text}`;
+export const tableLine = (dt: { id: string; title?: string }): string => `Decision table ${dt.id}${dt.title ? ` (${dt.title})` : ''}:`;
+export const tableRowLine = (row: Record<string, unknown>): string => `  - ${Object.entries(row).map(([k, v]) => `${k}: ${typeof v === 'string' ? v : JSON.stringify(v)}`).join('; ')}`;
+
 export class SkillsLibrary {
     private readonly entries = new Map<string, CatalogEntry>();
     /** entry id -> catalog file, relative to the skills root (for the usage tracker). */
@@ -493,15 +499,11 @@ export class SkillsLibrary {
         const items: Array<{ id: string; text: string; rank: number }> = [];
         for (const r of s.rules ?? []) {
             if (opts.profile && Array.isArray(r.profiles) && r.profiles.length && !r.profiles.includes(opts.profile)) { continue; }
-            items.push({ id: r.id, text: `- ${r.id} [${r.level}] ${r.text}`, rank: r.level === 'must' || r.level === 'mustNot' ? 0 : r.level === 'should' ? 2 : 3 });
+            items.push({ id: r.id, text: ruleLine(r), rank: r.level === 'must' || r.level === 'mustNot' ? 0 : r.level === 'should' ? 2 : 3 });
         }
         if (opts.includeDecisionTables) {
             for (const dt of s.decisionTables ?? []) {
-                const lines = [`Decision table ${dt.id}${dt.title ? ` (${dt.title})` : ''}:`];
-                for (const row of dt.rows ?? []) {
-                    lines.push(`  - ${Object.entries(row).map(([k, v]) => `${k}: ${typeof v === 'string' ? v : JSON.stringify(v)}`).join('; ')}`);
-                }
-                items.push({ id: dt.id, text: lines.join('\n'), rank: 1 });
+                items.push({ id: dt.id, text: [tableLine(dt), ...(dt.rows ?? []).map(tableRowLine)].join('\n'), rank: 1 });
             }
         }
         const whole = [head, ...items.map(i => i.text)].join('\n');

@@ -190,7 +190,21 @@ export class BuilderController implements vscode.Disposable {
             reloadSkills: () => { this.loadSkills(); this.changed(false); },
             model: async () => {
                 const client = await this.ai.client();
-                return { model: `${client.provider}/${client.modelId}`, complete: async prompt => (await this.trackedJson('learning', 'Skills learning agent', client, prompt, undefined)).value };
+                return {
+                    model: `${client.provider}/${client.modelId}`,
+                    // The run reports what it cost: also a call that failed after the engine had answered.
+                    complete: async (prompt, onUsage) => {
+                        try {
+                            const res = await this.trackedJson('learning', 'Skills learning agent', client, prompt, undefined);
+                            if (res.usage) { onUsage?.(res.usage); }
+                            return res.value;
+                        } catch (e) {
+                            const spent = usageOfError(e);
+                            if (spent) { onUsage?.(spent); }
+                            throw e;
+                        }
+                    },
+                };
             },
             fetchImpl,
         });
@@ -409,7 +423,7 @@ export class BuilderController implements vscode.Disposable {
             const steps = Object.fromEntries(d.steps.map(s => [s.name, s.catalogId]));
             const extra = catalogIssues(this.lib, d.workflow, steps).filter(i => !base.some(b => b.target === i.target && b.message === i.message));
             // Values that contradict a verified LLD fact for the step they were built for (FACT-CONFLICT).
-            const facts = factIssues(d.workflow, d.steps, factIndex(d.analysis?.facts, d.settings.workflowName).values(), d.analysis?.appSettings);
+            const facts = factIssues(d.workflow, d.steps, factIndex(this.session.facts(this.lib), d.settings.workflowName).values(), d.analysis?.appSettings);
             return [...base, ...extra, ...facts];
         }, 'checks');
     }
@@ -2034,7 +2048,7 @@ export class BuilderController implements vscode.Disposable {
                             components: d.analysis?.components,
                             samples: this.session.componentSamples(),
                             slotMode,
-                            facts: d.analysis?.facts,
+                            facts: this.session.facts(lib),
                             conventions: conventionsText(conventions) || undefined,
                             // No provider prompt cache (Copilot, Gemini, watsonx, Bob): every character is paid on every
                             // step, so the skill rules are chosen per step instead of for the whole build.
@@ -2192,7 +2206,7 @@ export class BuilderController implements vscode.Disposable {
         const conventions = this.projectConventions();
         const connectionKeys = (sp: string | undefined, managed: boolean | undefined) => connectionKeysFor(conventions, sp, !!managed);
         const raw = ruleStep({
-            lib, outline: this.session.outline, facts: d.analysis?.facts, containers: this.session.containers(), cursor: d.cursor,
+            lib, outline: this.session.outline, facts: this.session.facts(lib), containers: this.session.containers(), cursor: d.cursor,
             actionStyle: conventions?.actionStyle, connectionKeys, choose: this.valueControl().choose,
         });
         if (!raw) { return undefined; }
@@ -2304,7 +2318,7 @@ export class BuilderController implements vscode.Disposable {
             ...(step ? { step: { id: step.id, title: step.title, notes: step.notes } } : {}),
             name: rec.name, container: rec.containerLabel, definition: safe.definition, placement: rec.placement, findings,
             siblings: (here?.actions ?? []).map(n => { const a = findAction(def, n)?.action; return { name: n, type: String(a?.type ?? ''), runAfter: Object.keys(isObject(a?.runAfter) ? a!.runAfter : {}) }; }),
-            facts: factsForStep(factIndex(d.analysis?.facts, d.settings.workflowName).values(), rec.kind, rec.stepRef).map(f => `${f.param} = ${f.value}`),
+            facts: factsForStep(factIndex(this.session.facts(lib), d.settings.workflowName).values(), rec.kind, rec.stepRef).map(f => `${f.param} = ${f.value}`),
             actions: [...names.actions], variables: [...names.variables],
             lld: picked.length ? renderSections(picked) : undefined,
         });

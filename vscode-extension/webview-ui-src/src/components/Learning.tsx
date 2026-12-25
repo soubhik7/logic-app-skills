@@ -12,7 +12,8 @@ import {
 import type { SessionView, LearningProposalView, JudgeView } from '@shared/types';
 import { act } from '../api';
 import { cx, safeHttps } from '../util';
-import { useT, type Key } from '../i18n';
+import { spentTokens } from '../format';
+import { useT, type Key, type T } from '../i18n';
 import { Toggle, Collapsible, InfoTip } from './common';
 import { NodeEditor } from './NodeEditor';
 import { openWorkflowEditor } from '../ui';
@@ -27,6 +28,13 @@ const ago = (t: number | undefined, f: (k: Key, p?: Record<string, string | numb
 
 const STATUS_PILL: Record<LearningProposalView['status'], string> = {
     'applied': 'ok', 'pending-owner': 'accent', 'rejected-by-gate': 'err', 'rejected-by-policy': 'err', 'no-change': '', 'error': 'warn',
+};
+
+/** The name of an eval; its English title when this version of the builder does not know it (a newer hub). */
+const checkName = (t: T, c: { id: string; title: string }): string => {
+    const key = `learn.check.${c.id}`;
+    const name = t(key as Key);
+    return name === key ? c.title : name;
 };
 
 function Proposal({ p }: { p: LearningProposalView }) {
@@ -55,7 +63,7 @@ function Proposal({ p }: { p: LearningProposalView }) {
                             {p.gate.checks.map(c => (
                                 <div key={c.id} className={cx('gate-check', !c.passed && 'bad')}>
                                     {c.passed ? <CheckCircle2 size={12} /> : <XCircle size={12} />}
-                                    <span>{t(`learn.check.${c.id}` as Key)}</span>
+                                    <span>{checkName(t, c)}</span>
                                     {c.detail && <span className="muted">· {c.detail}</span>}
                                     {!c.passed && c.regressions.slice(0, 3).map(r => <div key={r} className="tiny mono" dir="ltr">{r}</div>)}
                                 </div>
@@ -195,6 +203,7 @@ export function LearningSettings({ s }: { s: SessionView }) {
                             {run.release && <> · <span className="pill ok mono">{run.release}</span></>}
                             {run.branch && <> · <span className="pill mono" dir="ltr" title={run.branch}><GitBranch size={11} />{run.branch}</span></>}
                             {safeHttps(run.pullRequest) && <> · <a href={safeHttps(run.pullRequest)} style={{ color: 'var(--accent-text)' }}><GitPullRequest size={11} /> PR</a></>}
+                            {!!run.usage?.calls && <span className="muted"> · {t('tok.calls')}: {run.usage.calls} · {t('tok.tokensN', { n: spentTokens(run.usage) })}</span>}
                         </div>
                         {run.clusters.length > 0 && (
                             <div className="tiny muted" style={{ marginTop: 6 }}>

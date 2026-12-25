@@ -10,6 +10,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { randomBytes } from 'crypto';
 import { listFiles, makeReadOnly, normHashFileFresh, rmrf, tick, tryReadJson, writeFileAtomic } from './fsutil';
+import { CATALOG_SKILL } from './domain';
 import { treeHashOf } from './derived';
 import type { Hub } from './hub';
 
@@ -27,6 +28,7 @@ export interface SyncState {
 }
 
 export interface SyncResult { state: SyncState; changed: boolean; previousVersion?: string; restored?: string[] }
+
 /** Windows scanners can hold a just-written folder for a moment (EPERM / EBUSY on rename): retry briefly. */
 function renameWithRetry(from: string, to: string): void {
     for (let attempt = 1; ; attempt++) {
@@ -48,7 +50,7 @@ export class SkillSync {
         return s && fs.existsSync(path.join(s.dir, 'skills')) ? s : undefined;
     }
 
-    /** The skills folder clients load (contains adf-catalog/). */
+    /** The skills folder clients load (contains the catalog skill). */
     skillsDir(): string | undefined {
         const s = this.current();
         return s ? path.join(s.dir, 'skills') : undefined;
@@ -82,7 +84,7 @@ export class SkillSync {
         try {
             const co = await hub.checkout(incoming, 'light');
             const skillsRoot = path.join(incoming, 'skills');
-            if (!fs.existsSync(path.join(skillsRoot, 'adf-catalog', 'assets', 'index.json'))) { throw new Error('The hub has no skills/adf-catalog — not a skills hub'); }
+            if (!fs.existsSync(path.join(skillsRoot, CATALOG_SKILL, 'assets', 'index.json'))) { throw new Error(`The hub has no skills/${CATALOG_SKILL} — not a skills hub`); }
             const files: Record<string, string> = {};
             let n = 0;
             for (const rel of listFiles(skillsRoot)) {
@@ -98,8 +100,14 @@ export class SkillSync {
             }
             const treeHash = treeHashOf(files);
             const dir = path.join(this.cacheRoot, `${co.version}-${treeHash.slice(0, 10)}`);
-            if (fs.existsSync(dir)) { rmrf(dir); }
-            renameWithRetry(incoming, dir);
+            // The same version again (restored, or forced): the copy in use goes when the new one is in its place, not before.
+            const aside = fs.existsSync(dir) ? `${dir}.old` : undefined;
+            if (aside) { rmrf(aside); renameWithRetry(dir, aside); }
+            try { renameWithRetry(incoming, dir); } catch (e) {
+                if (aside) { renameWithRetry(aside, dir); }
+                throw e;
+            }
+            if (aside) { rmrf(aside); }
             makeReadOnly(path.join(dir, 'skills'));
             const state: SyncState = { version: co.version, hubTreeHash: hubTree, treeHash, dir, syncedAt: Date.now(), hub: hub.label, files, warnings };
             writeFileAtomic(this.stateFile, JSON.stringify(state));

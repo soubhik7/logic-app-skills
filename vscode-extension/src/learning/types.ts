@@ -3,6 +3,7 @@
  *   observations (what users did with each recommendation) → clusters (repeated signals across users)
  *   → proposals (the agent's constrained skill edits) → gate (evals) → release (new skills version).
  */
+import { VALIDATE_SKILL } from './domain';
 
 // ── Observations (written by every client, sanitised — LRN-03) ──────────────
 
@@ -103,6 +104,14 @@ export interface LearningPolicy {
      * "no regression" against unreviewed cases, not "better".
      */
     minReviewedGolden: number;
+    /**
+     * How much learned changes may add to the build prompts, in percent, all learned releases together since a
+     * person last released the skills (promptBudget.ts). What the skills say costs tokens on every step of every
+     * build; beyond the limit a lesson has to replace text instead of adding to it. 0 = learned text never adds.
+     */
+    maxPromptGrowthPct: number;
+    /** Times the agent may correct a proposal the checks refused, told why, before the signal is left alone (0-3). */
+    maxRepairs: number;
 }
 
 export const DEFAULT_POLICY: LearningPolicy = {
@@ -113,7 +122,7 @@ export const DEFAULT_POLICY: LearningPolicy = {
     maxChangesPerRun: 3,
     maxAutoRisk: 'medium',
     allowedOperations: ['catalog.setField', 'catalog.addEntry', 'rules.addRule', 'rules.editRule', 'rules.addNote', 'rules.addDecisionRow', 'rules.addAntiPattern', 'evals.addActivation', 'release.revert'],
-    protectedSkills: ['governance-*', 'quality-gates', 'logicapps-validate'],
+    protectedSkills: ['governance-*', 'quality-gates', VALIDATE_SKILL],
     runner: 'any-client',
     runEveryBatches: 3,
     minMinutesBetweenRuns: 30,
@@ -121,6 +130,8 @@ export const DEFAULT_POLICY: LearningPolicy = {
     rollbackOnRegression: true,
     maxBatchesPerUserPerDay: 20,
     minReviewedGolden: 5,
+    maxPromptGrowthPct: 3,
+    maxRepairs: 1,
 };
 
 // ── Clusters (deterministic analysis) ───────────────────────────────────────
@@ -206,7 +217,12 @@ export interface GateResult {
     changedFiles: string[];
     /** Golden rebuild with the current skills (before) and the candidate (after). */
     golden?: { before: GoldenTotals; after: GoldenTotals; summary: string; improvements: number; regressions: number };
+    /** Characters of the prompts that build the golden workflows (without the design), per kind of prompt. */
+    prompts?: PromptEffect;
 }
+
+/** What a change does to the size of the build prompts (promptBudget.ts): kind of prompt → characters. */
+export interface PromptEffect { before: Record<string, number>; after: Record<string, number>; growthPct: number; summary: string }
 
 export type ProposalStatus = 'applied' | 'pending-owner' | 'rejected-by-policy' | 'rejected-by-gate' | 'no-change' | 'error';
 
@@ -221,6 +237,8 @@ export interface ProposalRecord {
     cluster: Omit<Cluster, 'evidence'> & { evidence: Array<Omit<ClusterEvidence, 'detail'>> };
     draft?: ProposalDraft;
     gate?: GateResult;
+    /** Earlier answers of the model in this run, and why the checks refused them (policy.maxRepairs). */
+    refused?: Array<{ operations: Operation[]; reason: string }>;
     release?: string;
     /** GitHub hub: the pull request that carries the change. */
     pullRequest?: string;
@@ -241,6 +259,8 @@ export interface ReleaseRecord {
     revertOf?: string;
     /** Golden rebuild before and after the release (the measured effect of the change). */
     golden?: { before: GoldenTotals; after: GoldenTotals; summary: string };
+    /** What the release added to the build prompts: learned releases share one allowance (policy.maxPromptGrowthPct). */
+    prompts?: PromptEffect;
 }
 
 // ── Learner run report ──────────────────────────────────────────────────────
@@ -254,7 +274,14 @@ export interface LearningRunReport {
     skillsVersion: string;
     batchesAnalyzed: number;
     newBatches: number;
-    clusters: Array<Pick<Cluster, 'key' | 'kind' | 'title' | 'support' | 'distinctUsers' | 'rate'> & { eligible: boolean; reason?: string }>;
+    clusters: Array<Pick<Cluster, 'key' | 'kind' | 'title' | 'support' | 'distinctUsers' | 'rate'> & {
+        eligible: boolean;
+        reason?: string;
+        /** Eligible, but over the run's limit (maxChangesPerRun): the next run takes it. */
+        deferred?: boolean;
+        /** Users keep running into it and no skill edit can help: who has to act instead. */
+        owner?: 'code' | 'skill-owners';
+    }>;
     proposals: Array<{ proposal: string; title: string; status: ProposalStatus; statusReason?: string }>;
     release?: string;
     pullRequest?: string;
@@ -266,8 +293,24 @@ export interface LearningRunReport {
     /** Learned from one engineer's own workflow (not from the shared observations). */
     directed?: boolean;
     /** What the run could trust: reviewed golden cases and the judge calibration (JDG-06). */
-    harness?: { goldenCases: number; reviewedGolden: number; staleGolden: number; judgeCalibration: string; golden?: string };
+    harness?: { goldenCases: number; reviewedGolden: number; staleGolden: number; judgeCalibration: string; golden?: string; prompts?: string };
+    /** What the run itself cost. */
+    usage?: LearningUsage;
     error?: string;
+}
+
+/** AI use of one learning run. Tokens are there when the engine reports them; characters always are. */
+export interface LearningUsage {
+    calls: number;
+    /** Calls that ended in an error. */
+    failed: number;
+    /** Proposals the model corrected after a refusal. */
+    repairs: number;
+    promptChars: number;
+    inputTokens?: number;
+    outputTokens?: number;
+    /** Input tokens the provider served from its cache. */
+    cachedTokens?: number;
 }
 
 export interface LearnerState {
@@ -275,6 +318,11 @@ export interface LearnerState {
     /** Observation batch files already counted for a run trigger. */
     processed: string[];
     lastRunAt?: string;
-    /** Cluster key → what happened the last time (so a signal is not re-proposed every run). */
-    handled: Record<string, { status: ProposalStatus; proposal: string; skillsVersion: string; support: number; at: string }>;
+    /**
+     * Cluster key → what happened the last time (so a signal is not re-proposed every run). `reason`: why it was
+     * refused, told to the model when the signal comes back. `tries`: runs in a row that ended in an error.
+     */
+    handled: Record<string, { status: ProposalStatus; proposal: string; skillsVersion: string; support: number; at: string; reason?: string; tries?: number }>;
+    /** Signals the last run left for the next one: over its limit, or stopped by an error. */
+    open?: number;
 }

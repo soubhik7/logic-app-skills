@@ -10,7 +10,8 @@
  */
 import * as fs from 'fs';
 import * as path from 'path';
-import { copyTree, listFiles, normHashText, readJson, stringifyLike, tryReadJson, writeFileAtomic } from './fsutil';
+import { copyProject, PROJECT_LAYOUT, projectWorkflows } from './domain';
+import { listFiles, normHashText, readJson, stringifyLike, tryReadJson, writeFileAtomic } from './fsutil';
 
 type Obj = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -26,7 +27,7 @@ export interface GoldenCase {
     /** Absolute path of answers.json (answered questions count as evidence), when present. */
     answers?: string;
     expectedDir: string;
-    /** Pipelines under expected/pipeline/ (<name>.json). */
+    /** The golden workflows under expected/ (domain.ts: how a project is laid out). */
     workflows: string[];
     reviewStatus: string;
     reviewedBy?: string;
@@ -37,6 +38,8 @@ export interface GoldenCase {
     reviewNote?: string;
     /** Hash of what a reviewer signs off (expected/, the LLD, acceptance.json). */
     contentHash: string;
+    /** Acceptance criteria written for the design: without them nothing says that the expected files meet it. */
+    criteria: number;
 }
 
 export interface GoldenReadiness {
@@ -47,6 +50,8 @@ export interface GoldenReadiness {
     unreviewed: number;
     /** Case ids per state, for messages. */
     ids: Record<ReviewState, string[]>;
+    /** Cases without one acceptance criterion. */
+    noCriteria: string[];
 }
 
 const TODAY = () => new Date().toISOString().slice(0, 10);
@@ -77,6 +82,13 @@ function reviewOf(c: Obj, hash: string): { review: ReviewState; note?: string } 
     return { review: 'reviewed' };
 }
 
+/** Rows of acceptance.json that name a requirement and its outcome. A row still as in the template ("<what the LLD requires>") is none. */
+function criteriaIn(dir: string, c: Obj): number {
+    const rows = tryReadJson<Obj>(path.join(dir, typeof c.acceptance === 'string' ? c.acceptance : 'acceptance.json'))?.requirements;
+    const written = (v: unknown) => nonEmpty(v) && !/^\s*<[^<>]*>\s*$/.test(v);
+    return (Array.isArray(rows) ? rows as Obj[] : []).filter(r => written(r?.requirement) && written(r?.expected)).length;
+}
+
 /** Every golden case of a central repo / hub root (folders starting with "_" are templates). */
 export function listGoldenCases(root: string): GoldenCase[] {
     const g = goldenDir(root);
@@ -88,17 +100,14 @@ export function listGoldenCases(root: string): GoldenCase[] {
         const c = tryReadJson<Obj>(path.join(dir, 'case.json'));
         if (!c) { continue; }
         const expectedDir = path.join(dir, typeof c.expected === 'string' ? c.expected : 'expected');
-        const pipelineDir = path.join(expectedDir, 'pipeline');
-        const workflows = fs.existsSync(pipelineDir)
-            ? fs.readdirSync(pipelineDir).filter(n => /\.json$/i.test(n)).map(n => n.replace(/\.json$/i, '')).sort()
-            : [];
+        const workflows = projectWorkflows(expectedDir);
         const lld = path.join(dir, typeof c.lld === 'string' ? c.lld : 'input/lld.md');
         const answers = typeof c.answers === 'string' ? path.join(dir, c.answers) : undefined;
         const contentHash = caseContentHash(dir, c);
         const r = reviewOf(c, contentHash);
         out.push({
             id: typeof c.id === 'string' && c.id ? c.id : id,
-            dir, expectedDir, workflows, contentHash,
+            dir, expectedDir, workflows, contentHash, criteria: criteriaIn(dir, c),
             title: typeof c.title === 'string' ? c.title : id,
             patterns: Array.isArray(c.patterns) ? c.patterns.map(String) : [],
             lld: fs.existsSync(lld) ? lld : undefined,
@@ -120,6 +129,7 @@ export function goldenReadiness(root: string, cases = listGoldenCases(root)): Go
     return {
         cases: cases.length, workflows: cases.reduce((n, c) => n + c.workflows.length, 0),
         reviewed: ids.reviewed.length, stale: ids.stale.length, unreviewed: ids.unreviewed.length, ids,
+        noCriteria: cases.filter(c => !c.criteria).map(c => c.id),
     };
 }
 
@@ -152,11 +162,8 @@ export function revokeReview(root: string, id: string): void {
     writeFileAtomic(file, stringifyLike(text, { ...c, reviewStatus: 'baseline-unreviewed', reviewedBy: null, reviewedOn: null, reviewHash: null }));
 }
 
-/** Shared folders of an ADF project that go into a golden case with the pipelines. */
-const PROJECT_DIRS = ['trigger', 'linkedService', 'dataset', 'globalParameters'];
-
 /**
- * Adds a golden case from a saved Azure Data Factory project (the workflows that actually work, e.g. the one
+ * Adds a golden case from a saved project (the workflows that actually work, e.g. the one
  * fixed and deployed by hand) and the LLD it implements. The case starts unreviewed: a person signs
  * it off after comparing expected/ with the LLD. Masked or synthetic data only — the case is shared.
  */
@@ -166,18 +173,9 @@ export function addGoldenCase(root: string, opts: { id: string; title?: string; 
     if (fs.existsSync(dir)) { throw new Error(`Golden case "${opts.id}" already exists`); }
     if (!fs.existsSync(opts.lldFile)) { throw new Error(`LLD not found: ${opts.lldFile}`); }
     if (!fs.existsSync(opts.projectDir)) { throw new Error(`Project folder not found: ${opts.projectDir}`); }
-    const pipelineSrc = path.join(opts.projectDir, 'pipeline');
-    const wfs = (fs.existsSync(pipelineSrc) ? fs.readdirSync(pipelineSrc) : [])
-        .filter(n => /\.json$/i.test(n)).map(n => n.replace(/\.json$/i, ''))
-        .filter(n => !opts.workflows?.length || opts.workflows.includes(n))
-        .sort();
-    if (!wfs.length) { throw new Error(`No pipelines (pipeline/<name>.json) in ${opts.projectDir}`); }
-    const expected = path.join(dir, 'expected');
-    for (const wf of wfs) { writeFileAtomic(path.join(expected, 'pipeline', `${wf}.json`), fs.readFileSync(path.join(pipelineSrc, `${wf}.json`))); }
-    for (const d of PROJECT_DIRS) {
-        const src = path.join(opts.projectDir, d);
-        if (fs.existsSync(src) && fs.statSync(src).isDirectory()) { copyTree(src, path.join(expected, d)); }
-    }
+    const wfs = projectWorkflows(opts.projectDir).filter(n => !opts.workflows?.length || opts.workflows.includes(n));
+    if (!wfs.length) { throw new Error(`No ${PROJECT_LAYOUT} in ${opts.projectDir}`); }
+    copyProject(opts.projectDir, wfs, path.join(dir, 'expected'));
     writeFileAtomic(path.join(dir, 'input', 'lld.md'), fs.readFileSync(opts.lldFile));
     const tpl = tryReadJson<Obj>(path.join(goldenDir(root), '_template', 'acceptance.json'));
     writeFileAtomic(path.join(dir, 'acceptance.json'), JSON.stringify({ ...(tpl ?? { schemaVersion: 1, requirements: [] }), case: opts.id, reviewStatus: 'draft', reviewedBy: null, reviewedOn: null }, null, 4) + '\n');

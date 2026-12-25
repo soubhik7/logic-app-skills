@@ -223,6 +223,38 @@ function splitAtList(path: string): [string, string | undefined] {
 
 const planCache = new WeakMap<SkillsLibrary, Map<string, AssemblyPlan | string>>();
 
+const nameCache = new WeakMap<SkillsLibrary, Map<string, Set<string>>>();
+
+/** The names an entry gives its values: its parameters, its settings and every property of its shape, in lower case. */
+export function valueNames(lib: SkillsLibrary, entryId: string): Set<string> {
+    let cache = nameCache.get(lib);
+    if (!cache) { cache = new Map(); nameCache.set(lib, cache); }
+    const hit = cache.get(entryId);
+    if (hit) { return hit; }
+    const names = new Set<string>();
+    const add = (path: unknown) => { for (const s of typeof path === 'string' ? path.split('.') : []) { names.add(s.replace(/\[\]$/, '').trim().toLowerCase()); } };
+    const entry = lib.getEntry(entryId);
+    for (const p of Array.isArray(entry?.parameters) ? entry.parameters : []) { add(p.name); add(p.path); }
+    for (const id of entry?.settings?.applicable ?? []) { add(id.replace(/^setting\./, '')); add(settingPath(lib.getEntry(id))); }
+    const shape = entry && shapeOf(entry);
+    for (const l of shape ? leafPaths(shape.cv) : []) { add(l.path); }
+    cache.set(entryId, names);
+    return names;
+}
+
+const parameterCache = new WeakMap<SkillsLibrary, Set<string>>();
+
+/** Every parameter name of the catalog's triggers and actions, in lower case. */
+export function catalogParameters(lib: SkillsLibrary): Set<string> {
+    let all = parameterCache.get(lib);
+    if (!all) {
+        all = new Set(lib.entriesOfKind('trigger', 'action', 'connectorOperation').flatMap(e => (Array.isArray(e.parameters) ? e.parameters : [])
+            .map(p => (typeof p.name === 'string' ? p.name.trim().split('.').pop()!.replace(/\[\]$/, '').toLowerCase() : '')).filter(Boolean)));
+        parameterCache.set(lib, all);
+    }
+    return all;
+}
+
 /**
  * How to assemble a catalog entry from values, or why it cannot be (a string): the entry is not a
  * trigger / action, has no codeView or parameters, or its codeView has a leaf nothing explains.

@@ -136,6 +136,23 @@ export function factsText(facts: LldFact[] | undefined, workflow?: string, withI
     return lines.join('\n');
 }
 
+/**
+ * The facts as one workflow has to read them. A fact of the whole design can be pinned to no step but TRIGGER, and every
+ * workflow then reads the pin as its own: the queue one workflow is triggered by landed on the HTTP trigger of the
+ * workflow beside it, as a value that trigger lacks (FACT-MISSING), and out of sight of the step that sends to the queue.
+ *
+ * So such a pin counts only where the trigger `takes` the parameter (undefined: not known, it stays). Elsewhere a
+ * parameter the catalog has (`known`) is a fact for every step of the workflow, and any other name (a recovery time,
+ * the lock duration of a queue) is information beside the trigger, not a value of it.
+ */
+export function pinnedFacts(facts: LldFact[] | undefined, takes: (param: string) => boolean | undefined, known: (param: string) => boolean): LldFact[] | undefined {
+    return facts?.map(f => {
+        if (f.scope !== 'global' || f.step !== 'TRIGGER' || !f.param || takes(f.param) !== false) { return f; }
+        const { step, param, ...rest } = f;
+        return known(param) ? { ...rest, param } : { ...rest, step };
+    });
+}
+
 /** Verified facts that give a value for a catalog parameter of one outline step. */
 export function stepFacts(facts: LldFact[] | undefined, workflow: string, step: string): LldFact[] {
     return (facts ?? []).filter(f => f.verified && f.step === step && !!f.param && (f.scope === 'global' || f.scope.toLowerCase() === workflow.toLowerCase()));

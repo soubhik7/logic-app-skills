@@ -6,6 +6,7 @@
  */
 import * as fs from 'fs';
 import * as path from 'path';
+import { CATALOG_SKILL } from './domain';
 import { JUNK_FILES, ordinal, removeFile, writeFileAtomic } from './fsutil';
 
 const PHASE_MAP: Record<string, string> = {
@@ -224,7 +225,7 @@ export function renderSkill(s: Obj, scripts: string[]): { md: string; refs: Reco
     }
     const cr = [...(truthy(get(s, 'catalogRefs')) ? s.catalogRefs : []), ...(truthy(get(s, 'findingRefs')) ? s.findingRefs : [])].filter(truthy);
     if (cr.length) {
-        b.push('## Catalogue entries', '', 'Exact shapes live in skill `logicapps-catalog` (assets/catalog/*.json): ' + cr.map((x: unknown) => `\`${pyStr(x)}\``).join(', ') + '.', '');
+        b.push('## Catalogue entries', '', `Exact shapes live in skill \`${CATALOG_SKILL}\` (assets/catalog/*.json): ` + cr.map((x: unknown) => `\`${pyStr(x)}\``).join(', ') + '.', '');
     }
     if (scripts.length) { b.push('## Scripts', '', ...scripts.map(x => `- \`scripts/${x}\` (run with \`pwsh -NoProfile -File\`)`), ''); }
     const rel = (truthy(get(s, 'related')) ? s.related : []).filter(truthy);

@@ -1,0 +1,26 @@
+{
+  "what": "Characters of the prompts that build the golden workflows (design document not counted, about 4 per token), and the mandatory rules that fit none of them. Written by: npm run harness -- prompts baseline",
+  "skillsVersion": "1.0.0",
+  "analysis": 23889,
+  "workflows": {
+    "ADF-GC-001/PL_Orders_Push": {
+      "steps": 6,
+      "full": 141904,
+      "slim": 123610,
+      "per-step": 105902
+    },
+    "ADF-GC-002/PL_Child_LoadTable": {
+      "steps": 2,
+      "full": 39623,
+      "slim": 33525,
+      "per-step": 32019
+    },
+    "ADF-GC-002/PL_Load_Tables": {
+      "steps": 5,
+      "full": 117647,
+      "slim": 102402,
+      "per-step": 87886
+    }
+  },
+  "hidden": {}
+}

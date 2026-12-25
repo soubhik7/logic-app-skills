@@ -12,6 +12,7 @@ import { asString, asStringArray } from './jsonExtract';
 import type { Prompt } from './prompt';
 import { type DocSection, sectionMap, selectSections, renderSections, PRIORITY_RANK, STEP_SECTIONS_CHARS } from './lldContext';
 import { GOVERNANCE_SKILLS, stepExtraSkills } from './skillRouter';
+import { EXTRA_BUDGET, GOVERNANCE_SLOTS, INTAKE_SLOTS, ROUTED_BUDGET, STEP_BUDGET } from './skillBudget';
 import { factsText, parseFacts } from './facts';
 import { assemblyPlan, slotEntryForPrompt } from '../builder/assemble';
 
@@ -152,8 +153,8 @@ export function profileText(lib: SkillsLibrary, profile: Profile | undefined): s
 
 export function governanceRules(lib: SkillsLibrary, profile?: Profile): string {
     return [
-        lib.skillRulesText('standards-project', { maxChars: 3500, includeDecisionTables: true, profile }),
-        lib.skillRulesText('governance-grounding', { maxChars: 3000 }),
+        lib.skillRulesText('standards-project', { ...GOVERNANCE_SLOTS['standards-project'], profile }),
+        lib.skillRulesText('governance-grounding', GOVERNANCE_SLOTS['governance-grounding']),
     ].filter(Boolean).join('\n\n');
 }
 
@@ -207,8 +208,8 @@ function analyzeParts(p: AnalyzeInput, extraOutput = ''): { rules: string; taskR
 ${section('SKILL RULES', governanceRules(lib, p.profile))}
 ${section('PROJECT GUIDELINES (team pages, sensitive values protected — sections that concern this LLD)', guidelinesText(p.guidelines ?? [], true))}
 ${section('LLD INTAKE RULES', [
-        lib.skillRulesText('orchestration-lld-build', { maxChars: 3000, includeDecisionTables: false }),
-        lib.skillRulesText('design-intake', { maxChars: 1200 }),
+        lib.skillRulesText('orchestration-lld-build', INTAKE_SLOTS['orchestration-lld-build']),
+        lib.skillRulesText('design-intake', INTAKE_SLOTS['design-intake']),
     ].join('\n\n'))}
 ${section('HOW LLD SECTIONS MAP TO THE BUILD (LBO-DT-sections)', decisionTable(lib, 'orchestration-lld-build', 'LBO-DT-sections'))}
 ${section('WHICH TRIGGER (TRG-DT-choose)', decisionTable(lib, 'adf-triggers', 'TRG-DT-choose'))}
@@ -716,19 +717,14 @@ function outlineText(o: OutlineWorkflow | undefined, stepActions: Record<string,
 }
 
 /** Routed skill rules in the stable prefix: in rank order, each up to 2,800 characters, 10,000 in all. */
-const ROUTED_SKILLS_CHARS = 10_000;
-const ROUTED_SKILL_CAP = 2_800;
-const ROUTED_SKILL_MIN = 1_000;
-const ROUTED_SKILLS_MAX = 5;
-
 function routedSkillsText(lib: SkillsLibrary, ranked: string[], profile?: Profile): { names: string[]; text: string } {
     const names: string[] = [];
     const parts: string[] = [];
-    let left = ROUTED_SKILLS_CHARS;
+    let left = ROUTED_BUDGET.total;
     for (const name of ranked) {
         if (GOVERNANCE_SKILLS.has(name) || !lib.getSkill(name)) { continue; }
-        if (names.length >= ROUTED_SKILLS_MAX || left < ROUTED_SKILL_MIN) { break; }
-        const t = lib.skillRulesText(name, { maxChars: Math.min(ROUTED_SKILL_CAP, left), includeDecisionTables: true, profile });
+        if (names.length >= ROUTED_BUDGET.skills || left < ROUTED_BUDGET.min) { break; }
+        const t = lib.skillRulesText(name, { maxChars: Math.min(ROUTED_BUDGET.each, left), includeDecisionTables: true, profile });
         names.push(name);
         parts.push(t);
         left -= t.length;
@@ -746,10 +742,10 @@ function perStepSkillsText(lib: SkillsLibrary, candidateIds: string[], ranked: s
         .filter(s => !GOVERNANCE_SKILLS.has(s) && !!lib.getSkill(s));
     const names: string[] = [];
     const parts: string[] = [];
-    let left = 6_000;
+    let left = STEP_BUDGET.total;
     for (const name of order) {
-        if (names.length >= 3 || left < ROUTED_SKILL_MIN) { break; }
-        const t = lib.skillRulesText(name, { maxChars: Math.min(2_400, left), includeDecisionTables: true, profile });
+        if (names.length >= STEP_BUDGET.skills || left < STEP_BUDGET.min) { break; }
+        const t = lib.skillRulesText(name, { maxChars: Math.min(STEP_BUDGET.each, left), includeDecisionTables: true, profile });
         names.push(name);
         parts.push(t);
         left -= t.length;
@@ -903,7 +899,7 @@ ${lldMode === 'relevant' ? '- The LLD is quoted per step: LLD SECTIONS FOR THIS 
     const entries = stepEntries(c);
     const stepRules = c.perStepRules
         ? perStepSkillsText(lib, c.candidateIds, c.routedSkills ?? [], c.profile).text
-        : stepExtraSkills(lib, c.candidateIds, routed, 2).map(s => lib.skillRulesText(s, { maxChars: 1800, includeDecisionTables: true, profile: c.profile })).join('\n\n');
+        : stepExtraSkills(lib, c.candidateIds, routed, EXTRA_BUDGET.skills).map(s => lib.skillRulesText(s, { maxChars: EXTRA_BUDGET.each, includeDecisionTables: true, profile: c.profile })).join('\n\n');
     const containerLines = c.containers.map(k => `${'  '.repeat(k.depth)}- ${k.id}${k.id === c.cursor ? '   <== CURSOR (engineer wants the next step here)' : ''}  (${k.label}; contains: ${k.actions.join(', ') || 'nothing yet'}${k.openEnds ? `; open parallel branches end at ${k.openEnds.join(' + ')}` : ''})`).join('\n');
     const hint = next?.kind === 'step' ? placementHint(c.outline, next.id, c.stepActions) : undefined;
     // Component answers are shown with their component (SHARED COMPONENTS), not twice.

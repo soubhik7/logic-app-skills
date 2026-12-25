@@ -11,6 +11,8 @@
  *   judge-finding    the same judge criterion keeps failing
  *   regression       outcomes on a learned change got worse after its release (rollback)
  */
+import { CRITERION_SKILL } from './domain';
+import { withoutDesignValues } from './sanitize';
 import type { Cluster, ClusterEvidence, DecisionEvent, ObservationBatch, ReleaseRecord } from './types';
 
 export interface BatchFilterOptions { now: number; retentionDays: number; maxBatchesPerUserPerDay: number }
@@ -20,16 +22,6 @@ const REJECT_MIN_RATE = 0.5;
 const REGRESSION_DELTA = 0.1;
 const REGRESSION_MIN_BAD = 0.5;
 const MAX_EVIDENCE = 12;
-
-/** Judge criterion → skill that owns the guidance (quality-judging rubric ids). */
-export const CRITERION_SKILL: Record<string, string> = {
-    ERR: 'logicapps-error-handling', 'REL-01': 'logicapps-error-handling', 'REL-02': 'logicapps-error-handling',
-    IDEM: 'logicapps-error-handling', 'REL-03': 'logicapps-error-handling',
-    SEC: 'logicapps-settings-connections', 'SEC-01': 'logicapps-settings-connections', 'SEC-02': 'apim-policies',
-    OBS: 'standards-logging', 'OBS-01': 'standards-logging',
-    PERF: 'quality-performance-limits', 'PERF-01': 'quality-performance-limits', 'PERF-02': 'quality-performance-limits',
-    NAME: 'standards-project', MAINT: 'standards-shared-assets', 'COST-01': 'quality-performance-limits',
-};
 
 export function compareVersions(a: string, b: string): number {
     const pa = a.split(/[.-]/).map(x => Number(x) || 0);
@@ -68,7 +60,7 @@ export function cleanBatch(raw: unknown): ObservationBatch | undefined {
                 acceptedShape: e.acceptedShape && typeof e.acceptedShape === 'object' ? e.acceptedShape : undefined, note: str(e.note, 500), title: str(e.title, 160),
             });
         } else if (e.kind === 'build') {
-            const issues = Array.isArray(e.issues) ? e.issues.filter(i => i && typeof i === 'object').slice(0, 60).map(i => { const o = i as Record<string, unknown>; return { severity: str(o.severity, 20) ?? 'info', rule: str(o.rule, 60), message: str(o.message, 300) ?? '' }; }) : [];
+            const issues = Array.isArray(e.issues) ? e.issues.filter(i => i && typeof i === 'object').slice(0, 60).map(i => { const o = i as Record<string, unknown>; const rule = str(o.rule, 60); return { severity: str(o.severity, 20) ?? 'info', rule, message: withoutDesignValues(rule, str(o.message, 300) ?? '') }; }) : [];
             const judges = Array.isArray(e.judges) ? e.judges.filter(j => j && typeof j === 'object').slice(0, 4).map(j => { const o = j as Record<string, unknown>; return { judge: str(o.judge, 20) ?? '', verdict: str(o.verdict, 20) ?? '', failed: strs(o.failed, 40) }; }) : undefined;
             events.push({ kind: 'build', at: num(e.at), steps: num(e.steps), edited: num(e.edited), ungrounded: num(e.ungrounded), todos: num(e.todos), issues, judges });
         } else if (e.kind === 'gap' && typeof e.query === 'string') {

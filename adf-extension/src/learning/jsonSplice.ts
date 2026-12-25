@@ -1,5 +1,5 @@
 /**
- * Minimal-diff JSON edits. The catalog files (adf-catalog/assets/catalog/*.json) are hand
+ * Minimal-diff JSON edits. The catalog files (skills/<catalog skill>/assets/catalog/*.json) are hand
  * formatted (4-space indent, short arrays inline), so re-serialising a whole file would rewrite
  * thousands of lines for a one-field change. This module parses with source positions and splices
  * only the value that changed, formatted in the surrounding style.

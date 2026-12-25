@@ -1,0 +1,201 @@
+{
+  "skillsVersion": "1.0.0",
+  "cases": [
+    {
+      "id": "ADF-GC-001",
+      "title": "Nightly orders push to a partner API (synthetic)",
+      "review": "unreviewed",
+      "workflows": [
+        {
+          "name": "PL_Orders_Push",
+          "structuralMatchPct": 100,
+          "components": {
+            "trigger": 100,
+            "actionKinds": 100,
+            "actionNames": 100,
+            "runAfterEdges": 100,
+            "connections": 100,
+            "settings": 100
+          },
+          "nodes": {
+            "TR_Nightly_0200_UTC": {
+              "kind": "trigger",
+              "mode": "assembled",
+              "entryId": "trigger.schedule",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Set_Run_Status": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.setVariable",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Post_Orders": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.webActivity",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Wait_Before_Status": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.wait",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Get_Order_Status": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.webActivity",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Fail_Pipeline": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.fail",
+              "fidelity": 1,
+              "todos": 0
+            }
+          }
+        }
+      ],
+      "invented": [],
+      "validatorErrors": [],
+      "catalogFindings": [],
+      "metrics": {
+        "nodes": 6,
+        "assembled": 6,
+        "assembledPct": 100,
+        "structuralMatchPct": 100,
+        "valueMatchPct": 100,
+        "inventedLiterals": 0,
+        "todos": 0,
+        "validatorErrors": 0,
+        "catalogFindings": 0
+      }
+    },
+    {
+      "id": "ADF-GC-002",
+      "title": "Hourly table load orchestrator with a child pipeline (synthetic)",
+      "review": "unreviewed",
+      "workflows": [
+        {
+          "name": "PL_Child_LoadTable",
+          "structuralMatchPct": 100,
+          "components": {
+            "trigger": 100,
+            "actionKinds": 100,
+            "actionNames": 100,
+            "runAfterEdges": 100,
+            "connections": 100,
+            "settings": 100
+          },
+          "nodes": {
+            "Set_Current_Table": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.setVariable",
+              "fidelity": 1,
+              "todos": 0
+            }
+          }
+        },
+        {
+          "name": "PL_Load_Tables",
+          "structuralMatchPct": 100,
+          "components": {
+            "trigger": 100,
+            "actionKinds": 100,
+            "actionNames": 100,
+            "runAfterEdges": 100,
+            "connections": 100,
+            "settings": 100
+          },
+          "nodes": {
+            "TR_Hourly_Load": {
+              "kind": "trigger",
+              "mode": "assembled",
+              "entryId": "trigger.schedule",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Lookup_Tables": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.lookup",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "For_Each_Table": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.forEach",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Execute_Load_Table": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.executePipeline",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Fail_Pipeline": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.fail",
+              "fidelity": 1,
+              "todos": 0
+            }
+          }
+        }
+      ],
+      "invented": [],
+      "validatorErrors": [],
+      "catalogFindings": [],
+      "metrics": {
+        "nodes": 6,
+        "assembled": 6,
+        "assembledPct": 100,
+        "structuralMatchPct": 100,
+        "valueMatchPct": 100,
+        "inventedLiterals": 0,
+        "todos": 0,
+        "validatorErrors": 0,
+        "catalogFindings": 0
+      }
+    }
+  ],
+  "totals": {
+    "nodes": 12,
+    "assembled": 12,
+    "assembledPct": 100,
+    "structuralMatchPct": 100,
+    "valueMatchPct": 100,
+    "inventedLiterals": 0,
+    "todos": 0,
+    "validatorErrors": 0,
+    "catalogFindings": 0,
+    "cases": 2,
+    "reviewed": 0
+  },
+  "readiness": {
+    "cases": 2,
+    "workflows": 3,
+    "reviewed": 0,
+    "stale": 0,
+    "unreviewed": 2,
+    "ids": {
+      "reviewed": [],
+      "stale": [],
+      "unreviewed": [
+        "ADF-GC-001",
+        "ADF-GC-002"
+      ]
+    }
+  }
+}

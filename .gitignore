@@ -74,3 +74,5 @@ AzureAutomation/
 .vscode/settings.json
 
 ref
+# Improvements in progress (npm run harness -- improve): checkouts, task texts, logs
+.harness/

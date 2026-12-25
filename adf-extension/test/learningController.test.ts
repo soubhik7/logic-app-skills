@@ -175,6 +175,9 @@ test('using the builder shares sanitised observations; the agent learns; this cl
     const s3 = await waitFor(x => x.skills.version === NEXT_VERSION && !x.learning.agent.running, 'learned release');
     assert.equal(s3.skills.source, 'managed');
     assert.equal(s3.learning.agent.lastRun!.release, NEXT_VERSION);
+    // What the run cost, as the engine reports it.
+    assert.equal(s3.learning.agent.lastRun!.usage!.calls, 1);
+    assert.ok(s3.learning.agent.lastRun!.usage!.inputTokens! > 0 && s3.learning.agent.lastRun!.usage!.outputTokens! > 0, JSON.stringify(s3.learning.agent.lastRun!.usage));
     assert.equal(s3.learning.releases[0].version, NEXT_VERSION);
     assert.match(s3.learning.releases[0].lines[0], /retry/i);
     const p = s3.learning.proposals.find(x => x.status === 'applied')!;

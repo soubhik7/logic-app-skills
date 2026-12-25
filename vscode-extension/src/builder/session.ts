@@ -6,11 +6,11 @@
 import { checkStepDefinition, todoFindings } from './stepCheck';
 import { factIndex, newFactUse, resolveFactRefs, todoLiterals } from './valueControl';
 import { chooseCandidate, type CandidateChoice } from './candidateChoice';
-import { stepFacts } from '../ai/facts';
+import { pinnedFacts, stepFacts } from '../ai/facts';
 import { createHash, randomBytes } from 'crypto';
 import type { SkillsLibrary } from '../skills/skillsLibrary';
 import type {
-    AcceptedStep, Analysis, DecisionEntry, DocRole, DocView, OutlineStep, OutlineWorkflow, PendingRecommendation, Phase,
+    AcceptedStep, Analysis, DecisionEntry, DocRole, DocView, LldFact, OutlineStep, OutlineWorkflow, PendingRecommendation, Phase,
     Profile, Recommendation, SavedView, SettingsView, ContainerView, JudgeView, InsertAtView,
 } from '../shared/types';
 import { redactDocument } from '../docs/redact';
@@ -23,7 +23,7 @@ import { routeSkills, type RoutedSkill } from '../ai/skillRouter';
 import { factFindings, factsForStep, trackedFinding } from './factCheck';
 import { settlementSteps } from './settlement';
 import { blockedSteps, nextUnit, placeOf, type BuildUnit, type PlaceContext, type StepPlace } from './units';
-import { assemblyPlan, assemble, rebuildFromDefinition, applyInvariants, checkAgainstEntry, unsupportedLiterals, leafPaths, getAt, outOfOrderReferences, type AssemblyPlan, type AssembleResult } from './assemble';
+import { assemblyPlan, assemble, catalogParameters, valueNames, rebuildFromDefinition, applyInvariants, checkAgainstEntry, unsupportedLiterals, leafPaths, getAt, outOfOrderReferences, type AssemblyPlan, type AssembleResult } from './assemble';
 import {
     type JsonObject, type WorkflowDoc, type Placement, ROOT, clone, emptyWorkflow, listContainers, insertAction, updateAction, removeAction, moveAction,
     setTrigger, removeTrigger, triggerName, findAction, defaultCursor, sanitizeName, uniqueName, isContainerType, isObject,
@@ -496,6 +496,20 @@ export class BuilderSession {
         return i >= 0 ? this.data.analysis?.workflows[i] : undefined;
     }
 
+    /**
+     * The LLD facts as the workflow being built has to read them (ai/facts.ts, pinnedFacts). What its trigger takes is
+     * known from the entry it was built from, before that from its candidates.
+     */
+    public facts(lib: SkillsLibrary | undefined): LldFact[] | undefined {
+        const all = this.data.analysis?.facts;
+        const o = this.outline;
+        if (!lib || !o || !all?.length) { return all; }
+        const built = this.data.steps.filter(s => s.kind === 'trigger').pop()?.catalogId;
+        const names = (built ? [built] : o.trigger.candidates).map(id => valueNames(lib, id)).filter(n => n.size);
+        const last = (p: string) => p.trim().split('.').pop()!.replace(/\[\]$/, '').toLowerCase();
+        return pinnedFacts(all, p => (names.length ? names.some(n => n.has(last(p))) : undefined), p => catalogParameters(lib).has(last(p)));
+    }
+
     public answerQuestion(id: string, answer: string): void {
         const q = this.data.analysis?.openQuestions.find(x => x.id === id);
         if (!q) { return; }
@@ -725,7 +739,7 @@ export class BuilderSession {
         const next = trigger ? undefined : o.steps.find(s => s.status === 'pending');
         const item = trigger ? { id: 'TRIGGER', title: o.trigger.title, notes: '', candidates: o.trigger.candidates } : next && { id: next.id, title: next.title, notes: next.notes ?? '', candidates: next.candidates };
         if (!item) { return undefined; }
-        return chooseCandidate({ lib, candidates: item.candidates, text: `${item.title} ${item.notes}`, facts: stepFacts(this.data.analysis?.facts, o.name, item.id) });
+        return chooseCandidate({ lib, candidates: item.candidates, text: `${item.title} ${item.notes}`, facts: stepFacts(this.facts(lib), o.name, item.id) });
     }
 
     /**
@@ -981,7 +995,7 @@ export class BuilderSession {
             }
             // FACT-CONFLICT: a value that contradicts the verified LLD fact for this step's parameter; FACT-MISSING:
             // the LLD gives a value for a parameter the step does not set.
-            for (const f of factFindings(definition, factsForStep(factIndex(this.data.analysis?.facts, this.data.settings.workflowName).values(), r.kind, r.stepRef), this.data.analysis?.appSettings)) {
+            for (const f of factFindings(definition, factsForStep(factIndex(this.facts(lib), this.data.settings.workflowName).values(), r.kind, r.stepRef), this.data.analysis?.appSettings)) {
                 if (!warnings.includes(f.message)) { warnings.push(f.message); }
             }
             const tracked = trackedFinding(definition, factIndex(this.data.analysis?.facts, this.data.settings.workflowName).values(), r.kind, r.stepRef);

@@ -12,6 +12,7 @@
  */
 import * as fs from 'fs';
 import * as path from 'path';
+import { SKILLS_REPO, USER_AGENT } from './domain';
 import { BRANCH, REPO, SUBPATH } from './gitCliHub';
 import { SsoRequiredError, ssoUrl } from './hub';
 
@@ -183,7 +184,7 @@ export function localHubHints(input: { settings?: { repository: string; branch?:
 /** How much a repository or folder name looks like a skills hub (0 = not at all). */
 export function hubNameScore(name: string): number {
     const n = name.toLowerCase();
-    if (n === 'integration-skills' || n.endsWith('/integration-skills')) { return 3; }
+    if ([SKILLS_REPO, 'integration-skills'].some(x => n === x || n.endsWith(`/${x}`))) { return 3; }
     if (/skill/.test(n)) { return 2; }
     return /hub|learning|catalog/.test(n) ? 1 : 0;
 }
@@ -226,7 +227,7 @@ export class GitHubDiscovery {
     private async get(p: string, allow: number[] = [], owner?: string): Promise<Response> {
         const res = await (this.o.fetchImpl ?? fetch)(`${API}${p}`, {
             method: 'GET',
-            headers: { Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'logicapp-workflow-builder', Authorization: `Bearer ${this.o.token}` },
+            headers: { Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': USER_AGENT, Authorization: `Bearer ${this.o.token}` },
             signal: AbortSignal.timeout(this.o.timeoutMs ?? 20_000),
         });
         // A redirect may only ever land on the API itself.
@@ -274,7 +275,7 @@ export class GitHubDiscovery {
 
     /**
      * Whether a repository holds a skills hub, and where: `want.path` first (when given), then the root, then the
-     * sub-folders whose names look like one (integration-skills, *skill*, …). Reads directory listings only.
+     * sub-folders whose names look like one (the skills repo's own name, *skill*, …). Reads directory listings only.
      */
     async findHub(fullName: string, want: { branch?: string; path?: string } = {}): Promise<HubCheck> {
         const repo = await this.repo(fullName);

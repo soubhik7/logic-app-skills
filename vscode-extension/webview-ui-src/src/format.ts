@@ -8,6 +8,12 @@ export function compact(n: number | undefined): string {
     return `${parseFloat((v / 1_000_000).toFixed(v < 10_000_000 ? 2 : 1))}M`;
 }
 
+/** Tokens of a few calls: what the engine reported, or an estimate from the characters sent (about 4 per token), marked "≈". */
+export function spentTokens(u: { promptChars: number; inputTokens?: number; outputTokens?: number }): string {
+    const reported = (u.inputTokens ?? 0) + (u.outputTokens ?? 0);
+    return reported ? compact(reported) : `≈${compact(u.promptChars / 4)}`;
+}
+
 /**
  * Dollars, down to fractions of a cent: $12.34 · $0.0518 · $0.0001 · $0.000012.
  * Under $1 four decimals (a hundredth of a cent); under $0.0001 two significant digits,

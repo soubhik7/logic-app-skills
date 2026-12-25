@@ -17,7 +17,8 @@ import { activation, checkEvals, selftest } from '../src/learning/evals';
 import { setJsonValue, appendJsonItem } from '../src/learning/jsonSplice';
 import { sanitizeText, sanitizeValue } from '../src/learning/sanitize';
 import { diffShapes, ObservationRecorder } from '../src/learning/recorder';
-import { analyze, filterBatches } from '../src/learning/analyzer';
+import { factIssues } from '../src/builder/factCheck';
+import { analyze, cleanBatch, filterBatches } from '../src/learning/analyzer';
 import { checkOperation, readCatalogEntry, nextRuleId } from '../src/learning/operations';
 import { measureAsync, runGateAsync } from '../src/learning/gate';
 import { FolderHub, GitHubHub } from '../src/learning/hub';
@@ -126,6 +127,31 @@ test('recorder diffs shapes (small objects collapse) and records outcomes', () =
     assert.equal(r.count, 0);
 });
 
+test('a shared build says which design fact a finding is about, never the value the document gives', () => {
+    const fact = (id: string, key: string, value: string, param: string) => ({ id, key, value, scope: 'global', step: 'S1', param, verified: true });
+    const doc: any = { definition: { triggers: {}, actions: { Call: { type: 'Http', inputs: { method: 'POST', maxRetries: 7 }, runAfter: {} } } } };
+    const facts = [
+        fact('F1', 'serviceBus.queue.dev', 'sbq-orders-secret-np', 'queueName'),
+        fact('F2', 'nfr.rule', 'say "stop" at 5, but "go" at 6', 'ruleText'),
+        fact('F3', 'partner.maxRetries', '4711', 'maxRetries'),
+        { id: 'F4', key: 'trackedProperty', value: 'claimantNumber', scope: 'global', verified: true, quote: 'Tracked property on the trigger: claimantNumber' },
+    ];
+    const issues = [...factIssues(doc, [{ name: 'Call', kind: 'action', stepRef: 'S1' }, { name: 'none', kind: 'trigger' }], facts as any)];
+    const said = JSON.stringify(issues);
+    for (const v of ['sbq-orders-secret-np', 'say ', '4711']) { assert.ok(said.includes(v), `the finding itself names the value: ${said}`); }
+    const r = new ObservationRecorder();
+    r.build({ steps: 1, edited: 0, ungrounded: 0, todos: 0, issues: [...issues, { severity: 'warning', rule: 'FACT-MISSING', message: 'The LLD asks for the tracked property "claimantNumber" (4.2), and no trigger or action has it (FACT-MISSING)' }] as any });
+    const shared = (r.pending[0] as any).issues.map((i: any) => i.message) as string[];
+    assert.doesNotMatch(shared.join(' '), /sbq-orders|stop|4711|claimant| 7"|"7"/);
+    // What the maintainers need is still there: the fact, the parameter, the check.
+    assert.ok(shared.some(m => m.includes('serviceBus.queue.dev') && m.includes('is for "queueName"') && m.includes('FACT-MISSING')), shared.join('\n'));
+    assert.ok(shared.some(m => m.includes('partner.maxRetries') && m.includes('but "maxRetries" is "…"') && m.includes('FACT-CONFLICT')), shared.join('\n'));
+    // Batches of older versions hold the values, some cut off in the middle: masked when they are read.
+    const old = { ...cleanBatch({ schemaVersion: 1, id: 'o', installId: 'inst-1', createdAt: '2026-12-20T10:00:00Z', events: [{ kind: 'build', issues: [...issues, { severity: 'info', rule: 'FACT-MISSING', message: `LLD fact F9 (a.b = "sbq-orders-secret-np ${'x'.repeat(400)}") is for "q"` }] }] }) };
+    assert.doesNotMatch(JSON.stringify(old), /sbq-orders|stop|4711/);
+    assert.match(JSON.stringify(old), /serviceBus\.queue\.dev/);
+});
+
 test('analyzer: a drift needs several users; one user flooding cannot force it', () => {
     const ctx = (val: unknown) => ({ catalogHas: () => true, catalogValue: () => val, ruleOwner: () => undefined, releases: [] });
     const cl = analyze(retryDriftBatches(), ctx({ type: 'none' }));
@@ -232,7 +258,7 @@ test('learning run: shared observations → eval-gated change → new version �
         assert.deepEqual(rel.targets, ['action.http']);
         const sp = JSON.parse(fs.readFileSync(path.join(hubDir, 'learning/proposals', `${r.proposals.find(p => p.status === 'applied')!.proposal}.json`), 'utf8'));
         assert.equal(sp.gate.passed, true);
-        assert.deepEqual(sp.gate.checks.map((c: any) => c.id), ['lint', 'security', 'evals', 'selftest', 'activation', 'golden', 'golden-rebuild', 'scope', 'replay']);
+        assert.deepEqual(sp.gate.checks.map((c: any) => c.id), ['lint', 'security', 'evals', 'selftest', 'activation', 'golden', 'golden-rebuild', 'prompts', 'scope', 'reach', 'replay']);
         // The golden cases were rebuilt with the learned skills; the before / after numbers travel with the change.
         assert.ok(sp.gate.golden.before.cases >= 2 && sp.gate.golden.after.nodes === sp.gate.golden.before.nodes, JSON.stringify(sp.gate.golden));
         assert.match(fs.readFileSync(path.join(hubDir, 'learning/proposals', `${sp.proposal}.md`), 'utf8'), /## Before \/ after — golden rebuild[\s\S]*\| Structure match % \|/);

@@ -13,6 +13,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { randomBytes } from 'crypto';
+import { APP_NAME, CATALOG_SKILL, CONFIG_SECTION, EXAMPLE_HUB, STORAGE_NAME } from './learning/domain';
 import { FolderHub, GitHubHub, POLICY_BRANCH, POLICY_FILE, SsoRequiredError, parsePolicy, readProposals, type Hub } from './learning/hub';
 import { BRANCH, GitCliHub, LOGIN, REPO, SUBPATH } from './learning/gitCliHub';
 import { GitHubDiscovery, hubNameScore, localHubHints, rankRepos, type HubHint, type HubHintSource, type HubLocation, type RepoInfo } from './learning/hubDiscovery';
@@ -24,13 +25,15 @@ import { bundledSkillsDir } from './skills/skillsPack';
 import { SecureMirror, sessionWorkDir, sweepStaleWork, wipeSessionWork } from './skills/secureCache';
 import { makeReadOnly, tryReadJson, writeFileAtomic } from './learning/fsutil';
 import type { LearningPolicy, LearningRunReport, ObservationBatch, ProposalRecord } from './learning/types';
+import type { CallUsage } from './ai/prompt';
 import type { JudgeView, LearnFromWorkflowView, LearningProposalView, LearningView } from './shared/types';
 
-const INSTALL_KEY = 'logicAppBuilder.learning.installId';
-const STATS_KEY = 'logicAppBuilder.learning.stats.v1';
-const NOTICE_KEY = 'logicAppBuilder.learning.noticeShown';
+const INSTALL_KEY = `${CONFIG_SECTION}.learning.installId`;
+const STATS_KEY = `${CONFIG_SECTION}.learning.stats.v1`;
+const NOTICE_KEY = `${CONFIG_SECTION}.learning.noticeShown`;
 
-export interface AgentModel { complete: (prompt: string) => Promise<unknown>; model: string }
+/** The model of a learning run. `onUsage` takes what the engine reports a call cost — also a failed one. */
+export interface AgentModel { complete: (prompt: string, onUsage?: (u: CallUsage) => void) => Promise<unknown>; model: string }
 
 interface Stats { uploaded: number; lastUploadAt?: number; lastRun?: LearningRunReport }
 
@@ -88,7 +91,7 @@ export class LearningService implements vscode.Disposable {
             fetchImpl?: typeof fetch;
         },
     ) {
-        this.storage = context.globalStorageUri?.fsPath ?? path.join(os.tmpdir(), 'logicapp-builder-storage');
+        this.storage = context.globalStorageUri?.fsPath ?? path.join(os.tmpdir(), STORAGE_NAME);
         // Skills are decrypted only into a per-session temp dir; globalStorage keeps encrypted mirrors.
         sweepStaleWork();
         this.work = sessionWorkDir();
@@ -108,16 +111,16 @@ export class LearningService implements vscode.Disposable {
         this.stats = context.globalState.get<Stats>(STATS_KEY) ?? { uploaded: 0 };
         this.recorder = new ObservationRecorder(() => privacyOptions());
         this.disposables.push(vscode.workspace.onDidChangeConfiguration(e => {
-            if (e.affectsConfiguration('logicAppBuilder.hub') || e.affectsConfiguration('logicAppBuilder.learning')) {
+            if (e.affectsConfiguration(`${CONFIG_SECTION}.hub`) || e.affectsConfiguration(`${CONFIG_SECTION}.learning`)) {
                 this.policyCache = undefined;
                 this.metaCache = undefined;
                 // A hub picked in the finder is saved as several settings: it syncs once, when all of them are written.
                 if (this.applyingHub) { return; }
-                if (e.affectsConfiguration('logicAppBuilder.hub')) { this.triedOtherAccounts = false; this.signedInAs = undefined; }
+                if (e.affectsConfiguration(`${CONFIG_SECTION}.hub`)) { this.triedOtherAccounts = false; this.signedInAs = undefined; }
                 this.schedule();
                 // Hub switched off or changed: load the right skills now, then again once the new hub is synced.
-                if (e.affectsConfiguration('logicAppBuilder.hub')) { this.deps.reloadSkills(); }
-                void this.syncNow().then(() => { if (e.affectsConfiguration('logicAppBuilder.hub')) { this.deps.reloadSkills(); } });
+                if (e.affectsConfiguration(`${CONFIG_SECTION}.hub`)) { this.deps.reloadSkills(); }
+                void this.syncNow().then(() => { if (e.affectsConfiguration(`${CONFIG_SECTION}.hub`)) { this.deps.reloadSkills(); } });
             }
         }));
     }
@@ -131,7 +134,7 @@ export class LearningService implements vscode.Disposable {
         wipeSessionWork();             // remove the decrypted skills from the temp dir
     }
 
-    private config() { return vscode.workspace.getConfiguration('logicAppBuilder'); }
+    private config() { return vscode.workspace.getConfiguration(CONFIG_SECTION); }
     private changed() { this.deps.onChange(); }
 
     // ── Hub ────────────────────────────────────────────────────────────────
@@ -206,7 +209,7 @@ export class LearningService implements vscode.Disposable {
                 : await vscode.authentication.getSession('github', ['repo'], { createIfNone: true, clearSessionPreference: true });
             login = s?.account.label;
         } catch (e) {
-            void vscode.window.showWarningMessage(`Logic App Builder: GitHub sign-in was not completed (${(e as Error).message}).`);
+            void vscode.window.showWarningMessage(`${APP_NAME}: GitHub sign-in was not completed (${(e as Error).message}).`);
             return;
         }
         if (!login) { return; }
@@ -328,7 +331,7 @@ export class LearningService implements vscode.Disposable {
                 this.skillsMirror.persist();   // refresh the encrypted at-rest copy
                 this.deps.reloadSkills();
                 if (res.restored) {
-                    void vscode.window.showWarningMessage(`Logic App Builder: the managed skills had been changed locally (${res.restored.length} file(s)). The published copy ${res.state.version} was restored — skills change only through the learning agent.`);
+                    void vscode.window.showWarningMessage(`${APP_NAME}: the managed skills had been changed locally (${res.restored.length} file(s)). The published copy ${res.state.version} was restored — skills change only through the learning agent.`);
                 } else if (res.previousVersion && res.previousVersion !== res.state.version) {
                     const learned = readProposals(res.state.dir, 20).filter(p => p.release === res.state.version).map(p => p.draft?.title ?? p.cluster.title);
                     void vscode.window.showInformationMessage(`Skills updated ${res.previousVersion} → ${res.state.version}${learned.length ? ` (learned: ${learned.slice(0, 3).join('; ')})` : ''}.`);
@@ -345,7 +348,7 @@ export class LearningService implements vscode.Disposable {
                 // Otherwise the Learning card offers "Choose GitHub account" and "Retry"; the notification comes once.
                 if (!switched && !this.ssoPrompted) {
                     this.ssoPrompted = true;
-                    void vscode.window.showWarningMessage(`Logic App Builder: ${this.ssoError.message}`, 'Choose GitHub account')
+                    void vscode.window.showWarningMessage(`${APP_NAME}: ${this.ssoError.message}`, 'Choose GitHub account')
                         .then(pick => (pick ? this.chooseGitHubAccount() : undefined));
                 }
             }
@@ -428,7 +431,7 @@ export class LearningService implements vscode.Disposable {
         if (this.context.globalState.get<boolean>(NOTICE_KEY)) { return; }
         void this.context.globalState.update(NOTICE_KEY, true);
         void vscode.window.showInformationMessage(
-            'Logic App Builder shares sanitised observations (catalog ids, shapes you changed, skipped steps, check and judge results — never document text, secrets, URLs or personal data) with the skills hub, so the learning agent can improve the shared skills for everyone.',
+            `${APP_NAME} shares sanitised observations (catalog ids, shapes you changed, skipped steps, check and judge results — never document text, secrets, URLs or personal data) with the skills hub, so the learning agent can improve the shared skills for everyone.`,
             'OK', 'Turn off sharing', 'What is shared?',
         ).then(choice => {
             if (choice === 'Turn off sharing') { void this.config().update('learning.shareObservations', false, vscode.ConfigurationTarget.Global); }
@@ -666,7 +669,7 @@ export class LearningService implements vscode.Disposable {
         const res = initFolderHub(target, bundledSkillsDir(this.context), path.join(this.context.extensionPath, 'hub-seed'));
         await this.config().update('hub.kind', 'folder', vscode.ConfigurationTarget.Global);
         await this.config().update('hub.folder', target, vscode.ConfigurationTarget.Global);
-        void vscode.window.showInformationMessage(res.created ? `Skills hub created in ${target} (${res.files} files). Point every user's "logicAppBuilder.hub.folder" at it.` : `${target} is already a skills hub — connected.`);
+        void vscode.window.showInformationMessage(res.created ? `Skills hub created in ${target} (${res.files} files). Point every user's "${CONFIG_SECTION}.hub.folder" at it.` : `${target} is already a skills hub — connected.`);
         await this.syncNow(true);
     }
 
@@ -793,7 +796,7 @@ export class LearningService implements vscode.Disposable {
      */
     async setupHub(opts: { prefer?: HubHint } = {}): Promise<void> {
         this.repoLists.clear();
-        const found = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: 'Logic App Builder: looking for the skills hub', cancellable: true },
+        const found = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `${APP_NAME}: looking for the skills hub`, cancellable: true },
             (p, token) => this.discoverHubs(() => !!token?.isCancellationRequested, m => p.report({ message: m })));
         if (!found) { return; }
         const prefer = opts.prefer;
@@ -837,7 +840,7 @@ export class LearningService implements vscode.Disposable {
     }
 
     async openHubSettings(): Promise<void> {
-        await vscode.commands.executeCommand('workbench.action.openSettings', 'logicAppBuilder.hub');
+        await vscode.commands.executeCommand('workbench.action.openSettings', `${CONFIG_SECTION}.hub`);
     }
 
     /** Account list, then that account's repositories ("Another GitHub account…" goes back to the accounts). */
@@ -871,7 +874,7 @@ export class LearningService implements vscode.Disposable {
                 : await vscode.authentication.getSession('github', ['repo'], { createIfNone: true, clearSessionPreference: true });
             return s ? { login: s.account.label, token: s.accessToken } : undefined;
         } catch (e) {
-            void vscode.window.showWarningMessage(`Logic App Builder: GitHub sign-in was not completed (${(e as Error).message}).`);
+            void vscode.window.showWarningMessage(`${APP_NAME}: GitHub sign-in was not completed (${(e as Error).message}).`);
             return undefined;
         }
     }
@@ -908,21 +911,21 @@ export class LearningService implements vscode.Disposable {
             let repo = pick.repo;
             if (pick.manual) {
                 repo = (await vscode.window.showInputBox({
-                    title: 'Skills hub — repository', prompt: 'owner/repo of the GitHub repository that holds the skills hub', placeHolder: 'contoso/integration-skills', ignoreFocusOut: true,
+                    title: 'Skills hub — repository', prompt: 'owner/repo of the GitHub repository that holds the skills hub', placeHolder: EXAMPLE_HUB, ignoreFocusOut: true,
                     validateInput: v => (REPO.test(v.trim()) && !v.includes('..') ? undefined : 'Expected owner/repo'),
                 }))?.trim();
             }
             if (!repo || !REPO.test(repo)) { continue; }
             const name = repo;
-            const check = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `Logic App Builder: checking ${name}` },
+            const check = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `${APP_NAME}: checking ${name}` },
                 () => this.discovery(account.token).findHub(name, pick.want ?? {}).catch((e: Error) => e));
-            if (check instanceof Error) { void vscode.window.showWarningMessage(`Logic App Builder: ${check.message}`); continue; }
+            if (check instanceof Error) { void vscode.window.showWarningMessage(`${APP_NAME}: ${check.message}`); continue; }
             if (check.found) { await this.applyGitHubHub(check.location, account.login); return 'done'; }
             void vscode.window.showWarningMessage(check.reason === 'no-access'
-                ? `Logic App Builder: ${account.login} cannot open ${name} (or it does not exist). Pick another repository or account.`
+                ? `${APP_NAME}: ${account.login} cannot open ${name} (or it does not exist). Pick another repository or account.`
                 : check.reason === 'empty'
-                    ? `Logic App Builder: ${name} is empty. Pick another repository.`
-                    : `Logic App Builder: ${name} has no skills hub (no folder with skills-manifest.json and skills/ at its root or in a folder named like one). Pick another repository, or set logicAppBuilder.hub.path in the settings.`);
+                    ? `${APP_NAME}: ${name} is empty. Pick another repository.`
+                    : `${APP_NAME}: ${name} has no skills hub (no folder with skills-manifest.json and skills/ at its root or in a folder named like one). Pick another repository, or set ${CONFIG_SECTION}.hub.path in the settings.`);
         }
         return 'cancel';
     }
@@ -967,8 +970,8 @@ export class LearningService implements vscode.Disposable {
         this.deps.reloadSkills();
         const err = this.syncError;
         void vscode.window.showInformationMessage(err
-            ? `Logic App Builder: skills hub set to github.com/${loc.repository}${loc.path ? `/${loc.path}` : ''}, but the first sync failed: ${err}`
-            : `Logic App Builder: skills hub connected — github.com/${loc.repository}${loc.path ? `/${loc.path}` : ''} (${loc.branch}) with the GitHub account ${login}.`, 'Open settings')
+            ? `${APP_NAME}: skills hub set to github.com/${loc.repository}${loc.path ? `/${loc.path}` : ''}, but the first sync failed: ${err}`
+            : `${APP_NAME}: skills hub connected — github.com/${loc.repository}${loc.path ? `/${loc.path}` : ''} (${loc.branch}) with the GitHub account ${login}.`, 'Open settings')
             .then(pick => (pick ? this.openHubSettings() : undefined));
     }
 
@@ -1079,7 +1082,7 @@ export function learnedReleases(file: string): Array<{ version: string; date: st
 
 /** Skill folders and catalog entries in a synced copy, from the generated catalog index (undefined when it is missing or unreadable). */
 export function catalogCounts(dir: string): { skills: number; entries: number } | undefined {
-    const idx = tryReadJson<{ skills?: unknown; entries?: unknown }>(path.join(dir, 'skills', 'logicapps-catalog', 'assets', 'index.json'));
+    const idx = tryReadJson<{ skills?: unknown; entries?: unknown }>(path.join(dir, 'skills', CATALOG_SKILL, 'assets', 'index.json'));
     return idx && Array.isArray(idx.skills) && Array.isArray(idx.entries) ? { skills: idx.skills.length, entries: idx.entries.length } : undefined;
 }
 

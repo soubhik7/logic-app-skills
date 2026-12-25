@@ -21,6 +21,7 @@ import { SkillsLibrary } from '../skills/skillsLibrary';
 import { assemble, assemblyPlan, checkAgainstEntry, getAt, leafPaths, unsupportedLiterals, type AssemblyPlan, type SlotAnswer } from '../builder/assemble';
 import { clone, isObject, type Json, type JsonObject } from '../builder/workflowModel';
 import { validateWorkflow } from '../builder/validate';
+import { CATALOG_SKILL, DEFAULT_KIND, goldenWorkflowFile, readGoldenWorkflow } from './domain';
 import { listFiles, readText, tryReadJson } from './fsutil';
 import { goldenReadiness, listGoldenCases, type GoldenCase, type GoldenReadiness, type ReviewState } from './goldenCases';
 
@@ -35,6 +36,8 @@ export interface NodeResult {
     kind: 'trigger' | 'action';
     mode: 'assembled' | 'free-form';
     entryId?: string;
+    /** Free-form steps: what the catalog would have to build (type, and the operation of a connector). */
+    type?: string;
     /** 0..1: share of the golden step's leaves the rebuild reproduces (1 for a free-form step). */
     fidelity: number;
     todos: number;
@@ -119,7 +122,7 @@ const countTodos = (v: unknown): number => (JSON.stringify(v ?? null).match(/<TO
 
 // ── which catalog entries could have built a step ────────────────────────────
 
-function candidateEntries(lib: SkillsLibrary, kind: 'trigger' | 'action', node: JsonObject): string[] {
+export function candidateEntries(lib: SkillsLibrary, kind: 'trigger' | 'action', node: JsonObject): string[] {
     const type = String(node.type ?? '').toLowerCase();
     if (!type) { return []; }
     const spc = getAt(node, SP_CONFIG);
@@ -193,7 +196,9 @@ function rebuildNode(lib: SkillsLibrary, kind: 'trigger' | 'action', node: JsonO
     if (ids.length === 1) {
         for (const f of checkAgainstEntry(lib, ids[0], golden)) { findings.push(`${where}: ${f.rule} ${f.message}`); }
     }
-    return { def: clone(golden), result: { kind, mode: 'free-form', ...(ids.length === 1 ? { entryId: ids[0] } : {}), fidelity: 1, todos: countTodos(golden) } };
+    const op = getAt(node, `${SP_CONFIG}.operationId`);
+    const type = `${String(node.type ?? '')}${typeof op === 'string' ? ` ${op}` : ''}`;
+    return { def: clone(golden), result: { kind, mode: 'free-form', ...(ids.length === 1 ? { entryId: ids[0] } : {}), ...(type ? { type } : {}), fidelity: 1, todos: countTodos(golden) } };
 }
 
 /** Rebuilds a whole definition (containers recursively), keeping the golden wiring. */
@@ -373,14 +378,14 @@ export function rebuildCase(lib: SkillsLibrary, c: GoldenCase, skillsEvidence: s
         const lld = c.lld ? readText(c.lld).toLowerCase() : '';
         const evidence = `${lld}\n${answersText(c.answers)}\n${skillsEvidence}`;
         for (const wf of c.workflows) {
-            const doc = tryReadJson<Obj>(path.join(c.expectedDir, wf, 'workflow.json'));
-            if (!doc || !isObject(doc.definition)) { validatorErrors.push(`${wf}: expected workflow.json is not valid JSON`); continue; }
+            const doc = readGoldenWorkflow(c.expectedDir, wf);
+            if (!doc || !isObject(doc.definition)) { validatorErrors.push(`${wf}: expected/${goldenWorkflowFile(wf)} is not a valid workflow`); continue; }
             const { definition, nodes } = rebuildDefinition(lib, doc.definition as JsonObject, catalogFindings, `${wf}/`);
             const rebuilt = { ...doc, definition };
             const s = compareStructure(doc, rebuilt);
             workflows.push({ name: wf, structuralMatchPct: s.pct, components: s.components, nodes });
             for (const lit of inventedLiterals(wf, rebuilt, evidence)) { invented.push(`${wf}: ${lit}`); }
-            for (const i of validateWorkflow({ definition, kind: typeof doc.kind === 'string' ? doc.kind : 'Stateful' }, lib.registry)) {
+            for (const i of validateWorkflow({ definition, kind: typeof doc.kind === 'string' ? doc.kind : DEFAULT_KIND }, lib.registry)) {
                 if (i.severity === 'error') { validatorErrors.push(`${wf}: ${i.rule ?? ''} ${i.message}`.replace(/\s+/g, ' ').trim()); }
             }
         }
@@ -399,7 +404,7 @@ export function measureGoldenRebuild(root: string, opts: { evidenceRoot?: string
     const readiness = goldenReadiness(root, cases);
     const empty = (note: string): GoldenRebuildReport => ({ skillsVersion: 'unknown', cases: [], totals: { ...zero(), cases: 0, reviewed: 0 }, readiness, note });
     const skillsRoot = path.join(root, 'skills');
-    if (!fs.existsSync(path.join(skillsRoot, 'logicapps-catalog', 'assets', 'index.json'))) { return empty('no skills folder (skills/logicapps-catalog) — golden rebuild skipped'); }
+    if (!fs.existsSync(path.join(skillsRoot, CATALOG_SKILL, 'assets', 'index.json'))) { return empty(`no skills folder (skills/${CATALOG_SKILL}) — golden rebuild skipped`); }
     if (!cases.length) { return empty('no golden cases (evals/golden) — golden rebuild skipped'); }
     let lib: SkillsLibrary;
     try { lib = SkillsLibrary.load(skillsRoot, 'managed'); } catch (e) { return empty(`skills could not be loaded: ${(e as Error).message}`); }

@@ -1,7 +1,7 @@
 /**
  * The only edits the learning agent can make to the skills, each checked against the hub policy
  * and the governance rules before it is applied to a working copy:
- *   - never the protected skills (governance-*, quality-gates, logicapps-validate by default)
+ *   - never the protected skills (policy.protectedSkills: governance-*, quality-gates, the validator skill)
  *   - never a mandatory anchor rule (Test-SkillsSecurity anchors), never a rule's level
  *   - never a verification tier upgrade; learned catalog entries are documentedUnverified (LRN-02)
  *   - learned shapes carry their evidence (GOV-05) — `learned:<proposal>` in verification.evidence
@@ -11,12 +11,13 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { normHashText, readJson, removeFile, stringifyLike, writeFileAtomic } from './fsutil';
 import { appendJsonItem, getAtPath, nodeAt, parseWithPositions, setJsonValue, splitPath, type PathSeg } from './jsonSplice';
+import { CATALOG_SKILL } from './domain';
 import { ANCHORS, scanText } from './lint';
 import type { Cluster, LearningPolicy, Operation, ReleaseRecord, Risk } from './types';
 
 type Obj = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
-const CATALOG_DIR = 'skills/logicapps-catalog/assets/catalog';
+const CATALOG_DIR = `skills/${CATALOG_SKILL}/assets/catalog`;
 const SET_FIELD_ROOTS = new Set(['shape', 'codeView', 'parameters', 'pitfalls', 'summary', 'codeViewNote', 'examples', 'tags', 'settings', 'standards', 'projectStandard', 'antiPatterns', 'limits']);
 const ENTRY_KINDS = new Set(['trigger', 'action', 'connection', 'connectorOperation', 'httpEndpoint', 'setting', 'conditionOperator', 'conditionPattern', 'loopPattern', 'expressionSyntax', 'expressionFunction', 'expressionPattern', 'expressionPitfall', 'pattern', 'standard', 'rule', 'configuration', 'appSetting', 'finding', 'decisionTable']);
 const RISK_ORDER: Risk[] = ['low', 'medium', 'high'];
@@ -38,7 +39,7 @@ function globMatch(name: string, glob: string): boolean {
 /** Skill folder names (the governed naming rule) — never a path. */
 export const SKILL_NAME = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 /** Files a learned release may restore — repo-relative source files only, no traversal. */
-export const RELEASE_FILE = /^(skills\/[a-z0-9-]+\/assets\/rules\.json|skills\/logicapps-catalog\/assets\/catalog\/[a-z0-9-]+\.json|skills\/[a-z0-9-]+\/evals\/[A-Za-z0-9._/-]+\.json)$/;
+export const RELEASE_FILE = new RegExp(`^(skills/[a-z0-9-]+/assets/rules\\.json|skills/${CATALOG_SKILL}/assets/catalog/[a-z0-9-]+\\.json|skills/[a-z0-9-]+/evals/[A-Za-z0-9._/-]+\\.json)$`);
 export const safeReleasePath = (p: string) => RELEASE_FILE.test(p) && !p.split('/').some(s => s === '..' || s === '.' || s === '');
 
 export function isProtectedSkill(policy: LearningPolicy, skill: string): boolean {
@@ -118,7 +119,7 @@ export function checkOperation(op: Operation, ctx: OpContext): string[] {
     };
     switch (op.op) {
         case 'catalog.setField': {
-            if (isProtectedSkill(policy, 'logicapps-catalog')) { v.push('logicapps-catalog is protected'); break; }
+            if (isProtectedSkill(policy, CATALOG_SKILL)) { v.push(`${CATALOG_SKILL} is protected`); break; }
             const entry = readCatalogEntry(root, op.id);
             if (!entry) { v.push(`catalog entry ${op.id} does not exist`); break; }
             let segs: PathSeg[];
@@ -131,7 +132,7 @@ export function checkOperation(op: Operation, ctx: OpContext): string[] {
             break;
         }
         case 'catalog.addEntry': {
-            if (isProtectedSkill(policy, 'logicapps-catalog')) { v.push('logicapps-catalog is protected'); break; }
+            if (isProtectedSkill(policy, CATALOG_SKILL)) { v.push(`${CATALOG_SKILL} is protected`); break; }
             const e = op.entry as Obj;
             if (!/^[a-z][A-Za-z0-9]*(\.[A-Za-z0-9_-]+)+$/.test(String(e?.id ?? ''))) { v.push('entry id must look like kind.group.name'); break; }
             if (findCatalogFile(root, e.id)) { v.push(`catalog entry ${e.id} already exists`); }

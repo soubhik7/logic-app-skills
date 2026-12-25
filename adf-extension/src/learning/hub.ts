@@ -15,6 +15,7 @@
  */
 import * as fs from 'fs';
 import * as path from 'path';
+import { USER_AGENT } from './domain';
 import { copyFilesAsync, listFiles, safeJoin, tryReadJson, writeFileAtomic } from './fsutil';
 import { readTar } from './tar';
 import { DEFAULT_POLICY, type LearnerState, type LearningPolicy, type LearningRunReport, type ObservationBatch, type ProposalRecord, type ReleaseRecord } from './types';
@@ -25,10 +26,10 @@ export type HubKind = 'folder' | 'github';
 export interface PublishRequest {
     /** Repo-relative path → new content (null = delete). */
     files: Record<string, string | null>;
-    /** Version the change was built on (the publish fails when the hub moved on). */
-    baseVersion: string;
+    /** Version the change was built on (the publish fails when the hub moved on); left out for a file that does not depend on the skills (the policy). */
+    baseVersion?: string;
     /** Commit the change was built on (GitHub). */
-    baseRef: string;
+    baseRef?: string;
     version: string;
     title: string;
     body: string;
@@ -48,7 +49,10 @@ export interface Hub {
     manifest(): Promise<Manifest | undefined>;
     /** full: everything the learner needs (with evals); light: what a client needs to use the skills. */
     checkout(dest: string, mode: 'full' | 'light'): Promise<CheckoutResult>;
+    /** The policy in force: the hub's file, or the built-in values where the hub has none. */
     policy(): Promise<LearningPolicy>;
+    /** The published learning/policy.json as text; undefined when the hub has no such file. */
+    policyFile(): Promise<string | undefined>;
     putObservation(batch: ObservationBatch): Promise<void>;
     listObservations(): Promise<string[]>;
     readObservations(names: string[]): Promise<ObservationBatch[]>;
@@ -61,7 +65,16 @@ export interface Hub {
     acquireLease(holder: string, ttlMs: number): Promise<boolean>;
     releaseLease(holder: string): Promise<void>;
     publish(req: PublishRequest): Promise<PublishResult>;
+    /** Page of a review branch whose name starts with `prefix` and that is still open (hubs with branches). */
+    openReview?(prefix: string): Promise<string | undefined>;
 }
+
+/** The policy file of a hub, relative to its folder. */
+export const POLICY_FILE = 'learning/policy.json';
+/** Review branches that create the policy file. */
+export const POLICY_BRANCH = 'learning/policy-';
+
+export const parsePolicy = (text: string | undefined): LearningPolicy => normalizePolicy(text ? JSON.parse(text.replace(/^\uFEFF/, '')) : undefined);
 
 const EMPTY_STATE = (): LearnerState => ({ schemaVersion: 1, processed: [], handled: {} });
 function normalizeState(s: Partial<LearnerState> | undefined): LearnerState {
@@ -70,6 +83,7 @@ function normalizeState(s: Partial<LearnerState> | undefined): LearnerState {
         if (Array.isArray(s.processed)) { out.processed = s.processed.filter(x => typeof x === 'string'); }
         if (s.handled && typeof s.handled === 'object' && !Array.isArray(s.handled)) { out.handled = s.handled; }
         if (typeof s.lastRunAt === 'string') { out.lastRunAt = s.lastRunAt; }
+        if (typeof s.open === 'number' && s.open > 0) { out.open = Math.floor(s.open); }
     }
     return out;
 }
@@ -90,6 +104,10 @@ export function normalizePolicy(p: Partial<LearningPolicy> | undefined): Learnin
     if (!Array.isArray(out.allowedOperations)) { out.allowedOperations = DEFAULT_POLICY.allowedOperations; }
     const reviewed = Math.floor(Number(out.minReviewedGolden));
     out.minReviewedGolden = Number.isFinite(reviewed) && reviewed >= 0 ? reviewed : DEFAULT_POLICY.minReviewedGolden;
+    const growth = typeof out.maxPromptGrowthPct === 'number' ? out.maxPromptGrowthPct : NaN;
+    out.maxPromptGrowthPct = Number.isFinite(growth) && growth >= 0 ? Math.min(growth, 100) : DEFAULT_POLICY.maxPromptGrowthPct;
+    const repairs = typeof out.maxRepairs === 'number' ? Math.floor(out.maxRepairs) : NaN;
+    out.maxRepairs = Number.isFinite(repairs) && repairs >= 0 ? Math.min(repairs, 3) : DEFAULT_POLICY.maxRepairs;
     return out;
 }
 
@@ -129,7 +147,8 @@ export class FolderHub implements Hub {
         return { version, ref: version, files: rels.length };
     }
 
-    async policy(): Promise<LearningPolicy> { return normalizePolicy(tryReadJson(this.p('learning/policy.json'))); }
+    async policy(): Promise<LearningPolicy> { return normalizePolicy(tryReadJson(this.p(POLICY_FILE))); }
+    async policyFile(): Promise<string | undefined> { return fs.existsSync(this.p(POLICY_FILE)) ? fs.readFileSync(this.p(POLICY_FILE), 'utf8') : undefined; }
 
     async putObservation(b: ObservationBatch): Promise<void> { writeFileAtomic(this.p(obsName(b)), JSON.stringify(b) + '\n'); }
 
@@ -190,7 +209,7 @@ export class FolderHub implements Hub {
 
     async publish(req: PublishRequest): Promise<PublishResult> {
         const cur = fs.existsSync(this.p('VERSION')) ? fs.readFileSync(this.p('VERSION'), 'utf8').trim() : '0.0.0';
-        if (cur !== req.baseVersion) { throw new Error(`The hub moved from ${req.baseVersion} to ${cur} during the run — the change is rebuilt next run`); }
+        if (req.baseVersion !== undefined && cur !== req.baseVersion) { throw new Error(`The hub moved from ${req.baseVersion} to ${cur} during the run — the change is rebuilt next run`); }
         // Content first, VERSION and the manifest last: a client syncing mid-publish sees the old version.
         const order = Object.keys(req.files).sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
         for (const rel of order) {
@@ -264,7 +283,7 @@ export class GitHubHub implements Hub {
 
     private async req(method: string, url: string, body?: unknown, accept = 'application/vnd.github+json', allow: number[] = []): Promise<Response> {
         const token = await this.opts.token();
-        const headers: Record<string, string> = { Accept: accept, 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'adf-pipeline-builder' };
+        const headers: Record<string, string> = { Accept: accept, 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': USER_AGENT };
         if (token) { headers.Authorization = `Bearer ${token}`; }
         if (body !== undefined) { headers['Content-Type'] = 'application/json'; }
         const res = await this.fetchImpl(url.startsWith('http') ? url : `${this.api}${url}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
@@ -274,6 +293,10 @@ export class GitHubHub implements Hub {
             const sso = res.headers.get('x-github-sso') ?? '';
             if (res.status === 403 && (/^\s*required\b/i.test(sso) || /\bSAML\b/i.test(detail))) {
                 throw new SsoRequiredError(this.owner, ssoUrl(sso, detail));
+            }
+            // GitHub hides what an account may not write: a create or update it refuses is answered "404 Not Found".
+            if (res.status === 404 && method !== 'GET' && /^(not found)?$/i.test(detail)) {
+                throw new Error(`The GitHub account in use can read ${this.owner}/${this.repo} but not write to it (GitHub answers 404), so no branch or pull request can be created. Ask a hub owner for write access, or choose another GitHub account.`);
             }
             throw new Error(`GitHub ${method} ${url.replace(this.api, '')} failed: ${`${res.status} ${detail}`.trim()}`);
         }
@@ -321,10 +344,8 @@ export class GitHubHub implements Hub {
         return { version, ref: sha, files: n };
     }
 
-    async policy(): Promise<LearningPolicy> {
-        const t = await this.raw('learning/policy.json', this.branch);
-        return normalizePolicy(t ? JSON.parse(t) : undefined);
-    }
+    async policyFile(): Promise<string | undefined> { return this.raw(POLICY_FILE, this.branch); }
+    async policy(): Promise<LearningPolicy> { return parsePolicy(await this.policyFile()); }
 
     /** Creates the data branch from the main branch the first time. */
     private async ensureData(): Promise<void> {
@@ -425,10 +446,16 @@ export class GitHubHub implements Hub {
         } catch { /* expires on its own */ }
     }
 
+    async openReview(prefix: string): Promise<string | undefined> {
+        const prs = await (await this.req('GET', this.repoPath(`/pulls?state=open&base=${encodeURIComponent(this.branch)}&per_page=100`))).json() as Obj[];
+        const hit = (Array.isArray(prs) ? prs : []).find(p => String(p?.head?.ref ?? '').startsWith(prefix) && p?.head?.repo?.full_name?.toLowerCase() === `${this.owner}/${this.repo}`.toLowerCase());
+        return typeof hit?.html_url === 'string' ? hit.html_url : undefined;
+    }
+
     async publish(req: PublishRequest): Promise<PublishResult> {
         const head = await this.headSha(this.branch);
         if (!head) { throw new Error(`Branch ${this.branch} not found`); }
-        if (head !== req.baseRef) {
+        if (req.baseRef && head !== req.baseRef) {
             const v = await this.raw('VERSION', this.branch);
             if (v && v.trim() !== req.baseVersion) { throw new Error(`${this.branch} moved from ${req.baseVersion} to ${v.trim()} during the run — the change is rebuilt next run`); }
         }

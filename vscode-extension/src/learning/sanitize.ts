@@ -71,3 +71,15 @@ export function sanitizeValue<T>(v: T, privacy: PrivacyOptions | string[] = [], 
     const keyed = protectJson(clip(v, depth), opts).value;
     return strict(keyed, opts) as T;
 }
+
+/**
+ * A finding about a design fact (FACT-*, factCheck.ts) quotes the design. The hub learns which fact, parameter and
+ * check it is about — never the value the document gives. (A message that was cut off is masked to its end.)
+ */
+export function withoutDesignValues(rule: string | undefined, message: string): string {
+    if (!/^FACT-/.test(rule ?? '')) { return message; }
+    return message
+        .replace(/ = ".*?(?:"(?=\) is for "|, but ")|$)/s, ' = "…"')
+        .replace(/" is ".*?(?:"(?= \(FACT-CONFLICT\))|$)/s, '" is "…"')
+        .replace(/(tracked property )".*?(?:"|$)/s, '$1"…"');
+}

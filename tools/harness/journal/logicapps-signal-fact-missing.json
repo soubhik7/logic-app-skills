@@ -1,0 +1,37 @@
+{
+  "id": "logicapps-signal-fact-missing",
+  "title": "The builder keeps reporting FACT-MISSING (2 of 2 builds, 1 user(s))",
+  "attempts": [
+    {
+      "on": "2026-12-25",
+      "result": "finished",
+      "versions": {
+        "logicapps": "1.0.2",
+        "adf": "1.0.2"
+      },
+      "files": [
+        "adf-extension/CHANGELOG.md",
+        "adf-extension/src/ai/facts.ts",
+        "adf-extension/src/builder/assemble.ts",
+        "adf-extension/src/builder/session.ts",
+        "adf-extension/src/controller.ts",
+        "adf-extension/test/factPins.test.ts",
+        "vscode-extension/CHANGELOG.md",
+        "vscode-extension/src/ai/facts.ts",
+        "vscode-extension/src/builder/assemble.ts",
+        "vscode-extension/src/builder/session.ts",
+        "vscode-extension/src/controller.ts",
+        "vscode-extension/test/factPins.test.ts"
+      ],
+      "proof": [
+        "a trigger is not told that it lacks values that only the trigger of another workflow can hold",
+        "where the trigger takes the value, it is compared as before",
+        "the queue is a fact for every step of the workflow beside it; what no entry takes stays information",
+        "a trigger is not told that it lacks values that only the trigger of another pipeline can hold",
+        "where the trigger takes the value, it is compared as before",
+        "the folder is a fact for every step of the pipeline beside it; what no entry takes stays information"
+      ],
+      "lesson": "A fact with scope global can only be pinned to TRIGGER, so every workflow of the design read it as its own trigger's. Correct where facts are read for one workflow (BuilderSession.facts), not in factCheck.ts: the prompts read the same pins."
+    }
+  ]
+}

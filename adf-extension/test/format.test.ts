@@ -1,7 +1,7 @@
 /** Token tracker number formatting: dollars down to fractions of a cent, compact token counts. */
 import { test } from 'node:test';
 import * as assert from 'node:assert/strict';
-import { usd, usdSaved, usdSpent, compact, rate } from '../webview-ui-src/src/format';
+import { usd, usdSaved, usdSpent, compact, rate, spentTokens } from '../webview-ui-src/src/format';
 
 test('dollars keep fractions of a cent: a single cheap call never shows as $0', () => {
     assert.equal(usd(0), '$0');
@@ -23,6 +23,11 @@ test('dollars keep fractions of a cent: a single cheap call never shows as $0', 
     assert.equal(usd((3000 * 0.1 + 400 * 0.5) / 1e6), '$0.0005');
     // A cached recommend prefix read on Claude Opus 5.5: 10,000 tokens at $0.20 per 1M.
     assert.equal(usd((10_000 * 0.2) / 1e6), '$0.0020');
+});
+
+test('what a learning run cost: the reported tokens, or an estimate marked as one', () => {
+    assert.equal(spentTokens({ promptChars: 71_800, inputTokens: 17_950, outputTokens: 1_460 }), '19K');
+    assert.equal(spentTokens({ promptChars: 24_000 }), '≈6K');
 });
 
 test('token counts and per-1M prices', () => {

@@ -1,0 +1,40 @@
+# Everything that has to hold before a merge: the same command as on your machine, npm run harness -- check.
+# Guide: docs/harness-start-here.md. It counts once the check "check" is required for main and develop (Settings, Rules).
+# Actions are pinned to a commit, so a moved tag cannot change what runs. No AI call, no secret, nothing is written.
+name: harness
+on:
+  pull_request:
+  push:
+    branches: [main, develop]
+permissions:
+  contents: read
+concurrency:
+  group: harness-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            vscode-extension/package-lock.json
+            vscode-extension/webview-ui-src/package-lock.json
+      - name: Install (adf-extension uses the same packages)
+        run: |
+          npm --prefix vscode-extension ci
+          npm --prefix vscode-extension/webview-ui-src ci
+      - name: Check
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          # The first push of a branch has no commit before it: compare the skills with the last commit then.
+          git cat-file -e "$BASE^{commit}" 2>/dev/null || BASE=HEAD~1
+          npm run harness -- check --base-ref "$BASE"

@@ -19,6 +19,7 @@
 - **Tracked properties** can be set on every trigger and action built from the catalog. It is an error when one reads another step's data or sits on a secured step, and a warning when the LLD asks for one that no step has.
 - **The trigger's data.** After the trigger is built, each step's prompt names what the trigger gives (`contentData`, `lockToken`, …).
 - **Fewer false questions and warnings.** Not asked: a map or queue name the LLD gives under another word, the name of a variable. Not flagged: the platform's own fields (`lockToken`), a value the step works out in an expression, a setting another fact names.
+- **Fixed: the trigger of one workflow was held against the triggers of all.** A value the analysis gives for the whole design and pins to the trigger (the queue `wf-…Process` listens to) made the HTTP trigger of the workflow beside it "lack" a queue name (FACT-MISSING), and the step that sends to that queue was not shown the name. The pin now counts only where the trigger takes the value. Found by the improvement loop in shared observations.
 - **Duplicates.** When a redelivered message could create something twice and the LLD does not say what prevents it, the engineer is asked.
 - **No step twice.** A leftover step of an earlier outline is not built again. Variables go into the action the skeleton already has.
 - **Judges.** The quality judge now gets what the design decided (it saw only `workflow.json` before, so most criteria failed for lack of evidence) and whether every app setting is in every environment file. Both judges get the engineer's answers. The criteria did not change. The log names the criteria that did not pass.
@@ -41,6 +42,19 @@
 - **A change that waits for an owner gets its review branch.** A learned change that passed every eval but needs an owner (approval mode, risk, too few signed-off golden cases) is pushed to a `learning/…` branch with a pull request that is never merged automatically. It used to stay in the data branch, where nobody could merge it. A folder hub still keeps a proposal.
 - **The hint after a run is right.** It blamed the number of users even when the signals waited for something else. It now counts what they wait for: a judge calibration, more builds, or more users.
 - **An account that may only read the hub** gets that as the message, instead of "404 Not Found".
+
+**The learning agent keeps the prompts small, and learns only what the AI will read.**
+
+- **Prompt size is part of the gate.** It puts the build prompts of the golden steps together with the old and with the new skills. A change that pushes a mandatory rule out of them is refused, and so is growth over the limit (`maxPromptGrowthPct` in the hub policy, 3% for all learned releases since a person last released the skills).
+- **A lesson has to reach the AI.** A rule learned into a skill whose text was already full was stored and never shown. It is refused now, and the agent is told how much room each skill has. Notes and anti-patterns do not count as learned, because no prompt shows them.
+- **Told why, and allowed one correction.** A proposal the checks refuse goes back to the AI once with the reasons (`maxRepairs` in the hub policy, 0 to 3).
+- **A failed AI call no longer parks a signal.** It is tried again on the next runs, three times at most. Signals over the limit of a run stay in the report and come next.
+- **No AI call for what no skill edit can solve.** The report names who can act instead: the maintainers of the extension or the skill owners. `npm run harness -- improve list` at the root of the repository collects these.
+- **What a run cost** (requests and tokens) is shown with its result.
+- **Golden cases without acceptance criteria** are named, in the harness and when a case is signed off.
+- **Fixed: values of a design in shared observations.** The message of a check can quote a value of the LLD. It is taken out before an observation is written, and again when an older one is read.
+- **Fixed: an update of the managed skills** removed the copy in use before the new one was in its place. When the last step failed, there was none.
+- **One harness for both builders** (`docs/harness-start-here.md`). The learning code is the same in this extension and in the ADF Pipeline Builder; what differs is in `src/learning/domain.ts`. New commands: `gate` checks a skills change made by hand, `prompts` measures the build prompts, `findings` lists what should get better. A mistyped option is an error now; it used to be ignored.
 
 **Full auto shows where it is.**
 

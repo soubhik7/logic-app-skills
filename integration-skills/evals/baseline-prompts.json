@@ -1,0 +1,93 @@
+{
+  "what": "Characters of the prompts that build the golden workflows (design document not counted, about 4 per token), and the mandatory rules that fit none of them. Written by: npm run harness -- prompts baseline",
+  "skillsVersion": "4.2.0",
+  "analysis": 47623,
+  "workflows": {
+    "I002659A/wf-ASB2Solace-JournalEntry": {
+      "steps": 30,
+      "full": 1264810,
+      "slim": 923315,
+      "per-step": 734524
+    },
+    "I002659A/wf-MarsSFTP2ASB-JournalEntry": {
+      "steps": 38,
+      "full": 1585947,
+      "slim": 1151717,
+      "per-step": 909565
+    },
+    "I003797/wf-ASBToSolace-Publish": {
+      "steps": 19,
+      "full": 787623,
+      "slim": 576215,
+      "per-step": 453410
+    },
+    "I003797/wf-TetaToASB-Publish": {
+      "steps": 20,
+      "full": 818885,
+      "slim": 596098,
+      "per-step": 464454
+    }
+  },
+  "hidden": {
+    "design-decomposition": [
+      "DEC-DT-split"
+    ],
+    "governance-grounding": [
+      "GRD-13"
+    ],
+    "logicapps-actions-connector": [
+      "CON-14",
+      "CON-15"
+    ],
+    "logicapps-error-handling": [
+      "ERR-10",
+      "ERR-11",
+      "ERR-12",
+      "ERR-13",
+      "ERR-DT-retry",
+      "ERR-DT-runAfter"
+    ],
+    "logicapps-settings-connections": [
+      "CFG-13",
+      "CFG-DT-files"
+    ],
+    "logicapps-transform-custom-code": [
+      "CODE-DT-options"
+    ],
+    "logicapps-transform-edi-idoc": [
+      "EDI-DT-formats"
+    ],
+    "logicapps-transforms": [
+      "TRF-DT-matrix"
+    ],
+    "logicapps-triggers": [
+      "TRG-16",
+      "TRG-DT-choose"
+    ],
+    "logicapps-validate": [
+      "VAL-DT-warnings"
+    ],
+    "logicapps-workflow-generator": [
+      "GEN-07",
+      "GEN-08",
+      "GEN-10",
+      "GEN-DT-steps",
+      "GEN-DT-triggers"
+    ],
+    "orchestration-lld-build": [
+      "LBO-13"
+    ],
+    "quality-security-review": [
+      "SEC-DT-checklist"
+    ],
+    "standards-logging": [
+      "LOG-12",
+      "LOG-14",
+      "LOG-DT-errorFields",
+      "LOG-DT-points"
+    ],
+    "standards-project": [
+      "STD-DT-skillmap"
+    ]
+  }
+}

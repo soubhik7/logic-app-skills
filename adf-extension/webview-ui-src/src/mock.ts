@@ -17,9 +17,9 @@ const models = [{ id: 'claude-opus-5-5', name: 'Claude Opus 5.5', family: '', ve
 
 const now = Date.now();
 
-const gateChecks = (fail?: string) => ['lint', 'security', 'evals', 'selftest', 'activation', 'golden', 'scope', 'replay'].map(id => ({
+const gateChecks = (fail?: string) => ['lint', 'security', 'evals', 'selftest', 'activation', 'golden', 'golden-rebuild', 'prompts', 'scope', 'reach', 'replay'].map(id => ({
     id, title: id, passed: id !== fail, regressions: id === fail ? ['after the change action.http inputs.retryPolicy is {"type":"exponential","count":9}, users converged on {"type":"fixed","count":3,"interval":"PT10S"}'] : [],
-    detail: id === 'activation' ? '52/59 skills pass' : undefined,
+    detail: id === 'activation' ? '52/59 skills pass' : id === 'prompts' ? '1,114,316 → 1,114,402 tokens over 148 prompts (+0.01%)' : undefined,
 }));
 const learning: LearningView = {
     hub: { kind: 'github', label: 'github.com/contoso/integration-skills (main)', configured: true, connected: true, needsSignIn: false },
@@ -37,7 +37,7 @@ const learning: LearningView = {
         runner: 'any-client', autoRun: true, running: false, canRun: true,
         lastRun: {
             runId: 'run-1', startedAt: new Date(now - 3 * 3600_000).toISOString(), endedAt: new Date(now - 3 * 3600_000 + 41_000).toISOString(), runner: 'inst-8d2f…', model: 'copilot/claude-opus-5-5', skillsVersion: '3.0.1',
-            batchesAnalyzed: 63, newBatches: 7, release: '3.0.2',
+            batchesAnalyzed: 63, newBatches: 7, release: '3.0.2', usage: { calls: 3, promptChars: 71_800, inputTokens: 17_950, outputTokens: 1_460 },
             clusters: [
                 { key: 'catalog-drift:action.http:inputs.retryPolicy', kind: 'catalog-drift', title: 'Users set "inputs.retryPolicy" on action.http', support: 11, distinctUsers: 6, rate: 0.73, eligible: false, reason: 'already applied (SP-20261127-learned-http-retry)' },
                 { key: 'catalog-gap:ServiceProvider:sendMessages', kind: 'catalog-gap', title: 'Uncatalogued ServiceProvider sendMessages accepted by users', support: 5, distinctUsers: 3, rate: 1, eligible: true },
@@ -52,7 +52,7 @@ const learning: LearningView = {
         { proposal: 'SP-20261128-learned-sb-send-a1f3', title: 'Catalog: Service Bus send messages (documentedUnverified)', status: 'applied', createdAt: new Date(now - 3 * 3600_000).toISOString(), kind: 'catalog-gap', signal: 'Uncatalogued ServiceProvider sendMessages accepted by users', support: 5, distinctUsers: 3, risk: 'medium', release: '3.0.2', operations: ['catalog.addEntry connectors.json', 'evals.addActivation adf-actions-connector'], gate: { passed: true, checks: gateChecks() } },
         { proposal: 'SP-20261128-learned-idempotency-77c0', title: 'Error handling: duplicate-detection note for peek-lock consumers', status: 'pending-owner', statusReason: 'risk high is above the automatic limit medium', createdAt: new Date(now - 3 * 3600_000).toISOString(), kind: 'judge-finding', signal: 'The llm judge keeps failing IDEM', support: 4, distinctUsers: 3, risk: 'high', operations: ['rules.addRule adf-error-handling'], gate: { passed: true, checks: gateChecks() } },
         { proposal: 'SP-20261127-learned-http-retry-0b9e', title: 'HTTP shape: Profile A business retry (fixed 3 x PT10S)', status: 'applied', createdAt: new Date(now - 26 * 3600_000).toISOString(), kind: 'catalog-drift', signal: 'Users set "inputs.retryPolicy" on action.http', support: 9, distinctUsers: 5, risk: 'medium', release: '3.0.1', operations: ['catalog.setField action.http shape.inputs.retryPolicy', 'evals.addActivation adf-actions-builtin'], gate: { passed: true, checks: gateChecks() } },
-        { proposal: 'SP-20261127-learned-http-retry-5d21', title: 'HTTP shape: exponential retry', status: 'rejected-by-gate', statusReason: 'replay: after the change action.http inputs.retryPolicy differs from what users converged on', createdAt: new Date(now - 27 * 3600_000).toISOString(), kind: 'catalog-drift', signal: 'Users set "inputs.retryPolicy" on action.http', support: 6, distinctUsers: 4, risk: 'medium', operations: ['catalog.setField action.http shape.inputs.retryPolicy'], gate: { passed: false, checks: gateChecks('replay') } },
+        { proposal: 'SP-20261127-learned-http-retry-5d21', title: 'HTTP shape: exponential retry', status: 'rejected-by-gate', statusReason: 'replay: after the change action.http inputs.retryPolicy differs from what users converged on', createdAt: new Date(now - 27 * 3600_000).toISOString(), kind: 'catalog-drift', signal: 'Users set "inputs.retryPolicy" on action.http', support: 6, distinctUsers: 4, risk: 'medium', operations: ['catalog.setField action.http shape.inputs.retryPolicy'], gate: { passed: false, checks: [...gateChecks('replay'), { id: 'newer', title: 'An eval of a newer hub', passed: true, regressions: [] }] } },
     ],
     releases: [
         { version: '3.0.2', date: '2026-11-28', lines: ['Catalog: Service Bus send messages (documentedUnverified) — 5 observations from 3 users (SP-20261128-learned-sb-send-a1f3).'] },
@@ -471,6 +471,17 @@ export function createMockHost(push: (s: SessionView) => void): (method: string,
             ],
             branch: 'learning/4.2.2-from-workflow-a1b2', url: 'https://github.com/contoso/integration-skills/compare/main...learning/4.2.2-from-workflow-a1b2?expand=1', version: '4.2.2',
         } } };
+    }
+    if (screen === 'settings-learning' && new URLSearchParams(location.search).get('hub') === 'new') {
+        // A new GitHub hub with one user: no policy file yet, and nothing the agent may act on.
+        const sig = (kind: string, title: string, support: number, reason: string) => ({ key: `${kind}:${title}`, kind, title, support, distinctUsers: 1, rate: 0.5, eligible: false, reason });
+        const calibration = 'no calibration result (evals/judges/calibration/result.json) — label a calibration set and run the calibration first';
+        const judged = ['PERF', 'ERR', 'IDEM', 'MAINT', 'NAME', 'SEC'].map(c => sig('judge-finding', `The llm judge keeps failing ${c}`, 3, `judge findings count only after the judge is calibrated against human labels (JDG-06): ${calibration}`));
+        s = { ...s, learning: { ...s.learning,
+            hub: { ...s.learning.hub, kind: 'github', label: 'github.com/contoso/adf-skills (main)', via: 'vscode', account: 'octo-dev' },
+            policy: { ...s.learning.policy!, builtIn: true },
+            agent: { ...s.learning.agent, lastRun: { ...s.learning.agent.lastRun!, release: undefined, batchesAnalyzed: 6, proposals: [], usage: { calls: 0, promptChars: 0 }, harness: { judgeCalibration: `not calibrated — ${calibration}` },
+                clusters: [...judged, sig('catalog-drift', 'Users set "inputs.retryPolicy" on action.webActivity', 1, 'support 1 < 3'), sig('catalog-drift', 'Users set "inputs.headers" on action.webActivity', 3, '1 user(s) < 2')] } } } };
     }
     if (screen === 'designer') { s = designerScreen(s); }
     if (screen === 'done') { s = { ...s, pending: { requestId: 'rd', recommendations: [], done: true, doneReason: 'Every LLD step is implemented and Catch dead-letters and terminates as the error matrix requires.', source: 'builder', at: Date.now() } }; }

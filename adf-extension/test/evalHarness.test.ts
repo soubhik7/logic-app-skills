@@ -20,7 +20,7 @@ import { buildRecommendPrompt, parseAnalysis, type RecommendContext } from '../s
 import { promptText } from '../src/ai/prompt';
 import { validateWorkflow } from '../src/builder/validate';
 import { triggersOf, walkActions, isObject } from '../src/builder/workflowModel';
-import { readGoldenPipeline } from '../src/learning/goldenRebuild';
+import { readGoldenWorkflow } from '../src/learning/domain';
 
 const GOLDEN = path.resolve(process.cwd(), '..', 'adf-skills', 'evals', 'golden');
 
@@ -32,7 +32,7 @@ function measureCase(id: string): Counts {
     const expected = path.join(GOLDEN, id, 'expected');
     const pipelines = path.join(expected, 'pipeline');
     for (const f of fs.existsSync(pipelines) ? fs.readdirSync(pipelines).filter(n => n.endsWith('.json')).sort() : []) {
-        const doc = readGoldenPipeline(expected, f.replace(/\.json$/, ''))!;
+        const doc = readGoldenWorkflow(expected, f.replace(/\.json$/, ''))!;
         const visit = (kind: 'trigger' | 'action', node: Record<string, unknown>) => {
             c.nodes++;
             const entry = entryForNode(l, kind, node as never);

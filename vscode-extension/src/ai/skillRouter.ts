@@ -17,7 +17,7 @@ import type { Analysis } from '../shared/types';
 export const GOVERNANCE_SKILLS = new Set(['standards-project', 'governance-grounding']);
 
 /** Skills that steer the build of workflow steps (design, platform and quality skills are other phases). */
-function routable(name: string): boolean {
+export function routable(name: string): boolean {
     if (GOVERNANCE_SKILLS.has(name)) { return false; }
     if (['logicapps-catalog', 'logicapps-workflow-new', 'logicapps-troubleshooting', 'logicapps-unit-testing', 'logicapps-workflow-generator'].includes(name)) { return false; }
     return name.startsWith('logicapps-') || name === 'standards-logging' || name === 'standards-logging-datadog';

@@ -40,7 +40,7 @@ The VS Code extension's learning agent cannot run PowerShell, so its gate has it
 - The gate blocks any regression and reports improvements. The numbers go into the proposal (`## Before / after — golden rebuild`) and the release record.
 - What it does not measure: how well a model reads an LLD. The values are taken from the golden workflow. The rebuild isolates the effect of a skills change, which is what the learning agent changes.
 
-Sign-off from the extension folder: `npm run harness -- golden review <id> --by "<name>"`. This stores `reviewHash`, a hash of `expected/`, the LLD and `acceptance.json`. Any later edit makes the review **stale** until someone signs it off again. The hub policy's `minReviewedGolden` (default 5) is the number of signed-off cases a learned change needs before it may publish itself.
+Sign-off from the extension folder: `npm run harness -- golden review <id> --by "<name>"` (at the root of the repository `npm run harness -- logicapps golden review …`, see `docs/harness-start-here.md` there). This stores `reviewHash`, a hash of `expected/`, the LLD and `acceptance.json`. Any later edit makes the review **stale** until someone signs it off again. The hub policy's `minReviewedGolden` (default 5) is the number of signed-off cases a learned change needs before it may publish itself.
 
 `npm run harness -- golden add <id> --lld <file> --project <dir>` adds a case from a saved project (for example a workflow fixed and deployed by hand). It starts unreviewed. Use masked or synthetic data only.
 
@@ -59,6 +59,8 @@ Sign-off from the extension folder: `npm run harness -- golden review <id> --by 
 | `golden/` | End-to-end golden cases (`_template/` to add one) |
 | `baseline-activation.json` | Offline activation baseline per skill (`tools/eval/skill_evals.py activation --update-baseline`); CI fails when a skill regresses by > 0.1 |
 | `baseline.json` | Committed baseline for `tools/eval/Invoke-SkillsEval.ps1` |
+| `baseline-rebuild.json` | How well the extension rebuilds every golden step with these skills. `npm run harness -- logicapps golden check` compares with it; `golden baseline` writes it |
+| `baseline-prompts.json` | Size of the prompts that build the golden steps, and the mandatory rules that fit none. `npm run harness -- logicapps prompts check` compares with it; `prompts baseline` writes it |
 | `results/` | Run output (git-ignored) |
 
 ## Outer judge

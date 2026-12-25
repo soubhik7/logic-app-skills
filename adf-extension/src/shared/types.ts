@@ -852,12 +852,18 @@ export interface LearningRunView {
     skillsVersion: string;
     batchesAnalyzed: number;
     newBatches: number;
-    clusters: Array<{ key: string; kind: string; title: string; support: number; distinctUsers: number; rate: number; eligible: boolean; reason?: string }>;
+    clusters: Array<{ key: string; kind: string; title: string; support: number; distinctUsers: number; rate: number; eligible: boolean; reason?: string;
+        /** No skill edit can help: who has to act (the extension's maintainers, or the skill owners). */
+        owner?: 'code' | 'skill-owners' }>;
     proposals: Array<{ proposal: string; title: string; status: LearningProposalStatus; statusReason?: string }>;
     release?: string;
     pullRequest?: string;
     /** Branch of the hub the change was pushed to (review branch). */
     branch?: string;
+    /** What the run could trust: the judge calibration, in words ("not calibrated — …" when it does not count). */
+    harness?: { judgeCalibration: string };
+    /** AI use of the run. Tokens are missing when the engine reports none: the characters sent are always there. */
+    usage?: { calls: number; promptChars: number; inputTokens?: number; outputTokens?: number };
     error?: string;
 }
 
@@ -904,7 +910,9 @@ export interface LearningView {
     /** The last "learn from this workflow" run of this window. */
     fromWorkflow?: LearnFromWorkflowView;
     agent: { runner: 'any-client' | 'none'; autoRun: boolean; running: boolean; progress?: string; canRun: boolean; reason?: string; lastRun?: LearningRunView };
-    policy?: { approval: 'auto' | 'owner'; minSupport: number; minDistinctUsers: number; maxAutoRisk: string; protectedSkills: string[]; runEveryBatches: number; rollbackOnRegression: boolean; allowedOperations: string[] };
+    policy?: { approval: 'auto' | 'owner'; minSupport: number; minDistinctUsers: number; maxAutoRisk: string; protectedSkills: string[]; runEveryBatches: number; rollbackOnRegression: boolean; allowedOperations: string[];
+        /** The hub has no learning/policy.json: these are the built-in values. */
+        builtIn?: boolean };
     proposals: LearningProposalView[];
     releases: Array<{ version: string; date: string; lines: string[] }>;
     installId: string;

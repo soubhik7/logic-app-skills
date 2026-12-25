@@ -17,7 +17,7 @@ import type { Analysis } from '../shared/types';
 export const GOVERNANCE_SKILLS = new Set(['standards-project', 'governance-grounding']);
 
 /** Skills that steer the build of pipeline steps (design, platform and quality skills are other phases). */
-function routable(name: string): boolean {
+export function routable(name: string): boolean {
     if (GOVERNANCE_SKILLS.has(name)) { return false; }
     if (['adf-catalog', 'adf-pipeline-new', 'adf-troubleshooting', 'adf-unit-testing', 'adf-pipeline-generator'].includes(name)) { return false; }
     return name.startsWith('adf-') || name === 'standards-logging';

@@ -4,7 +4,7 @@
  * catalog ids, rule ids, outcomes and redacted notes — never document text.
  */
 import { randomBytes } from 'crypto';
-import { sanitizeText, sanitizeValue } from './sanitize';
+import { sanitizeText, sanitizeValue, withoutDesignValues } from './sanitize';
 import type { PrivacyOptions } from '../security/protect';
 import type { BuildEvent, DecisionEvent, ObservationBatch, ObservationEvent, Outcome } from './types';
 import type { Recommendation } from '../shared/types';
@@ -134,7 +134,7 @@ export class ObservationRecorder {
 
     build(b: Omit<BuildEvent, 'kind' | 'at'>): void {
         const allow = this.allowList();
-        this.push({ kind: 'build', at: Date.now(), ...b, issues: b.issues.slice(0, 60).map(i => ({ ...i, message: sanitizeText(i.message, allow).slice(0, 300) })) });
+        this.push({ kind: 'build', at: Date.now(), ...b, issues: b.issues.slice(0, 60).map(i => ({ ...i, message: sanitizeText(withoutDesignValues(i.rule, i.message), allow).slice(0, 300) })) });
     }
 
     gap(query: string): void {

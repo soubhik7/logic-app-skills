@@ -1,0 +1,925 @@
+{
+  "skillsVersion": "4.2.0",
+  "cases": [
+    {
+      "id": "I002659A",
+      "title": "Lucernex journal entry (SFTP to Service Bus to Solace)",
+      "review": "unreviewed",
+      "workflows": [
+        {
+          "name": "wf-ASB2Solace-JournalEntry",
+          "structuralMatchPct": 100,
+          "components": {
+            "trigger": 100,
+            "actionKinds": 100,
+            "actionNames": 100,
+            "runAfterEdges": 100,
+            "connections": 100,
+            "settings": 100
+          },
+          "nodes": {
+            "When_messages_are_available_in_a_queue_(peek-lock)": {
+              "kind": "trigger",
+              "mode": "assembled",
+              "entryId": "trigger.serviceBus.queue.peekLock",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Initialize_variables": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.initializeVariable",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Try": {
+              "kind": "action",
+              "mode": "free-form",
+              "type": "Scope",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Set_SourceData": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.setVariable",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Set_LoggingData": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.setVariable",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Calling_Logger_Function_-_Message_Received": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.http",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Handle_Logger_Function_Error-Start": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.compose",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Compose_Solace_Topic": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.compose",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Check_Routing_Properties_Missing": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.if",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Complete_Message_Routing_Missing": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "op.serviceBus.completeQueueMessageV2",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Calling_Logger_Function_-_Routing_Missing": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.http",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Handle_Logger_Function_Error-Routing_Missing": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.compose",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Terminate_Routing_Missing": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.terminate",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Lookup_Account_Mapping_Via_BAI": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.http",
+              "fidelity": 1,
+              "todos": 1
+            },
+            "Compose_Journal_Entry_Rows": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.compose",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Transform_JE_To_Intermediate_Liquid": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.liquid",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Transform_JE_To_S4_Xslt": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.xslt",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Publish_To_Solace": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.http",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Complete_the_message_in_a_queue": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "op.serviceBus.completeQueueMessageV2",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Calling_Logger_Function_-_Message_Delivered_Success": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.http",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Handle_Logger_Function_Error-Success": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.compose",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Catch": {
+              "kind": "action",
+              "mode": "free-form",
+              "type": "Scope",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Filter_Try_Scope_Errors": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.query",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Format_Error_Message": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.select",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Calling_Logger_Function_-_Error2": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.http",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Handle_Logger_Function_Error-Error": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.compose",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Condition-Check_Recoverable_Error": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.if",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Complete_the_message_in_a_queue_-_Non_Recoverable": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "op.serviceBus.completeQueueMessageV2",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Dead-letter_the_message_in_a_queue": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "op.serviceBus.deadLetterQueueMessageV2",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Terminate": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.terminate",
+              "fidelity": 1,
+              "todos": 0
+            }
+          }
+        },
+        {
+          "name": "wf-MarsSFTP2ASB-JournalEntry",
+          "structuralMatchPct": 100,
+          "components": {
+            "trigger": 100,
+            "actionKinds": 100,
+            "actionNames": 100,
+            "runAfterEdges": 100,
+            "connections": 100,
+            "settings": 100
+          },
+          "nodes": {
+            "When_a_file_is_added_or_modified_(properties_only)": {
+              "kind": "trigger",
+              "mode": "assembled",
+              "entryId": "trigger.sftp.fileAdded",
+              "fidelity": 0.9411764705882353,
+              "todos": 0,
+              "lost": [
+                "inputs.parameters.triggerCondition=\"\""
+              ]
+            },
+            "Initialize_variables": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.initializeVariable",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Try": {
+              "kind": "action",
+              "mode": "free-form",
+              "type": "Scope",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Set_SourceData": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.setVariable",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Set_LoggingData": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.setVariable",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Calling_Logger_Function_-_Message_Received": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.http",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Handle_Logger_Function_Error-Start": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.compose",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Get_File_Content": {
+              "kind": "action",
+              "mode": "free-form",
+              "type": "ServiceProvider <TODO:operationId>",
+              "fidelity": 1,
+              "todos": 2
+            },
+            "Check_File_Is_Invalid": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.if",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Calling_Logger_Function_-_Invalid_File": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.http",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Handle_Logger_Function_Error-Invalid_File": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.compose",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Terminate_Invalid_File": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.terminate",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Decrypt_PGP_File": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.http",
+              "fidelity": 1,
+              "todos": 2
+            },
+            "Compose_Journal_Entry": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.compose",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Check_Mandatory_Header_Missing": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.if",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Calling_Logger_Function_-_Invalid_Content": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.http",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Handle_Logger_Function_Error-Invalid_Content": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.compose",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Terminate_Invalid_Content": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.terminate",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Compose_Identifiers": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.compose",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Lookup_Routing_Via_BAI": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.http",
+              "fidelity": 1,
+              "todos": 1
+            },
+            "Check_Routing_Unresolved": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.if",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Calling_Logger_Function_-_Routing_Unresolved": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.http",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Handle_Logger_Function_Error-Routing_Unresolved": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.compose",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Terminate_Routing_Unresolved": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.terminate",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Filter_System_Instance_Candidates": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.query",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Compose_System_Instance": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.compose",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "For_Each_Journal_Entry": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.foreach",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Send_Journal_Entry_To_Queue": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "op.serviceBus.sendMessage",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Archive_Source_File": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "op.sftp.uploadFileContent",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Delete_Source_File": {
+              "kind": "action",
+              "mode": "free-form",
+              "type": "ServiceProvider <TODO:operationId>",
+              "fidelity": 1,
+              "todos": 2
+            },
+            "Calling_Logger_Function_-_Message_Delivered_Success": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.http",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Handle_Logger_Function_Error-Success": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.compose",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Catch": {
+              "kind": "action",
+              "mode": "free-form",
+              "type": "Scope",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Filter_Try_Scope_Errors": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.query",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Format_Error_Message": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.select",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Calling_Logger_Function_-_Error2": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.http",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Handle_Logger_Function_Error-Error": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.compose",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Terminate": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.terminate",
+              "fidelity": 1,
+              "todos": 0
+            }
+          }
+        }
+      ],
+      "invented": [
+        "wf-ASB2Solace-JournalEntry: map Lucernex-S4-JournalEntry.xslt",
+        "wf-ASB2Solace-JournalEntry: map lucernex-je-to-intermediate.liquid",
+        "wf-ASB2Solace-JournalEntry: setting Lucernex-MediaType",
+        "wf-ASB2Solace-JournalEntry: setting Lucernex-PrevBusinessAppName",
+        "wf-ASB2Solace-JournalEntry: setting Lucernex-PrevTechAppName",
+        "wf-ASB2Solace-JournalEntry: setting Lucernex-Region",
+        "wf-ASB2Solace-JournalEntry: setting Lucernex-ServerName",
+        "wf-ASB2Solace-JournalEntry: setting Lucernex-SourceQueue",
+        "wf-ASB2Solace-JournalEntry: setting Lucernex-currentBusinessAppName",
+        "wf-ASB2Solace-JournalEntry: setting Solace-TopicPrefix",
+        "wf-MarsSFTP2ASB-JournalEntry: setting Lucernex-AllowedFileExtension",
+        "wf-MarsSFTP2ASB-JournalEntry: setting Lucernex-ArchiveFolder",
+        "wf-MarsSFTP2ASB-JournalEntry: setting Lucernex-InboundFolder",
+        "wf-MarsSFTP2ASB-JournalEntry: setting Lucernex-MaxFileSizeBytes",
+        "wf-MarsSFTP2ASB-JournalEntry: setting Lucernex-MediaType",
+        "wf-MarsSFTP2ASB-JournalEntry: setting Lucernex-PrevBusinessAppName",
+        "wf-MarsSFTP2ASB-JournalEntry: setting Lucernex-PrevTechAppName",
+        "wf-MarsSFTP2ASB-JournalEntry: setting Lucernex-Region",
+        "wf-MarsSFTP2ASB-JournalEntry: setting Lucernex-ServerName",
+        "wf-MarsSFTP2ASB-JournalEntry: setting Lucernex-SystemInstanceAllowed",
+        "wf-MarsSFTP2ASB-JournalEntry: setting Lucernex-TargetQueue",
+        "wf-MarsSFTP2ASB-JournalEntry: setting Lucernex-currentBusinessAppName",
+        "wf-MarsSFTP2ASB-JournalEntry: setting PGP-PassphraseSecretName",
+        "wf-MarsSFTP2ASB-JournalEntry: setting PGP-PrivateKeySecretName"
+      ],
+      "validatorErrors": [],
+      "catalogFindings": [],
+      "metrics": {
+        "nodes": 68,
+        "assembled": 62,
+        "assembledPct": 91.2,
+        "structuralMatchPct": 100,
+        "valueMatchPct": 99.9,
+        "inventedLiterals": 24,
+        "todos": 8,
+        "validatorErrors": 0,
+        "catalogFindings": 0
+      }
+    },
+    {
+      "id": "I003797",
+      "title": "Teta payroll (API to Service Bus to Solace)",
+      "review": "unreviewed",
+      "workflows": [
+        {
+          "name": "wf-ASBToSolace-Publish",
+          "structuralMatchPct": 100,
+          "components": {
+            "trigger": 100,
+            "actionKinds": 100,
+            "actionNames": 100,
+            "runAfterEdges": 100,
+            "connections": 100,
+            "settings": 100
+          },
+          "nodes": {
+            "When_messages_are_available_in_a_queue_(peek-lock)": {
+              "kind": "trigger",
+              "mode": "assembled",
+              "entryId": "trigger.serviceBus.queue.peekLock",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Initialize_variables": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.initializeVariable",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Try": {
+              "kind": "action",
+              "mode": "free-form",
+              "type": "Scope",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Set_SourceData": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.setVariable",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Set_LoggingData": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.setVariable",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Calling_Logger_Function_-_Message_Received": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.http",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Handle_Logger_Function_Error-Start": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.compose",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Transform_Payroll_To_S4_Xslt": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.xslt",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Publish_To_Solace": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.http",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Complete_the_message_in_a_queue": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "op.serviceBus.completeQueueMessageV2",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Calling_Logger_Function_-_Message_Delivered_Success": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.http",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Handle_Logger_Function_Error-Success": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.compose",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Catch": {
+              "kind": "action",
+              "mode": "free-form",
+              "type": "Scope",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Filter_Try_Scope_Errors": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.query",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Format_Error_Message": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.select",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Calling_Logger_Function_-_Error2": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.http",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Handle_Logger_Function_Error-Error": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.compose",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Terminate": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.terminate",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Complete_the_message_in_a_queue_-_Error_Logged": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "op.serviceBus.completeQueueMessageV2",
+              "fidelity": 1,
+              "todos": 0
+            }
+          }
+        },
+        {
+          "name": "wf-TetaToASB-Publish",
+          "structuralMatchPct": 100,
+          "components": {
+            "trigger": 100,
+            "actionKinds": 100,
+            "actionNames": 100,
+            "runAfterEdges": 100,
+            "connections": 100,
+            "settings": 100
+          },
+          "nodes": {
+            "When_a_HTTP_request_is_received": {
+              "kind": "trigger",
+              "mode": "assembled",
+              "entryId": "trigger.request",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Initialize_variables": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.initializeVariable",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Try": {
+              "kind": "action",
+              "mode": "free-form",
+              "type": "Scope",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Set_SourceData": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.setVariable",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Set_LoggingData": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.setVariable",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Calling_Logger_Function_-_Message_Received": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.http",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Handle_Logger_Function_Error-Start": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.compose",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Select_Document_Numbers": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.select",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Compose_Identifiers": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.compose",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Send_Payroll_To_Queue": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "op.serviceBus.sendMessage",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Response_Accepted": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.response",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Calling_Logger_Function_-_Message_Delivered_Success": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.http",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Handle_Logger_Function_Error-Success": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.compose",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Catch": {
+              "kind": "action",
+              "mode": "free-form",
+              "type": "Scope",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Filter_Try_Scope_Errors": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.query",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Format_Error_Message": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.select",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Calling_Logger_Function_-_Error2": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.http",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Handle_Logger_Function_Error-Error": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.compose",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Terminate": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.terminate",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Response_-_Error": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.response",
+              "fidelity": 1,
+              "todos": 0
+            }
+          }
+        }
+      ],
+      "invented": [
+        "wf-ASBToSolace-Publish: map Teta-S4-JournalEntry.xslt",
+        "wf-ASBToSolace-Publish: setting Teta-MediaType",
+        "wf-ASBToSolace-Publish: setting Teta-PrevBusinessAppName",
+        "wf-ASBToSolace-Publish: setting Teta-PrevTechAppName",
+        "wf-ASBToSolace-Publish: setting Teta-Region",
+        "wf-ASBToSolace-Publish: setting Teta-ServerName",
+        "wf-ASBToSolace-Publish: setting Teta-SolaceTopic",
+        "wf-ASBToSolace-Publish: setting Teta-SourceQueue",
+        "wf-ASBToSolace-Publish: setting Teta-currentBusinessAppName",
+        "wf-TetaToASB-Publish: setting Teta-MediaType",
+        "wf-TetaToASB-Publish: setting Teta-PrevBusinessAppName",
+        "wf-TetaToASB-Publish: setting Teta-PrevTechAppName",
+        "wf-TetaToASB-Publish: setting Teta-Region",
+        "wf-TetaToASB-Publish: setting Teta-ServerName",
+        "wf-TetaToASB-Publish: setting Teta-TargetQueue",
+        "wf-TetaToASB-Publish: setting Teta-currentBusinessAppName"
+      ],
+      "validatorErrors": [],
+      "catalogFindings": [],
+      "metrics": {
+        "nodes": 39,
+        "assembled": 35,
+        "assembledPct": 89.7,
+        "structuralMatchPct": 100,
+        "valueMatchPct": 100,
+        "inventedLiterals": 16,
+        "todos": 0,
+        "validatorErrors": 0,
+        "catalogFindings": 0
+      }
+    }
+  ],
+  "totals": {
+    "nodes": 107,
+    "assembled": 97,
+    "assembledPct": 90.7,
+    "structuralMatchPct": 100,
+    "valueMatchPct": 99.9,
+    "inventedLiterals": 40,
+    "todos": 8,
+    "validatorErrors": 0,
+    "catalogFindings": 0,
+    "cases": 2,
+    "reviewed": 0
+  },
+  "readiness": {
+    "cases": 2,
+    "workflows": 4,
+    "reviewed": 0,
+    "stale": 0,
+    "unreviewed": 2,
+    "ids": {
+      "reviewed": [],
+      "stale": [],
+      "unreviewed": [
+        "I002659A",
+        "I003797"
+      ]
+    }
+  }
+}

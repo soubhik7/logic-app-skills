@@ -18,7 +18,7 @@ import { execFile } from 'child_process';
 import { randomBytes } from 'crypto';
 import { safeJoin } from './fsutil';
 import { readTar } from './tar';
-import { inCheckout, normalizePolicy, type CheckoutResult, type Hub, type PublishRequest, type PublishResult } from './hub';
+import { inCheckout, parsePolicy, POLICY_FILE, type CheckoutResult, type Hub, type PublishRequest, type PublishResult } from './hub';
 import type { Manifest } from './derived';
 import type { LearnerState, LearningPolicy, LearningRunReport } from './types';
 
@@ -139,10 +139,8 @@ export class GitCliHub implements Hub {
         return { version, ref: sha, files: n };
     }
 
-    async policy(): Promise<LearningPolicy> {
-        const t = await this.show('learning/policy.json');
-        return normalizePolicy(t ? JSON.parse(t) : undefined);
-    }
+    async policyFile(): Promise<string | undefined> { return this.show(POLICY_FILE); }
+    async policy(): Promise<LearningPolicy> { return parsePolicy(await this.policyFile()); }
 
     // The shared loop's data area is not reachable in this mode: nothing of it is ever written.
     async putObservation(): Promise<void> { throw new Error(DOWNLOAD_ONLY); }
@@ -156,6 +154,19 @@ export class GitCliHub implements Hub {
     async acquireLease(): Promise<boolean> { return false; }
     async releaseLease(): Promise<void> { /* nothing held */ }
 
+    private comparePage(branch: string): string | undefined {
+        const github = !this.opts.urlBase || /^https:\/\/github\.com\/?$/.test(this.opts.urlBase);
+        return github ? `https://github.com/${this.owner}/${this.repo}/compare/${this.branch}...${branch}?expand=1` : undefined;
+    }
+
+    /** Git knows branches, not pull requests: a review branch that still exists counts as open. */
+    async openReview(prefix: string): Promise<string | undefined> {
+        if (!BRANCH.test(prefix) || !prefix.startsWith('learning/')) { return undefined; }
+        const out = (await this.git([...this.protocolArgs(), 'ls-remote', '--heads', this.url, `refs/heads/${prefix}*`])).toString('utf8');
+        const branch = /\trefs\/heads\/(\S+)/.exec(out)?.[1];
+        return branch && BRANCH.test(branch) ? this.comparePage(branch) : undefined;
+    }
+
     /**
      * Pushes a learned change as a new review branch `learning/…`, committed on top of the published commit it
      * was built on, with the engineer's own Git identity and login (`git push`, prompts off). Never pushes to
@@ -165,7 +176,7 @@ export class GitCliHub implements Hub {
         const branch = (req.branch ?? '').trim();
         if (!BRANCH.test(branch) || !branch.startsWith('learning/') || branch === this.branch) { throw new Error(`Not a learning branch: "${branch}"`); }
         const head = await this.ensureFetched();
-        const parent = /^[0-9a-f]{40}$/.test(req.baseRef) ? req.baseRef : head;
+        const parent = req.baseRef && /^[0-9a-f]{40}$/.test(req.baseRef) ? req.baseRef : head;
         const dir = this.opts.cacheDir;
         // A private index for this commit only (the bare copy has no working tree).
         const env = { GIT_INDEX_FILE: path.join(dir, `learning-index-${randomBytes(6).toString('hex')}`) };
@@ -188,12 +199,11 @@ export class GitCliHub implements Hub {
         } finally {
             try { fs.rmSync(env.GIT_INDEX_FILE, { force: true }); } catch { /* */ }
         }
-        const github = !this.opts.urlBase || /^https:\/\/github\.com\/?$/.test(this.opts.urlBase);
         return {
             merged: false,
             branch,
             // GitHub's own page to open the pull request (base = the published branch).
-            pullRequest: github ? `https://github.com/${this.owner}/${this.repo}/compare/${this.branch}...${branch}?expand=1` : undefined,
+            pullRequest: this.comparePage(branch),
             note: `Pushed to the review branch ${branch} with your Git login — it reaches everyone once the pull request is validated and merged`,
         };
     }

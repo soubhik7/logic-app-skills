@@ -15,6 +15,7 @@
  */
 import * as fs from 'fs';
 import * as path from 'path';
+import { USER_AGENT } from './domain';
 import { copyFilesAsync, listFiles, safeJoin, tryReadJson, writeFileAtomic } from './fsutil';
 import { readTar } from './tar';
 import { DEFAULT_POLICY, type LearnerState, type LearningPolicy, type LearningRunReport, type ObservationBatch, type ProposalRecord, type ReleaseRecord } from './types';
@@ -82,6 +83,7 @@ function normalizeState(s: Partial<LearnerState> | undefined): LearnerState {
         if (Array.isArray(s.processed)) { out.processed = s.processed.filter(x => typeof x === 'string'); }
         if (s.handled && typeof s.handled === 'object' && !Array.isArray(s.handled)) { out.handled = s.handled; }
         if (typeof s.lastRunAt === 'string') { out.lastRunAt = s.lastRunAt; }
+        if (typeof s.open === 'number' && s.open > 0) { out.open = Math.floor(s.open); }
     }
     return out;
 }
@@ -102,6 +104,10 @@ export function normalizePolicy(p: Partial<LearningPolicy> | undefined): Learnin
     if (!Array.isArray(out.allowedOperations)) { out.allowedOperations = DEFAULT_POLICY.allowedOperations; }
     const reviewed = Math.floor(Number(out.minReviewedGolden));
     out.minReviewedGolden = Number.isFinite(reviewed) && reviewed >= 0 ? reviewed : DEFAULT_POLICY.minReviewedGolden;
+    const growth = typeof out.maxPromptGrowthPct === 'number' ? out.maxPromptGrowthPct : NaN;
+    out.maxPromptGrowthPct = Number.isFinite(growth) && growth >= 0 ? Math.min(growth, 100) : DEFAULT_POLICY.maxPromptGrowthPct;
+    const repairs = typeof out.maxRepairs === 'number' ? Math.floor(out.maxRepairs) : NaN;
+    out.maxRepairs = Number.isFinite(repairs) && repairs >= 0 ? Math.min(repairs, 3) : DEFAULT_POLICY.maxRepairs;
     return out;
 }
 
@@ -277,7 +283,7 @@ export class GitHubHub implements Hub {
 
     private async req(method: string, url: string, body?: unknown, accept = 'application/vnd.github+json', allow: number[] = []): Promise<Response> {
         const token = await this.opts.token();
-        const headers: Record<string, string> = { Accept: accept, 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'logicapp-workflow-builder' };
+        const headers: Record<string, string> = { Accept: accept, 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': USER_AGENT };
         if (token) { headers.Authorization = `Bearer ${token}`; }
         if (body !== undefined) { headers['Content-Type'] = 'application/json'; }
         const res = await this.fetchImpl(url.startsWith('http') ? url : `${this.api}${url}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
