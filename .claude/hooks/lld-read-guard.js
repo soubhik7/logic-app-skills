@@ -18,7 +18,7 @@
  * The redactor and hash commands themselves are allowed. A guard against mistakes, not against a determined
  * adversary: a person still owns what goes into the repository.
  * Fails closed in --strict mode (any error denies); otherwise an error lets the call through with a warning.
- * No dependencies; Node 18+. Tests: vscode-extension/test/lldReadGuard.test.ts.
+ * No dependencies; Node 18+. Tests: logicapps-extension/test/privacyGaps.test.ts.
  */
 'use strict';
 const crypto = require('crypto');
@@ -106,7 +106,7 @@ function check(input, opts) {
     const roots = [...new Set([process.env.CLAUDE_PROJECT_DIR, gitRoot(cwd)].filter(Boolean).map(p => real(path.resolve(p))))];
     const reg = registry(roots);
     const why = 'it is an original LLD (or a copy of one). Read the redacted copy (docs/build/<id>/lld-redacted.md, or docs/integrations/<id>/lld-redacted.md); '
-        + 'if there is none yet, run: npm --prefix vscode-extension run -s harness -- redact-lld --lld <LLD> --out docs/build/<id>';
+        + 'if there is none yet, run: npm --prefix logicapps-extension run -s harness -- redact-lld --lld <LLD> --out docs/build/<id>';
 
     const fileVerdict = (raw) => {
         if (!raw) { return undefined; }

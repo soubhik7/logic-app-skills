@@ -9,8 +9,8 @@ This page tells you which command to use. You do not need to know the modules be
 You need Node 20 or newer and git. In the root of the repository:
 
 ```
-npm --prefix vscode-extension ci
-npm --prefix vscode-extension/webview-ui-src ci
+npm --prefix logicapps-extension ci
+npm --prefix logicapps-extension/webview-ui-src ci
 npm run harness -- status
 ```
 
@@ -82,7 +82,7 @@ A person can overrule three of the checks with a reason, which is committed with
 
 When a skills hub is connected (extension settings, `hub.*` and `learning.*`), the builder shares what happened in builds: catalog ids, steps that were changed or skipped, results of checks. Never document text, values of a design, secrets or personal data. When several builds of different people show the same thing, the learning agent proposes a change to the skills. The change passes the same gate as above. It is told once why the gate refused it, and may try again.
 
-Who publishes is decided by the hub's policy (`integration-skills/learning/policy.json`). As long as fewer than five golden cases are signed off, every learned change waits for a skill owner on a review branch. Two fields can be added to the policy: `maxPromptGrowthPct` (default 3) limits how much learned text may add to the prompts, and `maxRepairs` (default 1) how often a refused change is tried again.
+Who publishes is decided by the hub's policy (`logicapps-skills/learning/policy.json`). As long as fewer than five golden cases are signed off, every learned change waits for a skill owner on a review branch. Two fields can be added to the policy: `maxPromptGrowthPct` (default 3) limits how much learned text may add to the prompts, and `maxRepairs` (default 1) how often a refused change is tried again.
 
 What an edit of the skills cannot solve is not lost: it is in `improve list`.
 
@@ -94,7 +94,7 @@ No agent does these, and no command does them for you. `improve list` says how m
 |---|---|---|
 | Write acceptance criteria | one row per requirement in `evals/golden/<id>/acceptance.json` | without them nothing says that the expected files meet the design |
 | Sign golden cases off | compare `expected/` with the design, then `golden review <id> --by "<name>"`; do this after the criteria, a later change makes it stale | until then the golden numbers show agreement with an earlier build, not accuracy |
-| Label the calibration set | `calibration scaffold <case>`, see [its guide](../integration-skills/evals/judges/calibration/README.md) | the findings of the judge do not count before that |
+| Label the calibration set | `calibration scaffold <case>`, see [its guide](../logicapps-skills/evals/judges/calibration/README.md) | the findings of the judge do not count before that |
 | Verify an operation | add it to the registry of `governance-grounding` with its evidence | the builder marks it UNVERIFIED in every build |
 | Merge | review the branch | |
 
@@ -123,8 +123,8 @@ No agent does these, and no command does them for you. `improve list` says how m
 
 | About | Read |
 |---|---|
-| golden cases, baselines, the rebuild | [integration-skills/evals/README.md](../integration-skills/evals/README.md) |
-| changing a skill by hand | [integration-skills/README.md](../integration-skills/README.md) |
-| the outer judge and failure clusters | [integration-skills/tools/learn/README.md](../integration-skills/tools/learn/README.md) |
+| golden cases, baselines, the rebuild | [logicapps-skills/evals/README.md](../logicapps-skills/evals/README.md) |
+| changing a skill by hand | [logicapps-skills/README.md](../logicapps-skills/README.md) |
+| the outer judge and failure clusters | [logicapps-skills/tools/learn/README.md](../logicapps-skills/tools/learn/README.md) |
 | accuracy and tokens of the builders | [accuracy-and-token-plan.md](accuracy-and-token-plan.md) |
 | the plan behind the harness, and what is still open | [self-improving-harness-plan.md](self-improving-harness-plan.md) |

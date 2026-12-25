@@ -1,6 +1,6 @@
 /**
  * The shared skills hub every client reads its skills from and sends its observations to.
- * The hub has the layout of the central integration-skills repo (skills/, evals/, VERSION,
+ * The hub has the layout of a skills folder of the central repository (skills/, evals/, VERSION,
  * skills-manifest.json, CHANGELOG.md) plus a learning/ area:
  *
  *   learning/policy.json              owner-controlled learning policy         (published)
@@ -15,7 +15,7 @@
  */
 import * as fs from 'fs';
 import * as path from 'path';
-import { USER_AGENT } from './domain';
+import { FORMER_SKILLS_REPOS, SKILLS_REPO, USER_AGENT } from './domain';
 import { copyFilesAsync, listFiles, safeJoin, tryReadJson, writeFileAtomic } from './fsutil';
 import { readTar } from './tar';
 import { DEFAULT_POLICY, type LearnerState, type LearningPolicy, type LearningRunReport, type ObservationBatch, type ProposalRecord, type ReleaseRecord } from './types';
@@ -75,6 +75,16 @@ export const POLICY_FILE = 'learning/policy.json';
 export const POLICY_BRANCH = 'learning/policy-';
 
 export const parsePolicy = (text: string | undefined): LearningPolicy => normalizePolicy(text ? JSON.parse(text.replace(/^\uFEFF/, '')) : undefined);
+
+/**
+ * The other names a skills folder of this builder has, or had, in a repository ("x/adf-skills"; the last part counts).
+ * A folder that is not found under one name may have been renamed.
+ */
+export function otherNames(folder: string): string[] {
+    const at = folder.lastIndexOf('/') + 1;
+    const names = [SKILLS_REPO, ...FORMER_SKILLS_REPOS];
+    return names.includes(folder.slice(at)) ? names.filter(n => n !== folder.slice(at)).map(n => folder.slice(0, at) + n) : [];
+}
 
 const EMPTY_STATE = (): LearnerState => ({ schemaVersion: 1, processed: [], handled: {} });
 function normalizeState(s: Partial<LearnerState> | undefined): LearnerState {
@@ -279,7 +289,9 @@ export class GitHubHub implements Hub {
 
     get label(): string { return `github.com/${this.owner}/${this.repo}${this.sub ? `/${this.sub}` : ''} (${this.branch})`; }
 
-    private full(rel: string): string { return this.sub ? `${this.sub}/${rel}` : rel; }
+    private full(rel: string, folder = this.sub): string { return folder ? `${folder}/${rel}` : rel; }
+    /** Where the data branch can hold this hub's data: its folder, then the other names of it (a rename must not lose what was collected). */
+    private get dataFolders(): string[] { return [this.sub, ...otherNames(this.sub)]; }
 
     private async req(method: string, url: string, body?: unknown, accept = 'application/vnd.github+json', allow: number[] = []): Promise<Response> {
         const token = await this.opts.token();
@@ -306,8 +318,8 @@ export class GitHubHub implements Hub {
     private repoPath(p: string): string { return `/repos/${this.owner}/${this.repo}${p}`; }
     private enc(rel: string): string { return rel.split('/').map(encodeURIComponent).join('/'); }
 
-    private async raw(rel: string, ref: string): Promise<string | undefined> {
-        const r = await this.req('GET', this.repoPath(`/contents/${this.enc(this.full(rel))}?ref=${encodeURIComponent(ref)}`), undefined, 'application/vnd.github.raw+json', [404]);
+    private async raw(rel: string, ref: string, folder = this.sub): Promise<string | undefined> {
+        const r = await this.req('GET', this.repoPath(`/contents/${this.enc(this.full(rel, folder))}?ref=${encodeURIComponent(ref)}`), undefined, 'application/vnd.github.raw+json', [404]);
         return r.status === 404 ? undefined : r.text();
     }
 
@@ -372,8 +384,15 @@ export class GitHubHub implements Hub {
     private async dataTree(): Promise<Array<{ path: string; sha: string }>> {
         await this.ensureData();
         const r = await this.req('GET', this.repoPath(`/git/trees/${encodeURIComponent(this.dataBranch)}?recursive=1`));
-        const prefix = this.sub ? `${this.sub}/` : '';
-        return ((await r.json() as Obj).tree as Obj[]).filter(t => t.type === 'blob' && String(t.path).startsWith(prefix)).map(t => ({ path: String(t.path).slice(prefix.length), sha: String(t.sha) }));
+        const blobs = ((await r.json() as Obj).tree as Obj[]).filter(t => t.type === 'blob');
+        const out = new Map<string, string>();
+        for (const prefix of this.dataFolders.map(f => this.full('', f))) {
+            for (const t of blobs.filter(b => String(b.path).startsWith(prefix))) {
+                const rel = String(t.path).slice(prefix.length);
+                if (!out.has(rel)) { out.set(rel, String(t.sha)); }
+            }
+        }
+        return [...out].map(([path, sha]) => ({ path, sha }));
     }
 
     async listObservations(): Promise<string[]> {
@@ -396,8 +415,11 @@ export class GitHubHub implements Hub {
 
     private async readData<T>(rel: string): Promise<T | undefined> {
         await this.ensureData();
-        const t = await this.raw(rel, this.dataBranch);
-        try { return t ? JSON.parse(t) as T : undefined; } catch { return undefined; }
+        for (const folder of this.dataFolders) {
+            const t = await this.raw(rel, this.dataBranch, folder);
+            if (t) { try { return JSON.parse(t) as T; } catch { return undefined; } }
+        }
+        return undefined;
     }
 
     async readState(): Promise<LearnerState> { return normalizeState(await this.readData<LearnerState>('learning/state.json')); }

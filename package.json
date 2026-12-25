@@ -1,7 +1,7 @@
 {
   "name": "logic-app-skills",
   "private": true,
-  "description": "Skills and builders for Azure integration projects. The packages are in vscode-extension/ and adf-extension/; this file only starts the harness (docs/harness-start-here.md).",
+  "description": "Skills and builders for Azure integration projects. The packages are in logicapps-extension/ and adf-extension/; this file only starts the harness (docs/harness-start-here.md).",
   "engines": { "node": ">=20" },
   "scripts": {
     "harness": "node tools/harness/cli.js",

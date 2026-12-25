@@ -100,7 +100,7 @@ before(() => {
     fs.writeFileSync(path.join(root, 'notes.md'), '# inside the workspace');
     __test.workspaceRoot = root;
     const mapStore = () => ({ store: new Map<string, unknown>(), get(k: string, d?: unknown) { return this.store.has(k) ? this.store.get(k) : d; }, async update(k: string, v: unknown) { this.store.set(k, v); }, keys() { return [...this.store.keys()]; } });
-    const ext = path.resolve(SKILLS_DIR, '..', '..', 'vscode-extension');
+    const ext = path.resolve(SKILLS_DIR, '..', '..', 'adf-extension');
     activate({
         globalState: mapStore(), workspaceState: mapStore(), subscriptions: [], extensionPath: ext, extensionUri: Uri.file(ext),
         globalStorageUri: Uri.file(fs.mkdtempSync(path.join(os.tmpdir(), 'lab-sec-st-'))), extension: { packageJSON: { version: '0.3.0' } },

@@ -4,7 +4,7 @@
  * (src/learning/harnessCli.ts), their tests and their type checks.
  *
  * An extension without its own node_modules uses those of the other one (parity.js checks that both name the same
- * packages), so one install is enough: npm --prefix vscode-extension ci
+ * packages), so one install is enough (see install below).
  */
 const fs = require('fs');
 const os = require('os');
@@ -14,9 +14,10 @@ const { run } = require('./run');
 /** The checkout this copy of the harness is in. */
 const HOME = path.resolve(__dirname, '..', '..', '..');
 
+/** Two folders each, called after the product. former: what the skills folder was called before; shared data may still have that name. */
 const PRODUCTS = {
-    logicapps: { id: 'logicapps', ext: 'vscode-extension', skills: 'integration-skills', name: 'Logic App Builder' },
-    adf: { id: 'adf', ext: 'adf-extension', skills: 'adf-skills', name: 'ADF Pipeline Builder' },
+    logicapps: { id: 'logicapps', ext: 'logicapps-extension', skills: 'logicapps-skills', former: ['integration-skills'], name: 'Logic App Builder' },
+    adf: { id: 'adf', ext: 'adf-extension', skills: 'adf-skills', former: [], name: 'ADF Pipeline Builder' },
 };
 const ALL = Object.values(PRODUCTS);
 /** A product by its short name or by the folder of its extension. */
@@ -27,6 +28,8 @@ function product(name) {
 }
 
 const PARTS = { host: '', webview: 'webview-ui-src' };
+/** The command that installs the packages of a part, for both extensions. */
+const install = (part = 'host') => `npm --prefix ${path.posix.join(PRODUCTS.logicapps.ext, PARTS[part])} ci`;
 
 /** The node_modules a part of an extension can use: its own, the other extension's, or those of this checkout. */
 function modulesFor(tree, p, part = 'host') {
@@ -41,7 +44,7 @@ function modulesFor(tree, p, part = 'host') {
 }
 function needModules(tree, p, part) {
     const dir = modulesFor(tree, p, part);
-    if (!dir) { throw new Error(`The packages are not installed. Run once: npm --prefix ${path.posix.join('vscode-extension', PARTS[part ?? 'host'])} ci`); }
+    if (!dir) { throw new Error(`The packages are not installed. Run once: ${install(part)}`); }
     return dir;
 }
 
@@ -162,4 +165,4 @@ async function types(p, part, { code = HOME } = {}) {
     return r.code === 0 ? [] : r.out.split('\n').filter(l => /error TS\d+/.test(l)).map(l => l.trim().slice(0, 300)).concat(r.out.includes('error TS') ? [] : [r.out.trim().slice(0, 300) || 'the type check failed']);
 }
 
-module.exports = { HOME, PRODUCTS, ALL, PARTS, product, modulesFor, linkModules, harness, forget, tests, testFiles, types, lanes, readTap, tempDir };
+module.exports = { HOME, PRODUCTS, ALL, PARTS, product, install, modulesFor, linkModules, harness, forget, tests, testFiles, types, lanes, readTap, tempDir };

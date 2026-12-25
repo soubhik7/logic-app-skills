@@ -4,7 +4,8 @@
  *  - Local hints (no network): the hub settings already saved, the GitHub remotes of the workspace's own Git
  *    clones (read from .git/config; git is not run), and a checkout of the hub inside such a clone.
  *  - GitHub, through VS Code's own sign-in only: the repositories an account can open, and a check that a
- *    repository really holds a hub, meaning a folder with skills-manifest.json next to skills/.
+ *    repository really holds a hub, meaning a folder with skills-manifest.json next to skills/. The skills must be
+ *    those of this builder: one repository can hold the hubs of several products side by side.
  *
  * Safety: the token is only ever sent to api.github.com (page links are built here, never taken from a response);
  * every owner/repo, branch and folder is checked against GitHub's own name rules before it is used in a URL or
@@ -12,7 +13,7 @@
  */
 import * as fs from 'fs';
 import * as path from 'path';
-import { SKILLS_REPO, USER_AGENT } from './domain';
+import { CATALOG_SKILL, FORMER_SKILLS_REPOS, SKILLS_REPO, USER_AGENT } from './domain';
 import { BRANCH, REPO, SUBPATH } from './gitCliHub';
 import { SsoRequiredError, ssoUrl } from './hub';
 
@@ -127,7 +128,7 @@ export function gitCloneOf(start: string, maxUp = 8): GitClone | undefined {
 
 const isFile = (p: string) => { try { return fs.statSync(p).isFile(); } catch { return false; } };
 const isDir = (p: string) => { try { return fs.statSync(p).isDirectory(); } catch { return false; } };
-const isHubDir = (d: string) => isFile(path.join(d, MANIFEST)) && isDir(path.join(d, 'skills'));
+const isHubDir = (d: string) => isFile(path.join(d, MANIFEST)) && isDir(path.join(d, 'skills', CATALOG_SKILL));
 
 /** Folders of a clone (relative, '/'-separated) that hold a hub checkout: the root, its direct sub-folders and `inside` itself. */
 export function localHubPaths(top: string, inside?: string): string[] {
@@ -184,7 +185,7 @@ export function localHubHints(input: { settings?: { repository: string; branch?:
 /** How much a repository or folder name looks like a skills hub (0 = not at all). */
 export function hubNameScore(name: string): number {
     const n = name.toLowerCase();
-    if ([SKILLS_REPO, 'integration-skills'].some(x => n === x || n.endsWith(`/${x}`))) { return 3; }
+    if ([SKILLS_REPO, ...FORMER_SKILLS_REPOS].some(x => n === x || n.endsWith(`/${x}`))) { return 3; }
     if (/skill/.test(n)) { return 2; }
     return /hub|learning|catalog/.test(n) ? 1 : 0;
 }
@@ -275,7 +276,8 @@ export class GitHubDiscovery {
 
     /**
      * Whether a repository holds a skills hub, and where: `want.path` first (when given), then the root, then the
-     * sub-folders whose names look like one (the skills repo's own name, *skill*, …). Reads directory listings only.
+     * sub-folders whose names look like one (the skills repo's own name, *skill*, …). A hub without the catalog of
+     * this builder belongs to another product and is passed over. Reads directory listings only.
      */
     async findHub(fullName: string, want: { branch?: string; path?: string } = {}): Promise<HubCheck> {
         const repo = await this.repo(fullName);
@@ -298,7 +300,7 @@ export class GitHubDiscovery {
             if (tried.has(p) || tried.size > MAX_DIR_PROBES) { continue; }
             tried.add(p);
             const entries = p ? await this.listDir(repo.fullName, branch, p) : root;
-            if (entries && looksLikeHub(entries)) { return { found: true, location: { repository: repo.fullName, branch, path: p }, repo }; }
+            if (entries && looksLikeHub(entries) && await this.listDir(repo.fullName, branch, `${p ? `${p}/` : ''}skills/${CATALOG_SKILL}`)) { return { found: true, location: { repository: repo.fullName, branch, path: p }, repo }; }
         }
         return { found: false, reason: 'not-a-hub', repo };
     }

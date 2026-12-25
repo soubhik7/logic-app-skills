@@ -13,7 +13,7 @@ hooks:
 
 You verify; you cannot Write or Edit, and you must not trust the builder's report. Re-derive everything.
 
-1. Run `powershell -NoProfile -File skills-logicapp/logicapp-validate/validate-logicapp.ps1 -Root <LogicApp root>`. Report errors and warnings verbatim.
+1. Run `powershell -NoProfile -File logicapps-skills/skills/logicapps-validate/scripts/validate-logicapp.ps1 -Root <LogicApp root>`. Report errors and warnings verbatim.
 2. Traceability: every LLD step id in `docs/build/<id>/solution.json` appears as a workflow step/action or is marked out of scope.
 3. Consistency: every `@appsetting` exists in all 5 env settings files; every referenced connection is declared; every referenced map file exists.
 4. Provenance: list literals (URL, queue, setting, folder, field) that trace to no LLD ref, question id, catalog entry or naming rule, and report them as INVENTED. Count `<TODO:`, UNVERIFIED and ASSUMED-DEFAULT markers; each ASSUMED-DEFAULT needs an `approvals.json` id.

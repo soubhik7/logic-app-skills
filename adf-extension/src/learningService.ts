@@ -14,7 +14,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { randomBytes } from 'crypto';
 import { APP_NAME, CATALOG_SKILL, CONFIG_SECTION, EXAMPLE_HUB, STORAGE_NAME } from './learning/domain';
-import { FolderHub, GitHubHub, POLICY_BRANCH, POLICY_FILE, SsoRequiredError, parsePolicy, readProposals, type Hub } from './learning/hub';
+import { FolderHub, GitHubHub, POLICY_BRANCH, POLICY_FILE, SsoRequiredError, otherNames, parsePolicy, readProposals, type Hub } from './learning/hub';
 import { BRANCH, GitCliHub, LOGIN, REPO, SUBPATH } from './learning/gitCliHub';
 import { GitHubDiscovery, hubNameScore, localHubHints, rankRepos, type HubHint, type HubHintSource, type HubLocation, type RepoInfo } from './learning/hubDiscovery';
 import { SkillSync, type SyncState } from './learning/skillSync';
@@ -251,33 +251,54 @@ export class LearningService implements vscode.Disposable {
 
     hub(): Hub | undefined {
         if (!this.hubConfigured()) { return undefined; }
-        try {
-            if (this.hubKind() === 'folder') {
-                const f = this.config().get<string>('hub.folder', '').trim();
-                const root = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
-                return new FolderHub(path.isAbsolute(f) || !root ? f : path.join(root, f));
-            }
-            if (this.downloadOnly()) {
-                const repository = this.config().get<string>('hub.repository', '').trim();
-                return new GitCliHub({
-                    repository,
-                    branch: this.config().get<string>('hub.branch', 'main') || 'main',
-                    path: this.config().get<string>('hub.path', ''),
-                    account: this.config().get<string>('hub.account', '').trim() || undefined,
-                    cacheDir: path.join(this.work, 'hub-git', repository.replace(/[^A-Za-z0-9._-]/g, '_')),
-                });
-            }
-            return new GitHubHub({
-                repository: this.config().get<string>('hub.repository', '').trim(),
-                branch: this.config().get<string>('hub.branch', 'main') || 'main',
-                path: this.config().get<string>('hub.path', ''),
-                token: () => this.token(false),
-                fetchImpl: this.deps.fetchImpl,
-            });
-        } catch (e) {
+        try { return this.hubAt(this.config().get<string>(this.folderSetting(), '')); } catch (e) {
             this.hubError = (e as Error).message;
             return undefined;
         }
+    }
+
+    /** The setting that names the folder of the hub: on disk, or inside the GitHub repository. */
+    private folderSetting(): 'hub.folder' | 'hub.path' { return this.hubKind() === 'folder' ? 'hub.folder' : 'hub.path'; }
+
+    /** The hub of the settings, in this folder. */
+    private hubAt(folder: string): Hub {
+        if (this.hubKind() === 'folder') {
+            const f = folder.trim();
+            const root = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+            return new FolderHub(path.isAbsolute(f) || !root ? f : path.join(root, f));
+        }
+        const repository = this.config().get<string>('hub.repository', '').trim();
+        const branch = this.config().get<string>('hub.branch', 'main') || 'main';
+        if (this.downloadOnly()) {
+            return new GitCliHub({
+                repository, branch, path: folder,
+                account: this.config().get<string>('hub.account', '').trim() || undefined,
+                cacheDir: path.join(this.work, 'hub-git', repository.replace(/[^A-Za-z0-9._-]/g, '_')),
+            });
+        }
+        return new GitHubHub({ repository, branch, path: folder, token: () => this.token(false), fetchImpl: this.deps.fetchImpl });
+    }
+
+    /**
+     * The hub's folder is not where the settings say. When the same place holds this builder's skills under another
+     * name it knows for them (domain.ts), the folder was renamed and the setting follows. Repository and branch stay
+     * the same, so nothing new is trusted. Any other failure changes no setting.
+     */
+    private async followRename(): Promise<boolean> {
+        const key = this.folderSetting();
+        const from = this.config().get<string>(key, '').trim().replace(/\\/g, '/').replace(/\/+$/, '');
+        const others = otherNames(from).map(f => (key === 'hub.folder' ? path.normalize(f) : f));
+        try {
+            if (!others.length || await this.hubAt(from).manifest()) { return false; }
+            for (const to of others) {
+                if (!await this.hubAt(to).manifest()) { continue; }
+                await this.config().update(key, to, this.settingTarget(key));   // triggers a sync
+                this.deps.log(`[skills] the hub's folder ${from} is called ${to} now — ${CONFIG_SECTION}.${key} changed`);
+                void vscode.window.showInformationMessage(`${APP_NAME}: the folder of the skills hub was renamed from ${from} to ${to}. The setting ${CONFIG_SECTION}.${key} was changed to match.`);
+                return true;
+            }
+        } catch { /* not reachable now: the next sync looks again */ }
+        return false;
     }
 
     /** Skills folder to load: the managed copy (verified), or undefined when not managed / not usable. */
@@ -351,12 +372,14 @@ export class LearningService implements vscode.Disposable {
                     void vscode.window.showWarningMessage(`${APP_NAME}: ${this.ssoError.message}`, 'Choose GitHub account')
                         .then(pick => (pick ? this.chooseGitHubAccount() : undefined));
                 }
+            } else {
+                switched = await this.followRename();
             }
         } finally {
             this.syncing = false;
             this.changed();
         }
-        if (switched) { await this.syncNow(true); }
+        if (switched) { await this.syncNow(true); this.deps.reloadSkills(); }
     }
 
     /** Last sync was refused by the organization's SAML single sign-on (cleared by the next good sync). */
@@ -925,7 +948,7 @@ export class LearningService implements vscode.Disposable {
                 ? `${APP_NAME}: ${account.login} cannot open ${name} (or it does not exist). Pick another repository or account.`
                 : check.reason === 'empty'
                     ? `${APP_NAME}: ${name} is empty. Pick another repository.`
-                    : `${APP_NAME}: ${name} has no skills hub (no folder with skills-manifest.json and skills/ at its root or in a folder named like one). Pick another repository, or set ${CONFIG_SECTION}.hub.path in the settings.`);
+                    : `${APP_NAME}: ${name} has no skills hub (no folder with skills-manifest.json and skills/${CATALOG_SKILL}/ at its root or in a folder named like one). Pick another repository, or set ${CONFIG_SECTION}.hub.path in the settings.`);
         }
         return 'cancel';
     }

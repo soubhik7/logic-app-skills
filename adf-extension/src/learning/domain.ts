@@ -1,7 +1,7 @@
 /**
  * What is different between the two builders in the learning code: this one is for Azure Data Factory.
  *
- * Every other file of src/learning is the SAME in vscode-extension and adf-extension, byte for byte, so a
+ * Every other file of src/learning is the SAME in logicapps-extension and adf-extension, byte for byte, so a
  * fix reaches both. A difference that is really about Logic Apps or Data Factory belongs in this file (same
  * exports on both sides) — never in the others. `npm run harness -- parity` at the repo root checks it,
  * `npm run harness -- parity --write --from <extension>` copies one side over the other.
@@ -28,8 +28,10 @@ export const STORAGE_NAME = 'adf-builder-storage';
 export const EXAMPLE_HUB = 'contoso/adf-skills';
 /** Sent to GitHub with every request (generic: no user or project in it). */
 export const USER_AGENT = 'adf-pipeline-builder';
-/** Folder of the central skills repo, next to the extension. */
+/** Folder of this builder's skills, next to the extension. */
 export const SKILLS_REPO = 'adf-skills';
+/** Names that folder had before: settings of a hub, data collected there and older commits may still have them. */
+export const FORMER_SKILLS_REPOS: string[] = [];
 export const CATALOG_SKILL = 'adf-catalog';
 export const VALIDATE_SKILL = 'adf-validate';
 /** Kind of a definition that names none. */

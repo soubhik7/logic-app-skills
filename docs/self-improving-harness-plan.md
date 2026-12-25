@@ -22,14 +22,14 @@ The system should let an engineer, skill author, and repository maintainer answe
 
 | Area | Current location | Current role |
 |---|---|---|
-| Central governed skills | `integration-skills/skills/` | Source for skill rules, catalog, evals, standards, and generated `SKILL.md` files. |
-| Outer learning loop | `integration-skills/tools/learn/` | Collects build evidence, prepares blinded judge packets, checks calibration, groups failures, and drafts Skill Change Proposals. |
-| Outer evaluation suite | `integration-skills/tools/eval/`, `integration-skills/evals/` | Runs deterministic golden, validator, readiness, activation, and regression checks. |
-| Extension learning loop | `vscode-extension/src/learning/` | Analyzes sanitized observations, forms clusters, proposes candidate operations, measures candidate skills, and applies the policy-controlled publish or review flow. |
+| Central governed skills | `logicapps-skills/skills/` | Source for skill rules, catalog, evals, standards, and generated `SKILL.md` files. |
+| Outer learning loop | `logicapps-skills/tools/learn/` | Collects build evidence, prepares blinded judge packets, checks calibration, groups failures, and drafts Skill Change Proposals. |
+| Outer evaluation suite | `logicapps-skills/tools/eval/`, `logicapps-skills/evals/` | Runs deterministic golden, validator, readiness, activation, and regression checks. |
+| Extension learning loop | `logicapps-extension/src/learning/` | Analyzes sanitized observations, forms clusters, proposes candidate operations, measures candidate skills, and applies the policy-controlled publish or review flow. |
 | ADF learning loop | `adf-extension/src/learning/` | A parallel implementation of the extension learning system for ADF skills. |
-| Shared policy and learning evidence | `integration-skills/learning/` | Hub policy, proposals, failure clusters, promoted decisions, and release records. |
-| Harness documentation | `integration-skills/evals/README.md`, `integration-skills/tools/learn/README.md`, `docs/accuracy-and-token-plan.md` | Explains parts of evaluation and learning, but no single entry point explains the whole lifecycle. |
-| Token tracking and prompt reduction | `vscode-extension/src/ai/tokenTracker.ts`, `vscode-extension/src/ai/lldContext.ts`, extension settings and `docs/accuracy-and-token-plan.md` | Measures requests and token/cache use and implements context reduction, caching, and prompt fallbacks. |
+| Shared policy and learning evidence | `logicapps-skills/learning/` | Hub policy, proposals, failure clusters, promoted decisions, and release records. |
+| Harness documentation | `logicapps-skills/evals/README.md`, `logicapps-skills/tools/learn/README.md`, `docs/accuracy-and-token-plan.md` | Explains parts of evaluation and learning, but no single entry point explains the whole lifecycle. |
+| Token tracking and prompt reduction | `logicapps-extension/src/ai/tokenTracker.ts`, `logicapps-extension/src/ai/lldContext.ts`, extension settings and `docs/accuracy-and-token-plan.md` | Measures requests and token/cache use and implements context reduction, caching, and prompt fallbacks. |
 
 ### 2.2 What is already strong
 
@@ -46,15 +46,15 @@ The system should let an engineer, skill author, and repository maintainer answe
 
 | Gap | Evidence in current tree | Consequence |
 |---|---|---|
-| Product acceptance evidence is not usable yet | `integration-skills/evals/golden/I002659A/acceptance.json` and `I003797/acceptance.json` have `requirements: []` and `reviewStatus: draft`; the cases are `baseline-unreviewed`. | These cases help detect some regressions but cannot establish product correctness or feed meaningful product criteria to the outer judge. |
-| No human-labeled outer-judge calibration corpus is present | `integration-skills/evals/judges/calibration/` has a README but no `cases/` or `result.json`. | The outer judge cannot become calibrated; its verdicts must remain uncounted. |
-| The outer judge runner is an external setup requirement | `integration-skills/tools/learn/README.md` says the runner is not built; `.github/workflows/outer-loop.yml` requires `OUTER_JUDGE_RUNNER` and model/family variables. | The outer-loop workflow cannot run until a reviewed runner and model configuration exist. |
+| Product acceptance evidence is not usable yet | `logicapps-skills/evals/golden/I002659A/acceptance.json` and `I003797/acceptance.json` have `requirements: []` and `reviewStatus: draft`; the cases are `baseline-unreviewed`. | These cases help detect some regressions but cannot establish product correctness or feed meaningful product criteria to the outer judge. |
+| No human-labeled outer-judge calibration corpus is present | `logicapps-skills/evals/judges/calibration/` has a README but no `cases/` or `result.json`. | The outer judge cannot become calibrated; its verdicts must remain uncounted. |
+| The outer judge runner is an external setup requirement | `logicapps-skills/tools/learn/README.md` says the runner is not built; `.github/workflows/outer-loop.yml` requires `OUTER_JUDGE_RUNNER` and model/family variables. | The outer-loop workflow cannot run until a reviewed runner and model configuration exist. |
 | The outer workflow only judges golden cases | `.github/workflows/outer-loop.yml` prepares `-Source golden`; sampled build export exists in tooling but is not wired into the workflow. | Real accepted build evidence is not routinely represented in the outer loop. |
-| Skill eval CI coverage is incomplete | `integration-skills/.github/workflows/ci.yml` explicitly says activation/product/NFR/uplift/stability skill evals are not yet in CI. | Some quality claims rely on local or learning-agent gates and can be missed by the central pull-request gate. |
+| Skill eval CI coverage is incomplete | `logicapps-skills/.github/workflows/ci.yml` explicitly says activation/product/NFR/uplift/stability skill evals are not yet in CI. | Some quality claims rely on local or learning-agent gates and can be missed by the central pull-request gate. |
 | CI and the outer loop have different duties but are not presented as one operator journey | The commands and prerequisites are documented across eval, learning, calibration, and workflow files. | Contributors have to know which loop to run and what an output does before they can safely update a skill. |
 | Token tracking is not clearly part of learning-run acceptance | Build token usage is tracked by the extension, but the candidate skill gate's reported dimensions are primarily functional/eval metrics. | A skill change can pass quality gates without a comparable report of token cost or cost per successful outcome. |
-| The two extension harnesses can drift | `vscode-extension/src/learning/` and `adf-extension/src/learning/` contain parallel modules and scripts. | A fix in one host may not reach the other; duplicated code increases review and maintenance cost. |
-| Promoted-decision learning is only a documented destination | `integration-skills/learning/promoted-decisions/README.md` describes the process, but no operational collector or promotion gate is identified in the current outer-loop sequence. | Repeatable approved decisions may remain scattered instead of becoming a reviewed candidate standard. |
+| The two extension harnesses can drift | `logicapps-extension/src/learning/` and `adf-extension/src/learning/` contain parallel modules and scripts. | A fix in one host may not reach the other; duplicated code increases review and maintenance cost. |
+| Promoted-decision learning is only a documented destination | `logicapps-skills/learning/promoted-decisions/README.md` describes the process, but no operational collector or promotion gate is identified in the current outer-loop sequence. | Repeatable approved decisions may remain scattered instead of becoming a reviewed candidate standard. |
 | New golden evidence needs an explicit operating path | The mechanisms exist, but acceptance rows, human review, review hashes, calibration labels, and real build sampling have separate commands and ownership. | Valuable corrections may never become durable regression coverage. |
 
 ### 2.4 Existing token and accuracy work that this plan must preserve
@@ -123,10 +123,10 @@ Every transition should have a machine-checkable status and a human-readable rea
 - Define evidence states: `unreviewed`, `reviewed`, `stale`, `calibrated`, `uncalibrated`, `synthetic`, `real-sanitized`, and `rejected`; define which states may count toward each gate.
 - Define the run identity and provenance fields that every report must carry: harness version, skill version/hash, model/provider when used, input case IDs, review state, run date, checksums, and redaction status.
 - Establish a read-only baseline of token/request counts, gate outcomes, runtime, and case coverage for the current harness. Reuse available token tracker data and existing golden rebuild reports; label estimates separately from provider-reported usage.
-- Map the source-of-truth and generated-copy paths for `integration-skills`, `vscode-extension`, and `adf-extension`; identify current duplication and sync boundaries.
+- Map the source-of-truth and generated-copy paths for `logicapps-skills`, `logicapps-extension`, and `adf-extension`; identify current duplication and sync boundaries.
 - Keep any current working-tree edits out of baseline commits unless their author intentionally includes them. In particular, do not replace or normalize a policy file while analyzing this plan.
 
-**Primary areas:** `integration-skills/README.md`, `integration-skills/tools/learn/README.md`, `integration-skills/evals/README.md`, `integration-skills/learning/policy.json`, `vscode-extension/src/learning/types.ts`, `adf-extension/src/learning/types.ts`.
+**Primary areas:** `logicapps-skills/README.md`, `logicapps-skills/tools/learn/README.md`, `logicapps-skills/evals/README.md`, `logicapps-skills/learning/policy.json`, `logicapps-extension/src/learning/types.ts`, `adf-extension/src/learning/types.ts`.
 
 **Exit criteria:** The command/evidence map is complete; each metric says whether it is measured, estimated, or unavailable; policy ownership and current harness differences are explicit.
 
@@ -144,7 +144,7 @@ Every transition should have a machine-checkable status and a human-readable rea
 - Improve golden-case creation/review guidance so accepted builds are added with synthetic or masked inputs, a named reviewer, a current review hash, and meaningful acceptance rows.
 - Record coverage by integration pattern, workflow/action type, connector, NFR, and review status. Use the coverage report to select the next case rather than adding easy duplicates.
 
-**Primary areas:** `integration-skills/evals/golden/`, `integration-skills/evals/judges/calibration/`, `integration-skills/tools/eval/New-GoldenCase.ps1`, `integration-skills/tools/learn/Test-JudgeCalibration.ps1`, `integration-skills/.github/workflows/ci.yml`.
+**Primary areas:** `logicapps-skills/evals/golden/`, `logicapps-skills/evals/judges/calibration/`, `logicapps-skills/tools/eval/New-GoldenCase.ps1`, `logicapps-skills/tools/learn/Test-JudgeCalibration.ps1`, `logicapps-skills/.github/workflows/ci.yml`.
 
 **Exit criteria:** At least the existing cases have meaningful reviewed acceptance criteria, calibration requirements pass on a current judge input hash, and reports distinguish product accuracy from baseline agreement.
 
@@ -162,7 +162,7 @@ Every transition should have a machine-checkable status and a human-readable rea
 - Wire low-cost deterministic skill evals into central CI after measuring their runtime. Keep expensive judge and sampled-build runs manual or on an explicitly configured schedule.
 - When a guarded regression returns, fail the run with links to the exact case and criterion. Do not create a proposal from an uncalibrated score.
 
-**Primary areas:** `integration-skills/.github/workflows/outer-loop.yml`, `integration-skills/.github/workflows/ci.yml`, `integration-skills/tools/learn/`, `integration-skills/agents/outer-judge.agent.md`.
+**Primary areas:** `logicapps-skills/.github/workflows/outer-loop.yml`, `logicapps-skills/.github/workflows/ci.yml`, `logicapps-skills/tools/learn/`, `logicapps-skills/agents/outer-judge.agent.md`.
 
 **Exit criteria:** A maintainer can run deterministic CI checks from a PR and can manually run a calibrated outer judge against reviewed golden cases with bounded, reported usage and reproducible output.
 
@@ -180,7 +180,7 @@ Every transition should have a machine-checkable status and a human-readable rea
 - Add stale proposal detection when baseline skill hashes, relevant rules, case labels, or calibration inputs change.
 - Keep rollback rehearsal deterministic: confirm the release file list is safe, verify hashes, and ensure rollback cannot overwrite subsequent owner edits.
 
-**Primary areas:** `integration-skills/tools/learn/Group-Failures.ps1`, `New-SkillChangeProposal.ps1`, `learning/failure-clusters/`, `learning/promoted-decisions/`, `learning/proposals/`, `vscode-extension/src/learning/analyzer.ts`, `operations.ts`, `learner.ts`.
+**Primary areas:** `logicapps-skills/tools/learn/Group-Failures.ps1`, `New-SkillChangeProposal.ps1`, `learning/failure-clusters/`, `learning/promoted-decisions/`, `learning/proposals/`, `logicapps-extension/src/learning/analyzer.ts`, `operations.ts`, `learner.ts`.
 
 **Exit criteria:** Every proposal is traceable to reviewed evidence and a reproduction check; repeated decisions can be surfaced without becoming standards automatically; rollback and stale-evidence paths are visible and checked.
 
@@ -199,7 +199,7 @@ Every transition should have a machine-checkable status and a human-readable rea
 - Add prompt-size or token ceilings for harness-generated packets and proposal context, with explicit truncation reports. Never truncate required case criteria, attribution IDs, or grounding rules silently.
 - Keep deterministic checks and cached measurements available to reduce repeated model calls. Cache keys must include all relevant input, skill, rubric, schema, and model identity; invalidate stale entries on hash changes.
 
-**Primary areas:** `vscode-extension/src/ai/tokenTracker.ts`, `vscode-extension/src/learning/judge.ts`, `proposer.ts`, `learner.ts`, `gate.ts`, `integration-skills/tools/learn/`, `integration-skills/evals/README.md`, `docs/accuracy-and-token-plan.md`.
+**Primary areas:** `logicapps-extension/src/ai/tokenTracker.ts`, `logicapps-extension/src/learning/judge.ts`, `proposer.ts`, `learner.ts`, `gate.ts`, `logicapps-skills/tools/learn/`, `logicapps-skills/evals/README.md`, `docs/accuracy-and-token-plan.md`.
 
 **Exit criteria:** A learning run report shows comparable quality and usage data, estimates are labeled, cost caps are respected, and no token-saving change can pass by weakening a hard accuracy or safety gate.
 
@@ -217,7 +217,7 @@ Every transition should have a machine-checkable status and a human-readable rea
 - Use a shared synthetic fixture corpus for sanitization, unsafe paths, policy blocks, stale hashes, gate regressions, publish/review behavior, and rollback behavior.
 - Ensure local instructions and the root README point to the central skills/evals source and explain which generated or packaged directories contributors should not edit directly.
 
-**Primary areas:** root `README.md`, `integration-skills/README.md`, `integration-skills/tools/learn/README.md`, `integration-skills/evals/README.md`, `vscode-extension/README.md`, `adf-extension/README.md`, extension learning test trees, packaging/copy scripts.
+**Primary areas:** root `README.md`, `logicapps-skills/README.md`, `logicapps-skills/tools/learn/README.md`, `logicapps-skills/evals/README.md`, `logicapps-extension/README.md`, `adf-extension/README.md`, extension learning test trees, packaging/copy scripts.
 
 **Exit criteria:** A new contributor can choose and run the correct no-model or model-backed workflow from the guide; policy and core gate behavior are either shared or parity-checked across both extensions.
 
@@ -297,10 +297,10 @@ Recommended first implementation slice: Phase 0 inventory/schema and Phase 1 rev
 ## 10. Documentation map to maintain
 
 - Root overview: `README.md` → product/repo map and link to this plan and start-here guide.
-- Skill source and governance: `integration-skills/README.md`.
-- Deterministic and golden evals: `integration-skills/evals/README.md`.
-- Outer-loop operations: `integration-skills/tools/learn/README.md`.
-- Calibration set rules: `integration-skills/evals/judges/calibration/README.md`.
+- Skill source and governance: `logicapps-skills/README.md`.
+- Deterministic and golden evals: `logicapps-skills/evals/README.md`.
+- Outer-loop operations: `logicapps-skills/tools/learn/README.md`.
+- Calibration set rules: `logicapps-skills/evals/judges/calibration/README.md`.
 - Token and prompt engineering measurements: `docs/accuracy-and-token-plan.md`.
 - Using the harness: `docs/harness-start-here.md`.
 - This plan: lifecycle, dependencies, acceptance criteria, metrics, and remaining engineering work.
@@ -319,7 +319,7 @@ Every claim of section 2 was checked against the code by running it. All ten gap
 | Calibration corpus | Accepted | **Open, a person's work.** The judge stays uncounted until then. |
 | Outer judge runner | Accepted | **Open.** It needs a decision on model and credentials first. |
 | Outer workflow judges golden cases only | Accepted | **Open**, after the two above. Real builds do count already: shared observations feed the learning agent and the improvement list. |
-| Skill eval CI coverage | Modified: worse | In this repository no workflow ran at all, because `integration-skills/.github/` is not where GitHub looks. **Done:** `.github/workflows/harness.yml` runs every deterministic check. It protects a branch once the check is required there. |
+| Skill eval CI coverage | Modified: worse | In this repository no workflow ran at all, because `logicapps-skills/.github/` is not where GitHub looks. **Done:** `.github/workflows/harness.yml` runs every deterministic check. It protects a branch once the check is required there. |
 | No single operator journey | Accepted | **Done:** one command and one guide. |
 | Token use is not part of acceptance | Accepted | **Done:** the gate puts the prompts of the golden steps together with the old and the new skills. It refuses mandatory rules that are pushed out, and growth over the limit (`maxPromptGrowthPct`). A learning run reports its own tokens. |
 | The two harnesses can drift | Modified: they had | 19 of 25 files differed, and the golden check of the ADF gate looked for `workflow.json`, which ADF cases do not have, so it checked nothing. **Done:** one implementation, the differences in `domain.ts`, checked by `parity`. |

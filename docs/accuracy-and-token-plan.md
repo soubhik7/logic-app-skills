@@ -52,7 +52,7 @@ Status: done, except the items under "Not done". "Before" values were measured o
 
 ## Results
 
-Measured with `vscode-extension/test/evalHarness.test.ts` (`EVAL_REPORT=1`) and the test suite (329 tests before, 357 after; typecheck clean).
+Measured with `logicapps-extension/test/evalHarness.test.ts` (`EVAL_REPORT=1`) and the test suite (329 tests before, 357 after; typecheck clean).
 
 ### Accuracy
 
@@ -105,7 +105,7 @@ Measured on a 55 KB workflow (120 actions): `JSON.stringify` 0.10 ms, `validateW
 - **FACT-CONFLICT / FACT-MISSING** (`builder/factCheck.ts`): a verified fact with a step and a parameter is compared with that step's literal (single-token values only: names, numbers, URLs, enums). On the recommendation, in live validation and so in the report, the judges and the build record.
 - **Full auto correction** (`build.autoFix`, on): one extra request per step only when REF-ORDER or FACT-CONFLICT is found; it keeps the slim tier and the tool-chosen entry and asks for one recommendation (no alternatives). Accepted only for the same outline item with fewer findings.
 - **Full auto review stop** (`build.autoReview`, off): stops before a step not on a verified entry or still with such a finding; the next run continues the workflow on the canvas.
-- **Extension accuracy measurement:** the procedure is in `integration-skills/evals/README.md` (full auto on a golden input, `Compare-WorkflowStructure.ps1`, `Test-LiteralProvenance.ps1`). No number is recorded: it needs a model run and reviewed golden cases.
+- **Extension accuracy measurement:** the procedure is in `logicapps-skills/evals/README.md` (full auto on a golden input, `Compare-WorkflowStructure.ps1`, `Test-LiteralProvenance.ps1`). No number is recorded: it needs a model run and reviewed golden cases.
 
 ### Follow-up: step templates and prepared steps (2026-12-25)
 
@@ -140,7 +140,7 @@ A generated invoice workflow (Service Bus peek-lock, Liquid, partner API) that t
 
 - **R-1..R-4:** nothing to fix (see above).
 - **R-5:** partly. The repair loop moved to `builder/stepCheck.ts` (`repairRecommendations`, unit tested), but `controller.ts` was not split and grew by about 85 lines net (slim tier and fallback, probe, parallel judges and pass 2).
-- **L-1:** the mechanism is in place: `integration-skills/tools/eval/New-GoldenCase.ps1` turns an accepted build into `evals/golden/<id>` (`baseline-unreviewed`), and the eval harness now measures every case there (no unknown types, no dangling references; add a floor to `FLOORS` once its numbers are known). No case was added: that needs a build a person has accepted.
+- **L-1:** the mechanism is in place: `logicapps-skills/tools/eval/New-GoldenCase.ps1` turns an accepted build into `evals/golden/<id>` (`baseline-unreviewed`), and the eval harness now measures every case there (no unknown types, no dangling references; add a floor to `FLOORS` once its numbers are known). No case was added: that needs a build a person has accepted.
 - **A-6 / A-7 parameters:** the 55 new entries carry identity only. A person must add parameter names from a designer export before they become verified.
 - **M-3:** needs a live Copilot to measure.
 - **P0-3 in CI:** the size guard and the golden floors are tests (`npm test`). The repository has no CI pipeline, so they gate only where `npm test` is run.

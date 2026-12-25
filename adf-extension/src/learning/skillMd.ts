@@ -1,5 +1,5 @@
 /**
- * TypeScript port of integration-skills/tools/governance/convert_skill_md.py: renders SKILL.md and
+ * TypeScript port of logicapps-skills/tools/governance/convert_skill_md.py: renders SKILL.md and
  * references/*.md from a skill's assets/rules.json (the source of truth). The learning agent edits
  * rules.json only and re-renders these files, so the central CI render check (`--check`) stays green.
  * Output must be byte-identical to the Python renderer (a unit test renders every skill and compares).

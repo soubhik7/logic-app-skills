@@ -16,12 +16,12 @@
         "adf-extension/src/builder/session.ts",
         "adf-extension/src/controller.ts",
         "adf-extension/test/factPins.test.ts",
-        "vscode-extension/CHANGELOG.md",
-        "vscode-extension/src/ai/facts.ts",
-        "vscode-extension/src/builder/assemble.ts",
-        "vscode-extension/src/builder/session.ts",
-        "vscode-extension/src/controller.ts",
-        "vscode-extension/test/factPins.test.ts"
+        "logicapps-extension/CHANGELOG.md",
+        "logicapps-extension/src/ai/facts.ts",
+        "logicapps-extension/src/builder/assemble.ts",
+        "logicapps-extension/src/builder/session.ts",
+        "logicapps-extension/src/controller.ts",
+        "logicapps-extension/test/factPins.test.ts"
       ],
       "proof": [
         "a trigger is not told that it lacks values that only the trigger of another workflow can hold",

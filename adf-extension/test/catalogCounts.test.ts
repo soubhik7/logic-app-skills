@@ -34,7 +34,7 @@ test('no counts when the index is missing, unreadable or incomplete', () => {
 
 test('the shipped index matches the skill folders on disk', () => {
     const counts = catalogCounts(path.dirname(skillsDir));
-    assert.ok(counts, 'integration-skills index.json is readable');
+    assert.ok(counts, 'adf-skills index.json is readable');
     const folders = fs.readdirSync(skillsDir, { withFileTypes: true }).filter(d => d.isDirectory() && fs.existsSync(path.join(skillsDir, d.name, 'SKILL.md'))).length;
     assert.equal(counts.skills, folders);
     assert.ok(counts.entries > 0);

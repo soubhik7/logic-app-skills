@@ -1,5 +1,7 @@
 # Guideline compliance and confidentiality review (2026-12-11)
 
+> Folder names are those of the day of this review. Since 2026-12-25 `vscode-extension/` is called `logicapps-extension/`, and `integration-skills/` is called `logicapps-skills/`.
+
 **Scope:** the 20 company guideline documents (extracted to JSON and page images), the staged instruction-file edits derived from them, the 57 skills in `integration-skills/skills`, the skills validator, the golden eval inputs, and the new privacy layer in `vscode-extension/src/security`.
 **Builds on:** [SECURITY-AUDIT-2026-11-30.md](SECURITY-AUDIT-2026-11-30.md). Code it already covered was not re-audited.
 **Classification of this report:** Internal. It contains no credential, personal name, e-mail address, host name or resource name. Findings cite file paths, image file names and counts only.

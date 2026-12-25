@@ -25,12 +25,12 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: |
-            vscode-extension/package-lock.json
-            vscode-extension/webview-ui-src/package-lock.json
+            logicapps-extension/package-lock.json
+            logicapps-extension/webview-ui-src/package-lock.json
       - name: Install (adf-extension uses the same packages)
         run: |
-          npm --prefix vscode-extension ci
-          npm --prefix vscode-extension/webview-ui-src ci
+          npm --prefix logicapps-extension ci
+          npm --prefix logicapps-extension/webview-ui-src ci
       - name: Check
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}

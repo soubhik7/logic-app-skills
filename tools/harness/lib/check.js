@@ -38,7 +38,7 @@ async function checkAll({ root = products.HOME, quick = false, baseRef = 'HEAD',
         const errors = await products.types(p, part, { code: root });
         const title = `${p.name}: types${part === 'webview' ? ' of the web view' : ''}`;
         if (errors) { return report(title, errors, undefined, Date.now() - t); }
-        const how = `packages not installed: npm --prefix vscode-extension/${part === 'webview' ? 'webview-ui-src ' : ''}ci`.replace('/ci', ' ci');
+        const how = `packages not installed: ${products.install(part)}`;
         if (process.env.CI) { report(title, [how]); } else { log(`skip  ${title} — ${how}`); }
     };
 

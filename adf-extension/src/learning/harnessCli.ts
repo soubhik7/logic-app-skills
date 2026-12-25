@@ -48,7 +48,7 @@ import { addGoldenCase, goldenReadiness, listGoldenCases, revokeReview, signOffC
 import { calibrationState, runCalibration, scaffoldLabels } from './calibration';
 import { findings, type Finding } from './findings';
 import { measureAsync, runGateAsync } from './gate';
-import { FolderHub, normalizePolicy } from './hub';
+import { FolderHub, normalizePolicy, otherNames } from './hub';
 import { listFiles, rmrf, tryReadJson, writeFileAtomic } from './fsutil';
 import { approxTokens, checkPromptBaseline, measurePrompts, promptBaseline, PROMPT_MODES, type PromptBaseline, type PromptReport } from './promptBudget';
 import type { LearningPolicy, ObservationBatch } from './types';
@@ -114,7 +114,7 @@ function growthLimit(a: Args, root: string): number {
     return n;
 }
 
-/** Writes the skills folder as it was at a git ref into `dest`. The index and the working tree stay as they are. */
+/** Writes the skills folder as it was at a git ref, under the name it had there, into `dest`. The index and the working tree stay as they are. */
 function skillsAt(root: string, ref: string, dest: string): void {
     if (ref.startsWith('-')) { throw new Error(`Not a git ref: ${ref}`); }
     const index = `${dest}.index`;
@@ -124,7 +124,8 @@ function skillsAt(root: string, ref: string, dest: string): void {
     };
     const top = git(root, ['rev-parse', '--show-toplevel']);
     const folder = git(root, ['rev-parse', '--show-prefix']).replace(/\/$/, '');
-    git(top, ['read-tree', `${ref}:${folder}`]);
+    const there = (f: string) => { try { return !!git(top, ['rev-parse', '--verify', '--quiet', `${ref}:${f}`]); } catch { return false; } };
+    git(top, ['read-tree', `${ref}:${[folder, ...otherNames(folder)].find(there) ?? folder}`]);
     git(top, ['checkout-index', '--all', '--force', `--prefix=${dest}${path.sep}`]);
 }
 

@@ -65,8 +65,8 @@ before(() => {
         secrets: { get: async () => undefined, store: async () => undefined, delete: async () => undefined, onDidChange: () => ({ dispose() { /* */ } }) },
         extension: { packageJSON: { version: '9.9.9' } },
         subscriptions: [],
-        extensionPath: path.resolve(SKILLS_DIR, '..', '..', 'vscode-extension'),
-        extensionUri: Uri.file(path.resolve(SKILLS_DIR, '..', '..', 'vscode-extension')),
+        extensionPath: path.resolve(SKILLS_DIR, '..', '..', 'adf-extension'),
+        extensionUri: Uri.file(path.resolve(SKILLS_DIR, '..', '..', 'adf-extension')),
         storageUri: Uri.file(storage),
         workspaceState: { store: new Map(), get(k: string) { return this.store.get(k); }, async update(k: string, v: unknown) { this.store.set(k, v); } },
     };

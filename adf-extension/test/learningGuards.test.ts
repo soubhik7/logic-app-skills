@@ -1,6 +1,7 @@
 /**
  * Guards of the learning loop, the same tests for both builders: the golden workflows are really read and checked, a case
- * without acceptance criteria is named, and an update of the skills copes with a folder that is held for a moment.
+ * without acceptance criteria is named, an update of the skills copes with a folder that is held for a moment, and a
+ * builder finds its own skills in a repository that holds those of both.
  */
 import { after, mock, test } from 'node:test';
 import * as assert from 'node:assert/strict';
@@ -9,11 +10,13 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { makeHub } from './learningHelpers';
-import { goldenWorkflowFile, readGoldenWorkflow } from '../src/learning/domain';
+import { json, stubFetch } from './helpers';
+import { CATALOG_SKILL, SKILLS_REPO, goldenWorkflowFile, readGoldenWorkflow } from '../src/learning/domain';
 import { goldenFindings } from '../src/learning/gate';
 import { findings } from '../src/learning/findings';
 import { goldenReadiness, listGoldenCases, signOffCase } from '../src/learning/goldenCases';
 import { FolderHub } from '../src/learning/hub';
+import { GitHubDiscovery, localHubHints } from '../src/learning/hubDiscovery';
 import { SkillSync } from '../src/learning/skillSync';
 import { rmrf } from '../src/learning/fsutil';
 import { DEFAULT_POLICY } from '../src/learning/types';
@@ -97,4 +100,29 @@ test('a skills update waits for a folder that is held for a moment; any other er
         assert.deepEqual(new SkillSync(cache).current(), first.state, 'the copy in use is still the one before');
         assert.deepEqual(fs.readdirSync(cache).filter(n => n.startsWith('incoming-')), [], 'nothing half-done is left');
     } finally { held.mock.restore(); }
+});
+
+test('a repository with the skills of two products: the builder finds its own, on disk and on GitHub', async () => {
+    const pack = (dir: string, catalog: string) => [`${dir}/skills-manifest.json`, `${dir}/skills/${catalog}/SKILL.md`];
+    const find = async (repo: string[]) => {
+        const clone = temp(fs.mkdtempSync(path.join(os.tmpdir(), 'skills-both-')));
+        for (const [f, text] of [['.git/config', '[remote "origin"]\n\turl = https://github.com/contoso/builders.git\n'], ...repo.map(f => [f, '{}'])]) {
+            fs.mkdirSync(path.dirname(path.join(clone, f)), { recursive: true });
+            fs.writeFileSync(path.join(clone, f), text);
+        }
+        const net = stubFetch(r => {
+            const at = decodeURIComponent(new URL(r.url).pathname.replace('/repos/contoso/builders', ''));
+            if (!at) { return json({ full_name: 'contoso/builders', default_branch: 'main' }); }
+            const dir = at.replace(/^\/contents\/?/, '');
+            const kids = new Map(repo.filter(f => !dir || f.startsWith(`${dir}/`)).map(f => f.slice(dir ? dir.length + 1 : 0).split('/')).map(([name, ...rest]) => [name, rest.length ? 'dir' : 'file']));
+            return kids.size ? json([...kids].map(([name, type]) => ({ name, type }))) : json({ message: 'Not Found' }, 404);
+        });
+        const github = await new GitHubDiscovery({ token: 'session', fetchImpl: net.fetch }).findHub('contoso/builders');
+        return { disk: localHubHints({ folders: [clone] }).filter(h => h.localCheckout).map(h => h.path), github: github.found ? github.location.path : github.reason };
+    };
+    const other = pack('a-skills', 'other-catalog');   // sorts first, and is named like a skills folder too
+    for (const own of [SKILLS_REPO, 'b-skills', 'z']) {
+        assert.deepEqual(await find([...other, ...pack(own, CATALOG_SKILL), 'docs/plan.md', 'README.md']), { disk: [own], github: own });
+    }
+    assert.deepEqual(await find([...other, 'README.md']), { disk: [], github: 'not-a-hub' }, 'the skills of the other product are of no use here');
 });

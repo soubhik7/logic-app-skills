@@ -15,7 +15,7 @@ const LLD = `# LLD I009001 — Order sync
 Author: Jane Doe
 Contact: jane.doe@acme-corp.com
 ## 4 Data flow
-1. Receive the order from the Service Bus queue (setting Orders-SourceQueue), peek-lock.
+1. Start every day at 02:00 UTC.
 2. GET the next page from the partner API.`;
 
 const ok = (what: string) => console.log(`  ✔ ${what}`);
@@ -80,26 +80,26 @@ export async function run(): Promise<void> {
     // ── build through the agent proposal path (no model needed) ──
     await c.handleApi('startBuilding', { index: -1 });
     const lib = c.skills!;
-    const peek = lib.codeViewObject('trigger.serviceBus.queue.peekLock')!;
-    const http = lib.codeViewObject('action.http')!;
+    const daily = lib.codeViewObject('trigger.schedule')!;
+    const web = lib.codeViewObject('action.webActivity')!;
     const raw = (kind: 'trigger' | 'action', name: string, catalogId: string, definition: Record<string, unknown>) => ({
         kind, mode: 'add' as const, name, catalogId, title: name, rationale: 'integration test', definition,
         appSettings: [], connections: [], todos: [], assumptions: [], skillRules: [], confidence: 'high' as const,
     });
     const cts = new vscode.CancellationTokenSource();
-    let decision = c.proposeFromAgent(raw('trigger', peek.name ?? 'When_messages_are_available', 'trigger.serviceBus.queue.peekLock', peek.value), cts.token);
+    let decision = c.proposeFromAgent(raw('trigger', daily.name ?? 'TR_Daily', 'trigger.schedule', daily.value), cts.token);
     await until(() => !!c.view().pending, 'trigger proposal shown');
     await c.handleApi('accept', { index: 0 });
     assert.match(await decision, /ACCEPTED/);
-    decision = c.proposeFromAgent(raw('action', 'Get_Next_Page', 'action.http', http.value), cts.token);
+    decision = c.proposeFromAgent(raw('action', 'Get_Next_Page', 'action.webActivity', web.value), cts.token);
     await until(() => !!c.view().pending, 'action proposal shown');
-    const edited = JSON.parse(JSON.stringify(http.value));
-    edited.inputs.retryPolicy = { type: 'fixed', count: 3, interval: 'PT10S' };
+    const edited = JSON.parse(JSON.stringify(web.value));
+    edited.policy.retry = 3;
     await c.handleApi('accept', { index: 0, definitionText: JSON.stringify(edited, null, 2) });
     assert.match(await decision, /ACCEPTED it after editing/);
     s = c.view();
     assert.equal(s.steps.length, 2);
-    ok('trigger and action accepted from agent proposals (one edited)');
+    ok('trigger and activity accepted from agent proposals (one edited)');
 
     // ── navigation after completion ──
     s = await c.handleApi('backToSetup') as SessionView;
@@ -108,21 +108,21 @@ export async function run(): Promise<void> {
     s = await c.handleApi('backToBuild') as SessionView;
     assert.equal(s.phase, 'build');
     assert.equal(s.steps.length, 2);
-    ok('Documents → back to the workflow keeps every step');
+    ok('Documents → back to the pipeline keeps every step');
 
     // ── save + observations shared ──
     s = await c.handleApi('save') as SessionView;
     assert.ok(s.saved, s.lastError);
     const wsRoot = vscode.workspace.workspaceFolders![0].uri.fsPath;
-    assert.ok(fs.existsSync(path.join(wsRoot, 'src', 'DataFactory', s.settings.workflowName, 'workflow.json')));
-    ok(`saved ${s.settings.workflowName}/workflow.json + report into the workspace`);
+    assert.ok(fs.existsSync(path.join(wsRoot, 'src', 'DataFactory', 'pipeline', `${s.settings.workflowName}.json`)));
+    ok(`saved pipeline/${s.settings.workflowName}.json + report into the workspace`);
     await until(() => c.view().learning.sharing.uploaded >= 1, 'observation upload');
     const obsDir = path.join(hubDir, 'learning', 'observations');
     const files = fs.readdirSync(obsDir).flatMap(m => fs.readdirSync(path.join(obsDir, m)).map(f => path.join(obsDir, m, f)));
     const text = files.map(f => fs.readFileSync(f, 'utf8')).join('\n');
-    assert.match(text, /"path":"inputs\.retryPolicy"/);
+    assert.match(text, /"path":"policy\.retry"/);
     assert.doesNotMatch(text, /Jane Doe|jane\.doe|acme-corp/);
-    ok('sanitised observation shared with the hub (edit of inputs.retryPolicy recorded)');
+    ok('sanitised observation shared with the hub (edit of policy.retry recorded)');
 
     // ── tamper restore ──
     fs.chmodSync(managedFile, 0o644);

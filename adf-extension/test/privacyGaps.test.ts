@@ -239,9 +239,9 @@ test('read guard: original LLDs, redacted sources and their copies are kept from
         assert.ok(call('Glob', { pattern: '*', path: path.join(intDir, 'lld') }));
         // Shell.
         assert.ok(call('Bash', { command: `cat docs/integrations/I0001/lld/lld.md` }));
-        assert.ok(call('Bash', { command: `npm --prefix vscode-extension run -s harness -- redact-lld --integration I0001; cat docs/integrations/I0001/lld/lld.md` }));
+        assert.ok(call('Bash', { command: `npm --prefix logicapps-extension run -s harness -- redact-lld --integration I0001; cat docs/integrations/I0001/lld/lld.md` }));
         assert.ok(call('Bash', { command: `head -5 "${copy}"` }));
-        assert.equal(call('Bash', { command: 'npm --prefix vscode-extension run -s harness -- redact-lld --integration I0001' }), undefined);
+        assert.equal(call('Bash', { command: 'npm --prefix logicapps-extension run -s harness -- redact-lld --integration I0001' }), undefined);
         assert.equal(call('Bash', { command: 'shasum -a 256 docs/integrations/I0001/lld/lld.md' }), undefined);
         assert.equal(call('Bash', { command: 'ls src && git status' }), undefined);
         // Strict (an LLD build agent): documents and files outside the repository are not read directly.

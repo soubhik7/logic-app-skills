@@ -1,5 +1,7 @@
 # Security audit: skills-logicapp (2026-11-30)
 
+> Folder names are those of the day of this review. Since 2026-12-25 `vscode-extension/` is called `logicapps-extension/`, and `integration-skills/` is called `logicapps-skills/`.
+
 **Scope:** the whole repository on branch `restructuring-the-project` (base commit `0c31402`): the `vscode-extension/` VS Code extension (TypeScript extension host and React webview), the `integration-skills/` governed skills repo (Copilot hooks, PowerShell/Python tooling, CI workflows, project scaffold templates) and the repo-level `.claude/` agents.
 
 **Result:** 11 vulnerabilities found: 0 Critical, 1 High, 4 Medium, 6 Low. **10 are fixed and verified.** 1 Low is open (an unpinned PyPI package in CI). No real secrets exist in the working tree or in any of the 25 commits across all branches. `npm audit` reports 0 known vulnerabilities.

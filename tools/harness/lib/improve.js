@@ -56,7 +56,7 @@ class Loop {
         const sources = [];
         await Promise.all(ALL.filter(p => !only || p.id === product(only).id).map(async p => {
             const from = learning ?? this.observations(p, observations);
-            sources.push(`${p.name}: ${learning ?? (from ? `${observations}, last change ${G.git(this.root, ['log', '-1', '--format=%cs', observations, '--', `${p.skills}/learning/observations`])}` : 'no shared observations')}`);
+            sources.push(`${p.name}: ${learning ?? (from ? `${observations}, last change ${G.git(this.root, ['log', '-1', '--format=%cs', observations, '--', ...[p.skills, ...p.former].map(f => `${f}/learning/observations`)])}` : 'no shared observations')}`);
             const r = await this.run.harness(p, ['findings', '--json', '--root', path.join(this.root, p.skills), ...(from ? ['--learning', from] : [])], { code: this.root, capture: true });
             if (r.code) { throw new Error(`${p.name}: ${r.out.trim().split('\n').pop()}`); }
             for (const f of JSON.parse(r.out)) { list.push({ ...f, next: atRoot(f.next, p), product: p.id, key: `${p.id}-${f.id}` }); }
@@ -67,11 +67,15 @@ class Loop {
         return { list, sources: sources.sort() };
     }
 
-    /** The learning folder of a product as it is on the data branch, in a temporary folder; undefined when there is none. */
+    /**
+     * The learning folder of a product as it is on the data branch, in a temporary folder; undefined when there is none.
+     * What was collected before its folder was renamed is part of it.
+     */
     observations(p, ref = 'origin/skills-learning') {
-        if (!G.works(this.root, ['rev-parse', '--verify', '--quiet', `${ref}:${p.skills}/learning/observations`])) { return undefined; }
+        const there = [...p.former, p.skills].filter(f => G.works(this.root, ['rev-parse', '--verify', '--quiet', `${ref}:${f}/learning/observations`]));
+        if (!there.length) { return undefined; }
         const dest = path.join(products.tempDir('harness-learning-'), 'learning');
-        G.extract(this.root, ref, `${p.skills}/learning`, dest);
+        for (const f of there) { G.extract(this.root, ref, `${f}/learning`, dest); }
         return dest;
     }
 
@@ -113,7 +117,8 @@ class Loop {
         }
         if (this.state(f.key)?.status === 'open') { throw new Error(`${f.key} is already started: ${HARNESS} check ${f.key}, or ${HARNESS} drop ${f.key}`); }
         const base = G.git(this.root, ['rev-parse', '--verify', `${from}^{commit}`]);
-        if (!G.works(this.root, ['cat-file', '-e', `${base}:tools/harness/cli.js`])) { throw new Error(`${from} does not hold the harness yet. Commit tools/harness first, or start from a commit that has it (--from <ref>)`); }
+        const lacks = ['tools/harness/cli.js', ...ALL.flatMap(x => [x.ext, x.skills])].filter(f => !G.works(this.root, ['cat-file', '-e', `${base}:${f}`]));
+        if (lacks.length) { throw new Error(`${from} does not hold ${lacks.join(', ')} yet. Commit that first, or start from a commit that has it (--from <ref>)`); }
 
         const p = product(f.product);
         const day = J.today().replace(/-/g, '');
@@ -231,7 +236,7 @@ class Loop {
         const web = touched.filter(p => changes.some(c => c.file.startsWith(`${p.ext}/webview-ui-src/`) || c.file.startsWith(`${p.ext}/src/shared/`)));
         const typed = await Promise.all([...touched.map(p => [p, 'host']), ...web.map(p => [p, 'webview'])].map(async ([p, part]) => {
             const r = await this.run.types(p, part, { code: t.tree });
-            return r === undefined ? [`${p.ext}: the packages of the ${part} are not installed (npm --prefix vscode-extension${part === 'webview' ? '/webview-ui-src' : ''} ci)`] : r.map(e => `${p.ext}/${part === 'webview' ? 'webview-ui-src/' : ''}${e}`);
+            return r === undefined ? [`${p.ext}: the packages of the ${part} are not installed (${products.install(part)})`] : r.map(e => `${p.ext}/${part === 'webview' ? 'webview-ui-src/' : ''}${e}`);
         }));
         add('types', 'Type check', typed.flat());
         const newTests = changes.filter(c => c.status !== 'D' && /\/test\/[^/]+\.test\.ts$/.test(c.file));
@@ -421,7 +426,7 @@ class Loop {
         } catch { return []; }
     }
 
-    /** The skill change proposal, after integration-skills/.github/pull_request_template.md. */
+    /** The skill change proposal, after logicapps-skills/.github/pull_request_template.md. */
     proposal(t, p, c, lesson) {
         const skills = [...new Set(c.files.map(f => /\/skills\/([^/]+)\/assets\//.exec(f)?.[1]).filter(Boolean))];
         const line = r => `- ${r.skill} **${r.id}** (${r.level})\n  - before: ${r.before}\n  - now: ${r.after}`;

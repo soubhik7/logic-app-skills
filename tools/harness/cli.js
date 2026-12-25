@@ -2,7 +2,7 @@
 'use strict';
 /**
  * The harness of this repository, one command for everything (npm run harness -- <command>).
- * Guide: docs/harness-start-here.md. Needs Node 20 and one install: npm --prefix vscode-extension ci
+ * Guide: docs/harness-start-here.md, also for the one install it needs. Node 20 or newer.
  */
 const { parseArgs } = require('util');
 const products = require('./lib/products');

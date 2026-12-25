@@ -60,7 +60,7 @@ test('a hub checkout on disk is found at the root, in a sub-folder or as the ope
     const clone = tmp('lab-local-');
     write(path.join(clone, '.git', 'config'), '[remote "origin"]\n\turl = https://github.com/contoso/logic-app-skills.git\n');
     write(path.join(clone, 'integration-skills', 'skills-manifest.json'), '{}');
-    write(path.join(clone, 'integration-skills', 'skills', 'a', 'SKILL.md'), '# a');
+    write(path.join(clone, 'integration-skills', 'skills', 'adf-catalog', 'SKILL.md'), '# catalog');
     write(path.join(clone, '.github', 'skills', 'b', 'SKILL.md'), '# no manifest: not a hub');
     write(path.join(clone, 'node_modules', 'x', 'skills-manifest.json'), '{}');
     assert.deepEqual(localHubPaths(clone), ['integration-skills']);
@@ -134,7 +134,7 @@ const hubFiles = (sub: string) => ['skills-manifest.json', 'VERSION', 'skills/ad
 test('findHub finds the hub at the root, in a folder named like one, or where the settings say; a skills/ folder alone is not a hub', async () => {
     const net = fakeGitHub([
         { full: 'contoso/skills', files: hubFiles(''), readers: ['me'] },
-        { full: 'contoso/logic-app-skills', files: [...hubFiles('integration-skills'), 'README.md', 'vscode-extension/package.json'], readers: ['me'], branch: 'develop' },
+        { full: 'contoso/logic-app-skills', files: [...hubFiles('integration-skills'), 'README.md', 'logicapps-extension/package.json'], readers: ['me'], branch: 'develop' },
         { full: 'contoso/deep', files: [...hubFiles('platform/hub'), 'README.md'], readers: ['me'] },
         { full: 'contoso/app', files: ['.github/skills/x/SKILL.md', 'skills/y/SKILL.md', 'src/index.ts'], readers: ['me'] },
     ], { me: 'session-me' });

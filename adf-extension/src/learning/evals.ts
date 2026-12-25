@@ -1,5 +1,5 @@
 /**
- * TypeScript port of integration-skills/tools/eval/skill_evals.py (decision D6): the per-skill evals
+ * TypeScript port of logicapps-skills/tools/eval/skill_evals.py (decision D6): the per-skill evals
  * the learning gate runs on every proposed change — `check` (eval files consistent with the rules),
  * `activation` (offline TF-IDF proxy: does the right skill still get picked?) and `selftest`
  * (deterministic graders PASS on fixtures/<case>/good and FAIL on fixtures/<case>/bad).

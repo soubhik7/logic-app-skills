@@ -51,7 +51,7 @@ export interface RedactLldReport {
     limits: string[];
 }
 
-const TOOL = 'vscode-extension harness redact-lld';
+const TOOL = 'harness redact-lld';
 const sha256 = (b: Uint8Array | string) => crypto.createHash('sha256').update(b).digest('hex');
 
 /** sha256 of the real absolute path (lower-cased on case-insensitive file systems is not attempted). */

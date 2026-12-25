@@ -3,6 +3,7 @@
 ## Unreleased
 
 - **Fixed: the trigger of one pipeline was held against the triggers of all.** A value the analysis gives for the whole design and pins to the trigger (the folder `pl-Load` waits for) was reported as missing on the schedule trigger of the pipeline beside it (FACT-MISSING). The pin now counts only where the trigger takes the value.
+- **Fixed: the hub of the wrong product.** Configure accepted a repository that holds only the skills of Logic Apps. A hub now has to hold this builder's own catalog.
 
 **The learning agent keeps the prompts small, and learns only what the AI will read.**
 
