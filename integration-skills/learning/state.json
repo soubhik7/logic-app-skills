@@ -1,6 +1,10 @@
 {
   "schemaVersion": 1,
-  "processed": [],
+  "processed": [
+    "learning/observations/2026-12/inst-b23dbc3-20261220163644-0eea74.json",
+    "learning/observations/2026-12/inst-b23dbc3-20261220164028-8ed63b.json",
+    "learning/observations/2026-12/inst-b23dbc3-20261225091128-33569e.json"
+  ],
   "handled": {},
-  "lastRunAt": "2026-12-20T16:32:34.563Z"
+  "lastRunAt": "2026-12-25T09:11:49.515Z"
 }
