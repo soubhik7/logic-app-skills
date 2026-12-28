@@ -1,5 +1,5 @@
 /**
- * What the node panel knows about an operation, after the Azure ADF Studio (LogicAppsUX):
+ * What the node panel knows about an operation, after the Azure Logic Apps designer (LogicAppsUX):
  * the parameters each built-in operation shows (its manifest), which settings it supports, its
  * connector and description for the About tab, and how expressions read as tokens. Plain data and
  * helpers; the editors live in fields.tsx, condition.tsx and the tab files.
@@ -227,6 +227,9 @@ export function paramSpecs(type: string, _def: Obj, _isTrigger: boolean): ParamS
 // ── Settings support (the manifests' settings, or the designer's defaults without one) ──────────
 
 export interface SettingSupport {
+    /** The activity can be deactivated (state / onInactiveMarkAs). */
+    state: boolean;
+    userProperties: boolean;
     timeout: boolean;
     retry: boolean;
     runAfter: boolean;
@@ -242,6 +245,8 @@ export function settingSupport(type: string, _def: Obj, isTrigger: boolean): Set
     const t = type.toLowerCase();
     const policy = !isTrigger && !NO_POLICY.has(t);
     return {
+        state: !isTrigger,
+        userProperties: !isTrigger,
         timeout: policy && !SECURE_ONLY.has(t),
         retry: policy && !SECURE_ONLY.has(t),
         runAfter: !isTrigger,

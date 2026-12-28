@@ -1,5 +1,5 @@
 /**
- * Sticky notes on the canvas, after the ADF Studio's note node (LogicAppsUX): a coloured card with
+ * Sticky notes on the canvas, after the Logic Apps designer's note node (LogicAppsUX): a coloured card with
  * Markdown text that can be dragged, resized sideways, recoloured and deleted. Notes live in
  * `definition.metadata.notes` of the workflow (see shared/notes) and pan and zoom with the workflow.
  * They are for the people reading the canvas: no model ever sees them.

@@ -1,11 +1,13 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Zap, Play, RefreshCw, HelpCircle, Check, Workflow as WfIcon, Layers, Puzzle, Paperclip, GitBranch, AlertTriangle, X, ListChecks, FileDiff, Square, Sparkles } from 'lucide-react';
-import { suggestQuestionValue } from '@shared/fixAll';
+import { bulkAnswers, isOpen, recommendedAnswer } from '@shared/recommendedAnswer';
 import type { SessionView, OpenQuestion, OutlineWorkflow, Analysis } from '@shared/types';
+import type { StepTemplate } from '@shared/stepTemplate';
+import { inputText } from '@shared/stepTemplate';
 import { act } from '../api';
 import { cx } from '../util';
 import { useT } from '../i18n';
-import { ResumeBuild, AutoRunCard, unsavedWorkflows, LldChangeBanner, CatalogDriftBanner, Collapsible, InfoTip } from './common';
+import { ResumeBuild, AutoRunCard, unsavedWorkflows, LldChangeBanner, CatalogDriftBanner, Collapsible, InfoTip, Elapsed } from './common';
 
 /** "Reviewed": the engineer checked a changed item against the new documents. */
 function ReviewedButton({ wf, step, busy }: { wf: string; step?: string; busy: boolean }) {
@@ -64,7 +66,7 @@ function AnalyzingCard({ s }: { s: SessionView }) {
             </div>
             <div className="row" style={{ gap: 10, alignItems: 'center' }}>
                 <div style={{ flex: 1, minWidth: 0 }}>
-                    <div className="strong">{t('busy.analyze')}</div>
+                    <div className="strong">{t('busy.analyze')}{s.busy && <Elapsed since={s.busy.startedAt} now={s.now} />}</div>
                     <div className="small muted ellipsis" dir="auto">{s.busy?.text ?? t('setup.analyzingDesc')}</div>
                 </div>
                 <div className="pulse-indicator" title={t('busy.analyze')}>
@@ -80,40 +82,70 @@ function AnalyzingCard({ s }: { s: SessionView }) {
     );
 }
 
-function Question({ q }: { q: OpenQuestion }) {
+/** The recommended answer in full, with one click to take it as it is or to change it first. */
+function Recommended({ text, onUse, onEdit }: { text: string; onUse: () => void; onEdit: () => void }) {
     const t = useT();
-    const [val, setVal] = useState(q.answer ?? '');
-    const suggestion = suggestQuestionValue(q.question, q.proposedDefault);
-    const dirty = val.trim() !== (q.answer ?? '');
+    return (
+        <div className="q-rec">
+            <div className="q-rec-head"><Sparkles size={12} />{t('q.recommended')}</div>
+            <div className="q-rec-text" dir="auto">{text}</div>
+            <div className="row wrap" style={{ gap: 6, marginTop: 6 }}>
+                <button className="btn sm primary" onClick={onUse}><Check size={13} />{t('q.useRecommended')}</button>
+                <button className="btn sm ghost" onClick={onEdit}>{t('q.editRecommended')}</button>
+            </div>
+        </div>
+    );
+}
+
+/** Saves the recommended answer of every open question of a card, except the blockers. */
+function UseAllRecommended({ a, questions }: { a: Analysis; questions: OpenQuestion[] }) {
+    const t = useT();
+    const answers = bulkAnswers(questions, a);
+    const n = Object.keys(answers).length;
+    if (n < 2) { return null; }
+    return (
+        <div className="row" style={{ margin: '4px 0 10px' }}>
+            <button className="btn sm" title={t('q.useAllTitle')} onClick={() => void act('answerQuestions', { answers })}><ListChecks size={13} />{t('q.useAll', { n })}</button>
+        </div>
+    );
+}
+
+function Question({ q, a }: { q: OpenQuestion; a: Analysis }) {
+    const t = useT();
+    const saved = q.answer ?? '';
+    const [val, setVal] = useState(saved);
+    // An answer saved elsewhere ("use all") shows up here; a text still being typed stays.
+    const before = useRef(saved);
+    useEffect(() => {
+        const old = before.current;
+        before.current = saved;
+        setVal(v => (v.trim() && v.trim() !== old ? v : saved));
+    }, [saved]);
+    const dirty = val.trim() !== saved;
     const component = q.kind === 'component';
+    const recommended = isOpen(q) && !val.trim() ? recommendedAnswer(q, a) : undefined;
     const save = () => void act('answerQuestion', { id: q.id, answer: val });
+    const use = (text: string) => { setVal(text); void act('answerQuestion', { id: q.id, answer: text }); };
     return (
         <div className="q">
             <div className="row" style={{ alignItems: 'flex-start' }}>
                 <span className={cx('pill', `sev-${q.severity}`)}>{q.severity}</span>
                 <div style={{ flex: 1 }}>
-                    <div title={[q.id, q.lldRef && (component || q.kind === 'workflow' ? q.lldRef : `LLD ${q.lldRef}`), q.proposedDefault && `${t('q.proposedDefault')}: ${q.proposedDefault}`].filter(Boolean).join('\n')}>{component && q.component && <b>{q.component}: </b>}{q.question}</div>
+                    <div title={[q.id, q.lldRef && (component || q.kind === 'workflow' ? q.lldRef : `LLD ${q.lldRef}`)].filter(Boolean).join('\n')}>{component && q.component && <b>{q.component}: </b>}{q.question}</div>
                     {q.sampleName && <div className="small" style={{ marginTop: 4, color: 'var(--ok)' }}><Paperclip size={12} /> {t('q.sample', { n: q.sampleName })}</div>}
                 </div>
                 {(q.answer || q.sampleName) && !dirty && <Check size={15} style={{ color: 'var(--ok)' }} />}
             </div>
-            {component ? (
-                <div className="stack" style={{ marginTop: 8 }}>
-                    <textarea className="textarea" rows={3} placeholder={t('q.componentPh')} dir="auto" value={val} onChange={e => setVal(e.target.value)} />
-                    <div className="row" style={{ gap: 6 }}>
-                        <div className="spacer" />
-                        <button className="btn sm" title={t('q.attachSampleTitle')} onClick={() => void act('attachSample', { id: q.id })}><Paperclip size={13} />{t('q.attachSample')}</button>
-                        <button className="btn sm" disabled={!dirty} onClick={save}>{t('common.save')}</button>
-                    </div>
-                </div>
-            ) : (
-                <div className="row" style={{ marginTop: 8 }}>
-                    <input className="input" placeholder={suggestion ? t('q.answerDefaultPh', { d: suggestion }) : t('q.answerPh')} dir="auto" value={val} onChange={e => setVal(e.target.value)}
-                        onKeyDown={e => { if (e.key === 'Enter' && dirty) { save(); } }} />
-                    {suggestion && !val && <button className="btn sm" onClick={() => setVal(suggestion)}>{t('q.useDefault')}</button>}
+            {recommended && <Recommended text={recommended} onUse={() => use(recommended)} onEdit={() => setVal(recommended)} />}
+            <div className="stack" style={{ marginTop: 8 }}>
+                <textarea className={cx('textarea', !component && 'short')} rows={Math.min(8, Math.max(component ? 3 : 1, Math.ceil(val.length / 70)))} placeholder={component ? t('q.componentPh') : t('q.answerPh')} dir="auto" value={val} onChange={e => setVal(e.target.value)}
+                    onKeyDown={e => { if (!component && e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); if (dirty) { save(); } } }} />
+                <div className="row" style={{ gap: 6 }}>
+                    <div className="spacer" />
+                    {component && <button className="btn sm" title={t('q.attachSampleTitle')} onClick={() => void act('attachSample', { id: q.id })}><Paperclip size={13} />{t('q.attachSample')}</button>}
                     <button className="btn sm" disabled={!dirty} onClick={save}>{t('common.save')}</button>
                 </div>
-            )}
+            </div>
         </div>
     );
 }
@@ -147,12 +179,13 @@ function ComponentsCard({ a }: { a: Analysis }) {
     if (!asks.length && !known.length) { return null; }
     return (
         <Collapsible id="outline.components" card className="mb18" sub={asks.length > 0 ? t('outline.compSub') : undefined} title={<span className="card-title"><Puzzle size={17} />{t('outline.compTitle')} {asks.length > 0 && <span className="count">{asks.length}</span>}</span>}>
+            <UseAllRecommended a={a} questions={asks} />
             {asks.map(q => {
                 const c = comps.find(x => x.questionId === q.id);
                 return (
                     <div key={q.id}>
                         {c && (c.role || c.usedBy.length > 0 || c.how) && <div className="small muted clamp-2" style={{ marginTop: 10 }} title={[c.role, c.how, c.usedBy.length ? t('outline.compUsedBy', { w: c.usedBy.join(', ') }) : ''].filter(Boolean).join(' · ')}>{[c.role, c.how, c.usedBy.length ? t('outline.compUsedBy', { w: c.usedBy.join(', ') }) : ''].filter(Boolean).join(' · ')}</div>}
-                        <Question q={q} />
+                        <Question q={q} a={a} />
                     </div>
                 );
             })}
@@ -168,6 +201,49 @@ function ComponentsCard({ a }: { a: Analysis }) {
     );
 }
 
+/** What the analysis wrote down about a step: why it exists, and on demand what it needs, gives and cites. */
+function TemplateView({ x }: { x: StepTemplate }) {
+    const t = useT();
+    const missing = x.inputs.filter(i => i.kind === 'missing');
+    const rows: Array<[string, string]> = [
+        [t('tpl.needs'), x.inputs.map(i => inputText(i)).join(' · ')],
+        [t('tpl.gives'), x.outputs.join(' · ')],
+        [t('tpl.onError'), x.onError ?? ''],
+        [t('tpl.sources'), x.sources.join(' · ')],
+    ];
+    return (
+        <details className="small" style={{ marginTop: 6 }} open={missing.length > 0}>
+            <summary style={{ cursor: 'pointer' }}>
+                <span className="muted" dir="auto">{x.why || t('tpl.title')}</span>
+                {missing.length > 0 && <span className="pill warn" style={{ marginInlineStart: 6 }} title={missing.map(i => i.name).join(', ')}><AlertTriangle size={11} />{t('tpl.missing', { n: missing.length })}</span>}
+            </summary>
+            <div className="stack" style={{ gap: 3, marginTop: 4 }}>
+                {rows.filter(r => r[1]).map(([k, v]) => <div key={k}><span className="strong">{k}</span> <span dir="auto">{v}</span></div>)}
+            </div>
+        </details>
+    );
+}
+
+/** The one approval of a workflow's step templates, before it is built. */
+function TemplatesBar({ a, wf, busy }: { a: Analysis; wf: OutlineWorkflow; busy: boolean }) {
+    const t = useT();
+    const items = [wf.trigger.template, ...wf.steps.map(x => x.template)];
+    const written = items.filter(Boolean).length;
+    if (!written) { return null; }
+    const open = a.openQuestions.filter(q => q.kind === 'template' && q.workflow === wf.name && !q.answer && !q.sampleName).length;
+    return (
+        <div className={cx('banner small', !wf.templatesApproved && open > 0 && 'warn')} style={{ marginBottom: 12 }}>
+            <ListChecks size={15} />
+            <div style={{ flex: 1, minWidth: 0 }}>
+                {t('tpl.count', { n: written, total: items.length })}{open > 0 ? ` ${t('tpl.open', { n: open })}` : ''} <InfoTip text={t('tpl.info')} />
+            </div>
+            {wf.templatesApproved
+                ? <span className="pill ok"><Check size={11} />{t('tpl.approved')}</span>
+                : <button className="btn sm" disabled={busy} onClick={() => void act('approveTemplates', { workflow: wf.name })}><Check size={12} />{t('tpl.approve')}</button>}
+        </div>
+    );
+}
+
 function Timeline({ wf, busy }: { wf: OutlineWorkflow; busy: boolean }) {
     const t = useT();
     return (
@@ -180,6 +256,7 @@ function Timeline({ wf, busy }: { wf: OutlineWorkflow; busy: boolean }) {
                     {wf.trigger.lldRef && <span className="pill">{wf.trigger.lldRef}</span>}
                 </div>
                 {wf.trigger.candidates.length > 0 && <div className="row wrap" style={{ marginTop: 6, gap: 5 }}>{wf.trigger.candidates.map(c => <span key={c} className="pill mono">{c}</span>)}</div>}
+                {wf.trigger.template && <TemplateView x={wf.trigger.template} />}
             </div>
             {wf.steps.map((st, i) => (
                 <div key={st.id} className="tl-item" style={{ animationDelay: `${Math.min(i + 1, 12) * 35}ms` }}>
@@ -198,6 +275,7 @@ function Timeline({ wf, busy }: { wf: OutlineWorkflow; busy: boolean }) {
                             {st.notes && <InfoTip text={st.notes} />}
                         </div>
                     )}
+                    {st.template && <TemplateView x={st.template} />}
                 </div>
             ))}
         </div>
@@ -295,13 +373,15 @@ export function OutlineView({ s }: { s: SessionView }) {
                             </div>
                         )}
                     </div>
+                    <TemplatesBar a={a} wf={wf} busy={!!s.busy || running} />
                     <Timeline wf={wf} busy={!!s.busy || running} />
                 </Collapsible>
 
                 <div className="stack">
                     <Collapsible id="outline.questions" card sub={t('outline.questionsSub')} title={<span className="card-title"><HelpCircle size={17} />{t('outline.questions')} <span className="count">{otherQuestions.length}</span></span>}>
+                        <UseAllRecommended a={a} questions={otherQuestions} />
                         {otherQuestions.length === 0 ? <div className="small muted">{t('outline.noQuestions')}</div>
-                            : otherQuestions.map(q => <Question key={q.id} q={q} />)}
+                            : otherQuestions.map(q => <Question key={q.id} q={q} a={a} />)}
                     </Collapsible>
                     <FactsCard a={a} wf={wf} />
                     {(a.appSettings.length > 0 || a.connections.length > 0) && (

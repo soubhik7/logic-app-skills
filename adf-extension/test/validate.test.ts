@@ -67,3 +67,11 @@ test('A-8: a valid ADF type the registry lacks is a warning; an invented type is
     assert.deepEqual(msgs('Copy').map(i => i.severity), ['warning']);
     assert.deepEqual(msgs('FooBar').map(i => i.severity), ['error']);
 });
+
+test('a setting that holds an object where one value belongs is an error', () => {
+    const doc = (policy: unknown) => ({ kind: 'Pipeline', definition: { parameters: {}, variables: {}, triggers: {}, actions: { Post_Order: { type: 'WebActivity', typeProperties: { url: '@pipeline().globalParameters.Order_Url', method: 'GET' }, policy, runAfter: {} } } } }) as unknown as WorkflowDoc;
+    const found = (policy: unknown) => validateWorkflow(doc(policy), lib().registry).filter(i => /policy\./.test(i.message)).map(i => [i.severity, i.target]);
+    assert.deepEqual(found({ timeout: { timeout: '0.00:10:00' }, retry: 1 }), [['error', 'Post_Order']]);
+    assert.deepEqual(found({ timeout: '0.00:10:00', retry: 1 }), []);
+    assert.deepEqual(found({ timeout: { value: '@pipeline().parameters.Timeout', type: 'Expression' }, retry: 1 }), [], 'an expression object is one value');
+});

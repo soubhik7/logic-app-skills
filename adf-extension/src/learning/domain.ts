@@ -68,15 +68,15 @@ export const PRODUCT_ANCHORS: Record<string, Record<string, string>> = {
 export const JUDGE_ARTIFACT = 'pipeline JSON';
 export const JUDGE_POINTER = 'the pipeline JSON (e.g. /definition/actions/ForEach_Orders/actions/Copy_Order)';
 /**
- * LLD characters the engineering-quality judge reads (Logic Apps: 8,000). 0 = it judges the pipeline JSON alone, as
- * test/tokenSaver.test.ts expects. Raising it costs that many characters per judged save and gives criteria such as
- * "within the limits of the LLD" their evidence: an owner's choice, together with NAMING_ENTRIES.
+ * LLD characters the engineering-quality judge reads: what the design says about limits, security, logging, naming
+ * and volume, so that criteria such as "within the limits of the LLD" have evidence. 0 = it judges the pipeline
+ * JSON alone, which saves that many characters per judged save.
  */
-export const JUDGE_DESIGN_CHARS = 0;
+export const JUDGE_DESIGN_CHARS = 8_000;
 /** Skeleton whose activity names are "used exactly as written" when the outline names none. */
 export const DEFAULT_SKELETON = 'standard.skeleton.profileA.batch';
-/** Catalog entries (standard.naming.<id>) that judge reads as the naming standard: 'pipelines', 'activities', 'datasets', … (empty = none). */
-export const NAMING_ENTRIES: string[] = [];
+/** Catalog entries (standard.naming.<id>) that judge reads as the naming standard. */
+export const NAMING_ENTRIES: string[] = ['pipelines', 'activities', 'datasets', 'linkedServices', 'triggers', 'parameters'];
 
 // ── Golden cases: how a project is laid out under expected/ ─────────────────
 

@@ -1,9 +1,15 @@
 /** A-4: skill rules over the character cap — whole items, must first, dropped ids named and reported. */
 import { test } from 'node:test';
 import * as assert from 'node:assert/strict';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
 import { lib } from './helpers';
+import { REPO_DIR } from './learningHelpers';
+import { copyTree } from '../src/learning/fsutil';
+import { comparePrompts, measurePrompts } from '../src/learning/promptBudget';
 
-const SKILLS = ['adf-actions-connector', 'adf-error-handling', 'adf-settings-connections', 'standards-logging', 'orchestration-lld-build', 'standards-project', 'governance-grounding', 'adf-transforms'];
+const SKILLS = ['adf-activities-core', 'adf-error-handling', 'adf-pipeline-generator', 'governance-skills', 'orchestration-lld-build', 'standards-project', 'governance-grounding', 'adf-triggers'];
 
 test('under the cap the text is unchanged and nothing is reported', () => {
     const L = lib();
@@ -43,4 +49,22 @@ test('a tiny cap still returns the heading and names what was left out', () => {
     const t = L.skillRulesText('standards-project', { maxChars: 200, includeDecisionTables: true });
     assert.ok(t.startsWith('### Skill standards-project'));
     assert.ok(t.includes('left out to save space'));
+});
+
+test('learned rules can push others out of the build prompts, and the gate names what is lost', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'more-rules-'));
+    try {
+        copyTree(path.join(REPO_DIR, 'skills'), path.join(root, 'skills'), rel => /^[^/]+\/evals\//.test(rel));
+        const base = measurePrompts(REPO_DIR);
+        const p = path.join(root, 'skills/adf-triggers/assets/rules.json');
+        const s = JSON.parse(fs.readFileSync(p, 'utf8'));
+        const withRules = (n: number) => {
+            const text = 'State the time zone and the start time of every trigger, and say why in the notes. '.repeat(4).slice(0, 300);
+            fs.writeFileSync(p, JSON.stringify({ ...s, rules: [...s.rules, ...Array.from({ length: n }, (_, i) => ({ id: `TRG-${90 + i}`, level: 'must', text }))] }, null, 2));
+            return comparePrompts(base, measurePrompts(root, { outlines: base.outlines })).lost;
+        };
+        assert.deepEqual(withRules(0), [], 'the same skills lose nothing');
+        const lost = withRules(3);
+        assert.ok(lost.some(x => /^adf-triggers .*TRG-DT-choose.* no longer shown to the model/.test(x)), lost.join('\n') || 'nothing reported');
+    } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });

@@ -78,7 +78,7 @@ export function registerParticipant(context: vscode.ExtensionContext, controller
 
         if (request.command === 'catalog') {
             const q = request.prompt.trim();
-            if (!q) { stream.markdown('Usage: `/catalog service bus peek lock`'); return {}; }
+            if (!q) { stream.markdown('Usage: `/catalog copy incremental watermark`'); return {}; }
             const { hits, top } = controller.trackSkills('chat', `@adf /catalog ${controller.current.protect(q, privacyOptions())}`.slice(0, 80), () => {
                 const h = lib.search(q, { limit: 8 });
                 return { hits: h, top: h.length ? lib.getEntry(h[0].entry.id, 'catalog → chat') : undefined };

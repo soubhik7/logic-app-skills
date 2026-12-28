@@ -1,5 +1,5 @@
 /**
- * The node panel, after the Azure ADF Studio's (LogicAppsUX): a step's brand icon and
+ * The node panel, after the Azure Logic Apps designer's (LogicAppsUX): a step's brand icon and
  * editable title, a description, "More commands" and Close, then the Parameters, Settings, Code view
  * and About tabs. Every finished edit (a field left, a choice made) is saved to the canvas through
  * the host's editNode as one undoable step; a Switch case shows only its "Equals" value.

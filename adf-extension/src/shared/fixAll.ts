@@ -43,7 +43,7 @@ export function suggestQuestionValue(question: string, proposedDefault?: string)
     const q = question.toLowerCase();
     if (/workflow name|name of the workflow|domain, verb/.test(q)) { return 'PL_<Domain>_<Verb>_<Entity> (pipeline names follow standard.naming.pipelines)'; }
     if (/delay|wait|duration/.test(q)) { return '5 minutes'; }
-    if (/response status|http response|error response/.test(q)) { return '200 OK with a JSON body on success; 500 with an error message from the Catch scope'; }
+    if (/response status|http response|error response/.test(q)) { return '200 OK with a JSON body on success; any other status fails the activity and starts the failure path'; }
     if (/logging|logger/.test(q)) { return 'Yes — use the standard common logger (start, delivered, failed)'; }
     if (/http method/.test(q)) { return 'POST'; }
     if (/relative (request )?(endpoint|path)/.test(q)) { return '/'; }

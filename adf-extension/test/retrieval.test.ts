@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import * as assert from 'node:assert/strict';
 import { lib } from './helpers';
 import { Vocabulary, identifierParts, porterStem, queryExtras, stem, tokenize, trigramSimilarity } from '../src/shared/retrieval';
-import { selectSections, splitSections, type DocSection } from '../src/ai/lldContext';
+import { renderSections, selectSections, splitSections, type DocSection } from '../src/ai/lldContext';
 import { tokenize as libraryTokenize } from '../src/skills/skillsLibrary';
 
 test('Porter stemmer: reference cases from the algorithm', () => {
@@ -77,6 +77,40 @@ test('sections: an exact match outranks the same words in other forms', () => {
     const secs = splitSections([{ name: 'lld.md', role: 'lld', text }]);
     assert.ok(secs.every(s => s.text.length > 900 && s.text.length < 1_200), secs.map(s => s.text.length).join(','));
     assert.deepEqual(paths(selectSections(secs, { text: 'validate order' }, 1_700)), ['2. Exact'], 'room for one: the exact match wins');
+});
+
+test('sections carry their neighbour in the same document, across chunked parts of one heading too', () => {
+    const secs = splitSections([{ name: 'lld.md', role: 'lld', text: LLD }]);
+    assert.deepEqual(secs.map(s => [s.path, s.prev, s.next]), [
+        ['LLD', undefined, '1. Checking incoming requests'],
+        ['1. Checking incoming requests', 'LLD', '2. Archive'],
+        ['2. Archive', '1. Checking incoming requests', '3. Polling'],
+        ['3. Polling', '2. Archive', '4. Routing'],
+        ['4. Routing', '3. Polling', undefined],
+    ]);
+    // A second document never links to the first's sections.
+    const twoDocs = splitSections([{ name: 'a.md', role: 'lld', text: '## X\nbody' }, { name: 'b.md', role: 'supporting', text: '## Y\nbody' }]);
+    assert.deepEqual(twoDocs.map(s => [s.doc, s.prev, s.next]), [['a.md', undefined, undefined], ['b.md', undefined, undefined]]);
+});
+
+test('images in a section are extracted and flagged as not visible to the model, never silently dropped', () => {
+    const text = '## 1. Step\nCalls the partner API.\n![Invoke_API screenshot](./img/Invoke_API.png)\nThen completes the message.';
+    const secs = splitSections([{ name: 'lld.md', role: 'lld', text }]);
+    assert.deepEqual(secs[0].images, ['Invoke_API screenshot — ./img/Invoke_API.png']);
+    const rendered = renderSections(secs);
+    assert.match(rendered, /1 image\(s\) you cannot see/);
+    assert.match(rendered, /Invoke_API screenshot — \.\/img\/Invoke_API\.png/);
+    // A section with no image gets no such note.
+    const plain = splitSections([{ name: 'lld.md', role: 'lld', text: '## 1. Step\nNo picture here.' }]);
+    assert.equal(plain[0].images, undefined);
+    assert.ok(!renderSections(plain).includes('you cannot see'));
+});
+
+test('rendered sections show the previous/next neighbour so sequence is not guessed from one section alone', () => {
+    const secs = splitSections([{ name: 'lld.md', role: 'lld', text: LLD }]);
+    const rendered = renderSections(selectSections(secs, { text: 'archive' }, 5_000));
+    assert.match(rendered, /previous: 1\. Checking incoming requests/);
+    assert.match(rendered, /next: 3\. Polling/);
 });
 
 test('catalog search: identifier parts of entry ids count; exact ranking tests still hold', () => {

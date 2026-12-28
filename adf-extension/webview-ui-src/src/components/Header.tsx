@@ -1,4 +1,4 @@
-import { ChevronRight, GitBranch, BookOpen, RefreshCw, FilePlus2, Settings, Palette, Lock, GraduationCap, Coins } from 'lucide-react';
+import { Sparkles, BookOpen, RefreshCw, FilePlus2, Settings, Palette, Lock, GraduationCap, Coins } from 'lucide-react';
 import type { SessionView } from '@shared/types';
 import { act } from '../api';
 import { cx } from '../util';
@@ -28,17 +28,8 @@ export function Header({ s }: { s: SessionView }) {
     const skillVars = { version: sk.version, seen: seen.skills.length, skills: sk.skillCount, seenEntries: seen.entries, entries: sk.entryCount, read: seen.readSkills, readEntries: seen.readEntries };
     return (
         <header className="header">
-            {/* The ADF Studio's top bar: "Microsoft Azure | Data Factory ›" and the factory / repository chip. */}
-            <div className="adf-brand" title={t('brand.sub')}>
-                <span className="adf-ms">Microsoft Azure</span>
-                <span className="adf-brand-bar" aria-hidden="true" />
-                <span className="adf-product">Data Factory</span>
-                <ChevronRight size={14} aria-hidden="true" />
-            </div>
-            <div className="adf-source" title={t('brand.title')}>
-                <GitBranch size={14} aria-hidden="true" />
-                <span className="ellipsis" dir="ltr">{s.settings.projectName || t('adf.source.data')}</span>
-            </div>
+            <div className="logo" title={t('brand.sub')}><Sparkles size={18} /></div>
+            <div className="brand-title" style={{ minWidth: 0 }}>{t('brand.title')}</div>
             <div className="spacer" />
 
             <button ref={skillsChip} className={cx('chip-btn', sk.ok ? 'ok' : 'bad')} onClick={() => (sk.ok ? openSkills() : void act('selectSkillsFolder'))} title={sk.ok ? `${t('header.skillsLiveTitle', skillVars)}\n${sk.root}` : sk.error}>

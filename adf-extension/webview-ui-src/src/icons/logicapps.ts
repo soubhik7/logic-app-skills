@@ -1,5 +1,5 @@
 /*
- * Operation and connector icons of the Azure ADF Studio, as data: URIs (the webview's
+ * Operation and connector icons of the Azure Logic Apps designer, as data: URIs (the webview's
  * content security policy allows data: images only). GENERATED: do not edit by hand.
  *
  * Built-in operation icons come from LogicAppsUX (https://github.com/Azure/LogicAppsUX):

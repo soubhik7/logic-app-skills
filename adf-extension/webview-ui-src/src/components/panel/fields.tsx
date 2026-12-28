@@ -1,5 +1,5 @@
 /**
- * Field editors of the node panel, after the ADF Studio's (LogicAppsUX designer-ui):
+ * Field editors of the node panel, after the Logic Apps designer's (LogicAppsUX designer-ui):
  * labelled parameters with a required mark and an info tooltip, token editors that show
  * expressions as coloured tokens, dropdowns, On/Off toggles, key-value dictionaries, code and
  * JSON editors, a schema editor with "Use sample payload", and the "Advanced parameters" picker.

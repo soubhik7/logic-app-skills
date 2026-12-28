@@ -8,10 +8,8 @@
  */
 import type { SkillsLibrary } from '../skills/skillsLibrary';
 import type { Analysis, CoverageView, OpenQuestion } from '../shared/types';
-import { splitSections, sectionNumbers, type ContextDoc } from '../ai/lldContext';
+import { NOT_REQUIREMENT, splitSections, sectionNumbers, type ContextDoc } from '../ai/lldContext';
 
-/** Headings that hold no buildable requirement (front matter, glossary, history, appendices). */
-const NOT_REQUIREMENT = /^(?:\d+(?:\.\d+)*\.?\s*)?(?:introduction|overview|purpose|scope|audience|glossary|abbreviations?|acronyms|definitions|terminology|revision|versions?|version history|document (?:control|history|information|details)|change (?:log|history)|references?|related documents|appendi(?:x|ces)|annex|table of contents|contents|approvals?|sign[- ]?off|reviewers?|distribution|contacts?|stakeholders?|out of scope|open (?:issues|points|questions)|assumptions|risks?|(?:start of document))\b/i;
 const MIN_BODY = 160;
 const MAX_UNCOVERED = 25;
 
@@ -50,6 +48,35 @@ export function coverageText(c: CoverageView | undefined): string {
     if (!c || !c.total) { return ''; }
     const head = `${c.covered} of ${c.total} requirement sections of the LLD are referenced by the outline.`;
     return c.uncovered.length ? `${head} Not referenced: ${c.uncovered.map(u => u.path).join('; ')}.` : `${head} Every requirement section is referenced.`;
+}
+
+const SAYS_RERUN = /duplicat|idempoten|de-?dup|exactly.once|re-?runs?\b|re-?run(?:ning)?\b|re-?process|upsert|\bmerges?\b|overwrit|truncat|delete.{0,12}insert|replaces? the (?:data|rows|partition|window)|already (?:loaded|processed|sent|posted)|loaded twice/i;
+const COPIES = new Set(['action.copy', 'action.executeDataFlow']);
+const SENDS = new Set(['action.webActivity', 'action.azureFunction', 'action.storedProcedure', 'action.script']);
+const WRITES = /\b(?:post|put|patch|sends?|creates?|publish(?:es)?|submits?|inserts?|appends?|loads?|writes?)\b/i;
+
+/**
+ * An activity with retries, a rerun from the monitor and a backfill all run the same load again (rule R7), so a step
+ * that adds data to the target can add it twice. When neither the LLD nor an open question says how that is prevented,
+ * the engineer is asked: it is a decision of the design, and the build must not make it silently.
+ */
+export function duplicateQuestions(analysis: Pick<Analysis, 'workflows' | 'openQuestions'>, docs: ContextDoc[]): OpenQuestion[] {
+    if (docs.some(d => d.role === 'lld' && SAYS_RERUN.test(d.text)) || analysis.openQuestions.some(q => SAYS_RERUN.test(q.question))) { return []; }
+    const ids = new Set(analysis.openQuestions.map(q => q.id));
+    const out: OpenQuestion[] = [];
+    let n = 1;
+    for (const w of analysis.workflows) {
+        const step = w.steps.find(s => COPIES.has(s.candidates[0] ?? '') || (SENDS.has(s.candidates[0] ?? '') && WRITES.test(s.title) && !/\b(?:audit|log|status|watermark)\b/i.test(s.title.replace(/_/g, ' '))));
+        if (!step) { continue; }
+        while (ids.has(`D${n}`)) { n++; }
+        ids.add(`D${n}`);
+        out.push({
+            id: `D${n}`, severity: 'MAJOR', kind: 'fact', workflow: w.name,
+            question: `${w.name}: a retry or a rerun runs step ${step.id} "${step.title}" again for the same data, and the LLD does not say what keeps it from arriving twice. What prevents duplicates: overwrite or delete-insert of the window, a merge (upsert) on a key, a target that refuses a repeated key, or are duplicates accepted?`,
+            ...(step.lldRef ? { lldRef: step.lldRef } : {}),
+        });
+    }
+    return out;
 }
 
 const MAX_GAP_QUESTIONS = 10;

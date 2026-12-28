@@ -90,6 +90,30 @@ export function scanConventions(projectDir: string, exclude?: string): ProjectCo
     return out;
 }
 
+/**
+ * Whether every global parameter the pipeline reads is in the project's globalParameters files, as one line for the
+ * quality judge: it sees the pipeline JSON only and cannot answer that. Names only, and parameters that still hold a
+ * placeholder are counted as open. Empty when the project keeps no such files or the pipeline reads none.
+ */
+export function settingsFilesText(projectDir: string, definition: unknown): string {
+    if (!projectDir || !fs.existsSync(projectDir)) { return ''; }
+    const files = jsonFiles(path.join(projectDir, 'globalParameters')).sort()
+        .map(f => ({ name: f.replace(/\.json$/i, ''), rows: readJson(path.join(projectDir, 'globalParameters', f)) }))
+        .flatMap(f => (isObject(f.rows) && isObject(f.rows.properties) ? [{ name: f.name, rows: f.rows.properties }] : []));
+    const names = findAppSettings(definition).sort((a, b) => a.localeCompare(b));
+    if (!files.length || !names.length) { return ''; }
+    const missing: string[] = [];
+    let open = 0;
+    for (const f of files) {
+        for (const n of names) {
+            const row = f.rows[n];
+            if (row === undefined) { missing.push(files.length > 1 ? `${n} (${f.name})` : n); } else if (/<TODO:/.test(JSON.stringify(row))) { open++; }
+        }
+    }
+    const where = files.length > 1 ? `all of the global parameter files ${files.map(f => f.name).join(', ')}` : `the global parameter file ${files[0].name}`;
+    return `Global parameters the pipeline reads: ${names.join(', ')}. ${missing.length ? `Not in ${where}: ${missing.slice(0, 20).join(', ')}.` : `Each is in ${where}.`}${open ? ` ${open} still hold${open === 1 ? 's' : ''} a placeholder value that the team fills in.` : ''}`;
+}
+
 /** Project linked-service / dataset names for one type (e.g. "AzureBlobStorage"); datasets when `managed`. */
 export function connectionKeysFor(c: ProjectConventions | undefined, serviceProviderId: string | undefined, managed = false): string[] {
     if (!c) { return []; }

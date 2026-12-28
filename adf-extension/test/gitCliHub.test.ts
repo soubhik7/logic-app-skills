@@ -101,6 +101,20 @@ test('a learned change is pushed as a new review branch on top of the published 
     assert.throws(() => git(remote, 'rev-parse', '--verify', 'refs/heads/learning/x2'), 'nothing pushed for a refused change');
 });
 
+test('the policy file: missing on the published branch, created on a review branch, found again there', async () => {
+    const remote = path.join(root, 'remotes', 'contoso', 'skills.git');
+    const h = hub();
+    assert.equal(await h.policyFile(), undefined, 'the hub has no policy file');
+    assert.equal((await h.policy()).minDistinctUsers, 2, 'the built-in values are in force');
+    const res = await withGitIdentity(() => h.publish({ files: { 'learning/policy.json': '{"minDistinctUsers":1}\n' }, version: '', title: 'Learning policy of the skills hub', body: 'x', branch: 'learning/policy-ab12cd', auto: false }));
+    assert.equal(res.branch, 'learning/policy-ab12cd');
+    assert.equal(git(remote, 'show', 'refs/heads/learning/policy-ab12cd:integration-skills/learning/policy.json').toString(), '{"minDistinctUsers":1}\n');
+    assert.equal(git(remote, 'show', 'refs/heads/learning/policy-ab12cd:integration-skills/VERSION').toString(), '4.2.0\n', 'built on what is published');
+    assert.equal(await hub().policyFile(), undefined, 'the published branch does not have it before the merge');
+    assert.equal(await h.openReview('learning/policy-'), undefined, 'no GitHub page for a local test remote');
+    assert.equal(await h.openReview('--upload-pack=x'), undefined, 'only learning/ branches are looked up');
+});
+
 test('a missing branch gives a clear message', async () => {
     await assert.rejects(hub({ branch: 'nope' }).manifest(), /Branch nope not found in contoso\/skills/);
 });

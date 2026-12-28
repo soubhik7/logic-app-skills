@@ -9,8 +9,8 @@ const skills: SkillsView = {
     ok: true, root: '~/.vscode/globalStorage/adf-pipeline-builder/skills-cache/3.0.2-9f3c2a1b7e/skills', source: 'managed' as const, version: '3.0.2', skillCount: 59, entryCount: 417, triggerCount: 9, actionCount: 62,
     // As the host reads them from catalog standard.profiles.
     profiles: [
-        { id: 'A', summary: 'Service Bus peek-lock, SFTP · Try / Catch · Common Azure Logger (or Datadog by decision)', aspects: { triggers: 'Service Bus peek-lock, SFTP', scopes: 'Try / Catch', kind: 'stateful', settings: '*settings.json per env + Key Vault' } },
-        { id: 'B', summary: 'HTTP Request, Recurrence (parent fan-out) · Scope-Try / Scope-Catch', aspects: { triggers: 'HTTP Request, Recurrence (parent fan-out)', scopes: 'Scope-Try / Scope-Catch', kind: 'Stateful (case-insensitive)', logging: 'none today (run history only) - open question' } },
+        { id: 'A', summary: 'Batch load on a schedule · failure path to audit and Fail · audit table', aspects: { triggers: 'Schedule, tumbling window, storage events', failurePath: 'Audit on failure, then Fail', settings: 'global parameters per environment + Key Vault' } },
+        { id: 'B', summary: 'Orchestrator of child pipelines · Execute Pipeline with wait on completion', aspects: { triggers: 'Schedule or a parent pipeline', failurePath: 'Audit on failure of any child, then Fail', logging: 'run id of the parent passed to every child' } },
     ],
 };
 const models = [{ id: 'claude-opus-5-5', name: 'Claude Opus 5.5', family: '', vendor: 'claude', maxInputTokens: 1000000 }, { id: 'claude-sonnet-5-5', name: 'Claude Sonnet 5.5', family: '', vendor: 'claude', maxInputTokens: 1000000 }, { id: 'claude-haiku-5-5', name: 'Claude Haiku 5.5', family: '', vendor: 'claude', maxInputTokens: 1000000 }];
@@ -18,7 +18,7 @@ const models = [{ id: 'claude-opus-5-5', name: 'Claude Opus 5.5', family: '', ve
 const now = Date.now();
 
 const gateChecks = (fail?: string) => ['lint', 'security', 'evals', 'selftest', 'activation', 'golden', 'golden-rebuild', 'prompts', 'scope', 'reach', 'replay'].map(id => ({
-    id, title: id, passed: id !== fail, regressions: id === fail ? ['after the change action.http inputs.retryPolicy is {"type":"exponential","count":9}, users converged on {"type":"fixed","count":3,"interval":"PT10S"}'] : [],
+    id, title: id, passed: id !== fail, regressions: id === fail ? ['after the change action.webActivity policy.retry is 9, users converged on 3'] : [],
     detail: id === 'activation' ? '52/59 skills pass' : id === 'prompts' ? '1,114,316 → 1,114,402 tokens over 148 prompts (+0.01%)' : undefined,
 }));
 const learning: LearningView = {
@@ -30,8 +30,8 @@ const learning: LearningView = {
     judgeOnSave: true,
     judging: false,
     judges: [
-        { judge: 'product', verdict: 'pass', criteria: [{ id: 'TRIGGER', pass: true, evidence: '/definition/triggers/When_messages_are_available (4 step 1)' }, { id: '2', pass: true, evidence: '/definition/actions/Try/actions/Parse_Invoice_Message/inputs/schema validates the message against the invoice schema of the LLD before any mapping; an invalid message fails the Try scope and is handled by Catch (4 step 2)' }, { id: '3b', pass: true, evidence: '/definition/actions/Try/actions/Post_Invoice_To_Partner_Api (4 step 3)' }, { id: 'E1', pass: true, evidence: '/definition/actions/Catch/actions/Dead-letter_the_message (7)' }], schemaErrors: [], at: now },
-        { judge: 'llm', verdict: 'fail', criteria: [{ id: 'ERR', pass: true, evidence: '/definition/actions/Catch runAfter FAILED, TIMEDOUT (REL-01)' }, { id: 'IDEM', pass: false, evidence: 'no duplicate detection before the partner POST: no idempotency key header and no lookup of the message id before the call, so a redelivered message is sent to the partner twice and creates a second invoice there (REL-03)' }, { id: 'SEC', pass: true, evidence: 'subscription key from @appsetting (SEC-01)' }, { id: 'OBS', pass: true, evidence: 'Common Logger Received/Delivered/Error (OBS-01)' }, { id: 'PERF', pass: true, evidence: 'concurrency.runs 10 ≤ host 100 (PERF-01)' }, { id: 'NAME', pass: true, evidence: 'names follow standards-project' }, { id: 'MAINT', pass: true, evidence: 'settings in all 5 env files' }], schemaErrors: [], at: now },
+        { judge: 'product', verdict: 'pass', criteria: [{ id: 'TRIGGER', pass: true, evidence: '/definition/triggers/TR_Invoice_Daily (4 step 1)' }, { id: '2', pass: true, evidence: '/definition/actions/Lookup_New_Invoices/typeProperties/source reads only the rows changed after the watermark of the last good run; with no new row the pipeline still ends well and leaves the watermark as it is (4 step 2)' }, { id: '3b', pass: true, evidence: '/definition/actions/Post_Invoice_To_Partner_Api (4 step 3)' }, { id: 'E1', pass: true, evidence: '/definition/actions/Log_Failure (7)' }], schemaErrors: [], at: now },
+        { judge: 'llm', verdict: 'fail', criteria: [{ id: 'ERR', pass: true, evidence: '/definition/actions/Log_Failure runAfter FAILED, SKIPPED, then Fail (REL-01)' }, { id: 'IDEM', pass: false, evidence: 'no idempotency key on the partner POST: the watermark is saved only after the call, so a rerun after a failure in between sends the same invoices to the partner twice and creates a second invoice there (REL-03)' }, { id: 'SEC', pass: true, evidence: 'subscription key from Key Vault, secure input on (SEC-01)' }, { id: 'OBS', pass: true, evidence: 'audit row at start, end and failure (OBS-01)' }, { id: 'PERF', pass: true, evidence: 'copy uses 4 parallel copies (PERF-01)' }, { id: 'NAME', pass: true, evidence: 'names follow standards-project' }, { id: 'MAINT', pass: true, evidence: 'global parameters in all 5 environment files' }], schemaErrors: [], at: now },
     ],
     agent: {
         runner: 'any-client', autoRun: true, running: false, canRun: true,
@@ -39,24 +39,24 @@ const learning: LearningView = {
             runId: 'run-1', startedAt: new Date(now - 3 * 3600_000).toISOString(), endedAt: new Date(now - 3 * 3600_000 + 41_000).toISOString(), runner: 'inst-8d2f…', model: 'copilot/claude-opus-5-5', skillsVersion: '3.0.1',
             batchesAnalyzed: 63, newBatches: 7, release: '3.0.2', usage: { calls: 3, promptChars: 71_800, inputTokens: 17_950, outputTokens: 1_460 },
             clusters: [
-                { key: 'catalog-drift:action.http:inputs.retryPolicy', kind: 'catalog-drift', title: 'Users set "inputs.retryPolicy" on action.http', support: 11, distinctUsers: 6, rate: 0.73, eligible: false, reason: 'already applied (SP-20261127-learned-http-retry)' },
-                { key: 'catalog-gap:ServiceProvider:sendMessages', kind: 'catalog-gap', title: 'Uncatalogued ServiceProvider sendMessages accepted by users', support: 5, distinctUsers: 3, rate: 1, eligible: true },
+                { key: 'catalog-drift:action.webActivity:policy.retry', kind: 'catalog-drift', title: 'Users set "policy.retry" on action.webActivity', support: 11, distinctUsers: 6, rate: 0.73, eligible: false, reason: 'already applied (SP-20261127-learned-web-retry)' },
+                { key: 'catalog-gap:SynapseSparkJob', kind: 'catalog-gap', title: 'Uncatalogued Spark job definition activity accepted by users', support: 5, distinctUsers: 3, rate: 1, eligible: true },
                 { key: 'judge-finding:llm:IDEM', kind: 'judge-finding', title: 'The llm judge keeps failing IDEM', support: 4, distinctUsers: 3, rate: 0.31, eligible: true },
-                { key: 'catalog-rejected:action.workflow', kind: 'catalog-rejected', title: 'Users reject action.workflow (and take action.http)', support: 2, distinctUsers: 1, rate: 0.67, eligible: false, reason: 'support 2 < 3' },
+                { key: 'catalog-rejected:action.executePipeline', kind: 'catalog-rejected', title: 'Users reject action.executePipeline (and take action.webActivity)', support: 2, distinctUsers: 1, rate: 0.67, eligible: false, reason: 'support 2 < 3' },
             ],
-            proposals: [{ proposal: 'SP-20261128-learned-sb-send-a1f3', title: 'Catalog: Service Bus send messages (documentedUnverified)', status: 'applied' }, { proposal: 'SP-20261128-learned-idempotency-77c0', title: 'Error handling: duplicate-detection note for peek-lock consumers', status: 'pending-owner' }],
+            proposals: [{ proposal: 'SP-20261128-learned-spark-job-a1f3', title: 'Catalog: Spark job definition activity (documentedUnverified)', status: 'applied' }, { proposal: 'SP-20261128-learned-idempotency-77c0', title: 'Error handling: idempotency note for pipelines that post to an API', status: 'pending-owner' }],
         },
     },
     policy: { approval: 'auto', minSupport: 3, minDistinctUsers: 2, maxAutoRisk: 'medium', protectedSkills: ['governance-*', 'quality-gates', 'adf-validate'], runEveryBatches: 3, rollbackOnRegression: true, allowedOperations: [] },
     proposals: [
-        { proposal: 'SP-20261128-learned-sb-send-a1f3', title: 'Catalog: Service Bus send messages (documentedUnverified)', status: 'applied', createdAt: new Date(now - 3 * 3600_000).toISOString(), kind: 'catalog-gap', signal: 'Uncatalogued ServiceProvider sendMessages accepted by users', support: 5, distinctUsers: 3, risk: 'medium', release: '3.0.2', operations: ['catalog.addEntry connectors.json', 'evals.addActivation adf-actions-connector'], gate: { passed: true, checks: gateChecks() } },
-        { proposal: 'SP-20261128-learned-idempotency-77c0', title: 'Error handling: duplicate-detection note for peek-lock consumers', status: 'pending-owner', statusReason: 'risk high is above the automatic limit medium', createdAt: new Date(now - 3 * 3600_000).toISOString(), kind: 'judge-finding', signal: 'The llm judge keeps failing IDEM', support: 4, distinctUsers: 3, risk: 'high', operations: ['rules.addRule adf-error-handling'], gate: { passed: true, checks: gateChecks() } },
-        { proposal: 'SP-20261127-learned-http-retry-0b9e', title: 'HTTP shape: Profile A business retry (fixed 3 x PT10S)', status: 'applied', createdAt: new Date(now - 26 * 3600_000).toISOString(), kind: 'catalog-drift', signal: 'Users set "inputs.retryPolicy" on action.http', support: 9, distinctUsers: 5, risk: 'medium', release: '3.0.1', operations: ['catalog.setField action.http shape.inputs.retryPolicy', 'evals.addActivation adf-actions-builtin'], gate: { passed: true, checks: gateChecks() } },
-        { proposal: 'SP-20261127-learned-http-retry-5d21', title: 'HTTP shape: exponential retry', status: 'rejected-by-gate', statusReason: 'replay: after the change action.http inputs.retryPolicy differs from what users converged on', createdAt: new Date(now - 27 * 3600_000).toISOString(), kind: 'catalog-drift', signal: 'Users set "inputs.retryPolicy" on action.http', support: 6, distinctUsers: 4, risk: 'medium', operations: ['catalog.setField action.http shape.inputs.retryPolicy'], gate: { passed: false, checks: [...gateChecks('replay'), { id: 'newer', title: 'An eval of a newer hub', passed: true, regressions: [] }] } },
+        { proposal: 'SP-20261128-learned-spark-job-a1f3', title: 'Catalog: Spark job definition activity (documentedUnverified)', status: 'applied', createdAt: new Date(now - 3 * 3600_000).toISOString(), kind: 'catalog-gap', signal: 'Uncatalogued Spark job definition activity accepted by users', support: 5, distinctUsers: 3, risk: 'medium', release: '3.0.2', operations: ['catalog.addEntry activities.json', 'evals.addActivation adf-activities-external'], gate: { passed: true, checks: gateChecks() } },
+        { proposal: 'SP-20261128-learned-idempotency-77c0', title: 'Error handling: idempotency note for pipelines that post to an API', status: 'pending-owner', statusReason: 'risk high is above the automatic limit medium', createdAt: new Date(now - 3 * 3600_000).toISOString(), kind: 'judge-finding', signal: 'The llm judge keeps failing IDEM', support: 4, distinctUsers: 3, risk: 'high', operations: ['rules.addRule adf-error-handling'], gate: { passed: true, checks: gateChecks() } },
+        { proposal: 'SP-20261127-learned-web-retry-0b9e', title: 'Web activity: Profile A retry (3 times, every 60 seconds)', status: 'applied', createdAt: new Date(now - 26 * 3600_000).toISOString(), kind: 'catalog-drift', signal: 'Users set "policy.retry" on action.webActivity', support: 9, distinctUsers: 5, risk: 'medium', release: '3.0.1', operations: ['catalog.setField action.webActivity shape.policy.retry', 'evals.addActivation adf-activities-external'], gate: { passed: true, checks: gateChecks() } },
+        { proposal: 'SP-20261127-learned-web-retry-5d21', title: 'Web activity: 9 retries', status: 'rejected-by-gate', statusReason: 'replay: after the change action.webActivity policy.retry differs from what users converged on', createdAt: new Date(now - 27 * 3600_000).toISOString(), kind: 'catalog-drift', signal: 'Users set "policy.retry" on action.webActivity', support: 6, distinctUsers: 4, risk: 'medium', operations: ['catalog.setField action.webActivity shape.policy.retry'], gate: { passed: false, checks: [...gateChecks('replay'), { id: 'newer', title: 'An eval of a newer hub', passed: true, regressions: [] }] } },
     ],
     releases: [
-        { version: '3.0.2', date: '2026-11-28', lines: ['Catalog: Service Bus send messages (documentedUnverified) — 5 observations from 3 users (SP-20261128-learned-sb-send-a1f3).'] },
-        { version: '3.0.1', date: '2026-11-27', lines: ['HTTP shape: Profile A business retry (fixed 3 x PT10S) — 9 observations from 5 users (SP-20261127-learned-http-retry-0b9e).'] },
+        { version: '3.0.2', date: '2026-11-28', lines: ['Catalog: Spark job definition activity (documentedUnverified) — 5 observations from 3 users (SP-20261128-learned-spark-job-a1f3).'] },
+        { version: '3.0.1', date: '2026-11-27', lines: ['Web activity: Profile A retry (3 times, every 60 seconds) — 9 observations from 5 users (SP-20261127-learned-web-retry-0b9e).'] },
     ],
     installId: 'inst-8d2f04c1',
 };
@@ -64,28 +64,28 @@ const use = (skill: string, file: string, purpose: string, item?: string) => ({ 
 const recUses = [
     use('standards-project', 'standards-project/assets/rules.json', 'skill rules → prompt', '20 rules + 2 decision tables'),
     use('governance-grounding', 'governance-grounding/assets/rules.json', 'skill rules → prompt', '12 rules'),
-    use('adf-catalog', 'adf-catalog/assets/catalog/connectors.json', 'catalog shape → prompt', 'op.serviceBus.completeQueueMessageV2'),
-    use('adf-catalog', 'adf-catalog/assets/catalog/connectors.json', 'catalog shape → prompt', 'op.serviceBus.deadLetterQueueMessageV2'),
-    use('adf-catalog', 'adf-catalog/assets/catalog/patterns.json', 'catalog shape → prompt', 'pattern.sbDisposition'),
-    use('adf-catalog', 'adf-catalog/assets/catalog/actions.json', 'catalog index → prompt', 'index of 21 trigger/action/connectorOperation entries'),
+    use('adf-catalog', 'adf-catalog/assets/catalog/activities.json', 'catalog shape → prompt', 'action.storedProcedure'),
+    use('adf-catalog', 'adf-catalog/assets/catalog/activities.json', 'catalog shape → prompt', 'action.fail'),
+    use('adf-catalog', 'adf-catalog/assets/catalog/patterns.json', 'catalog shape → prompt', 'pattern.incremental.watermark'),
+    use('adf-catalog', 'adf-catalog/assets/catalog/expressions.json', 'catalog index → prompt', 'index of 27 trigger/activity entries'),
     use('adf-error-handling', 'adf-error-handling/assets/rules.json', 'skill rules → prompt', '13 rules + 2 decision tables'),
-    use('adf-actions-connector', 'adf-actions-connector/assets/rules.json', 'skill rules → prompt', '11 rules'),
-    use('adf-catalog', 'adf-catalog/assets/catalog/connectors.json', 'ground recommendation (tier)', 'op.serviceBus.completeQueueMessageV2'),
+    use('adf-activities-data', 'adf-activities-data/assets/rules.json', 'skill rules → prompt', '11 rules'),
+    use('adf-catalog', 'adf-catalog/assets/catalog/activities.json', 'ground recommendation (tier)', 'action.storedProcedure'),
 ];
 const skillUsage: SkillUsageView = {
     activities: [
-        { id: 'a9', kind: 'recommend', label: 'Recommend 4: Complete the message', status: 'done', startedAt: now - 20000, endedAt: now - 4000, detail: 'Complete_the_message_in_a_queue / Dead-letter_on_partner_rejection', uses: recUses },
+        { id: 'a9', kind: 'recommend', label: 'Recommend 4: Save the watermark', status: 'done', startedAt: now - 20000, endedAt: now - 4000, detail: 'Save_Watermark / Log_Partner_Rejection', uses: recUses },
         { id: 'checks', kind: 'checks', label: 'Built-in checks (live)', status: 'done', startedAt: now - 60000, uses: [use('governance-grounding', 'governance-grounding/assets/verified-registry.json', 'evidence registry (checks)')] },
-        { id: 'a7', kind: 'tool', label: '#adfCatalog service bus dead letter', status: 'done', startedAt: now - 90000, uses: [use('adf-catalog', 'adf-catalog/assets/index.json', 'catalog search', 'search: service bus dead letter')] },
+        { id: 'a7', kind: 'tool', label: '#adfCatalog incremental watermark', status: 'done', startedAt: now - 90000, uses: [use('adf-catalog', 'adf-catalog/assets/index.json', 'catalog search', 'search: incremental watermark')] },
         { id: 'a5', kind: 'recommend', label: 'Recommend 3b: POST the invoice', status: 'done', startedAt: now - 180000, uses: recUses.slice(0, 4) },
-        { id: 'a2', kind: 'analyze', label: 'LLD analysis', status: 'done', startedAt: now - 400000, detail: '1 workflow(s), 3 open question(s)', uses: [use('orchestration-lld-build', 'orchestration-lld-build/assets/rules.json', 'decision table → prompt', 'LBO-DT-sections'), use('adf-triggers', 'adf-triggers/assets/rules.json', 'decision table → prompt', 'TRG-DT-choose'), ...recUses.slice(0, 2)] },
+        { id: 'a2', kind: 'analyze', label: 'LLD analysis', status: 'done', startedAt: now - 400000, detail: '1 pipeline(s), 3 open question(s)', uses: [use('orchestration-lld-build', 'orchestration-lld-build/assets/rules.json', 'decision table → prompt', 'LBO-DT-sections'), use('adf-triggers', 'adf-triggers/assets/rules.json', 'decision table → prompt', 'TRG-DT-choose'), ...recUses.slice(0, 2)] },
     ],
     skills: [
         { skill: 'adf-catalog', count: 14, lastAt: now - 4000, files: [
-            { file: 'adf-catalog/assets/catalog/connectors.json', count: 6, lastAt: now - 4000, items: [{ item: 'op.serviceBus.completeQueueMessageV2', count: 3 }, { item: 'op.serviceBus.deadLetterQueueMessageV2', count: 2 }] },
-            { file: 'adf-catalog/assets/catalog/triggers.json', count: 3, lastAt: now - 300000, items: [{ item: 'trigger.serviceBus.queue.peekLock', count: 3 }] },
-            { file: 'adf-catalog/assets/catalog/actions.json', count: 4, lastAt: now - 4000, items: [{ item: 'action.http', count: 2 }, { item: 'action.liquid', count: 1 }] },
-            { file: 'adf-catalog/assets/index.json', count: 1, lastAt: now - 90000, items: [{ item: 'search: service bus dead letter', count: 1 }] },
+            { file: 'adf-catalog/assets/catalog/activities.json', count: 6, lastAt: now - 4000, items: [{ item: 'action.storedProcedure', count: 3 }, { item: 'action.fail', count: 2 }] },
+            { file: 'adf-catalog/assets/catalog/triggers.json', count: 3, lastAt: now - 300000, items: [{ item: 'trigger.schedule', count: 3 }] },
+            { file: 'adf-catalog/assets/catalog/expressions.json', count: 4, lastAt: now - 4000, items: [{ item: 'expr.pattern.dateRange', count: 2 }, { item: 'expr.pattern.nullSafe', count: 1 }] },
+            { file: 'adf-catalog/assets/index.json', count: 1, lastAt: now - 90000, items: [{ item: 'search: incremental watermark', count: 1 }] },
         ] },
         { skill: 'standards-project', count: 5, lastAt: now - 4000, files: [{ file: 'standards-project/assets/rules.json', count: 5, lastAt: now - 4000, items: [{ item: '20 rules + 2 decision tables', count: 5 }] }] },
         { skill: 'governance-grounding', count: 9, lastAt: now - 4000, files: [{ file: 'governance-grounding/assets/rules.json', count: 5, lastAt: now - 4000, items: [] }, { file: 'governance-grounding/assets/verified-registry.json', count: 4, lastAt: now - 60000, items: [] }] },
@@ -93,7 +93,7 @@ const skillUsage: SkillUsageView = {
         { skill: 'orchestration-lld-build', count: 1, lastAt: now - 400000, files: [{ file: 'orchestration-lld-build/assets/rules.json', count: 1, lastAt: now - 400000, items: [{ item: 'LBO-DT-sections', count: 1 }] }] },
     ],
     totalReads: 31,
-    seen: { skills: ['governance-grounding', 'adf-actions-connector', 'adf-catalog', 'adf-error-handling', 'adf-triggers', 'standards-project'], entries: 6, readSkills: 6, readEntries: 9 },
+    seen: { skills: ['governance-grounding', 'adf-activities-data', 'adf-catalog', 'adf-error-handling', 'adf-triggers', 'standards-project'], entries: 6, readSkills: 6, readEntries: 9 },
 };
 
 // Token tracker: a Claude build with the stable prefix served from the prompt cache.
@@ -104,7 +104,7 @@ const recSections = (lld: number, wf: number): TokenSectionView[] => [
     sec('catalogIndex', 'Catalog index', 1240, true), sec('profile', 'Profile', 60, true), sec('task', 'Task', 780, true), sec('output', 'Output contract', 420, true),
     sec('documents', 'Documents (whole)', lld, true), sec('stepSkills', 'Step skills', 600, false), sec('catalogShapes', 'Catalog shapes (codeView)', 1650, false),
     sec('outline', 'Outline', 520, false), sec('questions', 'Questions and answers', 140, false), sec('decisions', 'Decisions log', 210, false),
-    sec('containers', 'Containers', 90, false), sec('workflowJson', 'Workflow JSON', wf, false), sec('instruction', 'Instruction', 60, false),
+    sec('containers', 'Containers', 90, false), sec('workflowJson', 'Pipeline JSON', wf, false), sec('instruction', 'Instruction', 60, false),
 ];
 function recCall(id: string, label: string, ago: number, wf: number, read: boolean, cost: number, extra: Partial<TokenCallView> = {}): TokenCallView {
     const sections = recSections(2600, wf);
@@ -117,7 +117,7 @@ function recCall(id: string, label: string, ago: number, wf: number, read: boole
     };
 }
 const tokenCalls: TokenCallView[] = [
-    recCall('t6', 'Recommend 4: Complete the message', 20000, 1900, true, 0.0518),
+    recCall('t6', 'Recommend 4: Save the watermark', 20000, 1900, true, 0.0518),
     recCall('t5', 'Recommend 3b: POST the invoice', 180000, 1500, true, 0.0503),
     { ...recCall('t4', 'Recommend the trigger', 300000, 300, false, 0), fromCache: true, cacheWriteTokens: undefined, costUsd: 0, outputTokens: 1200 },
     recCall('t3', 'Recommend the trigger', 360000, 300, false, 0.1229),
@@ -135,8 +135,8 @@ const tokenUsage: TokenUsageView = {
         since: Date.now() - 6 * 86_400_000,
         allTime: { requests: 23, localHits: 4, inputTokens: 412_000, outputTokens: 38_600, cacheReadTokens: 160_000, cacheWriteTokens: 52_000, savedTokens: 61_000, estimated: false, costUsd: 2.4185, savedUsd: 0.31, unpricedCalls: 0 },
         sessions: [
-            { id: 'cur', sessionId: 's1', title: 'wf-SolacetoPartner-Invoice', project: 'DataFactory', workspace: 'integration-ais', startedAt: Date.now() - 42 * 60_000, current: true, totals: { requests: 4, localHits: 1, inputTokens: 63_400, outputTokens: 7_550, cacheReadTokens: 22_040, cacheWriteTokens: 11_020, savedTokens: 14_420, estimated: false, costUsd: 0.3506, savedUsd: 0.0868, unpricedCalls: 0 }, engines: ['claude/claude-opus-5-5'], calls: 5, skillsSeen: 6, entriesSeen: 6, steps: 2 },
-            { id: 'old1', sessionId: 's0', snapshot: true, title: 'wf-CRM-Customer-Sync', project: 'DataFactory', workspace: 'integration-ais', startedAt: Date.now() - 2 * 86_400_000, endedAt: Date.now() - 2 * 86_400_000 + 95 * 60_000, endedBy: 'new-session', totals: { requests: 19, localHits: 3, inputTokens: 348_600, outputTokens: 31_050, cacheReadTokens: 137_960, cacheWriteTokens: 40_980, savedTokens: 46_580, estimated: false, costUsd: 2.0679, savedUsd: 0.2232, unpricedCalls: 0 }, engines: ['claude/claude-opus-5-5', 'copilot/gpt-5'], calls: 22, skillsSeen: 11, entriesSeen: 19, steps: 9 },
+            { id: 'cur', sessionId: 's1', title: 'PL_Finance_Send_Invoice', project: 'DataFactory', workspace: 'integration-ais', startedAt: Date.now() - 42 * 60_000, current: true, totals: { requests: 4, localHits: 1, inputTokens: 63_400, outputTokens: 7_550, cacheReadTokens: 22_040, cacheWriteTokens: 11_020, savedTokens: 14_420, estimated: false, costUsd: 0.3506, savedUsd: 0.0868, unpricedCalls: 0 }, engines: ['claude/claude-opus-5-5'], calls: 5, skillsSeen: 6, entriesSeen: 6, steps: 2 },
+            { id: 'old1', sessionId: 's0', snapshot: true, title: 'PL_Sales_Load_Customer', project: 'DataFactory', workspace: 'integration-ais', startedAt: Date.now() - 2 * 86_400_000, endedAt: Date.now() - 2 * 86_400_000 + 95 * 60_000, endedBy: 'new-session', totals: { requests: 19, localHits: 3, inputTokens: 348_600, outputTokens: 31_050, cacheReadTokens: 137_960, cacheWriteTokens: 40_980, savedTokens: 46_580, estimated: false, costUsd: 2.0679, savedUsd: 0.2232, unpricedCalls: 0 }, engines: ['claude/claude-opus-5-5', 'copilot/gpt-5'], calls: 22, skillsSeen: 11, entriesSeen: 19, steps: 9 },
         ],
     },
     calls: tokenCalls,
@@ -154,46 +154,39 @@ const tokenUsage: TokenUsageView = {
     },
 };
 
-const peek = {
-    type: 'ServiceProvider',
-    inputs: { parameters: { queueName: "@appsetting('Invoice-SourceQueue')" }, serviceProviderConfiguration: { connectionName: 'serviceBus', operationId: 'peekLockQueueMessagesV2', serviceProviderId: '/serviceProviders/serviceBus' } },
-    splitOn: "@triggerOutputs()?['body']",
-    runtimeConfiguration: { concurrency: { runs: 10 } },
-};
+const ds = (referenceName: string) => ({ referenceName, type: 'DatasetReference' });
+const sqlService = { referenceName: 'LS_AzureSql_Finance', type: 'LinkedServiceReference' };
+const policy = { timeout: '0.01:00:00', retry: 2, retryIntervalInSeconds: 60 };
 
 const definition = {
-    $schema: 'https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#',
-    contentVersion: '1.0.0.0',
-    triggers: { 'When_messages_are_available_in_a_queue_(peek-lock)': peek },
+    parameters: { WindowEnd: { type: 'String' } },
+    variables: { PartnerStatus: { type: 'String', defaultValue: '' } },
+    triggers: { TR_Invoice_Daily: { type: 'ScheduleTrigger', typeProperties: { recurrence: { frequency: 'Day', interval: 1, startTime: '2026-12-01T04:00:00Z', timeZone: 'UTC' } } } },
     actions: {
-        Initialize_variables: { type: 'InitializeVariable', inputs: { variables: [{ name: 'PartnerResponseCode', type: 'integer', value: 0 }] }, runAfter: {} },
-        Try: {
-            type: 'Scope',
-            actions: {
-                Parse_Invoice_Message: { type: 'ParseJson', inputs: { content: "@triggerBody()?['contentData']", schema: { type: 'object' } }, runAfter: {} },
-                Transform_Invoice_To_Partner: { type: 'Liquid', kind: 'JsonToJson', inputs: { content: "@body('Parse_Invoice_Message')", map: { source: 'DataFactory', name: 'Invoice-ToPartner.liquid' } }, runAfter: { Parse_Invoice_Message: ['SUCCEEDED'] } },
-                Post_Invoice_To_Partner_Api: { type: 'Http', inputs: { method: 'POST', uri: "@{appsetting('Invoice-ApiBaseUrl')}/<TODO:partner path>", headers: { 'Ocp-Apim-Subscription-Key': "@{appsetting('Invoice-ApiSubscriptionKey')}" }, body: "@body('Transform_Invoice_To_Partner')", retryPolicy: { type: 'fixed', count: 3, interval: 'PT10S' } }, runAfter: { Transform_Invoice_To_Partner: ['SUCCEEDED'] } },
-            },
-            runAfter: { Initialize_variables: ['SUCCEEDED'] },
-        },
-        Catch: { type: 'Scope', actions: {}, runAfter: { Try: ['FAILED', 'TIMEDOUT'] } },
+        Get_Watermark: { type: 'Lookup', policy, typeProperties: { source: { type: 'AzureSqlSource', sqlReaderQuery: "SELECT LastValue FROM etl.Watermark WHERE Entity = 'Invoice'" }, dataset: ds('DS_Sql_Watermark'), firstRowOnly: true }, runAfter: {} },
+        Lookup_New_Invoices: { type: 'Lookup', policy, typeProperties: { source: { type: 'AzureSqlSource', sqlReaderQuery: "SELECT COUNT(*) AS Rows FROM fin.Invoice WHERE ModifiedAt > '@{activity('Get_Watermark').output.firstRow.LastValue}'" }, dataset: ds('DS_Sql_Invoice'), firstRowOnly: true }, runAfter: { Get_Watermark: ['SUCCEEDED'] } },
+        Copy_Invoices_To_Lake: { type: 'Copy', policy, typeProperties: { source: { type: 'AzureSqlSource' }, sink: { type: 'JsonSink' }, parallelCopies: 4 }, inputs: [ds('DS_Sql_Invoice')], outputs: [ds('DS_Lake_Invoice_Json')], runAfter: { Lookup_New_Invoices: ['SUCCEEDED'] } },
+        Post_Invoice_To_Partner_Api: { type: 'WebActivity', policy: { ...policy, secureInput: true }, typeProperties: { method: 'POST', url: '@{pipeline().globalParameters.PartnerApiBaseUrl}/<TODO:partner path>', headers: { 'Content-Type': 'application/json' }, body: "@{json(concat('{\"path\":\"', activity('Copy_Invoices_To_Lake').output.dataWritten, '\"}'))}" }, runAfter: { Copy_Invoices_To_Lake: ['SUCCEEDED'] } },
+        Log_Failure: { type: 'SqlServerStoredProcedure', policy, linkedServiceName: sqlService, typeProperties: { storedProcedureName: 'etl.usp_LogFailure', storedProcedureParameters: { RunId: { value: '@pipeline().RunId', type: 'String' } } }, runAfter: { Post_Invoice_To_Partner_Api: ['FAILED', 'SKIPPED'] } },
+        Fail_Run: { type: 'Fail', typeProperties: { message: "@concat('Invoice load failed: ', pipeline().RunId)", errorCode: 'INVOICE_LOAD' }, runAfter: { Log_Failure: ['SUCCEEDED'] } },
     },
-    outputs: {},
 };
 
 const complete: Recommendation = {
-    id: 'r9-0', kind: 'action', mode: 'add', name: 'Complete_the_message_in_a_queue', container: 'Try', containerLabel: 'Try',
-    catalogId: 'op.serviceBus.completeQueueMessageV2', catalogTitle: 'Complete message (queue)', tier: 'verifiedInRepo', grounded: true,
-    title: 'Complete the Service Bus message after the partner call',
-    rationale: 'LLD 4 step 4: the message is settled once the partner API accepted the invoice. Profile A rule R4 pairs every peek-lock trigger with Complete on success; pattern.sbDisposition orders it side effect → Complete → logger. Lock token and queue come from the trigger and the Invoice-SourceQueue setting.',
+    id: 'r9-0', kind: 'action', mode: 'add', name: 'Save_Watermark', container: '$root', containerLabel: 'Pipeline (top level)',
+    catalogId: 'action.storedProcedure', catalogTitle: 'Stored procedure', tier: 'verifiedInRepo', grounded: true,
+    title: 'Save the new watermark after the partner call',
+    rationale: 'LLD 4 step 4: the watermark moves only once the partner API accepted the invoices. pattern.incremental.watermark orders it load → post → save, so a failed run is repeated from the old value. The procedure name comes from the LLD; the linked service is the one Get_Watermark uses.',
     lldRef: '4 step 4', stepRef: '4',
-    definition: { type: 'ServiceProvider', inputs: { parameters: { queueName: "@appsetting('Invoice-SourceQueue')", lockToken: "@triggerBody()?['lockToken']" }, serviceProviderConfiguration: { connectionName: 'serviceBus', operationId: 'completeQueueMessageV2', serviceProviderId: '/serviceProviders/serviceBus' } } },
-    appSettings: ['Invoice-SourceQueue'], connections: ['serviceBus'], todos: [], assumptions: [], skillRules: ['R4', 'TRG-02', 'GEN-06'], confidence: 'high', warnings: [],
+    definition: { type: 'SqlServerStoredProcedure', policy, linkedServiceName: sqlService, typeProperties: { storedProcedureName: 'etl.usp_SaveWatermark', storedProcedureParameters: { Entity: { value: 'Invoice', type: 'String' }, LastValue: { value: '@pipeline().parameters.WindowEnd', type: 'String' } } } },
+    placement: { mode: 'after', with: ['Post_Invoice_To_Partner_Api'] }, previewWiring: { Save_Watermark: { Post_Invoice_To_Partner_Api: ['SUCCEEDED'] } },
+    appSettings: ['PartnerApiBaseUrl'], connections: ['LS_AzureSql_Finance'], todos: [], assumptions: [], skillRules: ['R4', 'INC-02', 'GEN-06'], confidence: 'high', warnings: [],
 };
-const deadLetter: Recommendation = {
-    ...complete, id: 'r9-1', name: 'Dead-letter_on_partner_rejection', container: 'Try', catalogId: 'op.serviceBus.deadLetterQueueMessageV2', title: 'Dead-letter instead when the partner rejects (4xx)',
-    rationale: 'If the LLD error matrix treats a 4xx from the partner as non-retryable, dead-letter the message in Try instead of completing it (pattern.sbDisposition).', confidence: 'medium', tier: 'verifiedInRepo',
-    definition: { type: 'ServiceProvider', inputs: { parameters: { queueName: "@appsetting('Invoice-SourceQueue')", lockToken: "@triggerBody()?['lockToken']", deadLetterReason: '<TODO:reason text from the LLD error matrix>' }, serviceProviderConfiguration: { connectionName: 'serviceBus', operationId: 'deadLetterQueueMessageV2', serviceProviderId: '/serviceProviders/serviceBus' } } },
+const rejection: Recommendation = {
+    ...complete, id: 'r9-1', name: 'Log_Partner_Rejection', title: 'Log the rejection instead when the partner refuses (4xx)',
+    rationale: 'If the LLD error matrix treats a 4xx from the partner as final, log the refused invoices and keep the old watermark instead of saving it (pattern.incremental.watermark).', confidence: 'medium', tier: 'verifiedInRepo',
+    definition: { type: 'SqlServerStoredProcedure', policy, linkedServiceName: sqlService, typeProperties: { storedProcedureName: 'etl.usp_LogRejection', storedProcedureParameters: { Reason: { value: '<TODO:reason text from the LLD error matrix>', type: 'String' } } } },
+    previewWiring: { Log_Partner_Rejection: { Post_Invoice_To_Partner_Api: ['SUCCEEDED'] } },
     todos: ['<TODO:reason text from the LLD error matrix>'], warnings: ['Open question Q2 (error matrix) is unanswered — the reason text is a TODO'],
 };
 
@@ -205,6 +198,7 @@ function base(): SessionView {
             providers: [
                 { id: 'copilot', label: 'GitHub Copilot', needsKey: false, configured: true },
                 { id: 'claude', label: 'Anthropic Claude', needsKey: true, configured: true },
+                { id: 'claude-cli', label: 'Claude (signed in on this computer)', needsKey: false, configured: false },
                 { id: 'watsonx', label: 'IBM watsonx', needsKey: true, configured: false },
                 { id: 'bob', label: 'IBM Bob', needsKey: true, configured: false },
                 { id: 'gemini', label: 'Google Gemini', needsKey: true, configured: false },
@@ -212,6 +206,7 @@ function base(): SessionView {
             modelByProvider: { claude: 'claude-opus-5-5' },
             watsonx: { projectId: '', region: 'us-south', regions: ['us-south', 'eu-de', 'eu-gb', 'jp-tok', 'au-syd', 'ca-tor'] },
             bob: { teamId: '' },
+            claudeCli: { state: 'unknown' },
         },
         skillUsage,
         skillGrades: [
@@ -231,64 +226,66 @@ function base(): SessionView {
             ],
         },
         prefs: { theme: (new URLSearchParams(location.search).get('theme') as ThemeId) || 'auto', accent: new URLSearchParams(location.search).get('accent') || 'azure', language: (new URLSearchParams(location.search).get('lang') as LanguageCode) || 'en' },
-        buildControls: { slimPrompt: true, repairFindings: true, ruleSteps: true, chooseEntryByRule: true, factReferences: false, strictValues: false, autoFix: true, autoReview: false },
+        buildControls: { slimPrompt: true, repairFindings: true, stepTemplates: true, prepareAhead: true, ruleSteps: true, chooseEntryByRule: true, factReferences: false, strictValues: false, autoFix: true, autoReview: false },
         vscodeLanguage: 'en',
         extensionVersion: '0.2.0',
-        settings: { profile: 'auto', projectName: 'DataFactory', workflowName: 'wf-SolacetoPartner-Invoice', useSkeleton: true, autoAdvance: true, modelId: 'claude-opus-5-5' },
+        settings: { profile: 'auto', projectName: 'DataFactory', workflowName: 'PL_Finance_Send_Invoice', useSkeleton: true, autoAdvance: true, modelId: 'claude-opus-5-5' },
         documents: [
-            { id: 'd1', name: 'LLD-I004512-Invoice-to-Partner-v1.3.docx', role: 'lld', chars: 48210, redactions: { PERSON: 4, EMAIL: 2 }, redactedTotal: 6, preview: '# 1 Document control\nAuthor: [PII:PERSON-01]\n…\n# 4 Data flow\n1. Receive the invoice from the Service Bus queue sbq-invoice-…', sha256: 'ab12' },
+            { id: 'd1', name: 'LLD-I004512-Invoice-to-Partner-v1.3.docx', role: 'lld', chars: 48210, redactions: { PERSON: 4, EMAIL: 2 }, redactedTotal: 6, preview: '# 1 Document control\nAuthor: [PII:PERSON-01]\n…\n# 4 Data flow\n1. Every day at 04:00 UTC read the invoices changed since the last run…', sha256: 'ab12' },
             { id: 'd2', name: 'Invoice-mapping-sheet.csv', role: 'supporting', chars: 6120, redactions: {}, redactedTotal: 0, preview: 'Source,Target,Rule\ninvoiceNumber,documentId,copy', sha256: 'cd34' },
         ],
         analysis: {
-            summary: 'Receives invoices published by Solace on a Service Bus queue, transforms them with a Liquid map and posts them to the partner billing API through APIM; failures are dead-lettered and logged to the Common Logger.',
-            profile: 'A', profileReason: 'Service Bus peek-lock source and Common Logger (LLD 3, 7).',
+            summary: 'Loads the invoices that changed since the last run from Azure SQL to the data lake and sends them to the partner billing API; the watermark moves only after the partner accepted them, and failures are written to the audit table.',
+            profile: 'A', profileReason: 'Batch load on a schedule with an audit table (LLD 3, 7).',
             workflows: [{
-                name: 'wf-SolacetoPartner-Invoice', title: 'Invoice queue to partner API', lldRef: '3', summary: 'One run per invoice message.',
-                profile: 'A', profileReason: 'Service Bus peek-lock source and Common Logger (LLD 3, 7).', skeletonId: 'standard.skeleton.profileA',
-                trigger: { title: 'Service Bus queue, peek-lock', lldRef: '4 step 1', candidates: ['trigger.serviceBus.queue.peekLock'], status: 'done' },
+                name: 'PL_Finance_Send_Invoice', title: 'Changed invoices to the partner API', lldRef: '3', summary: 'One run a day for all changed invoices.',
+                profile: 'A', profileReason: 'Batch load on a schedule with an audit table (LLD 3, 7).', skeletonId: 'standard.skeleton.profileA.batch',
+                trigger: { title: 'Schedule, every day at 04:00 UTC', lldRef: '4 step 1', candidates: ['trigger.schedule'], status: 'done' },
                 steps: [
-                    { id: '2', title: 'Parse the invoice message', lldRef: '4 step 2', container: 'Try', candidates: ['action.parseJson'], status: 'done' },
-                    { id: '3', title: 'Transform invoice to the partner format (Liquid)', lldRef: '4 step 3', container: 'Try', candidates: ['action.liquid'], status: 'done' },
-                    { id: '3b', title: 'POST the invoice to the partner API (APIM)', lldRef: '4 step 3', container: 'Try', candidates: ['action.http'], status: 'done' },
-                    { id: '4', title: 'Complete the message', lldRef: '4 step 4', container: 'Try', candidates: ['op.serviceBus.completeQueueMessageV2'], status: 'pending' },
-                    { id: 'E1', title: 'Dead-letter the message', lldRef: '7 error matrix', container: 'Catch', candidates: ['op.serviceBus.deadLetterQueueMessageV2'], status: 'pending' },
-                    { id: 'E2', title: 'Terminate the run as Failed', lldRef: '7', container: 'Catch', candidates: ['action.terminate'], status: 'pending' },
+                    { id: '2', title: 'Look up the invoices changed since the watermark', lldRef: '4 step 2', container: '$root', candidates: ['action.lookup'], status: 'done' },
+                    { id: '3', title: 'Copy the invoices to the data lake', lldRef: '4 step 3', container: '$root', candidates: ['action.copy'], status: 'done' },
+                    { id: '3b', title: 'POST the invoices to the partner API', lldRef: '4 step 3', container: '$root', candidates: ['action.webActivity'], status: 'done',
+                        template: { why: 'Delivers the invoices; the watermark is saved only after this succeeds.', inputs: [{ name: 'invoice files', kind: 'step', ref: '3' }, { name: 'access token', kind: 'missing', ref: 'Get_Partner_Token' }], outputs: ['status code'], onError: 'Retry twice, then write the audit row and fail the run.', sources: ['4 step 3', '5', '7'] } },
+                    { id: '4', title: 'Save the watermark', lldRef: '4 step 4', container: '$root', candidates: ['action.storedProcedure'], status: 'pending' },
+                    { id: 'E1', title: 'Write the failure to the audit table', lldRef: '7 error matrix', container: '$root', candidates: ['action.storedProcedure'], status: 'pending' },
+                    { id: 'E2', title: 'End the run as Failed', lldRef: '7', container: '$root', candidates: ['action.fail'], status: 'pending' },
                 ],
             }],
+            components: [{ name: 'Partner Billing API', role: 'Receives the invoices', usedBy: ['PL_Finance_Send_Invoice'], how: 'POST from a Web activity', known: false, questionId: 'C1' }],
             openQuestions: [
+                { id: 'C1', severity: 'BLOCKER', kind: 'component', component: 'Partner Billing API', question: 'How do the pipelines call it, and what does it answer?' },
                 { id: 'Q1', severity: 'MAJOR', question: 'Partner API resource path for invoice creation?', lldRef: '5', proposedDefault: '/invoices' },
-                { id: 'Q2', severity: 'MAJOR', question: 'Which partner HTTP status codes are non-retryable (dead-letter immediately)?', lldRef: '7' },
-                { id: 'Q3', severity: 'MINOR', question: 'Concurrency for the queue trigger?', proposedDefault: '10 (catalog default)', answer: '10' },
+                { id: 'Q2', severity: 'MAJOR', question: 'Which partner HTTP status codes are final (no retry)?', lldRef: '7', proposedDefault: '400 to 499 are final: the partner refused the invoices, so the refusal is logged at once with reason PartnerRejected. 5xx, a timeout or no status code count as unavailable: 2 retries every 60 seconds, then the run fails with reason PartnerUnavailable.' },
+                { id: 'Q3', severity: 'MINOR', question: 'Parallel copies for the invoice load?', proposedDefault: '4 (catalog default)', answer: '4' },
             ],
-            appSettings: ['Invoice-SourceQueue', 'Invoice-ApiBaseUrl', 'Invoice-ApiSubscriptionKey'], connections: ['connection.serviceBus'], modelId: 'claude-sonnet-4.5', at: Date.now(),
+            appSettings: ['PartnerApiBaseUrl', 'LakeContainer'], connections: ['connection.azureSqlDatabase', 'connection.adlsGen2'], modelId: 'claude-sonnet-4.5', at: Date.now(),
         },
         activeWorkflowIndex: 0,
-        workflowJson: { definition: definition as never, kind: 'stateful' },
-        triggerName: 'When_messages_are_available_in_a_queue_(peek-lock)',
+        workflowJson: { definition: definition as never, kind: 'Pipeline' },
+        triggerName: 'TR_Invoice_Daily',
         containers: [
-            { id: '$root', label: 'Workflow (top level)', depth: 0, actions: ['Initialize_variables', 'Try', 'Catch'] },
-            { id: 'Try', label: 'Try', depth: 1, owner: 'Try', ownerType: 'Scope', actions: ['Parse_Invoice_Message', 'Transform_Invoice_To_Partner', 'Post_Invoice_To_Partner_Api'] },
-            { id: 'Catch', label: 'Catch', depth: 1, owner: 'Catch', ownerType: 'Scope', actions: [] },
+            { id: '$root', label: 'Pipeline (top level)', depth: 0, actions: ['Get_Watermark', 'Lookup_New_Invoices', 'Copy_Invoices_To_Lake', 'Post_Invoice_To_Partner_Api', 'Log_Failure', 'Fail_Run'] },
         ],
-        cursor: 'Try',
+        cursor: '$root',
         steps: [
-            { seq: 1, name: 'When_messages_are_available_in_a_queue_(peek-lock)', kind: 'trigger', mode: 'add', type: 'ServiceProvider', containerId: '', catalogId: 'trigger.serviceBus.queue.peekLock', tier: 'verifiedInRepo', lldRef: '4 step 1', stepRef: 'TRIGGER', title: 'Queue trigger', rationale: 'LLD 4 step 1; TRG-02 splitOn.', todos: [], assumptions: [], source: 'builder', edited: false, at: Date.now() - 300000 },
-            { seq: 2, name: 'Parse_Invoice_Message', kind: 'action', mode: 'add', type: 'ParseJson', containerId: 'Try', catalogId: 'action.parseJson', tier: 'verifiedInRepo', lldRef: '4 step 2', stepRef: '2', title: 'Parse', rationale: 'LLD 4 step 2.', todos: [], assumptions: [], source: 'builder', edited: false, at: Date.now() - 240000 },
-            { seq: 3, name: 'Transform_Invoice_To_Partner', kind: 'action', mode: 'add', type: 'Liquid', containerId: 'Try', catalogId: 'action.liquid', tier: 'verifiedInRepo', lldRef: '4 step 3', stepRef: '3', title: 'Liquid', rationale: 'LLD 4 step 3.', todos: [], assumptions: [], source: 'builder', edited: false, at: Date.now() - 180000 },
-            { seq: 4, name: 'Post_Invoice_To_Partner_Api', kind: 'action', mode: 'add', type: 'Http', containerId: 'Try', catalogId: 'action.http', tier: 'verifiedInRepo', lldRef: '4 step 3', stepRef: '3b', title: 'POST', rationale: 'LLD 4 step 3; R6 retry.', todos: ['<TODO:partner path>'], assumptions: [], source: 'builder', edited: true, at: Date.now() - 60000 },
+            { seq: 1, name: 'TR_Invoice_Daily', kind: 'trigger', mode: 'add', type: 'ScheduleTrigger', containerId: '', catalogId: 'trigger.schedule', tier: 'verifiedInRepo', lldRef: '4 step 1', stepRef: 'TRIGGER', title: 'Daily schedule', rationale: 'LLD 4 step 1; TRG-02 time zone.', todos: [], assumptions: [], source: 'builder', edited: false, at: Date.now() - 300000 },
+            { seq: 2, name: 'Lookup_New_Invoices', kind: 'action', mode: 'add', type: 'Lookup', containerId: '$root', catalogId: 'action.lookup', tier: 'verifiedInRepo', lldRef: '4 step 2', stepRef: '2', title: 'Look up', rationale: 'LLD 4 step 2.', todos: [], assumptions: [], source: 'builder', edited: false, at: Date.now() - 240000 },
+            { seq: 3, name: 'Copy_Invoices_To_Lake', kind: 'action', mode: 'add', type: 'Copy', containerId: '$root', catalogId: 'action.copy', tier: 'verifiedInRepo', lldRef: '4 step 3', stepRef: '3', title: 'Copy', rationale: 'LLD 4 step 3.', todos: [], assumptions: [], source: 'builder', edited: false, at: Date.now() - 180000 },
+            { seq: 4, name: 'Post_Invoice_To_Partner_Api', kind: 'action', mode: 'add', type: 'WebActivity', containerId: '$root', catalogId: 'action.webActivity', tier: 'verifiedInRepo', lldRef: '4 step 3', stepRef: '3b', title: 'POST', rationale: 'LLD 4 step 3; R6 retry.', todos: ['<TODO:partner path>'], assumptions: [], source: 'builder', edited: true, at: Date.now() - 60000 },
         ],
         decisions: [
-            { at: Date.now() - 400000, action: 'accepted', subject: 'Skeleton standard.skeleton.profileA', detail: 'Workflow started from the catalog skeleton' },
-            { at: Date.now() - 300000, action: 'accepted', subject: 'Trigger When_messages_are_available_in_a_queue_(peek-lock)', detail: 'primary; catalog trigger.serviceBus.queue.peekLock' },
-            { at: Date.now() - 200000, action: 'answered', subject: 'Q3', detail: '10' },
-            { at: Date.now() - 60000, action: 'accepted', subject: 'Action Post_Invoice_To_Partner_Api', detail: 'primary; catalog action.http; edited before accepting' },
+            { at: Date.now() - 400000, action: 'accepted', subject: 'Skeleton standard.skeleton.profileA.batch', detail: 'Pipeline started from the catalog skeleton' },
+            { at: Date.now() - 300000, action: 'accepted', subject: 'Trigger TR_Invoice_Daily', detail: 'primary; catalog trigger.schedule' },
+            { at: Date.now() - 200000, action: 'answered', subject: 'Q3', detail: '4' },
+            { at: Date.now() - 60000, action: 'accepted', subject: 'Action Post_Invoice_To_Partner_Api', detail: 'primary; catalog action.webActivity; edited before accepting' },
         ],
-        pending: { requestId: 'r9', recommendations: [complete, deadLetter], done: false, source: 'builder', at: Date.now() },
+        pending: { requestId: 'r9', recommendations: [complete, rejection], done: false, source: 'builder', at: Date.now() },
         issues: [
-            { severity: 'warning', message: 'Catch has no Terminate action (HTTP workflows may use a Response instead)', target: 'Catch', rule: 'pattern.terminateInCatch' },
+            { severity: 'warning', message: 'Get_Watermark has no failure path of its own: a failure there reaches Log_Failure only through the skipped steps after it', target: 'Get_Watermark', rule: 'ERR-06' },
             { severity: 'info', message: '1 <TODO:…> placeholder(s) to resolve before deployment', rule: 'GEN-05' },
         ],
         saveAsNewVersion: false,
+        now: Date.now(),
         canUndo: true,
         canRedo: false,
         canResumeBuild: true,
@@ -296,61 +293,63 @@ function base(): SessionView {
         learning,
         judgesStale: false,
         projectWorkflows: [
-            { name: 'wf-get-partner-token', current: false, path: 'src/DataFactory/wf-get-partner-token', version: 1, unsaved: false, verdict: 'pass' },
-            { name: 'wf-SolacetoPartner-Invoice', current: true, path: 'src/DataFactory/wf-SolacetoPartner-Invoice', version: 2, unsaved: true, verdict: 'needs-human' },
-            { name: 'wf-partner-invoice-status', current: false, path: 'src/DataFactory/wf-partner-invoice-status', version: 3, unsaved: false },
+            { name: 'PL_Partner_Get_Token', current: false, path: 'DataFactory/pipeline/PL_Partner_Get_Token', version: 1, unsaved: false, verdict: 'pass' },
+            { name: 'PL_Finance_Send_Invoice', current: true, path: 'DataFactory/pipeline/PL_Finance_Send_Invoice', version: 2, unsaved: true, verdict: 'needs-human' },
+            { name: 'PL_Finance_Check_Status', current: false, path: 'DataFactory/pipeline/PL_Finance_Check_Status', version: 3, unsaved: false },
         ],
     };
 }
 
 /** #designer: every ADF card — If Condition, Switch, ForEach, Until, Web, Fail — with success, failure and completion links. */
 function designerScreen(s: SessionView): SessionView {
-    const web = (uri: string, runAfter: Record<string, string[]> = {}) => ({ type: 'WebActivity', inputs: { method: 'POST', uri }, runAfter });
-    const definition = {
-        triggers: { manual: { type: 'ScheduleTrigger', inputs: {} } },
+    const web = (url: string, runAfter: Record<string, string[]> = {}, method = 'POST') => ({ type: 'WebActivity', policy: { retry: 2 }, typeProperties: { method, url, headers: { 'Content-Type': 'application/json' }, ...(method === 'POST' ? { body: '@item()' } : {}) }, runAfter });
+    const designer = {
+        parameters: { order: { type: 'String' } },
+        variables: { Status: { type: 'String' }, Unknown: { type: 'Array' }, Channel: { type: 'String' } },
+        triggers: { TR_Order_Hourly: { type: 'ScheduleTrigger', typeProperties: { recurrence: { frequency: 'Hour', interval: 1, startTime: '2026-12-01T00:00:00Z', timeZone: 'UTC' } } } },
         actions: {
-            Initialize_status: { type: 'SetVariable', inputs: { variables: [{ name: 'Status', type: 'string', value: 'received' }] }, runAfter: {} },
-            Lookup_Order: { type: 'Lookup', inputs: { content: '@pipeline().parameters.order', schema: {} }, runAfter: { Initialize_status: ['SUCCEEDED'] } },
+            Initialize_status: { type: 'SetVariable', typeProperties: { variableName: 'Status', value: 'received' }, runAfter: {} },
+            Lookup_Order: { type: 'Lookup', typeProperties: { source: { type: 'AzureSqlSource', sqlReaderQuery: 'SELECT * FROM sales.[Order]' }, dataset: ds('DS_Sql_Order'), firstRowOnly: false }, runAfter: { Initialize_status: ['SUCCEEDED'] } },
             Check_Order_Type: {
-                type: 'IfCondition', expression: { and: [{ equals: ["@activity('Lookup_Order').output.firstRow.channel", 'B2B'] }] }, runAfter: { Lookup_Order: ['SUCCEEDED'] },
+                type: 'IfCondition', typeProperties: { expression: "@equals(activity('Lookup_Order').output.value[0].channel, 'B2B')" }, runAfter: { Lookup_Order: ['SUCCEEDED'] },
                 actions: {
-                    Copy_B2B_Order: { type: 'Copy', inputs: {}, runAfter: {} },
-                    Post_To_ERP: web('@pipeline().globalParameters.ErpBaseUrl', { Copy_B2B_Order: ['SUCCEEDED'] }),
+                    Copy_B2B_Order: { type: 'Copy', description: 'Copies the order lines as they are.', typeProperties: { source: { type: 'AzureSqlSource' }, sink: { type: 'ParquetSink' } }, inputs: [ds('DS_Sql_Order')], outputs: [ds('DS_Lake_Order')], runAfter: {} },
+                    Post_To_ERP: web('@{pipeline().globalParameters.ErpBaseUrl}/orders', { Copy_B2B_Order: ['SUCCEEDED'] }),
                 },
-                else: { actions: { Set_Retail_Order: { type: 'SetVariable', inputs: { variableName: 'Order', value: '@activity(\'Lookup_Order\').output' }, runAfter: {} } } },
+                else: { actions: { Set_Retail_Order: { type: 'SetVariable', typeProperties: { variableName: 'Channel', value: 'retail' }, runAfter: {} } } },
             },
             For_each_line: {
-                type: 'ForEach', foreach: "@activity('Lookup_Order').output.value", runAfter: { Check_Order_Type: ['SUCCEEDED'] },
+                type: 'ForEach', typeProperties: { items: "@activity('Lookup_Order').output.value", isSequential: false, batchCount: 10 }, runAfter: { Check_Order_Type: ['SUCCEEDED'] },
                 actions: {
                     Route_By_Warehouse: {
-                        type: 'Switch', expression: "@item().warehouse", runAfter: {},
+                        type: 'Switch', typeProperties: { on: '@item().warehouse' }, runAfter: {},
                         cases: {
-                            North: { case: 'N', actions: { Send_To_North: web('@pipeline().globalParameters.NorthUrl/<TODO:path>') } },
-                            South: { case: 'S', actions: { Archive_South: { type: 'Copy', inputs: {}, runAfter: {} } } },
+                            North: { actions: { Send_To_North: web('@{pipeline().globalParameters.NorthUrl}/<TODO:path>') } },
+                            South: { actions: { Archive_South: { type: 'Copy', typeProperties: { source: { type: 'AzureSqlSource' }, sink: { type: 'ParquetSink' } }, runAfter: {} } } },
                         },
-                        default: { actions: { Log_Unknown_Warehouse: { type: 'AppendVariable', inputs: { variableName: 'Unknown', value: '@item()' }, runAfter: {} } } },
+                        default: { actions: { Log_Unknown_Warehouse: { type: 'AppendVariable', typeProperties: { variableName: 'Unknown', value: '@item()' }, runAfter: {} } } },
                     },
                 },
             },
             Until_confirmed: {
-                type: 'Until', expression: "@equals(variables('Status'), 'confirmed')", limit: { count: 10, timeout: 'PT1H' }, runAfter: { For_each_line: ['SUCCEEDED'] },
+                type: 'Until', typeProperties: { expression: "@equals(variables('Status'), 'confirmed')", timeout: '0.01:00:00' }, runAfter: { For_each_line: ['SUCCEEDED'] },
                 actions: {
-                    Get_Status: { type: 'WebActivity', inputs: { method: 'GET', uri: '@pipeline().globalParameters.ErpBaseUrl' }, runAfter: {} },
-                    Delay: { type: 'Wait', inputs: { waitTimeInSeconds: 30 }, runAfter: { Get_Status: ['SUCCEEDED'] } },
+                    Get_Status: { ...web('@{pipeline().globalParameters.ErpBaseUrl}/status', {}, 'GET'), state: 'Inactive', onInactiveMarkAs: 'Succeeded' },
+                    Delay: { type: 'Wait', typeProperties: { waitTimeInSeconds: 30 }, runAfter: { Get_Status: ['SUCCEEDED'] } },
                 },
             },
             Notify_Done: web('@pipeline().globalParameters.NotifyUrl', { Until_confirmed: ['SUCCEEDED'] }),
-            Fail_Run: { type: 'Fail', inputs: { message: 'Order sync failed', errorCode: '500' }, runAfter: { Until_confirmed: ['FAILED', 'SKIPPED'], For_each_line: ['FAILED'] } },
+            Log_Failure: { type: 'SqlServerStoredProcedure', description: 'Writes the audit row of a failed run.', policy: { secureInput: true }, linkedServiceName: sqlService, typeProperties: { storedProcedureName: 'etl.usp_LogFailure' }, runAfter: { Until_confirmed: ['FAILED', 'SKIPPED'] } },
+            Fail_Run: { type: 'Fail', typeProperties: { message: 'Order sync failed', errorCode: '500' }, runAfter: { Log_Failure: ['COMPLETED'] } },
         },
-        outputs: {},
     };
-    const c = (id: string, label: string, depth: number, actions: string[], owner?: string, ownerType?: string) => ({ id, label, depth, actions, ...(owner ? { owner, ownerType } : {}) });
+    const c = (id: string, label: string, depth: number, actions: string[], owner?: string, ownerType?: string) => ({ id, label, depth, actions, owner, ownerType });
     return {
-        ...s, pending: undefined, triggerName: 'manual', cursor: 'Fail_Run', steps: [], issues: [],
-        settings: { ...s.settings, workflowName: 'wf-order-sync' },
-        workflowJson: { ...s.workflowJson, definition },
+        ...s, pending: undefined, triggerName: 'TR_Order_Hourly', cursor: '$root', steps: [], issues: [], lastAdded: undefined,
+        settings: { ...s.settings, workflowName: 'PL_Sales_Sync_Order' },
+        workflowJson: { ...s.workflowJson, definition: designer as never },
         containers: [
-            c('$root', 'Pipeline (top level)', 0, ['Initialize_status', 'Lookup_Order', 'Check_Order_Type', 'For_each_line', 'Until_confirmed', 'Notify_Done', 'Fail_Run']),
+            c('$root', 'Pipeline (top level)', 0, ['Initialize_status', 'Lookup_Order', 'Check_Order_Type', 'For_each_line', 'Until_confirmed', 'Notify_Done', 'Log_Failure', 'Fail_Run']),
             c('Check_Order_Type', 'Check_Order_Type · True', 1, ['Copy_B2B_Order', 'Post_To_ERP'], 'Check_Order_Type', 'IfCondition'),
             c('Check_Order_Type#else', 'Check_Order_Type · False', 1, ['Set_Retail_Order'], 'Check_Order_Type', 'IfCondition'),
             c('For_each_line', 'For_each_line', 1, ['Route_By_Warehouse'], 'For_each_line', 'ForEach'),
@@ -362,10 +361,6 @@ function designerScreen(s: SessionView): SessionView {
     };
 }
 
-/**
- * The host's editNode, simplified: replaces a trigger's or action's own definition (children and
- * runAfter kept when left out), renaming it in place (sibling runAfter and the containers follow).
- */
 function mockEditNode(s: SessionView, params: Record<string, unknown>): { s: SessionView; name: string } {
     type O = Record<string, unknown>;
     const isO = (v: unknown): v is O => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -387,13 +382,13 @@ function mockEditNode(s: SessionView, params: Record<string, unknown>): { s: Ses
         }
     };
     walk(def.actions);
-    if (!holder) { throw new Error(`"${name}" is no longer in the workflow`); }
+    if (!holder) { throw new Error(`"${name}" is no longer in the pipeline`); }
     const h: O = holder;
     const cur = h[name] as O;
     const trigger = h === def.triggers;
     if (!trigger && !('runAfter' in next)) { next.runAfter = cur.runAfter ?? {}; }
     for (const k of ['actions', 'else', 'cases', 'default']) { if (next[k] === undefined && cur[k] !== undefined) { next[k] = cur[k]; } }
-    if (target !== name && target in h) { throw new Error(`Names must be unique across the workflow — used twice: ${target}`); }
+    if (target !== name && target in h) { throw new Error(`Names must be unique across the pipeline — used twice: ${target}`); }
     const entries = Object.entries(h).map(([k, v]) => (k === name ? [target, next] as const : [k, v] as const));
     for (const k of Object.keys(h)) { delete h[k]; }
     for (const [k, v] of entries) { h[k] = v; }
@@ -430,44 +425,49 @@ export function createMockHost(push: (s: SessionView) => void): (method: string,
     if (screen === 'setup') { s = { ...s, phase: 'setup', analysis: undefined, pending: undefined }; }
     if (screen === 'outline') { s = { ...s, phase: 'outline', pending: undefined }; }
     if (screen === 'thinking') {
-        const running = { id: 'a10', kind: 'recommend' as const, label: 'Recommend E1: Dead-letter the message', status: 'running' as const, startedAt: Date.now(), uses: recUses.slice(0, 7) };
-        const tokRunning: TokenCallView = { ...recCall('t7', 'Recommend E1: Dead-letter the message', 0, 2100, false, 0), status: 'running', endedAt: undefined, outputTokens: undefined, cacheWriteTokens: undefined, costUsd: undefined, startedAt: Date.now() };
+        const running = { id: 'a10', kind: 'recommend' as const, label: 'Recommend E1: Write the failure to the audit table', status: 'running' as const, startedAt: Date.now(), uses: recUses.slice(0, 7) };
+        const tokRunning: TokenCallView = { ...recCall('t7', 'Recommend E1: Write the failure to the audit table', 0, 2100, false, 0), status: 'running', endedAt: undefined, outputTokens: undefined, cacheWriteTokens: undefined, costUsd: undefined, startedAt: Date.now() };
         s = { ...s, pending: undefined, busy: { kind: 'recommend', text: 'Claude Opus 5.5 (Anthropic Claude) is applying 7 skill reads (3 catalog shapes) — ≈16,300 prompt tokens, 68% cacheable…', startedAt: Date.now() }, skillUsage: { ...s.skillUsage, runningId: 'a10', activities: [running, ...s.skillUsage.activities] }, tokenUsage: { ...s.tokenUsage, runningId: 't7', calls: [tokRunning, ...s.tokenUsage.calls] } };
     }
-    if (screen === 'saved') { s = { ...s, pending: undefined, saved: { workflowPath: 'src/DataFactory/wf-SolacetoPartner-Invoice/workflow.json', reportPath: 'src/DataFactory/GENERATION-REPORT-wf-SolacetoPartner-Invoice.md', created: ['src/DataFactory/wf-SolacetoPartner-Invoice/workflow.json', 'src/DataFactory/GENERATION-REPORT-wf-SolacetoPartner-Invoice.md'], skipped: ['src/DataFactory/host.json'], at: Date.now(), version: 2, archived: 'src/DataFactory.versions/wf-SolacetoPartner-Invoice/v1' } }; }
+    if (screen === 'saved') { s = { ...s, pending: undefined, saved: { workflowPath: 'DataFactory/pipeline/PL_Finance_Send_Invoice.json', reportPath: 'DataFactory/GENERATION-REPORT-PL_Finance_Send_Invoice.md', created: ['DataFactory/pipeline/PL_Finance_Send_Invoice.json', 'DataFactory/GENERATION-REPORT-PL_Finance_Send_Invoice.md'], skipped: ['DataFactory/linkedService/LS_AzureSql_Finance.json'], at: Date.now(), version: 2, archived: 'DataFactory.versions/PL_Finance_Send_Invoice/v1' } }; }
     if (screen === 'parallel') {
-        // Fan-out after Parse (transform + post ∥ archive), the next step joins both branches.
+        // Fan-out after the lookup (copy + post ∥ archive), the next step joins both branches; the failure path stays at the POST.
         const d = JSON.parse(JSON.stringify(s.workflowJson.definition));
-        d.actions.Try.actions.Archive_Invoice_To_Blob = { type: 'ServiceProvider', inputs: { parameters: { containerName: "@appsetting('Invoice-ArchiveContainer')", blobName: "@{triggerBody()?['messageId']}.json", content: "@triggerBody()?['contentData']" }, serviceProviderConfiguration: { connectionName: 'AzureBlob', operationId: 'uploadBlob', serviceProviderId: '/serviceProviders/AzureBlob' } }, runAfter: { Parse_Invoice_Message: ['SUCCEEDED'] } };
-        const join: Recommendation = { ...complete, id: 'rp-0', title: 'Complete the message after both branches', placement: { mode: 'join', with: ['Post_Invoice_To_Partner_Api', 'Archive_Invoice_To_Blob'] },
-            previewWiring: { Complete_the_message_in_a_queue: { Post_Invoice_To_Partner_Api: ['SUCCEEDED'], Archive_Invoice_To_Blob: ['SUCCEEDED'] } } };
+        d.actions.Archive_Invoice_To_Blob = { type: 'Copy', policy, typeProperties: { source: { type: 'AzureSqlSource' }, sink: { type: 'ParquetSink' } }, inputs: [ds('DS_Sql_Invoice')], outputs: [ds('DS_Blob_Invoice_Archive')], runAfter: { Lookup_New_Invoices: ['SUCCEEDED'] } };
+        delete d.actions.Log_Failure;
+        delete d.actions.Fail_Run;
+        const joins = ['Post_Invoice_To_Partner_Api', 'Archive_Invoice_To_Blob'];
+        const join: Recommendation = { ...complete, id: 'rp-0', title: 'Save the watermark after both branches', placement: { mode: 'join', with: joins },
+            previewWiring: { Save_Watermark: { Post_Invoice_To_Partner_Api: ['SUCCEEDED'], Archive_Invoice_To_Blob: ['SUCCEEDED'] } } };
         s = { ...s, workflowJson: { ...s.workflowJson, definition: d },
-            containers: s.containers.map(c => (c.id === 'Try' ? { ...c, actions: ['Parse_Invoice_Message', 'Transform_Invoice_To_Partner', 'Archive_Invoice_To_Blob', 'Post_Invoice_To_Partner_Api'], openEnds: ['Archive_Invoice_To_Blob', 'Post_Invoice_To_Partner_Api'] } : c)),
+            containers: s.containers.map(c => (c.id === '$root' ? { ...c, actions: ['Get_Watermark', 'Lookup_New_Invoices', 'Copy_Invoices_To_Lake', 'Archive_Invoice_To_Blob', 'Post_Invoice_To_Partner_Api'], openEnds: ['Archive_Invoice_To_Blob', 'Post_Invoice_To_Partner_Api'] } : c)),
             pending: { requestId: 'rp', recommendations: [join], done: false, source: 'builder', at: Date.now() } };
     }
     if (screen === 'auto') {
         // A full auto build half-way: one workflow saved, the second being built.
-        s = { ...s, pending: undefined, busy: { kind: 'recommend', text: 'Choosing 4: Complete the message…', startedAt: Date.now() },
+        s = { ...s, pending: undefined, now: Date.now(),
+            busy: { kind: 'recommend', text: 'Claude Sonnet (latest) (Claude (signed in on this computer)) is applying 15 skill reads (9 catalog shapes) — ≈20,873 prompt tokens, 55% cacheable…', startedAt: Date.now() - 21_000,
+                steps: [{ id: '4', title: 'Save the watermark' }, { id: 'E1', title: 'Write the failure to the audit table with the reason' }] },
             settings: { ...s.settings, buildMode: 'auto' },
-            autoRun: { running: true, total: 2, index: 1, workflow: 'wf-SolacetoPartner-Invoice', step: 4, startedAt: Date.now() - 90_000,
+            autoRun: { running: true, total: 2, index: 1, workflow: 'PL_Finance_Send_Invoice', step: 4, startedAt: Date.now() - 90_000, live: { done: 4, total: 7, phase: 'build' },
                 results: [
-                    { workflow: 'wf-get-partner-token', profile: 'B', steps: 5, todos: 1, errors: 0, saved: 'src/DataFactory/wf-get-partner-token/workflow.json', report: 'src/DataFactory/GENERATION-REPORT-wf-get-partner-token.md' },
-                    { workflow: 'wf-SolacetoPartner-Invoice', profile: 'A', steps: 4, todos: 1, errors: 0 },
+                    { workflow: 'PL_Partner_Get_Token', profile: 'B', steps: 5, todos: 1, errors: 0, saved: 'DataFactory/pipeline/PL_Partner_Get_Token.json', report: 'DataFactory/GENERATION-REPORT-PL_Partner_Get_Token.md' },
+                    { workflow: 'PL_Finance_Send_Invoice', profile: 'A', steps: 4, todos: 1, errors: 0 },
                 ] } };
     }
     if (screen === 'opened') {
         // Another workflow of the project opened on the canvas from the switcher.
-        s = { ...s, pending: undefined, settings: { ...s.settings, workflowName: 'wf-partner-invoice-status' },
-            projectWorkflows: s.projectWorkflows.map(w => ({ ...w, current: w.name === 'wf-partner-invoice-status' })),
-            saved: { workflowPath: 'src/DataFactory/wf-partner-invoice-status/workflow.json', reportPath: 'src/DataFactory/GENERATION-REPORT-wf-partner-invoice-status.md', created: [], skipped: [], at: Date.now(), version: 3, opened: true } };
+        s = { ...s, pending: undefined, settings: { ...s.settings, workflowName: 'PL_Finance_Check_Status' },
+            projectWorkflows: s.projectWorkflows.map(w => ({ ...w, current: w.name === 'PL_Finance_Check_Status' })),
+            saved: { workflowPath: 'DataFactory/pipeline/PL_Finance_Check_Status.json', reportPath: 'DataFactory/GENERATION-REPORT-PL_Finance_Check_Status.md', created: [], skipped: [], at: Date.now(), version: 3, opened: true } };
     }
     if (screen === 'learnwf') {
         // The engineer pasted the actual workflow with "Learn from it": pushed to a review branch.
         s = { ...s, pending: undefined, learning: { ...s.learning, fromWorkflow: {
-            workflow: 'wf-SolacetoPartner-Invoice', running: false, startedAt: Date.now() - 95_000, endedAt: Date.now() - 2_000, signals: 2,
+            workflow: 'PL_Finance_Send_Invoice', running: false, startedAt: Date.now() - 95_000, endedAt: Date.now() - 2_000, signals: 2,
             proposals: [
-                { title: 'Service Bus complete: use completeQueueMessageV2 with the lock token from the trigger', status: 'applied' },
-                { title: 'HTTP to APIM: retry policy exponential, 4 attempts (the R6 default)', status: 'no-change', statusReason: 'Value specific to one integration — no change.' },
+                { title: 'Stored procedure: pass the watermark as a typed parameter', status: 'applied' },
+                { title: 'Web activity: retry 4 times (the R6 default)', status: 'no-change', statusReason: 'Value specific to one integration — no change.' },
             ],
             branch: 'learning/4.2.2-from-workflow-a1b2', url: 'https://github.com/contoso/integration-skills/compare/main...learning/4.2.2-from-workflow-a1b2?expand=1', version: '4.2.2',
         } } };
@@ -481,10 +481,10 @@ export function createMockHost(push: (s: SessionView) => void): (method: string,
             hub: { ...s.learning.hub, kind: 'github', label: 'github.com/contoso/adf-skills (main)', via: 'vscode', account: 'octo-dev' },
             policy: { ...s.learning.policy!, builtIn: true },
             agent: { ...s.learning.agent, lastRun: { ...s.learning.agent.lastRun!, release: undefined, batchesAnalyzed: 6, proposals: [], usage: { calls: 0, promptChars: 0 }, harness: { judgeCalibration: `not calibrated — ${calibration}` },
-                clusters: [...judged, sig('catalog-drift', 'Users set "inputs.retryPolicy" on action.webActivity', 1, 'support 1 < 3'), sig('catalog-drift', 'Users set "inputs.headers" on action.webActivity', 3, '1 user(s) < 2')] } } } };
+                clusters: [...judged, sig('catalog-drift', 'Users set "policy.retry" on action.webActivity', 1, 'support 1 < 3'), sig('catalog-drift', 'Users set "typeProperties.headers" on action.webActivity', 3, '1 user(s) < 2')] } } } };
     }
     if (screen === 'designer') { s = designerScreen(s); }
-    if (screen === 'done') { s = { ...s, pending: { requestId: 'rd', recommendations: [], done: true, doneReason: 'Every LLD step is implemented and Catch dead-letters and terminates as the error matrix requires.', source: 'builder', at: Date.now() } }; }
+    if (screen === 'done') { s = { ...s, pending: { requestId: 'rd', recommendations: [], done: true, doneReason: 'Every LLD step is implemented; a failure is logged and ends the run as Failed, as the error matrix requires.', source: 'builder', at: Date.now() } }; }
     push(s);
     return async (method, params) => {
         if (method === 'dismiss' || method === 'skip') { s = { ...s, pending: undefined }; }
@@ -494,6 +494,11 @@ export function createMockHost(push: (s: SessionView) => void): (method: string,
         if (method === 'backToOutline') { s = { ...s, phase: 'outline' }; }
         if (method === 'backToBuild') { s = { ...s, phase: 'build' }; }
         if (method === 'setCursor') { s = { ...s, cursor: String(params.container), insertAt: undefined }; }
+        if ((method === 'answerQuestion' || method === 'answerQuestions') && s.analysis) {
+            const given = method === 'answerQuestion' ? { [String(params.id)]: params.answer } : params.answers as Record<string, unknown>;
+            s = { ...s, analysis: { ...s.analysis, openQuestions: s.analysis.openQuestions.map(q => (q.id in given ? { ...q, answer: String(given[q.id]) || undefined } : q)) } };
+        }
+        if (method === 'approveTemplates' && s.analysis) { s = { ...s, analysis: { ...s.analysis, workflows: s.analysis.workflows.map(w => w.name === params.workflow ? { ...w, templatesApproved: true } : w) } }; }
         if (method === 'moveStep') { ((window as unknown as { __moves?: unknown[] }).__moves ??= []).push(params); }
         if (method === 'setInsertAt') {
             const p = params as { container: string; mode: 'first' | 'after' | 'parallel'; anchor?: string };
@@ -541,12 +546,13 @@ export function createMockHost(push: (s: SessionView) => void): (method: string,
             const w = s.projectWorkflows.find(x => x.name === name);
             s = { ...s, settings: { ...s.settings, workflowName: name }, pending: undefined,
                 projectWorkflows: s.projectWorkflows.map(x => ({ ...x, current: x.name === name })),
-                saved: w?.unsaved ? undefined : { workflowPath: `${w?.path ?? name}/workflow.json`, reportPath: `src/DataFactory/GENERATION-REPORT-${name}.md`, created: [], skipped: [], at: Date.now(), version: w?.version ?? 1, opened: true } };
+                saved: w?.unsaved ? undefined : { workflowPath: `${w?.path ?? name}.json`, reportPath: `DataFactory/GENERATION-REPORT-${name}.md`, created: [], skipped: [], at: Date.now(), version: w?.version ?? 1, opened: true } };
         }
         if (method === 'learningDismissFromWorkflow') { s = { ...s, learning: { ...s.learning, fromWorkflow: undefined } }; }
         if (method === 'learningOpenBranch') { return { ok: true }; }
         if (method === 'aiSelect' && params.activate !== false) { s = { ...s, ai: { ...s.ai, provider: params.provider as never } }; }
-        if (method === 'aiListModels') { return { models: s.ai.provider === params.provider ? models : [] }; }
+        if (method === 'aiListModels') { return { models: s.ai.provider === params.provider ? models : params.provider === 'claude-cli' && s.ai.claudeCli.state === 'ready' ? [{ id: 'sonnet', name: 'Claude Sonnet (latest)', family: '', vendor: 'claude-cli', maxInputTokens: 200000 }] : [] }; }
+        if (method === 'aiCheckClaudeCode') { s = { ...s, ai: { ...s.ai, claudeCli: { state: 'ready', account: 'plan', plan: 'pro' }, providers: s.ai.providers.map(p => p.id === 'claude-cli' ? { ...p, configured: true } : p) } }; }
         if (method === 'aiValidate') { return { ok: true }; }
         if (method === 'resetSkillGrades') { s = { ...s, skillGrades: s.skillGrades.map(g => ({ ...g, effectiveness: undefined, evidence: 0, outcomes: {}, score: g.quality })) }; }
         if (method === 'guidelinesSetPriority') { s = { ...s, guidelines: { ...s.guidelines, sources: s.guidelines.sources.map(x => (x.url === params.url ? { ...x, priority: params.priority as typeof x.priority } : x)) } }; }
@@ -558,8 +564,8 @@ export function createMockHost(push: (s: SessionView) => void): (method: string,
                 sessionId: rec.sessionId, title: rec.title, project: rec.project, workspace: rec.workspace, savedAt: rec.endedAt ?? Date.now(),
                 settings: s.settings, documents: s.documents, analysis: s.analysis, decisions: s.decisions, skillsSeen: s.skillUsage.seen.skills, record: rec,
                 workflows: [
-                    { name: rec.title, current: true, workflowJson: s.workflowJson, containers: s.containers, triggerName: s.triggerName, steps: s.steps, saved: { workflowPath: `src/DataFactory/${rec.title}/workflow.json`, reportPath: '', created: [], skipped: [], at: Date.now(), version: 2 }, judges: s.learning.judges },
-                    { name: 'wf-CRM-Customer-Retry', current: false, workflowJson: s.workflowJson, containers: s.containers, triggerName: s.triggerName, steps: s.steps.slice(0, 2) },
+                    { name: rec.title, current: true, workflowJson: s.workflowJson, containers: s.containers, triggerName: s.triggerName, steps: s.steps, saved: { workflowPath: `DataFactory/pipeline/${rec.title}.json`, reportPath: '', created: [], skipped: [], at: Date.now(), version: 2 }, judges: s.learning.judges },
+                    { name: 'PL_Sales_Retry_Customer', current: false, workflowJson: s.workflowJson, containers: s.containers, triggerName: s.triggerName, steps: s.steps.slice(0, 2) },
                 ],
             } };
         }

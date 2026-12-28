@@ -1,5 +1,5 @@
 /**
- * The designer's pan & zoom stage, after the Azure ADF Studio (LogicAppsUX / React Flow):
+ * The designer's pan & zoom stage, after the Azure Logic Apps designer (LogicAppsUX / React Flow):
  * drag the canvas or scroll to move it, Ctrl/⌘ + scroll to zoom at the pointer, arrow keys and
  * + / − when the canvas has focus, controls at the bottom left (zoom in / out / 100 % / fit, extra
  * buttons from the caller, minimap) and a minimap that can be clicked or dragged.
@@ -42,10 +42,12 @@ export function layoutBox(el: HTMLElement, root: HTMLElement): Box | undefined {
     return e === root ? { x, y, w: el.offsetWidth, h: el.offsetHeight } : undefined;
 }
 
-export function Viewport({ t, resetKey, focus, reveal, onBackground, onAddNote, controls, overlay, children }: {
+export function Viewport({ t, resetKey, start, focus, reveal, onBackground, onAddNote, controls, overlay, children }: {
     t: T;
     /** A new value (another workflow on the canvas) starts again from the top-centred view. */
     resetKey: string;
+    /** The drawing reads from left to right (the ADF Studio view): begin at its first card, below the breadcrumb, at a size that reads. */
+    start?: boolean;
     /** Centre this node and flash it (judge findings, steps added from JSON). */
     focus?: ViewportFocus;
     reveal?: ViewportReveal;
@@ -97,9 +99,14 @@ export function Viewport({ t, resetKey, focus, reveal, onBackground, onAddNote, 
     const home = useCallback(() => {
         const m = metrics();
         if (!m) { return; }
+        if (start) {
+            const z = clampZ(Math.min(1, Math.max(0.8, (m.sw - 2 * PAD) / Math.max(1, m.cw))));
+            apply({ x: getComputedStyle(stageRef.current!).direction === 'rtl' ? m.sw - m.cw * z - PAD : 0, y: PAD, z });
+            return;
+        }
         const z = clampZ(Math.min(1, Math.max(0.5, (m.sw - 2 * PAD) / Math.max(1, m.cw))));
         apply({ x: (m.sw - m.cw * z) / 2, y: PAD, z });
-    }, [metrics, apply]);
+    }, [metrics, apply, start]);
 
     const fit = () => {
         const m = metrics();
@@ -167,7 +174,7 @@ export function Viewport({ t, resetKey, focus, reveal, onBackground, onAddNote, 
         return () => st.removeEventListener('wheel', onWheel);
     }, [apply, zoomAt]);
 
-    // Drag anywhere (cards included, like the ADF Studio) to pan; a drag is not a click.
+    // Drag anywhere (cards included, like the Logic Apps designer) to pan; a drag is not a click.
     const drag = useRef<{ id: number; sx: number; sy: number; vx: number; vy: number; on: boolean }>();
     const swallowClick = useRef(false);
     const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {

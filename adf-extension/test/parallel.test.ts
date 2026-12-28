@@ -183,7 +183,7 @@ test('recommendation checks: bad anchors are reported and a variable race is fla
     assert.ok(recs[1].warnings.some(w => /not in \$root/.test(w)) && recs[1].warnings.some(w => /appended in sequence/.test(w)), recs[1].warnings.join(' | '));
 });
 
-test('recommendation checks: reading an activity that would not run before the step is flagged (REF-ORDER)', () => {
+test('recommendation checks: a step is placed after the sibling it reads; a read no placement can fix is flagged (REF-ORDER)', () => {
     const s = new BuilderSession(newSessionData('DataFactory'));
     s.addDocument('lld.md', LLD, undefined, []);
     s.setAnalysis(parseAnalysis(analysis(), lib(), 'm'));
@@ -196,6 +196,16 @@ test('recommendation checks: reading an activity that would not run before the s
         { kind: 'action', name: 'Log_Order', definition: read('Map_Order') },
     ] }).items;
     const recs = s.normalizeRecommendations(lib(), raw, 'r');
-    assert.ok(recs[0].warnings.some(w => /Reads "Map_Order".*\(REF-ORDER\)/.test(w)), recs[0].warnings.join(' | '));
+    assert.deepEqual(recs[0].placement, { mode: 'after', with: ['Map_Order'] }, 'beside the action it reads → after it');
+    assert.deepEqual(recs[0].previewWiring?.Send_Order, { Map_Order: ['SUCCEEDED'] });
+    assert.ok(recs[0].assumptions.some(x => /Placed after "Map_Order" by the tool/.test(x)));
+    assert.ok(!recs[0].warnings.some(w => /REF-ORDER/.test(w)), recs[0].warnings.join(' | '));
     assert.ok(!recs[1].warnings.some(w => /REF-ORDER/.test(w)), 'appended after Map_Order: nothing to report');
+    assert.equal(recs[1].placement, undefined, 'already right: left alone');
+    // An activity inside a loop that reads what runs after the loop: no place in the loop fits.
+    accept(s, { kind: 'action', name: 'Each_Line', definition: { type: 'ForEach', typeProperties: { items: { value: "@activity('Get_Order').output", type: 'Expression' }, isSequential: true }, actions: {} } });
+    accept(s, { kind: 'action', name: 'Close_Order', container: '$root', definition: WAIT(1) });
+    const [inLoop] = s.normalizeRecommendations(lib(), parseRecommendations({ recommendations: [{ kind: 'action', name: 'Send_Line', container: 'Each_Line', definition: read('Close_Order') }] }).items, 'r2');
+    assert.equal(inLoop.container, 'Each_Line');
+    assert.ok(inLoop.warnings.some(w => /Reads "Close_Order".*\(REF-ORDER\)/.test(w)), inLoop.warnings.join(' | '));
 });

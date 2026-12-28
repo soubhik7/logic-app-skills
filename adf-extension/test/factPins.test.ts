@@ -16,9 +16,10 @@ The recovery time objective is 15min. The time zone is UTC.`;
 const fact = (key: string, value: string, param: string, quote: string) => ({ key, value, scope: 'global', step: 'TRIGGER', param, quote });
 
 /** Two pipelines of one design; the active one is started. */
-function started(index: number): BuilderSession {
+function started(index: number, zone = 'UTC'): BuilderSession {
     const s = new BuilderSession(newSessionData('DataFactory'));
-    s.addDocument('lld.md', LLD, undefined, []);
+    const lld = LLD.replace('UTC', zone);
+    s.addDocument('lld.md', lld, undefined, []);
     s.setAnalysis(parseAnalysis({
         summary: 'Orders.', profile: 'A',
         workflows: [
@@ -27,11 +28,11 @@ function started(index: number): BuilderSession {
         ],
         facts: [
             fact('orders.folder', '/landing/orders/', 'blobPathBeginsWith', 'arrives under /landing/orders/'),
-            fact('schedule.timeZone', 'UTC', 'timeZone', 'The time zone is UTC'),
+            fact('schedule.timeZone', zone, 'timeZone', `The time zone is ${zone}`),
             fact('nfr.rto', '15min', 'rto', 'The recovery time objective is 15min'),
         ],
         openQuestions: [], appSettings: [], connections: [],
-    }, lib(), 'm', LLD));
+    }, lib(), 'm', lld));
     s.startBuilding(lib(), index);
     return s;
 }
@@ -51,9 +52,16 @@ const FILE = (blobPathBeginsWith: string) => ({ type: 'BlobEventsTrigger', typeP
 
 test('a trigger is not told that it lacks values that only the trigger of another pipeline can hold', () => {
     const found = problems(started(0), trigger('trigger.schedule', DAILY));
-    assert.equal(found.length, 1, found.join('\n'));
-    // The time zone is a value this trigger can hold and does not: that is still said.
-    assert.match(found[0], /schedule\.timeZone = "UTC"\) is for "timeZone", which this step does not set \(FACT-MISSING\)/);
+    // Not the folder of the other pipeline and not the recovery time: the time zone this trigger can hold is filled in.
+    assert.deepEqual(found, []);
+});
+
+test('a time zone of the LLD that the trigger does not have is reported, also when the default filled it in', () => {
+    const conflict = /schedule\.timeZone = "W\. Europe Standard Time", but "timeZone" is "UTC" \(FACT-CONFLICT\)/;
+    assert.match(problems(started(0, 'W. Europe Standard Time'), trigger('trigger.schedule', DAILY)).join('\n'), conflict);
+    const right = { ...DAILY, typeProperties: { recurrence: { frequency: 'Day', interval: 1, timeZone: 'W. Europe Standard Time' } } };
+    assert.deepEqual(problems(started(0, 'W. Europe Standard Time'), trigger('trigger.schedule', right)), []);
+    assert.deepEqual(problems(started(0, 'CET'), trigger('trigger.schedule', right)), [], 'another way to write a zone cannot be compared');
 });
 
 test('where the trigger takes the value, it is compared as before', () => {

@@ -160,7 +160,7 @@ function mergeSteps(old: OutlineStep[], fresh: OutlineStep[], reason: string, ch
     // Accepted work the new outline no longer lists is kept, marked for review — never dropped silently.
     for (const o of old) {
         if (used.has(o) || o.status !== 'done') { continue; }
-        out.push({ ...o, stale: `${reason} — no longer in the outline; remove the action if the LLD does not need it` });
+        out.push({ ...o, kept: true, stale: `${reason} — no longer in the outline; remove the action if the LLD does not need it` });
     }
     return out;
 }

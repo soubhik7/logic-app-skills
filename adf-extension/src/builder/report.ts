@@ -156,8 +156,8 @@ export function buildReport(r: ReportInput): string {
 
     out.push('## Next', '');
     out.push('1. Resolve every TODO and UNVERIFIED item above.');
-    out.push('2. Run the project validator: `pwsh -NoProfile -File .github/skills/adf-validate/scripts/validate-logicapp.ps1 -Root <project folder>` and fix all errors (LBO-05).');
-    out.push('3. Run quality-security-review, then quality-traceability-testing and quality-gates before calling the workflow production-ready.');
+    out.push('2. Open the pipeline in Azure Data Factory Studio, choose **Validate all**, and fix every error (VAL-01, LBO-05); then run it with **Debug**.');
+    out.push('3. Run quality-security-review, then adf-unit-testing and quality-gates before calling the pipeline production-ready.');
     out.push('');
     return out.join('\n');
 }

@@ -5,6 +5,9 @@
  * no repo/designer evidence for yet.
  */
 import type { VerifiedRegistry } from '../skills/skillsLibrary';
+import { getAt } from './assemble';
+import { deadHandlers, failureGaps, gapText } from './failurePath';
+import { openFactRefs } from './valueControl';
 import {
     type JsonObject, type WorkflowDoc, isObject, walkActions, triggersOf, collectStrings, findTodos, RUN_AFTER_STATUSES,
     ancestorsOf, successEnds, writtenVariables, errorHandlingComplete,
@@ -20,6 +23,13 @@ export interface Issue {
     /** Validator rule this mirrors, for traceability. */
     rule?: string;
 }
+
+/** Settings of a trigger or activity that hold one value: an object there (a path written twice) is not a valid definition. */
+const SINGLE_VALUES = [
+    'policy.timeout', 'policy.retry', 'policy.retryIntervalInSeconds', 'policy.secureInput', 'policy.secureOutput',
+    'typeProperties.isSequential', 'typeProperties.batchCount', 'typeProperties.firstRowOnly', 'typeProperties.waitOnCompletion',
+    'typeProperties.waitTimeInSeconds', 'typeProperties.maxConcurrency', 'typeProperties.variableName',
+];
 
 const lower = (xs: string[] | undefined) => (xs ?? []).map(x => x.toLowerCase());
 
@@ -113,12 +123,27 @@ const isLiteral = (v: unknown): v is string => typeof v === 'string' && !v.inclu
 /** The string of a plain value or of an { value, type: 'Expression' } object. */
 const textOf = (v: unknown): string => (typeof v === 'string' ? v : isObject(v) && typeof v.value === 'string' ? v.value : '');
 
-export function validateWorkflow(doc: WorkflowDoc, reg: VerifiedRegistry | undefined, opts: { requireFailureHandler?: boolean } = {}): Issue[] {
+export interface ValidateOptions {
+    requireFailureHandler?: boolean;
+    /**
+     * How a failure that leaves the run Succeeded counts (ERR-03): 'off' while outline steps are still open (the
+     * failure path may be one of them), 'error' for a finished build; a warning otherwise.
+     */
+    failurePath?: 'off' | 'warning' | 'error';
+}
+
+export function validateWorkflow(doc: WorkflowDoc, reg: VerifiedRegistry | undefined, opts: ValidateOptions = {}): Issue[] {
     const issues: Issue[] = [];
     const err = (message: string, target?: string, rule?: string) => issues.push({ severity: 'error', message, target, rule });
     const warn = (message: string, target?: string, rule?: string) => issues.push({ severity: 'warning', message, target, rule });
     const info = (message: string, target?: string, rule?: string) => issues.push({ severity: 'info', message, target, rule });
     const def = doc.definition;
+    const checkSingleValues = (name: string, node: JsonObject) => {
+        for (const path of SINGLE_VALUES) {
+            const v = getAt(node, path);
+            if (typeof v === 'object' && v !== null && !(isObject(v) && v.type === 'Expression')) { err(`'${name}' has ${JSON.stringify(v).slice(0, 80)} at ${path}, where a single value belongs`, name); }
+        }
+    };
 
     // ── Trigger ──
     const triggers = triggersOf(def);
@@ -129,6 +154,7 @@ export function validateWorkflow(doc: WorkflowDoc, reg: VerifiedRegistry | undef
     for (const tn of tNames) {
         const t = triggers[tn];
         if (!isObject(t)) { err(`Trigger '${tn}' is not an object`, tn); continue; }
+        checkSingleValues(tn, t);
         const type = String(t.type ?? '');
         const lt = type.toLowerCase();
         if (reg && knownTriggerTypes.size && !knownTriggerTypes.has(lt)) {
@@ -178,6 +204,8 @@ export function validateWorkflow(doc: WorkflowDoc, reg: VerifiedRegistry | undef
                 if (!RUN_AFTER_STATUSES.includes(String(s).toUpperCase())) { err(`'${name}' has invalid dependency condition '${s}' (use Succeeded, Failed, Skipped or Completed)`, name); }
             }
         }
+
+        checkSingleValues(name, a);
 
         const props = tp(a);
         if (POLICY_TYPES.has(lt) && !isObject(a.policy)) {
@@ -290,6 +318,13 @@ export function validateWorkflow(doc: WorkflowDoc, reg: VerifiedRegistry | undef
     if (opts.requireFailureHandler !== false && names.length && !errorHandlingComplete(def)) {
         warn(`No failure handler: add an activity that runs after a Failed dependency (an audit/alert call, a stored procedure or a Fail activity) so a failure is reported`, undefined, 'ERR-01');
     }
+    if (opts.failurePath !== 'off' && opts.requireFailureHandler !== false && errorHandlingComplete(def)) {
+        const gaps = failureGaps(doc);
+        for (const g of gaps.filter(x => x.kind !== 'unseen')) { (opts.failurePath === 'error' && g.kind === 'masked' ? err : warn)(gapText(g), g.activity, 'ERR-03'); }
+        const unseen = gaps.filter(x => x.kind === 'unseen').map(x => x.activity);
+        if (unseen.length) { warn(unseen.length === 1 ? gapText({ activity: unseen[0], kind: 'unseen', ends: [] }) : `No failure handler runs when one of these fails: ${unseen.map(n => `'${n}'`).join(', ')} (ERR-06)`, unseen[0], 'ERR-06'); }
+        for (const h of deadHandlers(doc)) { warn(`'${h.handler}' runs only when ${h.waitsFor.map(n => `'${n}'`).join(' and ')} all fail, because dependencies are an AND — give each its own handler, or use the last one with Failed and Skipped (ERR-01)`, h.handler, 'ERR-01'); }
+    }
 
     // ── Expressions (EXP-01) ──
     const known = reg?.expressionFunctions?.coreWdl ? new Set(reg.expressionFunctions.coreWdl.map(f => f.toLowerCase())) : undefined;
@@ -300,6 +335,18 @@ export function validateWorkflow(doc: WorkflowDoc, reg: VerifiedRegistry | undef
         }
     }
     for (const p of Array.from(exprProblems).slice(0, 25)) { err(`Expression: ${p}`, undefined, 'EXP-01'); }
+
+    // A fact reference is the tool's own notation: one that is still here would be deployed as text.
+    const refs = openFactRefs(def);
+    if (refs.length) { err(`Fact reference ${refs.map(r => `{{${r}}}`).join(', ')} was not replaced by its value`, undefined, 'FACT-REF'); }
+
+    // ── User properties: a list of names and values on an activity, five at most (Azure Data Factory monitoring) ──
+    walkActions(def, (name, a) => {
+        const up = a.userProperties;
+        if (up === undefined) { return; }
+        if (!Array.isArray(up) || up.some(p => !isObject(p) || typeof p.name !== 'string' || p.value === undefined)) { err(`User properties of '${name}' must be a list of { "name", "value" }`, name, 'setting.userProperties'); return; }
+        if (up.length > 5) { warn(`'${name}' has ${up.length} user properties — Microsoft documents five at most`, name, 'setting.userProperties'); }
+    });
 
     const todos = findTodos(def);
     if (todos.length) { info(`${todos.length} <TODO:…> placeholder(s) to resolve before deployment`, undefined, 'GEN-05'); }

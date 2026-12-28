@@ -1,5 +1,5 @@
 /**
- * "Go to operation", after the ADF Studio's node search panel (LogicAppsUX, Controls ▸ Search): a search box
+ * "Go to operation", after the Logic Apps designer's node search panel (LogicAppsUX, Controls ▸ Search): a search box
  * over every step of the workflow; choosing one opens that step's panel and centres it on the canvas.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';

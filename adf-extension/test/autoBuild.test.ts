@@ -220,14 +220,18 @@ test('full auto builds and saves every workflow, each with its own profile, keep
     assert.equal(a.analysis?.workflows.length, 2, a.lastError);
     assert.deepEqual(a.analysis!.workflows.map(w => w.profile), ['A', 'B']);
     const project = a.settings.projectName;
-    // wf-one exists already: full auto makes the build its new version and keeps the old one, unchanged, in <project>.versions.
+    // PL_Orders_One exists already: full auto makes the build its new version and keeps the old one, unchanged, in <project>.versions.
     const existing = path.join(root, 'src', project, 'pipeline', 'PL_Orders_One.json');
     fs.mkdirSync(path.dirname(existing), { recursive: true });
     fs.writeFileSync(existing, '{"hand":"made"}');
 
+    __test.modelDelay = 50; // long enough for the panel to be told of every step
+    __test.config.set('learning.judgeOnSave', true);
     const started = await api('autoBuild', { all: true }) as SessionView;
     assert.ok(started.autoRun, 'the run is visible at once');
     const s = await waitFor(x => !!x.autoRun && !x.autoRun.running, 'auto run end');
+    __test.modelDelay = 0;
+    __test.config.set('learning.judgeOnSave', false);
     const run = s.autoRun!;
     assert.equal(run.stoppedReason, undefined, JSON.stringify(run));
     assert.equal(run.total, 2);
@@ -245,6 +249,18 @@ test('full auto builds and saves every workflow, each with its own profile, keep
     assert.ok(!JSON.stringify(one).includes('Alternative_Not_Taken'));
     assert.ok(fs.existsSync(path.join(root, 'src', project, 'GENERATION-REPORT-PL_Orders_Two.md')));
     assert.ok(!__test.messages.some(m => /Build \d+ workflows? automatically/.test(m)), 'nothing to confirm: no open questions, nothing unsaved');
+
+    // The panel could follow it: steps decided of all, the row of the running workflow, what each request is for, the judges.
+    const seen: SessionView[] = panel.posted.filter((m: any) => m.type === 'state' || m.type === 'apiResponse').map((m: any) => m.state ?? m.result).filter((x: any) => x?.autoRun?.running);
+    assert.ok(seen.length && seen.every(x => x.autoRun!.live && x.now > 0));
+    for (const [wf, total] of [['PL_Orders_One', 3], ['PL_Orders_Two', 2]] as const) {
+        const mine = seen.filter(x => x.autoRun!.workflow === wf && x.autoRun!.live!.total);
+        assert.deepEqual([...new Set(mine.map(x => x.autoRun!.live!.done))], Array.from({ length: total + 1 }, (_, i) => i), `${wf}: trigger and steps, one after the other`);
+        assert.ok(mine.every(x => x.autoRun!.live!.total === total && x.autoRun!.results[x.autoRun!.index].steps === x.autoRun!.live!.done), 'the row counts along');
+        assert.ok(mine.some(x => x.autoRun!.live!.phase === 'judge' && x.autoRun!.live!.done === total), 'the judges after the last step are shown as such');
+    }
+    assert.deepEqual([...new Set(seen.flatMap(x => (x.busy?.steps ?? []).map(q => `${q.id ?? 'trigger'} ${q.title}`)))], ['trigger Nightly schedule', '1 POST orders', '2 Check orders', 'trigger Hourly schedule', '1 GET status']);
+    assert.equal(run.live, undefined, 'a finished run has no live progress');
 
     // Saved outline workflows are marked; "all" builds them again only when every one is saved.
     assert.deepEqual(s.analysis!.workflows.map(w => w.savedPath?.split(path.sep).join('/')), [`src/${project}/pipeline/PL_Orders_One.json`, `src/${project}/pipeline/PL_Orders_Two.json`]);
@@ -269,32 +285,32 @@ test('full auto stops on an error and keeps the unfinished workflow on the canva
     failSecond = false;
 });
 
-test('full auto asks once to correct a read out of order; with review on it stops before an ungrounded step and then continues the same workflow', async () => {
+test('full auto asks once to correct an activity that repeats the one before it; with review on it stops before an ungrounded step and then continues the same workflow', async () => {
     const base = __test.modelReply;
     const l = lib();
-    const check = (placement: boolean) => JSON.stringify({ recommendations: [
+    const check = (right: boolean) => JSON.stringify({ recommendations: [
         { kind: 'action', name: 'Check_Order', stepRef: '2', title: 'Check', rationale: 'LLD Section 4', confidence: 'high', catalogId: 'action.webActivity',
-            ...(placement ? { placement: { mode: 'parallel', with: ['Post_Order'] } } : {}),
-            definition: { ...WEB('GET', 'orders/check'), typeProperties: { url: "@concat(pipeline().globalParameters.Order_ApiBaseUrl, '/check/', activity('Post_Order').output.id)", method: 'GET' } } },
+            definition: right ? { ...WEB('GET', 'orders/check'), typeProperties: { url: "@concat(pipeline().globalParameters.Order_ApiBaseUrl, '/check/', activity('Post_Order').output.id)", method: 'GET' } } : WEB('POST', 'orders') },
     ] });
     const post = JSON.stringify({ recommendations: [
         { kind: 'action', name: 'Post_Order', stepRef: '1', title: 'Post', rationale: 'LLD Section 4', confidence: 'high', definition: WEB('POST', 'orders') },
     ] });
-    let mode: 'order' | 'ungrounded' = 'order';
+    let mode: 'duplicate' | 'ungrounded' = 'duplicate';
     let corrections = 0;
     __test.modelReply = (prompt: string) => {
+        if (prompt.includes('CHECK FINDINGS ON YOUR LAST ANSWER')) {
+            corrections++;
+            assert.match(prompt, /Same configuration as the existing action "Post_Order".*\(DUPLICATE\)/, 'the correction names the finding');
+            assert.match(prompt, /ACTIVITY NAME: Check_Order/);
+            assert.ok(prompt.length < 4_000, `a small request, not the build prompt (${prompt.length} chars)`);
+            return JSON.stringify({ definition: JSON.parse(check(true)).recommendations[0].definition });
+        }
         const wfOne = prompt.includes('NEXT single step of PL_Orders_One') && !prompt.includes('next step IS the trigger');
         if (!wfOne) { return base(prompt); }
         if (mode === 'ungrounded' && !prompt.includes('"Post_Order"')) { return post; }
         if (!prompt.includes('"Post_Order"') || prompt.includes('"Check_Order"')) { return base(prompt); }
-        if (prompt.includes('CHECK FINDINGS ON YOUR LAST ANSWER')) {
-            corrections++;
-            assert.match(prompt, /REF-ORDER/, 'the correction names the finding');
-            assert.doesNotMatch(prompt, /up to 2 genuinely different alternatives/, 'one recommendation, no alternatives');
-            return check(false);
-        }
-        // Reads Post_Order but asks to run beside it: a read out of order.
-        return mode === 'order' ? check(true) : base(prompt);
+        // The POST once more instead of the check.
+        return mode === 'duplicate' ? check(false) : base(prompt);
     };
     try {
         assert.ok(l.skeleton('A'));

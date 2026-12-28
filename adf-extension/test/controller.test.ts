@@ -152,7 +152,9 @@ test('LLD is redacted, analyzed and built step by step to done, then saved', asy
     s = await waitFor(x => !!x.pending?.done, 'done');
     assert.equal(s.steps.length, 2);
     assert.equal(s.analysis!.workflows[0].steps[0].status, 'done');
+    // The model says "done", but nothing in this outline handles a failed POST: the run fails, and that is reported.
     assert.deepEqual(s.issues.filter(i => i.severity === 'error'), []);
+    assert.ok(s.issues.some(i => i.severity === 'warning' && /^ERR-0/.test(i.rule ?? '')), JSON.stringify(s.issues));
 
     s = await api('save');
     assert.ok(s.saved, s.lastError);
@@ -415,7 +417,7 @@ test('project guidelines: a workspace page is read, PII-redacted, cited beside t
 
 test('Settings → Build controls: the switches show the VS Code settings and write them; unknown keys are refused', async () => {
     let s = await api('init') as SessionView;
-    assert.deepEqual(s.buildControls, { slimPrompt: true, repairFindings: true, ruleSteps: true, chooseEntryByRule: true, factReferences: false, strictValues: false, autoFix: true, autoReview: false }, 'package.json defaults');
+    assert.deepEqual(s.buildControls, { slimPrompt: true, repairFindings: true, stepTemplates: true, prepareAhead: true, ruleSteps: true, chooseEntryByRule: true, factReferences: false, strictValues: false, autoFix: true, autoReview: false }, 'package.json defaults');
     s = await api('buildSetting', { key: 'strictValues', value: true }) as SessionView;
     assert.equal(s.buildControls.strictValues, true);
     assert.equal(__test.config.get('build.strictValues'), true);

@@ -86,6 +86,15 @@ function AiEngine({ s }: { s: SessionView }) {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [sel, status.configured]);
 
+    // Claude Code is looked up when this page opens (its sign-in only, no AI request).
+    useEffect(() => { void act('aiCheckClaudeCode'); }, []);
+    const cli = ai.claudeCli;
+    const checkCli = async () => {
+        setBusy('test');
+        setResult(undefined);
+        try { await act('aiCheckClaudeCode'); } finally { setBusy(''); }
+    };
+
     const keyParams = () => ({ provider: sel, apiKey: key || (status.configured ? KEY_MASK : ''), projectId, region, ...(sel === 'bob' ? { teamId } : {}) });
     /** watsonx and Bob also save their extra field (project / team) without a new key. */
     const extraFields = sel === 'watsonx' || sel === 'bob';
@@ -132,6 +141,21 @@ function AiEngine({ s }: { s: SessionView }) {
 
                 {sel === 'copilot' ? (
                     !status.configured && <div className="banner warn small" style={{ marginBottom: 12 }}><XCircle size={15} /><div>{t('ai.copilotMissing')}</div></div>
+                ) : sel === 'claude-cli' ? (
+                    <>
+                        <div className={cx('banner small', cli.state === 'ready' ? 'ok' : cli.state === 'unknown' ? undefined : 'warn')} style={{ marginBottom: 12 }}>
+                            {cli.state === 'ready' ? <CheckCircle2 size={15} /> : cli.state === 'unknown' ? <Loader2 size={15} className="spark" /> : <XCircle size={15} />}
+                            <div>{cli.state === 'ready'
+                                ? cli.account === 'plan' ? t('ai.cli.plan', { plan: cli.plan ? cli.plan[0].toUpperCase() + cli.plan.slice(1) : '' }) : t(cli.account === 'cloud' ? 'ai.cli.cloud' : 'ai.cli.api')
+                                : t(`ai.cli.${cli.state}` as Key)}</div>
+                        </div>
+                        <div className="privacy-note" style={{ marginTop: 0, marginBottom: 12 }} title={t('ai.cli.safety')}><ShieldCheck size={13} />{t('ai.bobShort')}</div>
+                        <div className="row wrap" style={{ marginBottom: 12 }}>
+                            <button className="btn" disabled={!!busy || !status.configured} title={t('ai.cli.testHint')} onClick={() => void test()}>{busy === 'test' ? <Loader2 size={14} className="spark" /> : <Plug size={14} />}{t('ai.test')}</button>
+                            <button className="btn" disabled={!!busy} onClick={() => void checkCli()}><RefreshCw size={14} />{t('ai.cli.again')}</button>
+                        </div>
+                        {result && <div className={cx('banner small', result.ok ? 'ok' : 'err')} style={{ marginBottom: 12 }}>{result.ok ? <CheckCircle2 size={15} /> : <XCircle size={15} />}<div>{result.ok ? t('ai.valid') : t('ai.invalid', { e: result.error ?? '' })}{result.ok && result.note ? <InfoTip text={result.note} /> : null}</div></div>}
+                    </>
                 ) : (
                     <>
                         <div className="field">
@@ -182,9 +206,9 @@ function AiEngine({ s }: { s: SessionView }) {
                 <div className="field" style={{ marginBottom: 6 }}>
                     <label className="label" htmlFor="model">{t('ai.model')}</label>
                     <div className="row">
-                        <select id="model" className="select" style={{ maxWidth: 'none', flex: 1 }} value={chosen} disabled={!models.length}
+                        <select id="model" className="select" style={{ maxWidth: 'none', flex: 1, minWidth: 0 }} value={chosen} disabled={!models.length}
                             onChange={e => void act('aiSelect', { provider: sel, model: e.target.value, activate: isActive })}>
-                            {!models.length && <option value="">{busy === 'models' ? t('ai.loadingModels') : t('ai.noModels')}</option>}
+                            {!models.length && <option value="">{busy === 'models' ? t('ai.loadingModels') : sel === 'claude-cli' ? t('ai.notSetUp') : t('ai.noModels')}</option>}
                             {models.length > 0 && !models.some(m => m.id === chosen) && <option value={chosen}>{chosen || t('ai.defaultModel')}</option>}
                             {models.map(m => <option key={m.id} value={m.id}>{m.name}{m.maxInputTokens ? ` · ${Math.round(m.maxInputTokens / 1000)}k` : ''}</option>)}
                         </select>
@@ -267,6 +291,8 @@ function BuildControls({ s }: { s: SessionView }) {
             <Toggle on={b.factReferences} onChange={set('factReferences')} title={t('build.factRefs')} desc={t('build.factRefsDesc')} />
             <Toggle on={b.strictValues} onChange={set('strictValues')} title={t('build.strict')} desc={t('build.strictDesc')} />
             <div className="label" style={{ marginTop: 20 }}>{t('build.groupTokens')}</div>
+            <Toggle on={b.stepTemplates} onChange={set('stepTemplates')} title={t('build.templates')} desc={t('build.templatesDesc')} />
+            <Toggle on={b.prepareAhead} onChange={set('prepareAhead')} title={t('build.prepare')} desc={t('build.prepareDesc')} />
             <Toggle on={b.slimPrompt} onChange={set('slimPrompt')} title={t('build.slim')} desc={t('build.slimDesc')} />
             <Toggle on={b.repairFindings} onChange={set('repairFindings')} title={t('build.repair')} desc={t('build.repairDesc')} />
             <div className="label" style={{ marginTop: 20 }}>{t('build.groupAuto')}</div>

@@ -10,11 +10,15 @@ import type { SkillsLibrary } from '../skills/skillsLibrary';
 import type { Analysis, ComponentView, OutlineWorkflow, OutlineStep, OpenQuestion, Profile, DecisionEntry, ContainerView, StepStatus, LldFact } from '../shared/types';
 import { asString, asStringArray } from './jsonExtract';
 import type { Prompt } from './prompt';
-import { type DocSection, sectionMap, selectSections, renderSections, PRIORITY_RANK, STEP_SECTIONS_CHARS } from './lldContext';
+import { type DocSection, citedSections, uncitedSections, sectionMap, sectionOverhead, selectSections, renderSections, PRIORITY_RANK, sectionBudget } from './lldContext';
 import { GOVERNANCE_SKILLS, stepExtraSkills } from './skillRouter';
-import { EXTRA_BUDGET, GOVERNANCE_SLOTS, INTAKE_SLOTS, ROUTED_BUDGET, STEP_BUDGET } from './skillBudget';
+import { EXTRA_BUDGET, GOVERNANCE_SLOTS, INTAKE_SLOTS, ROUTED_BUDGET, STEP_BUDGET, UNIT_BUDGET } from './skillBudget';
 import { factsText, parseFacts } from './facts';
 import { assemblyPlan, slotEntryForPrompt } from '../builder/assemble';
+import { failureViewText, handlesFailure } from '../builder/failurePath';
+import { userPropertyFacts } from '../builder/factCheck';
+import { type WorkflowDoc, isObject } from '../builder/workflowModel';
+import { STEP_TEMPLATE, type StepTemplate, inputText } from '../shared/stepTemplate';
 
 export interface PromptDoc { name: string; role: 'lld' | 'supporting'; text: string; /** Name in prompts ("Document 1"), see ContextDoc.label. */ label?: string }
 
@@ -177,9 +181,11 @@ const WORKFLOW_COUNT_RULES = `Decide HOW MANY pipelines to build from ALL docume
 const COMPONENT_RULES = `List in "components" every shared component the pipelines call or depend on: audit / logging pipelines or stored procedures, Azure Functions, Key Vault, token / authentication services, lookup or enrichment APIs, Databricks or Synapse notebooks, child pipelines, shared datasets and linked services, monitoring hooks.
 - Compare each with KNOWN COMPONENTS. When one matches, set "known": true and "knownAs" to its id.
 - When none matches, or the documents do not say how the pipelines call it, set "known": false and write "question" to the engineer: what the component is; how a pipeline calls it (Web activity, Azure Function activity, Execute Pipeline, Stored Procedure, notebook); the endpoint and global parameter names; authentication (managed identity, Key Vault); the request / response contract; and ask them to paste or attach a SAMPLE — an existing pipeline activity, a payload, or code that calls it. severity BLOCKER when a step cannot be built without it, else MAJOR.
+- With every such question give "proposedDefault": the full answer you recommend, ready to use as it is — how the pipeline calls the component, what it sends and gets back, what is a success and what an error. Take it from the documents and say "assumed" for each part they do not state. No invented endpoint, parameter name or secret.
+- When the documents already say all the build needs to call it (address, parameters, what is sent, what counts as success), write "question": "" — nothing is asked then. Never ask for a sample or a confirmation of what is written there.
 - Do not invent how an unknown component is called. Its steps reference it by name and get "<TODO:…>" until the engineer answers.`;
 
-const FACT_RULES = `- facts = the concrete values the build needs that the documents STATE: source and target table / container / folder / file names, schemas, endpoint paths, schedules, tumbling window sizes, retry counts, timeouts, global parameter names, column names, watermark columns, batch sizes. One entry per value: "key" a short dotted name, "value" exactly as written, "scope" the pipeline it belongs to ("global" when it holds for all), "step" the outline step id that uses it ("TRIGGER" for the trigger), "param" the catalog parameter it fills when you know it, "lldRef" its section, and "quote" the sentence or table cell that holds it, copied character for character (8-200 characters). Only stated values — never a guess, a skill default or a [PII / SECRET / CONFIDENTIAL] placeholder; a value the documents do not give is an open question. The tool checks every quote against the documents. At most 80.`;
+const FACT_RULES = `- facts = the concrete values the build needs that the documents STATE: source and target table / container / folder / file names, schemas, endpoint paths, schedules, tumbling window sizes, retry counts, timeouts, global parameter names, column names, watermark columns, batch sizes, limits (pipeline concurrency, batch count, parallel copies, DIU), user properties, stored procedure parameters. One entry per value, also when a table row or sentence holds several (a variable: its name is one entry, its value another): "key" a short dotted name, "value" exactly as written, "scope" the pipeline it belongs to ("global" when it holds for all), "step" the outline step id that uses it ("TRIGGER" for the trigger), "param" the catalog parameter it fills when you know it, "lldRef" its section, and "quote" the sentence or table cell that holds it, copied character for character (8-200 characters). Only stated values — never a guess, a skill default or a [PII / SECRET / CONFIDENTIAL] placeholder; a value the documents do not give is an open question. The tool checks every quote against the documents. At most 120.`;
 
 export interface GivenAnswer { question: string; answer: string; component?: string; sample?: string }
 
@@ -195,6 +201,30 @@ export interface AnalyzeInput {
     onGuideline?: (s: DocSection) => void;
     /** Answers from an earlier analysis of the same documents (sensitive values protected). */
     answers?: GivenAnswer[];
+    /** Ask for a step template per trigger and step (build.stepTemplates). */
+    templates?: boolean;
+    /** Pass 1 of a staged analysis: the templates come in pass 2 — the rules (cached prefix) stay the same in both. */
+    templatesLater?: boolean;
+}
+
+const TEMPLATE_RULES = `- template = one per trigger and per step. When the step is built, the builder gets this template and the sections it cites INSTEAD of the documents, so it must hold everything about the step, wherever the documents say it:
+  - why: what the step is for in this flow, in one sentence.
+  - inputs: everything the step needs from elsewhere, each with "kind" and "ref": "trigger" (data of the trigger); "step" with the id of an EARLIER step of this pipeline; "setting" with the name of the global or pipeline parameter; "component" with its name from "components"; "fixed" for a value the documents state (also list it in "facts" with this step and its "param"); "missing" when nothing creates it and the documents do not say where it comes from — "ref" is then the name the documents use for it.
+  - outputs: what later steps use from it. onError: what the documents say happens when it fails (retry, audit, alert, end the run with which code, or go on), or empty.
+  - sources: EVERY section that says something about the step — the call itself, authentication, retries, mapping, error handling, test cases — by section number or heading exactly as in the documents.
+  - A value the documents give per case (an error matrix: this reason when that step fails) is stated, not missing: kind "fixed", with one fact per case. A text only people read (an error description, a run error message) is not missing either when the documents describe the case: kind "fixed", "ref" = their own words for it ("Source file is empty").
+  - Check each step: is everything it uses created by an earlier step, the trigger, a setting or a component? If not, kind "missing". Never fill the hole with a guess.
+- facts for a step: use the parameter names of its first candidate from CATALOG PARAMETERS as "param"; those marked * are required, so look for their value in all sections.`;
+
+const TEMPLATE_OUTPUT = `"template": { "why": "...", "inputs": [ { "name": "list of tables", "kind": "trigger" | "step" | "setting" | "component" | "fixed" | "missing", "ref": "S6" } ], "outputs": ["rows copied"], "onError": "...", "sources": ["4.2", "12"] }`;
+
+/** "action.webActivity: url*, method*, headers" — the parameters of every entry the tool can build (* = required). */
+function catalogParametersText(lib: SkillsLibrary): string {
+    const kinds = ['trigger', 'action', 'connectorOperation'];
+    return lib.entriesOfKind(...kinds).map(({ id }) => {
+        const plan = assemblyPlan(lib, id);
+        return typeof plan === 'object' && plan.slots.length ? `${id}: ${plan.slots.map(x => `${x.name}${x.required ? '*' : ''}`).join(', ')}` : '';
+    }).filter(Boolean).join('\n');
 }
 
 /** The parts every analysis prompt shares: rules (before TASK), the TASK rules, the tail (answers, language, OUTPUT). */
@@ -214,6 +244,7 @@ ${section('LLD INTAKE RULES', [
 ${section('HOW LLD SECTIONS MAP TO THE BUILD (LBO-DT-sections)', decisionTable(lib, 'orchestration-lld-build', 'LBO-DT-sections'))}
 ${section('WHICH TRIGGER (TRG-DT-choose)', decisionTable(lib, 'adf-triggers', 'TRG-DT-choose'))}
 ${section('CATALOG — the only trigger/action/connector ids you may cite (id | title | verification tier)', lib.compactIndex(['trigger', 'action', 'connectorOperation', 'connection']))}
+${p.templates || p.templatesLater ? section('CATALOG PARAMETERS (entry: its parameters, * = required)', catalogParametersText(lib)) : ''}
 ${section('KNOWN COMPONENTS — shared services the skills already describe (id | title — summary [how it is called])', lib.knownComponentsText())}
 ${section(p.profile ? 'PROFILE (chosen by the engineer for every workflow)' : 'PROFILES', profileText(lib, p.profile))}
 ${section('DIAGRAMS', DIAGRAM_RULES)}
@@ -221,15 +252,19 @@ ${section('DIAGRAMS', DIAGRAM_RULES)}
     const taskRules = `${WORKFLOW_COUNT_RULES}
 - One entry in "workflows" per pipeline (names verbatim from the documents; otherwise follow the naming aspect of the pipeline's profile).
 - ${p.profile ? `Every pipeline uses profile ${p.profile} (the engineer chose it); still pick its skeleton.` : 'Decide the profile of EACH pipeline separately from PROFILES — one LLD can hold pipelines of different profiles (e.g. a batch ingestion pipeline and an orchestrator). Give "profile", "profileReason" (the aspect that decided it) and "skeleton" (one of that profile\'s skeleton ids) per pipeline; the top-level "profile" is the one most pipelines use.'}
+- A check that can end the run early or take another way ("if the file has no rows, stop") is a decision step plus the steps of that outcome: list them too, with "container" = "<id of the decision step>#else" (its False branch; the id alone = its True branch). What follows on the good outcome goes in the True branch.
+- Variables are declared at the pipeline by the tool: no step declares them. List a Set variable or Append variable step only where the documents give a variable a value.
+- The failure path is part of the outline: the step that handles a failure ("dependsOn" = the step whose failure it handles) and the Fail activity that ends it. One handler behind a sequence is enough; parallel branches need one each.
 - For each pipeline: the trigger, then the ordered business steps (step id = the LLD step number when there is one, else S1, S2, …). The build starts from the pipeline's skeleton — PROFILES lists what each skeleton already holds — so do not list those activities; do list what the profile's aspects require inside it (its audit logging, how the failure path ends, parameters) and say which container each step belongs in (a container activity of the skeleton, or "$root").
 - candidates = 1-3 catalog ids from the CATALOG list that could implement the step, best first. Use [] if nothing in the catalog fits (that is a GAP — say so in notes).
 - dependsOn = ids of earlier steps (or "TRIGGER") whose output or completion this step needs. Leave it out when the step simply follows the previous one. When the LLD says steps run in parallel / at the same time / independently (fan-out), or two steps do not use each other's output, give them the same dependsOn; the step that waits for them (fan-in) lists all of them. Never parallelise what the LLD orders, and keep an audit "success" log after the activities it confirms.
 - Audit / logging activities (pattern.logging.audit) are side branches, never links of the business chain. The start log and the first business step after it get the SAME dependsOn (the step before the log); the business step after that depends on the business step, never on a log. The end log depends on the last business step; nothing business-related lists a log in dependsOn.
 ${COMPONENT_RULES}
 - openQuestions = every other fact the build needs that the documents do not give (BLOCKER = cannot build without it; MAJOR = can build with a <TODO>; MINOR = cosmetic), each with a proposedDefault: the value a skill gives, otherwise your best recommendation from the documents and the profile (a concrete value, never "<TODO…>" or "to confirm"). Ask about anything you are unsure of now, before the build — including whether the number of pipelines is right when the documents leave it open.
+- Ask what the design has to decide, never how to build it: that is your work and the skills'. No question about how a failure handler reads the error (activity('<name>').error.message), how a user property is set (a setting of every activity), how a variable is declared, or whether a value goes into the global parameters (the tool writes them). A Web activity that gets a non-2xx answer or times out FAILS and the failure path handles it: no step and no question to check the status after the call, except where the documents name a non-2xx status that is an accepted outcome. Do not ask to confirm what the documents state or record as a decision.
 - ANSWERS ALREADY GIVEN (when present) are the engineer's answers from an earlier pass: use them, and do not ask those questions again. A sample attached for a component tells you how it is called — the component then counts as answered.
 ${FACT_RULES}
-`;
+${p.templates ? `${TEMPLATE_RULES}\n` : ''}`;
     const tail = `${section('ANSWERS ALREADY GIVEN (sensitive values protected)', answers)}${languageRule(p.language)}
 === OUTPUT ===
 Return ONLY one JSON object, no prose, no code fences:
@@ -242,10 +277,10 @@ Return ONLY one JSON object, no prose, no code fences:
     "name": "PL_...", "title": "...", "summary": "...", "lldRef": "LLD section",
     "origin": "named" | "implied", "evidence": "where it comes from, or why it is needed",
     "profile": ${profileIdsJson(lib)}, "profileReason": "the aspect that decided it", "skeleton": "standard.skeleton.… of that profile",
-    "trigger": { "title": "...", "lldRef": "...", "candidates": ["trigger...."] },
-    "steps": [ { "id": "S1", "title": "imperative description", "lldRef": "Section 4 step 2", "container": "$root", "candidates": ["action...."], "notes": "facts from the LLD this step needs", "dependsOn": ["only when not simply the previous step"] } ]
+    "trigger": { "title": "...", "lldRef": "...", "candidates": ["trigger...."]${p.templates ? `, ${TEMPLATE_OUTPUT}` : ''} },
+    "steps": [ { "id": "S1", "title": "imperative description", "lldRef": "Section 4 step 2", "container": "$root", "candidates": ["action...."], "notes": "facts from the LLD this step needs", "dependsOn": ["only when not simply the previous step"]${p.templates ? `, "template": { as for the trigger }` : ''} } ]
   } ],
-  "components": [ { "name": "as the documents call it", "role": "what it is for", "usedBy": ["PL_..."], "how": "how the documents say it is called, or empty", "known": true | false, "knownAs": "KNOWN COMPONENTS id when known", "question": "only when not known", "severity": "BLOCKER" | "MAJOR" } ],
+  "components": [ { "name": "as the documents call it", "role": "what it is for", "usedBy": ["PL_..."], "how": "how the documents say it is called, or empty", "known": true | false, "knownAs": "KNOWN COMPONENTS id when known", "question": "only when not known", "proposedDefault": "your recommended answer to it", "severity": "BLOCKER" | "MAJOR" } ],
   "openQuestions": [ { "id": "Q1", "severity": "BLOCKER" | "MAJOR" | "MINOR", "question": "...", "lldRef": "...", "proposedDefault": "..." } ],
   "appSettings": ["global parameter names the LLD implies"],
   "connections": ["linked service / dataset names the LLD implies, e.g. LS_AzureSql_Source"],
@@ -274,7 +309,7 @@ export function analyzePromptTruncates(prompt: string): boolean {
  * so pass 2 (one request per workflow) reads them from the provider's cache.
  */
 export function buildAnalyzePlanPrompt(p: AnalyzeInput & { sections: DocSection[] }): Prompt {
-    const { rules, taskRules, tail } = analyzeParts(p, ',\n  "workflows[].sections": "for every workflow: the headings or numbers of the LLD sections that describe it"');
+    const { rules, taskRules, tail } = analyzeParts({ ...p, templatesLater: p.templates, templates: false }, ',\n  "workflows[].sections": "for every pipeline: the headings or numbers of the LLD sections that describe it"');
     const task = `=== TASK ===
 The documents are too large for one request, so the outline is made in two passes. This is pass 1: decide the workflows. LLD MAP lists every section of the documents; the sections that decide the workflows are quoted. For every workflow give everything in OUTPUT except "steps" (leave it []) and add "sections": the headings or numbers of the LLD sections that describe it — its steps are worked out in pass 2 from exactly those sections. Components, open questions and facts you can already see belong here too.
 ${taskRules}`;
@@ -377,13 +412,29 @@ function profileIdsJson(lib: SkillsLibrary): string {
     return ids.length ? ids.join(' | ') : '"<profile id>"';
 }
 
+/**
+ * A storage account, a database, a vault: a service of the platform, reached through a linked service. "How do the
+ * pipelines call it?" has no answer, so it is no unknown component unless the analysis has a question of its own.
+ */
+const PLATFORM_SERVICE = /^(?:azure\s+)?(?:key\s?vault|(?:blob\s+)?storage(?:\s+(?:account|container))?$|blob\s+storage|data\s+lake(?:\s+storage)?|adls|sql\s+(?:database|db|server)$|synapse(?:\s+analytics)?$|event\s?grid|monitor$|application\s+insights|log\s+analytics)/i;
+
+/** `knownAs` of a component the documents describe well enough to call it. */
+const DOCUMENTED = 'described in the documents';
+
 /** The question asked about a component the skills do not know. */
 export function componentQuestion(name: string): string {
-    return `What is "${name}" and how do the workflows call it? Give the endpoint and app setting names, the authentication, the request / response contract — and paste or attach a sample (an existing workflow action, a payload or code) that calls it.`;
+    return `What is "${name}" and how do the pipelines call it? Give the endpoint or linked service and the global parameter names, the authentication, the request / response contract — and paste or attach a sample (an existing pipeline activity, a payload or code) that calls it.`;
 }
 
 function decisionTable(lib: SkillsLibrary, skill: string, id: string): string {
     return lib.decisionTableText(skill, id);
+}
+
+/** A step template of an answer; undefined when the answer has none. What is wrong in it is reported by templateCheck. */
+function readTemplate(v: unknown): StepTemplate | undefined {
+    if (!v || typeof v !== 'object' || Array.isArray(v)) { return undefined; }
+    const t = STEP_TEMPLATE.read(v, '', []);
+    return t.why || t.inputs.length || t.sources.length ? t : undefined;
 }
 
 /**
@@ -401,6 +452,7 @@ export function parseAnalysis(raw: unknown, lib: SkillsLibrary, modelId: string,
         const steps = (Array.isArray(w?.steps) ? w.steps : []).slice(0, 80).map((s: any, si: number) => {
             const id = asString(s?.id, 40) || `S${si + 1}`;
             // Only earlier steps: a dependency on a later step (or itself) would be a cycle.
+            const template = readTemplate(s?.template);
             const dependsOn = asStringArray(s?.dependsOn, 10, 40).map(x => (x.toUpperCase() === 'TRIGGER' ? 'TRIGGER' : x)).filter(x => seen.includes(x));
             seen.push(id);
             return {
@@ -412,8 +464,10 @@ export function parseAnalysis(raw: unknown, lib: SkillsLibrary, modelId: string,
                 notes: asString(s?.notes, 1500) || undefined,
                 status,
                 ...(dependsOn.length ? { dependsOn } : {}),
+                ...(template ? { template } : {}),
             };
         });
+        const triggerTemplate = readTemplate(w?.trigger?.template);
         return {
             name: asString(w?.name, 120) || `PL_Pipeline_${wi + 1}`,
             title: asString(w?.title, 300) || undefined,
@@ -427,6 +481,7 @@ export function parseAnalysis(raw: unknown, lib: SkillsLibrary, modelId: string,
                 lldRef: asString(w?.trigger?.lldRef, 200) || undefined,
                 candidates: validIds(w?.trigger?.candidates),
                 status,
+                ...(triggerTemplate ? { template: triggerTemplate } : {}),
             },
             steps,
         };
@@ -448,15 +503,18 @@ export function parseAnalysis(raw: unknown, lib: SkillsLibrary, modelId: string,
     for (const c of (Array.isArray(o.components) ? o.components : []).slice(0, 30) as any[]) {
         const name = asString(c?.name, 160);
         if (!name || components.some(x => x.name.toLowerCase() === name.toLowerCase())) { continue; }
-        const knownAs = asString(c?.knownAs, 200);
-        const known = c?.known === true && !!knownAs && (!!lib.getEntry(knownAs) || assetIds.has(knownAs));
+        const platform = PLATFORM_SERVICE.test(name) && !asString(c?.question, 1000);
+        // Not in the skills, but the documents say how it is called and the analysis has nothing to ask about it.
+        const documented = !platform && c?.known !== true && typeof c?.question === 'string' && !c.question.trim() && asString(c?.how, 400).length >= 20;
+        const knownAs = platform ? 'a platform service: use its linked service' : documented ? DOCUMENTED : asString(c?.knownAs, 200);
+        const known = platform || documented || (c?.known === true && !!knownAs && (!!lib.getEntry(knownAs) || assetIds.has(knownAs)));
         const view: ComponentView = {
             name,
             role: asString(c?.role, 400) || undefined,
             usedBy: asStringArray(c?.usedBy, 20, 120),
             how: asString(c?.how, 400) || undefined,
             known,
-            ...(known ? { knownAs } : {}),
+            ...(known && knownAs ? { knownAs } : {}),
         };
         if (!known) {
             let n = components.filter(x => x.questionId).length + 1;
@@ -469,6 +527,7 @@ export function parseAnalysis(raw: unknown, lib: SkillsLibrary, modelId: string,
                 question: asString(c?.question, 1000) || componentQuestion(name),
                 kind: 'component',
                 component: name,
+                ...(asString(c?.proposedDefault, 1000) ? { proposedDefault: asString(c?.proposedDefault, 1000) } : {}),
                 ...(view.usedBy.length ? { lldRef: `used by ${view.usedBy.join(', ')}`.slice(0, 200) } : {}),
             });
             view.questionId = id;
@@ -561,8 +620,6 @@ export interface RecommendContext {
     openQuestions: OpenQuestion[];
     decisions: DecisionEntry[];
     feedback?: string;
-    /** Full auto: `feedback` is the tool's own check findings on the last answer — one corrected recommendation, no alternatives. */
-    autoFix?: boolean;
     candidateIds: string[];
     budgetChars: number;
     /** UI language (English name) for human-readable text; undefined = English. */
@@ -604,6 +661,12 @@ export interface RecommendContext {
      * recommendation per item, in order. The stable prefix is the same as for a single step.
      */
     planSteps?: OutlineStep[];
+    /** Where each of `planSteps` goes, as the AI is told (units.placeText): a container id, or one the request creates. */
+    planPlaces?: Record<string, string>;
+    /** Relevant LLD mode: sections that must be quoted (a value the last answer could not see is in them). */
+    wantSections?: DocSection[];
+    /** Relevant LLD mode: reports the sections that were quoted. */
+    onSections?: (s: DocSection[]) => void;
     /**
      * Slim tier for a plain step (see `isPlainStep`): the catalog id list is left out (the step's catalog
      * entries are shown in full) and the logger and component rules are sent only when the step needs them.
@@ -612,7 +675,34 @@ export interface RecommendContext {
     slim?: boolean;
     /** Values that are LLD facts are answered as {{F12}} references, filled in by the tool (build.factReferences). */
     factRefs?: boolean;
+    /** Use the step templates of the outline (build.stepTemplates): see `templatesFor`. */
+    templates?: boolean;
+    /** Catalog entry the workflow's trigger was built from: its outputs are what the steps can read. */
+    triggerId?: string;
 }
+
+/** What the trigger gives, as its catalog entry says it: the expression to read and what it holds. */
+function triggerOutputsText(c: RecommendContext): string {
+    const id = c.hasTrigger ? c.triggerId ?? c.outline?.trigger.candidates[0] : undefined;
+    const outputs = id ? c.lib.getEntry(id)?.outputs : undefined;
+    return (Array.isArray(outputs) ? outputs : []).map(o => o as { expression?: unknown; description?: unknown })
+        .filter(o => typeof o.expression === 'string').map(o => `- ${o.expression}${typeof o.description === 'string' ? ` — ${o.description}` : ''}`).join('\n');
+}
+
+/** For a step that handles failures: which activities can fail and what the dependencies mean (failurePath.ts). */
+function failureText(c: RecommendContext, plan: OutlineStep[] | undefined): string {
+    const next = nextPendingStep(c.outline);
+    const steps = plan ?? (next?.kind === 'step' ? [next] : []);
+    if (!steps.some(handlesFailure)) { return ''; }
+    let doc: unknown;
+    try { doc = JSON.parse(c.workflowJson); } catch { return ''; }
+    return isObject(doc) && isObject(doc.definition) ? failureViewText(doc as unknown as WorkflowDoc) : '';
+}
+
+/** Characters of the LLD sections no step cites (limits, variables, logging, naming) a step with a template gets. */
+const UNCITED_CHARS = 2_500;
+/** What a design says once for the whole pipeline (Logic Apps takes such words from the settings its catalog entries list; these have none). */
+const WHOLE_PIPELINE_WORDS = 'variables parameters user properties concurrency timeout retry limits logging naming';
 
 export interface ComponentSample { component: string; name: string; text: string }
 
@@ -625,7 +715,7 @@ function componentsText(c: RecommendContext, stepQuery: string): { list: string;
     const answers = new Map(c.openQuestions.filter(q => q.kind === 'component' && q.component).map(q => [q.component!.toLowerCase(), q]));
     const list = comps.map(k => {
         const q = answers.get(k.name.toLowerCase());
-        const state = k.known ? `known to the skills as ${k.knownAs}` : q?.answer || q?.sampleName ? 'described by the engineer (UNVERIFIED by the catalog)' : 'UNKNOWN — not answered: reference it with <TODO:…>, never invent its endpoint';
+        const state = k.known && k.knownAs === DOCUMENTED ? 'described in the documents: use what they state, nothing else' : k.known ? `known to the skills as ${k.knownAs}` : q?.answer || q?.sampleName ? 'described by the engineer (UNVERIFIED by the catalog)' : 'UNKNOWN — not answered: reference it with <TODO:…>, never invent its endpoint';
         return `- ${k.name}${k.role ? ` — ${k.role}` : ''}${k.usedBy.length ? ` (used by ${k.usedBy.join(', ')})` : ''}${k.how ? `; called: ${k.how}` : ''}; ${state}${q?.answer ? `\n  ENGINEER: ${q.answer}` : ''}${q?.sampleName ? `\n  SAMPLE: attached — see SAMPLE for ${k.name}` : ''}`;
     }).join('\n');
     const all = c.samples ?? [];
@@ -702,16 +792,17 @@ export function nextPendingStep(outline: OutlineWorkflow | undefined): { kind: '
     return s ? { kind: 'step', id: s.id, title: s.title, candidates: s.candidates, container: s.container, notes: s.notes, lldRef: s.lldRef } : undefined;
 }
 
-function outlineText(o: OutlineWorkflow | undefined, stepActions: Record<string, string> = {}): string {
+/** `brief`: the open items as titles only — the details of the ones asked for are under NEXT PENDING OUTLINE ITEM. */
+function outlineText(o: OutlineWorkflow | undefined, stepActions: Record<string, string> = {}, brief = false): string {
     if (!o) { return 'No outline (the engineer skipped LLD analysis). Derive the steps from the LLD directly.'; }
     const mark = (s: StepStatus) => (s === 'done' ? '[x]' : s === 'skipped' ? '[skipped]' : '[ ]');
     const lines = [`Pipeline ${o.name}${o.title ? ` — ${o.title}` : ''}`, `${mark(o.trigger.status)} TRIGGER: ${o.trigger.title}${o.trigger.lldRef ? ` (${o.trigger.lldRef})` : ''}${o.trigger.candidates.length ? ` candidates: ${o.trigger.candidates.join(', ')}` : ''}`];
     for (const s of o.steps) {
         // Finished items need no notes any more — the pipeline JSON shows what was built.
-        const notes = s.notes && s.status === 'pending' ? ` — ${s.notes}` : '';
+        const notes = s.notes && s.status === 'pending' && !brief ? ` — ${s.notes}` : '';
         const deps = s.dependsOn?.length ? ` {after ${s.dependsOn.join(' + ')}}` : '';
         const built = stepActions[s.id] ? ` → ${stepActions[s.id]}` : '';
-        lines.push(`${mark(s.status)} ${s.id}: ${s.title}${s.lldRef ? ` (${s.lldRef})` : ''}${s.container ? ` [container ${s.container}]` : ''}${deps}${built}${s.candidates.length && s.status === 'pending' ? ` candidates: ${s.candidates.join(', ')}` : ''}${notes}`);
+        lines.push(`${mark(s.status)} ${s.id}: ${s.title}${s.lldRef ? ` (${s.lldRef})` : ''}${s.container ? ` [container ${s.container}]` : ''}${deps}${built}${s.candidates.length && s.status === 'pending' && !brief ? ` candidates: ${s.candidates.join(', ')}` : ''}${notes}`);
     }
     return lines.join('\n');
 }
@@ -734,18 +825,20 @@ function routedSkillsText(lib: SkillsLibrary, ranked: string[], profile?: Profil
 
 /**
  * Skill rules for one step on an engine without prompt caching: the skills of the step's catalog
- * shapes (in the build's rank order), then the build's top skill — at most 3, 6,000 characters.
+ * shapes (in the build's rank order), then the build's top skill — at most 3, 6,000 characters (5 and
+ * 10,000 when the request covers several steps).
  */
-function perStepSkillsText(lib: SkillsLibrary, candidateIds: string[], ranked: string[], profile?: Profile): { names: string[]; text: string } {
+function perStepSkillsText(lib: SkillsLibrary, candidateIds: string[], ranked: string[], profile?: Profile, steps = 1): { names: string[]; text: string } {
     const own = lib.skillsForEntries(candidateIds, 8).filter(s => !GOVERNANCE_SKILLS.has(s) && !!lib.getSkill(s));
     const order = [...new Set([...ranked.filter(s => own.includes(s)), ...own, ...ranked.slice(0, 1)])]
         .filter(s => !GOVERNANCE_SKILLS.has(s) && !!lib.getSkill(s));
     const names: string[] = [];
     const parts: string[] = [];
-    let left = STEP_BUDGET.total;
+    const room = steps > 1 ? UNIT_BUDGET : STEP_BUDGET;
+    let left = room.total;
     for (const name of order) {
-        if (names.length >= STEP_BUDGET.skills || left < STEP_BUDGET.min) { break; }
-        const t = lib.skillRulesText(name, { maxChars: Math.min(STEP_BUDGET.each, left), includeDecisionTables: true, profile });
+        if (names.length >= room.skills || left < room.min) { break; }
+        const t = lib.skillRulesText(name, { maxChars: Math.min(room.each, left), includeDecisionTables: true, profile });
         names.push(name);
         parts.push(t);
         left -= t.length;
@@ -768,12 +861,49 @@ export function isPlainStep(lib: SkillsLibrary, outline: OutlineWorkflow | undef
     });
 }
 
+/** The same for a request that covers several outline steps: every one of them has buildable catalog entries. */
+export function isPlainUnit(lib: SkillsLibrary, steps: OutlineStep[]): boolean {
+    return steps.length > 0 && steps.every(s => s.candidates.length > 0 && s.candidates.every(id => ['action', 'connectorOperation'].includes(lib.getEntry(id)?.kind ?? '')));
+}
+
 /** The catalog entries of a step: assemblable ones as parameter lists (slot mode), the rest as their codeView. */
 function stepEntries(c: RecommendContext): Array<Record<string, unknown>> {
+    const next = nextPendingStep(c.outline);
+    const items = c.planSteps?.length ? c.planSteps.map(s => ({ id: s.id, candidates: s.candidates }))
+        : next ? [{ id: next.kind === 'trigger' ? 'TRIGGER' : next.id, candidates: c.candidateIds }] : [];
+    const userProperties = userPropertyFacts(c.facts ?? []);
+    const wanted = items.map(i => ({ ids: i.candidates, names: userProperties.filter(f => f.step?.toLowerCase() === String(i.id).toLowerCase()).map(f => f.name) }));
     return c.candidateIds.map(id => {
         const plan = c.slotMode ? assemblyPlan(c.lib, id) : undefined;
-        return plan && typeof plan === 'object' ? slotEntryForPrompt(c.lib, plan) : c.lib.entryForPrompt(id, 1);
+        if (!plan || typeof plan !== 'object') { return c.lib.entryForPrompt(id, 1); }
+        const entry = slotEntryForPrompt(c.lib, plan);
+        // Listed like any other setting: a rule in the text alone was sometimes answered in the assumptions only.
+        const names = wanted.filter(w => w.ids.includes(id)).flatMap(w => w.names);
+        return names.length ? { ...entry, settings: [...(Array.isArray(entry.settings) ? entry.settings : []), { path: 'userProperties', requiredByLld: names, value: Object.fromEntries(names.map(n => [n, '@<expression>'])) }] } : entry;
     }).filter((e): e is Record<string, unknown> => !!e);
+}
+
+/**
+ * The templates of what a request asks for: of every item, or none — a request with one step the analysis has
+ * no template for gets the LLD the way it did before.
+ */
+export function templatesFor(o: OutlineWorkflow | undefined, plan?: OutlineStep[]): Array<{ id: string; lldRef?: string; template: StepTemplate }> | undefined {
+    const next = nextPendingStep(o);
+    if (!o || (!plan?.length && !next)) { return undefined; }
+    const items = plan?.length ? plan.map(s => ({ id: s.id, lldRef: s.lldRef, template: s.template }))
+        : next!.kind === 'trigger' ? [{ id: 'TRIGGER', lldRef: o.trigger.lldRef, template: o.trigger.template }]
+            : o.steps.filter(s => s.id === next!.id).map(s => ({ id: s.id, lldRef: s.lldRef, template: s.template }));
+    return items.length && items.every(i => i.template && (i.template.sources.length || i.lldRef)) ? items as Array<{ id: string; lldRef?: string; template: StepTemplate }> : undefined;
+}
+
+function templateText(id: string, t: StepTemplate, stepActions: Record<string, string>): string {
+    return [
+        `${id}: ${t.why}`,
+        t.inputs.length ? `  needs: ${t.inputs.map(i => inputText(i, stepActions)).join('; ')}` : '',
+        t.outputs.length ? `  gives: ${t.outputs.join('; ')}` : '',
+        t.onError ? `  on error: ${t.onError}` : '',
+        t.sources.length ? `  LLD sections: ${t.sources.join(', ')}` : '',
+    ].filter(Boolean).join('\n');
 }
 
 /** Verified facts of the next outline item, as one line for NEXT PENDING OUTLINE ITEM. */
@@ -788,8 +918,11 @@ const FACT_REF_RULE = `- FACT REFERENCES: every LLD FACT has an id [F…]. Where
 const SLOT_RULES = `- CATALOG ENTRIES marked "answerWith": "parameters" are built by the tool from the catalog. For one of them give "parameters" (parameter name → value; a list as an array of objects with its itemFields), "settings" (setting path, id or short name → one of its "shapes" names or a value; null leaves the setting out) and "connection" (a linked service or dataset name) — and NO "definition". The tool adds the type, the typeProperties structure and the references, applies a setting's "appliedWhenOmitted" shape when you do not mention it, and writes <TODO:…> for a required value you do not give. Mention every setting the step needs, in particular those with "usedByReference": true. Values follow the same rules as everywhere: LLD values, @pipeline().globalParameters.<Name> for environment values, <TODO:…> when unknown.
 - Give a full "definition" instead only when the step needs a property the parameters cannot hold (say which in "notes"), for an entry without "answerWith" or marked "answerWith": "definition" (a pattern, for example: copy its codeView, replace the "<...>" placeholders, and give NO "parameters"), and always for mode "update".`;
 
+/** Only for a design that mentions user properties: no catalog entry lists this setting. */
+const USER_PROPERTY_RULE = `- "userProperties" is a setting of every activity (not of a trigger), listed or not: when the LLD asks for a user property, give it as {"<name>": "@<expression>"}, at most five per activity. Do not leave the property out or turn it into a TODO: note a doubt about the value in "assumptions".\n`;
+
 const PLACEMENT_RULES = `- Placement (GEN-06, pattern P1). Omit "placement" to append in sequence: the tool wires runAfter, keeps a Fail activity last, and when CONTAINERS shows open parallel branches a plain append joins all of them. Use {"mode":"parallel","with":["<sibling>"]} to start a branch that runs at the same time as that sibling (fan-out), {"mode":"join","with":["<branch end>", …]} for the step that waits for several branches (fan-in), {"mode":"after","with":["<sibling>"]} to insert after a specific sibling.
-- Parallel only when the LLD says so (outline {after …} dependencies, "in parallel", "at the same time", independent loads) or the step needs nothing from the sibling it runs beside — sequence is the safe default. Never parallelise a Fail activity or a step that confirms earlier work (an audit "success" log). Two parallel branches never set the same variable (CPX-03); the failure handler depends on the last activity of every branch with FAILED, so it covers each failed branch (CPX-04).`;
+- Parallel only when the LLD says so (outline {after …} dependencies, "in parallel", "at the same time", independent loads) or the step needs nothing from the sibling it runs beside — sequence is the safe default. Never parallelise a Fail activity or a step that confirms earlier work (an audit "success" log). Two parallel branches never set the same variable (CPX-03). Dependencies on several activities are an AND: a handler with FAILED on two branches runs only when both fail, so give each branch its own handler; behind a sequence one handler is enough, after its last activity with ["FAILED", "SKIPPED"].`;
 const PLACEMENT_SHORT = '- Placement: omit "placement" to append in sequence (the tool wires runAfter and keeps a Fail activity last); sequence is the safe default.';
 const LOGGER_RULE = `- Audit / logging activities (pattern.logging.audit) run beside the business flow, never as a link of it: the start log shares the runAfter of the first business activity it logs, so when that activity already exists use placement parallel with it, and when it does not exist yet build the log after the last activity and give the first business step placement parallel with the log. The step after a log-branch pair uses placement "after" the business activity (not a plain append, which would join the log). The end log uses placement "after" the last business activity; no business activity ever runs after a log.`;
 const COMPONENT_RULE = `- A step that calls a shared component (SHARED COMPONENTS) uses its catalog entry / shared asset when it is known. Otherwise follow the engineer's answer and copy the call shape of their SAMPLE (method, headers, body, how the result is read) with environment values as @pipeline().globalParameters.<Name> and secrets as Key Vault references; set "catalogId" null, "confidence" no higher than "medium", and add "UNVERIFIED sample: <component>" to assumptions. A component nobody described gets <TODO:…> values — never an invented endpoint.`;
@@ -801,9 +934,11 @@ const NONE_FITS_RULE = '- When no catalog entry fits the step, say so in "noneFi
 
 /** Characters kept free for the per-step part when sizing the documents of the stable prefix. */
 const DYNAMIC_RESERVE_CHARS = 45_000;
-/** LLD sections quoted per step in 'relevant' mode: STEP_SECTIONS_CHARS (lldContext), more when the engineer refines. */
+/** LLD sections quoted per step in 'relevant' mode: sectionBudget (lldContext), more when the engineer refines. */
 const REFINE_SECTIONS_CHARS = 26_000;
 const DECISIONS_IN_PROMPT = 12;
+/** The LLD map when the step's template already names its sections (engines with a prompt cache keep the full map: the prefix must not change). */
+const TEMPLATE_MAP_CHARS = 900;
 
 /**
  * The recommend prompt, split for prompt caching:
@@ -820,11 +955,19 @@ export function buildRecommendPrompt(c: RecommendContext): Prompt {
     const { names: routed, text: routedText } = c.perStepRules ? { names: [] as string[], text: '' } : routedSkillsText(lib, c.routedSkills ?? [], c.profile);
     const lldMode = c.lldMode ?? 'full';
     const next = nextPendingStep(c.outline);
+    const plan = c.planSteps?.length ? c.planSteps : undefined;
+    const templates = c.templates ? templatesFor(c.outline, plan) : undefined;
+    // What only concerns other steps stays out when every item has its template (per step anyway without a prompt cache).
+    const askedIds = new Set((templates ?? []).map(t => t.id.toLowerCase()));
+    const concerns = (q: { workflow?: string; step?: string }) => !templates || ((!q.workflow || q.workflow === c.outline?.name) && (!q.step || askedIds.has(q.step.toLowerCase())));
+    const stepFactsOnly = !!templates && !!c.perStepRules;
+    const facts = stepFactsOnly ? c.facts?.filter(f => !f.step || askedIds.has(f.step.toLowerCase())) : c.facts;
     // Slim tier: the stable prefix carries the short rules only (so it is the same on every slim step); the
     // placement, logger and component rules follow in the per-step part, and only when this step needs them.
-    const stepText = `${next?.title ?? ''} ${next?.notes ?? ''} ${c.candidateIds.join(' ')} ${c.cursor} ${c.containers.flatMap(k => k.actions).join(' ')}`;
+    const asked = plan ? plan.map(s => `${s.title} ${s.notes ?? ''}`).join(' ') : `${next?.title ?? ''} ${next?.notes ?? ''}`;
+    const stepText = `${asked} ${c.candidateIds.join(' ')} ${c.cursor} ${c.containers.flatMap(k => k.actions).join(' ')}`;
     const wantsLogger = !!c.slim && (/\blog(ger|ging)?\b|logging/i.test(stepText) || !!c.components?.some(k => /log/i.test(`${k.name} ${k.role ?? ''}`) && k.usedBy.length));
-    const wantsPlacement = !!c.slim && (!!(next?.kind === 'step' && c.outline?.steps.find(x => x.id === next.id)?.dependsOn?.length) || c.containers.some(k => !!k.openEnds?.length) || wantsLogger);
+    const wantsPlacement = !!c.slim && (!!plan || !!(next?.kind === 'step' && c.outline?.steps.find(x => x.id === next.id)?.dependsOn?.length) || c.containers.some(k => !!k.openEnds?.length) || wantsLogger);
     const wantsComponents = !!c.slim && !!c.components?.length;
     const needsLogger = !c.slim;
     const needsPlacement = !c.slim;
@@ -879,16 +1022,16 @@ ${section('GUIDELINE MAP — every section of the team pages (more are quoted pe
 ${c.slim ? '' : section('CATALOG IDS you may cite (id | title | tier)', lib.compactIndex(['trigger', 'action', 'connectorOperation'], c.profile))}
 ${section('PROFILE', profileText(lib, c.profile))}
 ${section('PROJECT CONVENTIONS — names that already exist in the engineer\'s Azure Data Factory project (reuse them for the same resource; never invent a second name for it)', c.conventions ?? '')}
-${section(`LLD FACTS for ${c.workflowName} — values the analysis read from the documents (quotes checked by the tool; use them as values)`, factsText(c.facts, c.workflowName, !!c.factRefs))}
+${section(`LLD FACTS for ${c.workflowName} — values the analysis read from the documents (quotes checked by the tool; use them as values)`, stepFactsOnly ? '' : factsText(facts, c.workflowName, !!c.factRefs))}
 === TASK ===
-You recommend the next single step of ${c.workflowName}, one step per request; the engineer decides each one. The current state of the build and the step to work on follow after the documents.
+You recommend the next single step of ${c.workflowName}, one step per request; the engineer decides each one. The build so far and the step follow the documents.
 ${ONE_RECOMMENDATION_RULE}
 - Follow the outline order. Never re-propose a step the engineer skipped or a step already in the pipeline.
 - Put the step in the CURSOR container unless the skills clearly require another container (a failure handler sits at the level of the activity it covers, with a FAILED dependency); explain any change in the rationale.
 ${needsPlacement ? PLACEMENT_RULES : PLACEMENT_SHORT}
 ${needsLogger ? LOGGER_RULE + '\n' : ''}- Give runAfter statuses only to run on FAILED / SKIPPED / COMPLETED.
-${c.slim ? SLIM_CATALOG_RULE + '\n' : ''}- Copy the codeView shape of the chosen catalog entry (CATALOG ENTRIES below); fill values from the LLD and answers; <TODO:...> for the rest. Apply project defaults and standards of the entry (policy: timeout, retry, retryIntervalInSeconds, secureInput, secureOutput; batchCount; …). The codeView values come from a reference project: keep its structure, never its names, queues, URLs or field names.
-${c.slotMode ? `${SLOT_RULES}\n` : ''}${c.factRefs && c.facts?.length ? `${FACT_REF_RULE}\n` : ''}${NONE_FITS_RULE}
+${c.slim ? SLIM_CATALOG_RULE + '\n' : ''}- Copy the codeView shape of the chosen catalog entry (CATALOG ENTRIES below); fill values from the LLD and answers; <TODO:...> for the rest. Apply project defaults and standards of the entry (policy: timeout, retry, retryIntervalInSeconds, secureInput, secureOutput; batchCount; …). The codeView values come from a reference project: keep its structure, never its names, tables, URLs, field names or conditions on activities this pipeline does not have.
+${c.slotMode ? `${SLOT_RULES}\n` : ''}${c.slotMode && c.docs.some(d => /\buser propert(?:y|ies)\b/i.test(d.text)) ? USER_PROPERTY_RULE : ''}${c.factRefs && c.facts?.length ? `${FACT_REF_RULE}\n` : ''}${NONE_FITS_RULE}
 - For IfCondition / ForEach / Until / Switch give an empty "actions": {} (and "else": {"actions": {}} for IfCondition; "cases" and "default" for Switch) — the children come as later steps. ADF does not allow ForEach / Until inside ForEach / Until, or IfCondition / Switch inside IfCondition / Switch: use Execute Pipeline for deeper nesting.
 - To change an existing action (e.g. change the sink of a Copy activity) use "mode": "update" with "targetAction" and the full new definition.
 - Names: unique, at most 55 characters, letters, digits, "_" and "-", none of . ' " % & \ : / + ? # * < > (standard.naming.activities).
@@ -898,24 +1041,30 @@ ${lldMode === 'relevant' ? '- The LLD is quoted per step: LLD SECTIONS FOR THIS 
     // ── Per-step part ──────────────────────────────────────────────────────
     const entries = stepEntries(c);
     const stepRules = c.perStepRules
-        ? perStepSkillsText(lib, c.candidateIds, c.routedSkills ?? [], c.profile).text
+        ? perStepSkillsText(lib, c.candidateIds, c.routedSkills ?? [], c.profile, plan?.length).text
         : stepExtraSkills(lib, c.candidateIds, routed, EXTRA_BUDGET.skills).map(s => lib.skillRulesText(s, { maxChars: EXTRA_BUDGET.each, includeDecisionTables: true, profile: c.profile })).join('\n\n');
     const containerLines = c.containers.map(k => `${'  '.repeat(k.depth)}- ${k.id}${k.id === c.cursor ? '   <== CURSOR (engineer wants the next step here)' : ''}  (${k.label}; contains: ${k.actions.join(', ') || 'nothing yet'}${k.openEnds ? `; open parallel branches end at ${k.openEnds.join(' + ')}` : ''})`).join('\n');
     const hint = next?.kind === 'step' ? placementHint(c.outline, next.id, c.stepActions) : undefined;
     // Component answers are shown with their component (SHARED COMPONENTS), not twice.
-    const answered = c.openQuestions.filter(q => q.answer && !(q.kind === 'component' && c.components?.length)).map(q => `- ${q.id} ${q.question} → ANSWER: ${q.answer}`).join('\n');
-    const open = c.openQuestions.filter(q => !q.answer);
+    const answered = c.openQuestions.filter(q => q.answer && concerns(q) && !(q.kind === 'component' && c.components?.length)).map(q => `- ${q.id} ${q.question} → ANSWER: ${q.answer}`).join('\n');
+    const open = c.openQuestions.filter(q => !q.answer && concerns(q));
     const minor = open.filter(q => q.severity === 'MINOR').length;
     const unanswered = [
-        ...open.filter(q => q.severity !== 'MINOR').map(q => `- ${q.id} [${q.severity}] ${q.question}${q.proposedDefault ? ` (proposed default: ${q.proposedDefault})` : ''}`),
+        ...open.filter(q => q.severity !== 'MINOR').map(q => `- ${q.id} [${q.severity}] ${q.question}${q.proposedDefault && q.kind !== 'component' ? ` (proposed default: ${q.proposedDefault})` : ''}`),
         ...(minor ? [`- (${minor} MINOR cosmetic question${minor > 1 ? 's' : ''} not listed — use the skill defaults)`] : []),
     ].join('\n');
     const decisions = c.decisions.slice(-DECISIONS_IN_PROMPT).map(d => `- ${d.action.toUpperCase()} ${d.subject}${d.detail ? ` — ${d.detail}` : ''}`).join('\n');
-    const plan = c.planSteps?.length ? c.planSteps : undefined;
+    // Items of the same request have no action name yet: a placement hint names them by their item.
+    const planActions = { ...c.stepActions, ...Object.fromEntries((plan ?? []).map(s => [s.id, `<name of your ${s.id} item>`])) };
+    const planHint = (s: OutlineStep, i: number) => {
+        const known = Object.fromEntries(Object.entries(planActions).filter(([id]) => c.stepActions?.[id] || (plan ?? []).findIndex(x => x.id === id) < i));
+        const h = placementHint(c.outline, s.id, known)?.placement;
+        return h && h.mode !== 'after' ? ` — placement ${h.mode} ${h.with.map(x => `"${x}"`).join(', ')}` : '';
+    };
     const nextText = plan
-        ? plan.map(s => `${s.id}: ${s.title}${s.lldRef ? ` (${s.lldRef})` : ''}${s.container ? ` — container ${s.container}` : ''}${s.notes ? ` — ${s.notes}` : ''}${s.candidates.length ? ` — candidates: ${s.candidates.join(', ')}` : ''}${nextStepFacts(c.facts, c.workflowName, s.id, !!c.factRefs)}`).join('\n')
+        ? plan.map((s, i) => `${s.id}: ${s.title}${s.lldRef ? ` (${s.lldRef})` : ''}${c.planPlaces?.[s.id] ?? s.container ? ` — container ${c.planPlaces?.[s.id] ?? s.container}` : ''}${planHint(s, i)}${s.notes ? ` — ${s.notes}` : ''}${s.candidates.length ? ` — candidates: ${s.candidates.join(', ')}` : ''}${stepFactsOnly ? '' : nextStepFacts(c.facts, c.workflowName, s.id, !!c.factRefs)}`).join('\n')
         : next
-            ? `${next.kind === 'trigger' ? 'TRIGGER' : next.id}: ${next.title}${next.lldRef ? ` (${next.lldRef})` : ''}${next.container ? ` — container ${next.container}` : ''}${next.notes ? ` — ${next.notes}` : ''}${hint ? `\nPlacement: ${hint.text}.` : ''}${nextStepFacts(c.facts, c.workflowName, next.kind === 'trigger' ? 'TRIGGER' : next.id, !!c.factRefs)}`
+            ? `${next.kind === 'trigger' ? 'TRIGGER' : next.id}: ${next.title}${next.lldRef ? ` (${next.lldRef})` : ''}${next.container ? ` — container ${next.container}` : ''}${next.notes ? ` — ${next.notes}` : ''}${hint ? `\nPlacement: ${hint.text}.` : ''}${stepFactsOnly ? '' : nextStepFacts(c.facts, c.workflowName, next.kind === 'trigger' ? 'TRIGGER' : next.id, !!c.factRefs)}`
             : (c.outline ? 'All outline items are done or skipped — only error handling / completeness gaps remain, or the workflow is done.' : '');
 
     const stepQuery = [...(plan ? plan.flatMap(s => [s.title, s.notes, s.container]) : [next?.title, next?.notes, next?.container, next?.kind === 'trigger' ? 'trigger' : '']), entries.map(e => String((e as Record<string, unknown>).title ?? '')).join(' '), c.cursor, c.feedback].filter(Boolean).join(' ');
@@ -929,20 +1078,27 @@ ${section('PROJECT GUIDELINES FOR THIS STEP (team pages, sensitive values protec
 ${section(`CATALOG ENTRIES — exact shapes to copy (codeView); tier = verification tier${c.slotMode && entries.some(e => e.answerWith === 'parameters') ? '; "answerWith": "parameters" = the tool builds it from your values' : ''}`, JSON.stringify(entries))}
 ${section('SHARED COMPONENTS (from the analysis and the engineer\'s answers)', comps.list)}
 ${section('COMPONENT SAMPLES — the team\'s working examples (sensitive values protected; UNVERIFIED by the catalog)', comps.samples)}
-${section('BUILD OUTLINE (from the LLD analysis; [x] = done, {after …} = LLD dependencies, → = action built)', outlineText(c.outline, c.stepActions))}
+${section('BUILD OUTLINE (from the LLD analysis; [x] = done, {after …} = LLD dependencies, → = action built)', outlineText(c.outline, c.stepActions, !!c.slim || !!templates))}
 ${section(plan ? 'NEXT PENDING OUTLINE ITEMS (this request covers all of them)' : 'NEXT PENDING OUTLINE ITEM', nextText)}
+${templates ? section(`STEP TEMPLATE${templates.length > 1 ? 'S' : ''} — written from the whole LLD, links and sections checked by the tool`, templates.map(t => templateText(t.id, t.template, c.stepActions ?? {})).join('\n')) : ''}
+${stepFactsOnly ? section(`LLD FACTS for ${templates!.length > 1 ? 'these items' : 'this item'} and the whole pipeline — values read from the documents (quotes checked by the tool; use them as values)`, factsText(facts, c.workflowName, !!c.factRefs)) : ''}
 ${section('ANSWERS THE ENGINEER GAVE', answered)}
 ${section('OPEN QUESTIONS (unanswered — use <TODO:...> for what they block)', unanswered)}
 ${section('ENGINEER DECISIONS SO FAR (latest)', decisions)}
+${section('WHAT THE TRIGGER GIVES (from its catalog entry: the expressions to read it with)', triggerOutputsText(c))}
+${section('FAILURE PATH (how a failure runs in this pipeline)', failureText(c, plan))}
 ${section('CONTAINERS (where a step can go)', containerLines)}
 ${section(`CURRENT pipeline ${c.workflowName} (builder JSON)${c.workflowNote ? ` — ${c.workflowNote}` : ''}`, c.workflowJson)}
 `;
     const feedback = !c.feedback ? ''
-        : c.autoFix ? section('CHECK FINDINGS ON YOUR LAST ANSWER FOR THIS STEP (highest priority)', `${c.feedback}\n(Found by the tool's checks. Correct exactly these — the placement, the action read or the value — and give ONE recommendation, no alternatives. Never invent a name or a value: use <TODO:...> when none fits.)`)
         : section('ENGINEER FEEDBACK FOR THIS RECOMMENDATION (highest priority)', `${c.feedback}\n(The engineer is refining: give your best recommendation first and up to 2 genuinely different alternatives.)`);
     const now = plan ? `
 === NOW ===
-Full auto build: this request covers ${plan.length} outline items of ${c.workflowName} at once — ${plan.map(s => s.id).join(', ')}. Instead of one step with alternatives, return ONE recommendation per item, in this order, each with "stepRef" = the item id and mode "add". The tool adds them one after the other into the containers you name (existing ones from CONTAINERS), so a later item comes after an earlier one in the same container. Stop before an item that needs something that does not exist yet (a new container, an answer, a component nobody described) — it is recommended on its own later. Apply the TASK rules and return ONLY the JSON object described in OUTPUT.` : `
+Full auto build: this request covers ${plan.length} outline items of ${c.workflowName} at once — ${plan.map(s => s.id).join(', ')}. Instead of one step with alternatives, return ONE recommendation per item, in this order, each with "stepRef" = the item id and mode "add". The tool adds them one after the other into the container each item names, so a later item comes after an earlier one in the same container unless its placement says otherwise.
+- Use the "container" given with each item. A container that another item of this request creates is written as that item's "name" (for an IfCondition: the name itself = its True branch, "<name>#else" = its False branch).
+- An item may read the result of an earlier item: refer to it by exactly the "name" you gave it.
+- Leave out an item that needs an answer or a component nobody described — it is recommended on its own later. Keep "rationale" to one sentence.
+Apply the TASK rules and return ONLY the JSON object described in OUTPUT.` : `
 === NOW ===
 Recommend the NEXT single step of ${c.workflowName}.
 ${c.hasTrigger ? '' : '- The workflow has no trigger yet: the next step IS the trigger (kind "trigger"). Exactly one trigger per pipeline (TRG-01).\n'}Apply the TASK rules and return ONLY the JSON object described in OUTPUT.`;
@@ -953,13 +1109,30 @@ ${c.hasTrigger ? '' : '- The workflow has no trigger yet: the next step IS the t
             c.analysis.appSettings.length ? `Global parameters the LLD implies: ${c.analysis.appSettings.join(', ')}` : '',
             c.analysis.connections.length ? `Connections: ${c.analysis.connections.join(', ')}` : '',
         ].filter(Boolean).join('\n') : '';
-        const stable = `${stableHead}${section('LLD DIGEST (from the analysis)', digest)}${section('LLD MAP — every section of the documents (the ones this step needs are quoted below)', sectionMap(c.sections))}`;
+        const stable = `${stableHead}${section('LLD DIGEST (from the analysis)', digest)}${section('LLD MAP — every section of the documents (the ones this step needs are quoted below)', sectionMap(c.sections, templates && c.perStepRules ? TEMPLATE_MAP_CHARS : undefined))}`;
         const titles = entries.map(e => String((e as Record<string, unknown>).title ?? '')).join(' ');
-        const query = [next?.title, next?.notes, next?.container, next?.kind === 'trigger' ? 'trigger' : '', titles, c.cursor, c.feedback].filter(Boolean).join(' ');
+        const query = [asked, ...(plan ? plan.map(s => s.container) : [next?.container]), !plan && next?.kind === 'trigger' ? 'trigger' : '', titles, c.cursor, c.feedback].filter(Boolean).join(' ');
+        const refs = plan ? plan.map(s => s.lldRef ?? '') : [next?.lldRef ?? ''];
         // Never more than the model can take: the sections give way to the rest of the prompt.
         const room = c.budgetChars - stable.length - dynamicHead.length - feedback.length - now.length - 1_500;
-        const picked = selectSections(c.sections, { lldRef: next?.lldRef, text: query }, Math.max(2_000, Math.min(c.feedback ? REFINE_SECTIONS_CHARS : STEP_SECTIONS_CHARS, room)));
-        const dynamic = `${dynamicHead}${section('LLD SECTIONS FOR THIS STEP (sensitive values protected)', renderSections(picked) || 'No section matched this step — work from the LLD MAP and the outline notes; use <TODO:...> for values you cannot see.')}${feedback}${now}`;
+        const allowed = Math.max(2_000, Math.min(c.feedback ? REFINE_SECTIONS_CHARS : sectionBudget(!c.perStepRules, plan?.length), room));
+        const cost = (x: DocSection) => sectionOverhead(x, !!templates);
+        const must = (c.wantSections ?? []).filter((_, i, all) => all.slice(0, i + 1).reduce((n, s) => n + s.text.length, 0) <= Math.max(allowed, Math.min(REFINE_SECTIONS_CHARS, room)));
+        const left = allowed - must.reduce((n, s) => n + s.text.length + cost(s), 0);
+        // With a template the step gets the sections it cites (best match first when they do not all fit); on a refine the
+        // engineer may be asking for something the template missed, so the search is over every section as before.
+        const cited = templates && !c.feedback ? citedSections(templates.flatMap(t => [t.lldRef ?? '', ...t.template.sources]).filter(Boolean), c.sections) : [];
+        const from = cited.length ? cited : c.sections;
+        const whole = cited.length > 0 && cited.reduce((n, s) => n + s.text.length + cost(s), 0) <= left;
+        const chosen = whole ? cited : selectSections(from, { lldRef: refs, text: query }, left, cost);
+        // What the design says once for the whole workflow is cited by no step: the part that fits this one comes along.
+        const o = c.outline;
+        const uncited = cited.length && o ? uncitedSections([o.trigger, ...o.steps].flatMap(x => [x.lldRef ?? '', ...(x.template?.sources ?? [])]).filter(Boolean), c.sections, o.name) : [];
+        const spare = Math.min(UNCITED_CHARS, room - [...must, ...chosen].reduce((n, s) => n + s.text.length + cost(s), 0));
+        const general = uncited.reduce((n, s) => n + s.text.length + cost(s), 0) <= spare ? uncited : selectSections(uncited, { text: `${query} ${WHOLE_PIPELINE_WORDS}` }, spare, cost);
+        const picked = [...must, ...[...chosen, ...general].filter(s => !must.some(m => m.order === s.order))].sort((a, b) => a.order - b.order);
+        c.onSections?.(picked);
+        const dynamic = `${dynamicHead}${section('LLD SECTIONS FOR THIS STEP (sensitive values protected)', renderSections(picked, !!templates) || 'No section matched this step — work from the LLD MAP and the outline notes; use <TODO:...> for values you cannot see.')}${feedback}${now}`;
         return { stable, dynamic };
     }
 

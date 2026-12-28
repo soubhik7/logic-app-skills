@@ -2,6 +2,45 @@
 
 ## Unreleased
 
+**The same builder as for Logic Apps.** Screen, token saving, accuracy checks and features now match the Logic App Workflow Builder. What only exists in Logic Apps has its Data Factory counterpart.
+
+*Screen*
+
+- **The designer is the Logic App Builder's.** The pipeline runs from top to bottom, with brand-coloured cards, containers you can fold, a "+" on every connector (add an activity, a parallel branch, paste), drag to move, badges, notes, search, multi-select and a minimap.
+- **Failure paths are drawn where they start.** An activity that runs after a failure gets a dashed lane beside the way that goes on after success, with a light for each outcome it waits for. A path that watches several activities is drawn at the end and names them.
+- **Pipeline | ADF Studio | Code.** The earlier left-to-right canvas with the Activities pane is the second view. The "Microsoft Azure | Data Factory" bar on top is gone; the header is the same in both builders.
+- **Badges and settings of Data Factory.** A card shows its datasets or linked service, secure input or output, and *Inactive*. The panel can deactivate an activity (*Mark the activity as*) and set user properties.
+- **Languages.** All ten say pipeline and activity instead of workflow and action.
+- **Fixed: in a window narrower than about 580 pixels** the canvas buttons were cut off on the right. They wrap now.
+
+*Fewer tokens*
+
+- **A template per step** (`build.stepTemplates`). The LLD is read once. Each step is then asked for with its own template, the sections it cites and a compact view of the pipeline instead of the whole LLD.
+- **Several steps per request** (`build.prepareAhead`). Up to 8 connected steps are prepared together and decided one at a time.
+- **No repeated requests at the end**, when every outline item is decided.
+- **Context windows, prices and the pipeline JSON** are recognised by the token tracker for the same engines and models as in the Logic App Builder.
+- **The quality judge reads up to 8,000 characters of the design** (it saw only the pipeline JSON before, so limits, logging and naming had no evidence). This costs up to that much more for each judged save; `JUDGE_DESIGN_CHARS` in `src/learning/domain.ts` sets it.
+
+*Accuracy*
+
+- **What happens when an activity fails is worked out in code** (ERR-01, ERR-03, ERR-06). Each activity is made to fail once. The checks name a run that would still end as Succeeded, a failure nobody handles, and a handler that waits for several activities and can never run. Missing Fail steps are added to the outline.
+- **One definition for type, format and check** (`src/shared/schema.ts`). Every engine's answer is checked against it.
+- **Checked templates.** An input must come from the trigger, an earlier step, a parameter or a listed component. What the LLD does not say becomes a question.
+- **Every open question comes with a recommended answer** in Data Factory terms. BLOCKER questions are still confirmed one by one.
+- **Fixed: a policy given as a setting or in parts** (`policy.retry`) did not reach the activity.
+- **Fixed: catalog defaults** that were filled in are reported.
+- **Fixed: user properties given as an object** are written as the list Data Factory expects.
+- **Fixed: a variable written in another letter case** was reported as missing.
+- **Fixed: the generation report** named a script and a skill that do not exist here.
+
+*Engines*
+
+- **Claude (signed in on this computer)**: uses Claude Code with an API account or a cloud provider, without a key in the builder. A claude.ai plan is refused.
+
+*Tests*
+
+- The UI test runs its sections side by side in several browsers (about one minute) and takes `--only <section>`.
+
 - **Fixed: the trigger of one pipeline was held against the triggers of all.** A value the analysis gives for the whole design and pins to the trigger (the folder `pl-Load` waits for) was reported as missing on the schedule trigger of the pipeline beside it (FACT-MISSING). The pin now counts only where the trigger takes the value.
 - **Fixed: the hub of the wrong product.** Configure accepted a repository that holds only the skills of Logic Apps. A hub now has to hold this builder's own catalog.
 

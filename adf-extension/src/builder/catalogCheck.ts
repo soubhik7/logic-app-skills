@@ -33,8 +33,8 @@ export function catalogIssues(lib: SkillsLibrary | undefined, doc: WorkflowDoc, 
     }
     for (const r of missingReferences(def).slice(0, 25)) {
         issues.push(r.what === 'action'
-            ? { severity: 'error', message: `'${r.from}' refers to action '${r.name}', which is not in the workflow — Azure Data Factory rejects it on save`, target: r.from, rule: 'REF-ACTION' }
-            : { severity: 'warning', message: `'${r.from}' reads variable '${r.name}', which no Initialize variable action creates`, target: r.from, rule: 'REF-VARIABLE' });
+            ? { severity: 'error', message: `'${r.from}' refers to activity '${r.name}', which is not in the pipeline — Azure Data Factory rejects it on save`, target: r.from, rule: 'REF-ACTION' }
+            : { severity: 'warning', message: `'${r.from}' reads variable '${r.name}', which the pipeline does not declare`, target: r.from, rule: 'REF-VARIABLE' });
     }
     for (const r of outOfOrderReferences(def).slice(0, 25)) {
         issues.push({ severity: 'warning', message: `'${r.from}' reads '${r.name}', which is not on its runAfter path (it runs later or on a parallel branch) — its result may not be there yet`, target: r.from, rule: 'REF-ORDER' });

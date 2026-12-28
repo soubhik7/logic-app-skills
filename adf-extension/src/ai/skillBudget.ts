@@ -30,6 +30,8 @@ export const INTAKE_SLOTS = {
 export const ROUTED_BUDGET = { total: 10_000, each: 2_800, min: 1_000, skills: 5 };
 /** Skills of one step, on an engine without a prompt cache: every character is paid on every step. */
 export const STEP_BUDGET = { total: 6_000, each: 2_400, min: 1_000, skills: 3 };
+/** The same when one request covers several steps. */
+export const UNIT_BUDGET = { total: 10_000, each: 2_400, min: 1_000, skills: 5 };
 /** Skills of a step's catalog entries that the routed set does not hold. */
 export const EXTRA_BUDGET = { each: 1_800, skills: 2 };
 

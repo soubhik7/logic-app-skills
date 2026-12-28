@@ -256,3 +256,52 @@ test('a zip bomb or a zip with too many parts is refused before it is inflated',
     assert.deepEqual(Object.keys(ok), ['word/document.xml']);
     assert.throws(() => readDocx(bomb, { minBytes: 0, maxPictures: 0, nextId: () => 'x' }), /not read: .*larger than/);
 });
+
+// ── F-11 (2026-12 audit) ────────────────────────────────────────────────────
+
+test('a tar entry with a negative or non-numeric size is refused instead of looping forever', () => {
+    const header = (sizeField: string) => {
+        const h = new Uint8Array(512);
+        h.set(enc('x.txt'), 0);
+        h.set(enc(sizeField), 124);
+        h[156] = 48;                       // regular file
+        return h;
+    };
+    const archive = (h: Uint8Array) => { const a = new Uint8Array(512 * 3); a.set(h, 0); a.fill(0x41, 512, 520); return a; };
+    assert.throws(() => readTar(archive(header('-1000\0'))), /malformed entry/);
+    assert.throws(() => readTar(archive(header('zzzz\0'))), /malformed entry/);
+    // A well-formed archive is unaffected.
+    const ok = writeTarGz([{ path: 'a/b.txt', data: enc('hello') }]);
+    assert.deepEqual(readTar(ok).map(f => f.path), ['a/b.txt']);
+});
+
+
+// ── F-12 / F-17 (2026-12 audit) ─────────────────────────────────────────────
+
+test('guideline links never name this computer or a link-local / metadata address; ordinary hosts still work', () => {
+    for (const bad of [
+        'https://localhost/x', 'https://app.localhost/x', 'https://127.0.0.1/x', 'https://127.1/x', 'https://2130706433/x', 'https://0x7f000001/x',
+        'https://169.254.169.254/latest/meta-data', 'https://[::1]/x', 'https://[::ffff:127.0.0.1]/x', 'https://[::ffff:7f00:1]/x', 'https://[fe80::1]/x',
+        'https://metadata.google.internal/x', 'https://0.0.0.0/x',
+    ]) {
+        assert.throws(() => resolveGuideline(bad), /not fetched/, bad);
+    }
+    for (const good of ['https://github.com/o/r/wiki/Page', 'https://wiki.contoso.com/confluence/pages/viewpage.action?pageId=77', 'https://10.1.2.3/wiki', 'https://example.org/x.md']) {
+        assert.doesNotThrow(() => resolveGuideline(good), good);
+    }
+    assert.equal(isBlockedGuidelineHost('LOCALHOST.'), true);
+    assert.equal(isBlockedGuidelineHost('example.org'), false);
+});
+
+test('a zip bomb or a zip with too many parts is refused before it is inflated', () => {
+    const bomb = zipSync({ 'word/document.xml': new Uint8Array(70 * 1024 * 1024).fill(0x61) }, { level: 9 });
+    assert.ok(bomb.length < 1024 * 1024, `the archive is small (${bomb.length} bytes)`);
+    assert.throws(() => safeUnzip(bomb), (e: Error) => e instanceof ZipLimitError && /larger than/.test(e.message));
+    const many: Record<string, Uint8Array> = {};
+    for (let i = 0; i <= MAX_ZIP_ENTRIES; i++) { many[`word/p${i}.xml`] = new Uint8Array(1); }
+    assert.throws(() => safeUnzip(zipSync(many, { level: 0 })), /more than/);
+    // Ordinary content, with a prefix filter, still unpacks.
+    const ok = safeUnzip(zipSync({ 'word/document.xml': enc('<w/>'), 'other/x': enc('y') }), 'word/');
+    assert.deepEqual(Object.keys(ok), ['word/document.xml']);
+    assert.throws(() => readDocx(bomb, { minBytes: 0, maxPictures: 0, nextId: () => 'x' }), /not read: .*larger than/);
+});

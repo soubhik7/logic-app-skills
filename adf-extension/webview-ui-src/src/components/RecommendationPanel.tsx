@@ -8,7 +8,7 @@ import { act } from '../api';
 import { cx, typeIcon, typeBrand } from '../util';
 import { useT, type Key } from '../i18n';
 import { openSettings, openSkills } from '../ui';
-import { JsonBlock, TierPill, ConfidenceMeter, Section, BuiltByPill } from './common';
+import { JsonBlock, TierPill, ConfidenceMeter, Section, BuiltByPill, Elapsed } from './common';
 import { SlidePill } from './Motion';
 
 function nextOutlineItem(s: SessionView, triggerLabel: string): { label: string; title: string } | undefined {
@@ -28,6 +28,7 @@ function Thinking({ s }: { s: SessionView }) {
                 <Sparkles size={17} className="spark" />
                 <span className="strong">{t(`busy.${s.busy?.kind ?? 'recommend'}` as Key)}</span>
                 <div className="spacer" />
+                {s.busy && <Elapsed since={s.busy.startedAt} now={s.now} />}
                 <button className="btn sm" onClick={() => void act('cancel')}><Square size={12} />{t('common.stop')}</button>
             </div>
             <div className="small muted ellipsis" dir="auto" title={`${s.busy?.text ?? ''}\n\n${t('rec.thinkingDesc')}`} style={{ marginBottom: 10 }}>{s.busy?.text}</div>
@@ -200,6 +201,7 @@ function RecCard({ s, recs }: { s: SessionView; recs: Recommendation[] }) {
                     )}
                     {rec.todos.length > 0 && <span className="pill warn" title={rec.todos.join('\n')}><ListTodo size={11} />{t('rec.todo', { n: rec.todos.length })}</span>}
                     {(p.fromCache || p.noAi) && <span className="pill" title={p.fromCache ? t('rec.fromCache') : t('rec.noAi')}>{p.fromCache ? <Recycle size={11} /> : <Check size={11} />}</span>}
+                    {p.prepared && <span className="pill" title={t('rec.preparedTitle')}><Check size={11} />{p.prepared.left > 0 ? t('rec.preparedMore', { n: p.prepared.left }) : t('rec.prepared')}</span>}
                 </div>
 
                 {rec.rationale && <div className="rec-why clamp-3" dir="auto" title={rec.rationale}>{rec.rationale}</div>}

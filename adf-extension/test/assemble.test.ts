@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import * as assert from 'node:assert/strict';
 import { lib } from './helpers';
 import {
-    assemblyPlan, assemble, applyInvariants, checkAgainstEntry, entryForNode, missingReferences, outOfOrderReferences, unsupportedLiterals,
+    assemblyPlan, assemble, slotsFromDefinition, applyInvariants, checkAgainstEntry, entryForNode, missingReferences, outOfOrderReferences, unsupportedLiterals,
     slotEntryForPrompt, leafPaths, type AssemblyPlan,
 } from '../src/builder/assemble';
 import { catalogIssues } from '../src/builder/catalogCheck';
@@ -82,6 +82,42 @@ test('assemble: a Set variable keeps the name given and marks the missing value'
     assert.equal(d.typeProperties.variableName, 'ErrorMessage');
     assert.equal(d.typeProperties.value, '<TODO:value>');
     assert.ok(r.missing.includes('value'));
+});
+
+test('assemble: a policy or user property given in another place or form still gets where it belongs', () => {
+    const p = plan('action.webActivity');
+    const base = { url: "@concat(pipeline().globalParameters.X, '/a')", method: 'GET' };
+    const web = (parameters: Record<string, unknown>, settings: Record<string, unknown> = {}) => assemble(p, { parameters: { ...base, ...parameters }, settings });
+    const policy = { timeout: '0.00:10:00', retry: 2, retryIntervalInSeconds: 30 };
+    // The value itself, the object with its own name around it, as a setting, and in parts.
+    for (const [how, r] of Object.entries({
+        parameter: web({ policy }), nested: web({ policy: { policy } }), setting: web({}, { policy }), nestedSetting: web({}, { policy: { policy } }),
+        parts: web({ 'policy.retry': 2, 'policy.timeout': '0.00:10:00' }, { retryIntervalInSeconds: 30 }), partObject: web({ policy: { timeout: '0.00:10:00', retry: 2 } }, { 'policy.retryIntervalInSeconds': { retryIntervalInSeconds: 30 } }),
+    })) {
+        assert.deepEqual((r.definition as any).policy, policy, how);
+        assert.deepEqual([r.warnings, r.missing], [[], []], how);
+    }
+    assert.deepEqual((web({ policy }, { 'policy.retry': 5 }).definition as any).policy.retry, 2, 'the whole object wins over a part');
+    // "timeout" of an activity that has a parameter of that name is that parameter.
+    const validation = assemblyPlan(lib(), 'action.validation');
+    if (typeof validation === 'object' && validation.slots.some(s => s.name === 'timeout')) {
+        assert.equal((assemble(validation, { parameters: { timeout: '0.00:05:00' } }).definition as any).typeProperties.timeout, '0.00:05:00');
+    }
+    const wanted = [{ name: 'SourceTable', value: '@item().TableName' }];
+    const pairs = { SourceTable: '@item().TableName' };
+    for (const given of [pairs, wanted, { userProperties: pairs }, { userProperties: wanted }]) {
+        assert.deepEqual((web({ policy }, { userProperties: given }).definition as any).userProperties, wanted, JSON.stringify(given));
+    }
+    assert.deepEqual((web({ policy, userProperties: pairs }).definition as any).userProperties, wanted, 'given as a parameter');
+});
+
+test('assemble: a required value the answer leaves out gets the catalog default, and that is said', () => {
+    const p = plan('trigger.schedule');
+    const start = { frequency: 'Day', interval: 1, startTime: '2026-01-01T02:00:00Z' };
+    const r = assemble(p, { parameters: start });
+    assert.equal((r.definition as any).typeProperties.recurrence.timeZone, 'UTC');
+    assert.deepEqual(r.defaults, ['timeZone = "UTC" (catalog default)']);
+    assert.deepEqual(assemble(p, { parameters: { ...start, timeZone: 'UTC' } }).defaults, [], 'not for a value the answer gives');
 });
 
 test('assemble: the catalog sample value is flagged when the model repeats it', () => {
@@ -186,4 +222,17 @@ test('assemblyPlan: every activity and trigger of the catalog builds its own typ
         const cvType = String((l.codeViewObject(e.id)!.value as any).type);
         assert.equal((assemble(p, { parameters: {} }).definition as any).type, cvType, e.id);
     }
+});
+
+test('slotsFromDefinition: extracts slot parameters and settings from free-form definition', () => {
+    const p = plan('action.webActivity');
+    const extracted = slotsFromDefinition(p, {
+        type: 'WebActivity', typeProperties: { url: '@pipeline().globalParameters.Orders_Url', method: 'POST', body: { id: "@activity('Get_Order').output.id" } },
+        policy: { timeout: '0.00:10:00', retry: 2 }, userProperties: [{ name: 'Order', value: '@pipeline().parameters.OrderId' }],
+    });
+    assert.ok(extracted);
+    assert.equal(extracted.parameters?.url, '@pipeline().globalParameters.Orders_Url');
+    assert.deepEqual(extracted.parameters?.body, { id: "@activity('Get_Order').output.id" });
+    const rebuilt = assemble(p, extracted).definition as any;
+    assert.deepEqual([rebuilt.typeProperties.method, rebuilt.policy.retry, rebuilt.userProperties], ['POST', 2, [{ name: 'Order', value: '@pipeline().parameters.OrderId' }]]);
 });

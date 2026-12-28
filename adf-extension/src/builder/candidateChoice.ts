@@ -7,8 +7,8 @@
  *   1. Fact parameters: the step's verified LLD facts name parameters (entityName, folderPath …). When
  *      exactly one candidate has all of them, that is the one.
  *   2. Distinctive words: the words of each candidate — its title, summary, tags and id, and the rows of
- *      the skills' decision tables that name it (e.g. TRG-DT-choose "Fan-out to many consumers" →
- *      trigger.serviceBus.topic.peekLock) — minus the words the other candidates share. When the step's
+ *      the skills' decision tables that name it (e.g. TRG-DT-choose "a file arrives" →
+ *      trigger.blobEvent) — minus the words the other candidates share. When the step's
  *      title, notes and fact keys hold such words of exactly one candidate and none of any other, that one.
  *
  * When both rules decide and disagree, nothing is decided. Only triggers, actions and connector

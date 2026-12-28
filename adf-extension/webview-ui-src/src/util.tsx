@@ -40,7 +40,7 @@ export function OpIcon({ id, size = 16 }: { id: OpIconId; size?: number }) {
     return <img className="op-img" src={OP_ICONS[id]} alt="" width={size} height={size} draggable={false} />;
 }
 
-/** Icon for a trigger/action: the one the Azure ADF Studio shows for it. */
+/** Icon for a trigger/action: the one its designer shows for it. */
 export function typeIcon(type: string, size = 16, definition?: unknown): ReactNode {
     return <OpIcon id={opIconId(type, definition)} size={size} />;
 }
@@ -54,9 +54,23 @@ export function FluentIcon({ id, size = 16 }: { id: FluentId; size?: number }) {
     );
 }
 
-/** ADF activities reference linked services by dataset, not per step, so no connection badge applies. */
-export function connectionOf(_type: string, _definition?: unknown): string | undefined {
-    return undefined;
+/** Activities that name their linked service themselves; Data Factory refuses them without one. */
+const NEEDS_LINKED_SERVICE = new Set(['azurefunctionactivity', 'sqlserverstoredprocedure', 'script', 'databricksnotebook', 'databrickssparkjar', 'databrickssparkpython']);
+/** Activities that work on a dataset, which names the linked service. */
+const NEEDS_DATASET = new Set(['copy', 'lookup', 'getmetadata', 'delete', 'validation']);
+const refName = (v: unknown): string[] => { const n = (v as { referenceName?: unknown } | undefined)?.referenceName; return typeof n === 'string' && n ? [n] : []; };
+
+/**
+ * The datasets or the linked service an activity uses, '' when it has none yet (the badge then says
+ * one is required), undefined for an activity that needs none.
+ */
+export function connectionOf(type: string, definition?: unknown): string | undefined {
+    const lt = (type || '').toLowerCase();
+    const d = definition as { linkedServiceName?: unknown; typeProperties?: { dataset?: unknown }; inputs?: unknown; outputs?: unknown } | undefined;
+    const list = (v: unknown) => (Array.isArray(v) ? v.flatMap(refName) : []);
+    if (NEEDS_DATASET.has(lt)) { return [...new Set([...refName(d?.typeProperties?.dataset), ...list(d?.inputs), ...list(d?.outputs)])].join(', '); }
+    const own = refName(d?.linkedServiceName).join('');
+    return own || (NEEDS_LINKED_SERVICE.has(lt) ? '' : undefined);
 }
 
 type Policied = { policy?: { secureInput?: unknown; secureOutput?: unknown } };
@@ -67,9 +81,9 @@ export function isSecureInOut(definition?: unknown): boolean {
     return p?.secureInput === true || p?.secureOutput === true;
 }
 
-/** ADF has no static results. */
-export function hasStaticResult(_definition?: unknown): boolean {
-    return false;
+/** The activity is deactivated ("state": "Inactive"): it does not run and is marked as `onInactiveMarkAs`. */
+export function isInactive(definition?: unknown): boolean {
+    return String((definition as { state?: unknown } | undefined)?.state ?? '').toLowerCase() === 'inactive';
 }
 
 /** Brand colour of an ADF trigger/activity type, in the groups ADF Studio uses. */
@@ -165,6 +179,13 @@ export function highlightJson(text: string): ReactNode[] {
     }
     if (last < text.length) { out.push(text.slice(last)); }
     return out;
+}
+
+/** A duration as a clock: 0:07, 2:41, 1:03:20. */
+export function clock(ms: number): string {
+    const s = Math.max(0, Math.floor(ms / 1000));
+    const [h, m, r] = [Math.floor(s / 3600), Math.floor(s / 60) % 60, String(s % 60).padStart(2, '0')];
+    return h ? `${h}:${String(m).padStart(2, '0')}:${r}` : `${m}:${r}`;
 }
 
 export function timeAgo(at: number): string {

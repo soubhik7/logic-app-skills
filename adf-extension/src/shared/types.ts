@@ -2,6 +2,7 @@
  * Types shared by the extension host and the webview (imported by both builds).
  * The host owns the session; the webview renders `SessionView` snapshots and sends API calls.
  */
+import type { StepTemplate } from './stepTemplate';
 
 /** An application profile id as the skills define it (catalog standard.profiles), e.g. "A" or "B". */
 export type Profile = string;
@@ -40,6 +41,9 @@ export interface ProfileView {
 }
 
 /** Full auto build: progress and what came out of each workflow. */
+/** The AI use of one workflow build. `extra` = requests that repeated, repaired or corrected an earlier answer. */
+export interface BuildUsageView { requests: number; extra: number; localHits: number; inputTokens: number; outputTokens: number }
+
 export interface AutoRunView {
     running: boolean;
     total: number;
@@ -52,11 +56,19 @@ export interface AutoRunView {
     /**
      * unverified = accepted steps not built on a verifiedInRepo / coreWdl catalog entry (the report's UNVERIFIED
      * list: what a person checks first at Gate B); skipped = outline items left out because no catalog entry fits.
+     * usage = what building the workflow took (recommendations, repairs and corrections; not the analysis or judges).
      */
-    results: Array<{ workflow: string; profile?: string; steps: number; todos: number; errors: number; warnings?: number; unverified?: number; skipped?: number; saved?: string; report?: string; stopped?: string }>;
+    results: Array<{ workflow: string; profile?: string; steps: number; todos: number; errors: number; warnings?: number; unverified?: number; skipped?: number; saved?: string; report?: string; stopped?: string; usage?: BuildUsageView }>;
     startedAt: number;
     endedAt?: number;
     stoppedReason?: string;
+    /** Where the workflow being built is now; only while running (made for each view). */
+    live?: {
+        /** Outline items decided (the trigger is one), of all. Items added while building count too. */
+        done: number;
+        total: number;
+        phase: 'build' | 'save' | 'judge';
+    };
 }
 
 export interface ModelView {
@@ -69,13 +81,13 @@ export interface ModelView {
 
 // ── AI engines (same set as the Liquid Template Debugger) ───────────────────
 
-export type ProviderId = 'copilot' | 'claude' | 'watsonx' | 'bob' | 'gemini';
+export type ProviderId = 'copilot' | 'claude' | 'claude-cli' | 'watsonx' | 'bob' | 'gemini';
 
 export interface ProviderStatusView {
     id: ProviderId;
     label: string;
     needsKey: boolean;
-    /** Copilot: models available. Others: a key is stored (and, for watsonx, a project id). */
+    /** Copilot: models available. Claude Code: installed, with a sign-in that may be used. Others: a key is stored (and, for watsonx, a project id). */
     configured: boolean;
 }
 
@@ -95,6 +107,16 @@ export interface AiView {
     watsonx: { projectId: string; region: string; regions: string[] };
     /** IBM Bob: the team a key with Scope = General runs under ('' = none, an Inference key). */
     bob: { teamId: string };
+    /** Claude Code on this machine, as last checked ('unknown' until its settings page is opened or it is the active engine). */
+    claudeCli: ClaudeCliView;
+}
+
+export interface ClaudeCliView {
+    state: 'unknown' | 'missing' | 'signedOut' | 'planBlocked' | 'ready';
+    /** What the sign-in is billed to; never who is signed in. */
+    account?: 'plan' | 'api' | 'cloud';
+    /** Name of the claude.ai plan, e.g. 'pro'. */
+    plan?: string;
 }
 
 // ── UI preferences (theme, accent, language) ────────────────────────────────
@@ -221,14 +243,17 @@ export interface TokenCallView {
     /** USD for this call (undefined = no price known for the model). */
     costUsd?: number;
     priceBasis?: TokenPriceBasis;
+    /** The model that answered, when `model` is a short name the engine resolves itself ("sonnet"). */
+    answeredBy?: string;
 }
 
 /**
  * 'api' = the provider's API list price; 'apiEquivalent' = what the same tokens cost at API list
  * prices (GitHub Copilot bills by plan); 'custom' = adfBuilder.tokens.prices;
- * 'request' = adfBuilder.tokens.copilotRequestPrice per request.
+ * 'request' = adfBuilder.tokens.copilotRequestPrice per request; 'reported' = the engine's own
+ * figure (Claude Code: at API list prices; IBM Bob: Bobcoins).
  */
-export type TokenPriceBasis = 'api' | 'apiEquivalent' | 'custom' | 'request';
+export type TokenPriceBasis = 'api' | 'apiEquivalent' | 'custom' | 'request' | 'reported';
 
 export interface TokenTotalsView {
     /** Requests actually sent to an AI engine. */
@@ -257,6 +282,10 @@ export interface TokenTotalsView {
 export interface TokenForecastView {
     provider: string;
     model: string;
+    /** The model behind a short name ("sonnet"), from the latest call. */
+    answeredBy?: string;
+    /** The dollars are what the engine reported for the latest steps, not tokens × price. */
+    reportedCost?: boolean;
     /** The model's input context window in tokens, when known. */
     contextWindow?: number;
     /** The next recommend call, from the latest recommend calls of this build. */
@@ -383,6 +412,10 @@ export interface OutlineStep {
     dependsOn?: string[];
     /** The LLD changed in a section this step comes from (why) — review it; accepted work is kept. */
     stale?: string;
+    /** Only in the outline for the action it built: a new analysis no longer lists it. Left out when the build starts again. */
+    kept?: boolean;
+    /** What the analysis wrote down about the step: why, inputs, outputs, error handling, LLD sections. */
+    template?: StepTemplate;
 }
 
 export interface OutlineWorkflow {
@@ -390,8 +423,10 @@ export interface OutlineWorkflow {
     title?: string;
     summary?: string;
     lldRef?: string;
-    trigger: { title: string; lldRef?: string; candidates: string[]; status: StepStatus };
+    trigger: { title: string; lldRef?: string; candidates: string[]; status: StepStatus; template?: StepTemplate };
     steps: OutlineStep[];
+    /** The engineer has read and approved this workflow's step templates (a new analysis asks again). */
+    templatesApproved?: boolean;
     /** 'named' = the documents name this workflow; 'implied' = the AI added it (e.g. a token or retry workflow the flow needs). */
     origin?: 'named' | 'implied';
     /** Where in the documents (section, diagram, table) this workflow comes from, or why it is needed. */
@@ -422,6 +457,8 @@ export interface LldFact {
     lldRef?: string;
     /** Short quote from the LLD that holds the value. */
     quote?: string;
+    /** The other cells of the table row the value was read from ("string | messageId of the message"): never put in, only shown. */
+    detail?: string;
     /** The quote was found in the documents and holds the value (checked in code, not by the AI). */
     verified: boolean;
     /** Fact-sheet version this value was last changed in. */
@@ -472,12 +509,13 @@ export interface OpenQuestion {
     answer?: string;
     /**
      * 'component' = what a shared component is and how workflows call it; 'workflow' = how many / which workflows;
-     * 'gap' = no catalog building block fits a step; 'change' = the LLD changed under accepted work.
+     * 'gap' = no catalog building block fits a step; 'change' = the LLD changed under accepted work;
+     * 'template' = something a step template needs is missing or wrong.
      */
-    kind?: 'fact' | 'component' | 'workflow' | 'gap' | 'change';
+    kind?: 'fact' | 'component' | 'workflow' | 'gap' | 'change' | 'template';
     /** The component a 'component' question is about. */
     component?: string;
-    /** Workflow and outline step a 'gap' question is about. */
+    /** Workflow and outline step a 'gap' or 'template' question is about. */
     workflow?: string;
     step?: string;
     /** A sample document the user attached as the answer. */
@@ -593,6 +631,8 @@ export interface PendingRecommendation {
     gap?: { reason: string; need?: string; questionId?: string; step?: string };
     /** Built without an AI call. */
     noAi?: boolean;
+    /** Came with an earlier request that prepared several steps; how many more of them are ready. */
+    prepared?: { left: number };
 }
 
 export interface AcceptedStep {
@@ -725,12 +765,18 @@ export interface BusyView {
     kind: 'analyze' | 'recommend' | 'save' | 'validate' | 'load' | 'describe';
     text: string;
     startedAt: number;
+    /** The outline items the running request is for. */
+    steps?: Array<{ id?: string; title: string }>;
 }
 
 /** The build and token switches shown in Settings → Build controls (VS Code settings adfBuilder.*). */
 export interface BuildControlsView {
     slimPrompt: boolean;
     repairFindings: boolean;
+    /** The analysis writes a template per step, and a step is built from it (build.stepTemplates). */
+    stepTemplates: boolean;
+    /** Step by step: one request prepares the next steps, shown one at a time (build.prepareAhead). */
+    prepareAhead: boolean;
     ruleSteps: boolean;
     chooseEntryByRule: boolean;
     factReferences: boolean;
@@ -772,6 +818,8 @@ export interface SessionView {
     decisions: DecisionEntry[];
     pending?: PendingRecommendation;
     busy?: BusyView;
+    /** The extension's clock when this view was made: it may run on another computer than the panel (SSH, WSL, containers). */
+    now: number;
     issues: IssueView[];
     /** Set while the canvas is exactly what was saved (every change clears it). */
     saved?: SavedView;

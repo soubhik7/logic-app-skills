@@ -1,18 +1,19 @@
 /**
- * Settings tab: collapsible sections (General, Run after, Security) holding only what the activity
- * supports. Each setting writes the ADF JSON: the execution policy (timeout, retry,
- * retryIntervalInSeconds, secureInput, secureOutput) and the dependsOn statuses (runAfter here).
+ * Settings tab: collapsible sections (General, Run after, Security, Tracking) holding only what the
+ * activity supports. Each setting writes the ADF JSON: the activity state (state, onInactiveMarkAs), the
+ * execution policy (timeout, retry, retryIntervalInSeconds, secureInput, secureOutput), the dependsOn
+ * statuses (runAfter here) and the user properties.
  */
 import { Fragment, useId, useMemo, useState, type ReactNode } from 'react';
 import { ChevronDown, ChevronRight, Plus, Trash2 } from 'lucide-react';
-import { cx, typeBrand, typeIcon } from '../../util';
+import { cx, isInactive, typeBrand, typeIcon } from '../../util';
 import type { Key } from '../../i18n';
 import { asText, getAt, isObj, setAt, settingSupport, type Obj } from './model';
-import { InfoTip, MenuButton, TokenInput, Toggle, type PanelCtx } from './fields';
+import { DictEditor, InfoTip, MenuButton, SelectInput, TokenInput, Toggle, type PanelCtx } from './fields';
 import type { Apply } from './parameters';
 
 /** Open sections, kept across nodes (all open at first). */
-const expanded = new Set(['general', 'runAfter', 'security']);
+const expanded = new Set(['general', 'runAfter', 'security', 'tracking']);
 
 function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {
     const [open, setOpen] = useState(expanded.has(id));
@@ -132,6 +133,18 @@ function TextSetting({ pctx, label, info, def, path, apply, placeholder }: { pct
     );
 }
 
+/** userProperties is a list of { name, value } in ADF; the editor works on names and values. */
+const userPropsOf = (v: unknown): Obj | undefined => {
+    const out: Obj = {};
+    for (const p of Array.isArray(v) ? v : []) { if (isObj(p) && typeof p.name === 'string' && p.name) { out[p.name] = p.value ?? ''; } }
+    return Object.keys(out).length ? out : undefined;
+};
+
+/** What the run records for an activity that is deactivated. */
+const MARK_AS: Array<{ value: string; label: Key }> = [
+    { value: 'Succeeded', label: 'adf.markAs.succeeded' }, { value: 'Failed', label: 'adf.markAs.failed' }, { value: 'Skipped', label: 'adf.markAs.skipped' },
+];
+
 export function SettingsTab({ pctx, name, def, type, isTrigger, siblings, apply }: {
     pctx: PanelCtx; name: string; def: Obj; type: string; isTrigger: boolean; siblings: Map<string, Obj>; apply: Apply;
 }) {
@@ -141,7 +154,16 @@ export function SettingsTab({ pctx, name, def, type, isTrigger, siblings, apply 
         <Setting label={label} info={info}><Toggle t={t} label={label} on={on} readOnly={pctx.readOnly} onChange={set} /></Setting>
     );
 
+    const inactive = isInactive(def);
+    const ids = { markAs: useId(), userProps: useId() };
     const general: ReactNode[] = [
+        sup.state && <Fragment key="state">{toggle(t('adf.set.active'), !inactive, v => apply(d => { setAt(d, ['state'], v ? undefined : 'Inactive'); setAt(d, ['onInactiveMarkAs'], v ? undefined : 'Succeeded'); }), t('adf.set.activeInfo'))}</Fragment>,
+        sup.state && inactive && (
+            <Setting key="markAs" id={ids.markAs} label={t('adf.set.markAs')} info={t('adf.set.markAsInfo')}>
+                <SelectInput id={ids.markAs} t={t} label={t('adf.set.markAs')} readOnly={pctx.readOnly} value={asText(def.onInactiveMarkAs) || 'Succeeded'} options={MARK_AS}
+                    onChange={v => apply(d => setAt(d, ['onInactiveMarkAs'], v ?? 'Succeeded'))} />
+            </Setting>
+        ),
         sup.timeout && <TextSetting key="timeout" pctx={pctx} label={t('set.timeout')} info={t('adf.set.timeoutInfo')} def={def} path={['policy', 'timeout']} apply={apply} placeholder={t('adf.ph.timeout')} />,
         sup.retry && <TextSetting key="retry" pctx={pctx} label={t('adf.set.retry')} info={t('adf.set.retryInfo')} def={def} path={['policy', 'retry']} apply={apply} placeholder="0" />,
         sup.retry && <TextSetting key="retryInt" pctx={pctx} label={t('adf.set.retryInterval')} info={t('adf.set.retryIntervalInfo')} def={def} path={['policy', 'retryIntervalInSeconds']} apply={apply} placeholder="30" />,
@@ -152,11 +174,21 @@ export function SettingsTab({ pctx, name, def, type, isTrigger, siblings, apply 
         sup.secureOutputs && <Fragment key="so">{toggle(t('set.secureOutputs'), getAt(def, ['policy', 'secureOutput']) === true, v => apply(d => setAt(d, ['policy', 'secureOutput'], v ? true : undefined)), t('set.secureOutputsInfo'))}</Fragment>,
     ].filter(Boolean);
 
+    const tracking: ReactNode[] = [
+        sup.userProperties && (
+            <Setting key="up" id={ids.userProps} label={t('set.tracked')} info={t('adf.set.userPropsInfo')}>
+                <DictEditor id={ids.userProps} pctx={pctx} value={userPropsOf(def.userProperties)} label={t('set.tracked')}
+                    onCommit={v => apply(d => { setAt(d, ['userProperties'], isObj(v) ? Object.entries(v).map(([name, value]) => ({ name, value })) : undefined); })} />
+            </Setting>
+        ),
+    ].filter(Boolean);
+
     return (
         <div className="set-tab">
             {general.length > 0 && <Section id="general" title={t('set.general')}>{general}</Section>}
             {sup.runAfter && <Section id="runAfter" title={t('set.runAfter')}><RunAfter pctx={pctx} name={name} def={def} siblings={siblings} apply={apply} /></Section>}
             {security.length > 0 && <Section id="security" title={t('set.security')}>{security}</Section>}
+            {tracking.length > 0 && <Section id="tracking" title={t('set.tracking')}>{tracking}</Section>}
         </div>
     );
 }

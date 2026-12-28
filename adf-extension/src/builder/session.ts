@@ -10,24 +10,26 @@ import { pinnedFacts, stepFacts } from '../ai/facts';
 import { createHash, randomBytes } from 'crypto';
 import type { SkillsLibrary } from '../skills/skillsLibrary';
 import type {
-    AcceptedStep, Analysis, DecisionEntry, DocRole, DocView, LldFact, OutlineWorkflow, PendingRecommendation, Phase,
+    AcceptedStep, Analysis, DecisionEntry, DocRole, DocView, LldFact, OutlineStep, OutlineWorkflow, PendingRecommendation, Phase,
     Profile, Recommendation, SavedView, SettingsView, ContainerView, JudgeView, InsertAtView,
 } from '../shared/types';
 import { redactDocument } from '../docs/redact';
 import { plainText } from '../shared/plainText';
 import { protectText, type PrivacyOptions } from '../security/protect';
 import { PlaceholderVault, ANY_PLACEHOLDER } from '../security/vault';
-import { type RawRecommendation, placementHint, pickGuidelines, GUIDELINE_BUDGET } from '../ai/prompts';
+import { type RawRecommendation, placementHint, nextPendingStep, pickGuidelines, GUIDELINE_BUDGET } from '../ai/prompts';
 import { splitSections, type ContextDoc, type DocSection } from '../ai/lldContext';
 import { routeSkills, type RoutedSkill } from '../ai/skillRouter';
-import { factFindings, factsForStep } from './factCheck';
-import { assemblyPlan, assemble, catalogParameters, valueNames, applyInvariants, checkAgainstEntry, unsupportedLiterals, leafPaths, getAt, outOfOrderReferences, type AssemblyPlan } from './assemble';
+import { factFindings, factsForStep, userPropertyFinding } from './factCheck';
+import { failureSteps, handlesFailure } from './failurePath';
+import { blockedSteps, nextUnit, placeOf, type BuildUnit, type PlaceContext, type StepPlace } from './units';
+import { assemblyPlan, assemble, catalogParameters, valueNames, rebuildFromDefinition, applyInvariants, checkAgainstEntry, unsupportedLiterals, leafPaths, getAt, outOfOrderReferences, userPropertyList, type AssemblyPlan, type AssembleResult } from './assemble';
 import {
     type JsonObject, type WorkflowDoc, type Placement, ROOT, clone, emptyWorkflow, listContainers, insertAction, updateAction, removeAction, moveAction,
     setTrigger, removeTrigger, triggerName, findAction, defaultCursor, sanitizeName, uniqueName, isContainerType, isObject,
     findTodos, findAppSettings, findConnections, serializeWorkflow, ancestorsOf, writtenVariables,
     renameAction, parseWorkflowText, parseNodesText, duplicateNames, triggersOf, walkActions, orderKeys,
-    catchScopes, isInsideCatch, errorHandlingComplete, duplicateOf,
+    catchScopes, isInsideCatch, errorHandlingComplete, duplicateOf, undeclaredVariable, declareVariable, sameVariable,
 } from './workflowModel';
 import { notesOf, DEFAULT_NOTE_COLOR, DEFAULT_NOTE_SIZE, type Note } from '../shared/notes';
 
@@ -539,7 +541,9 @@ export class BuilderSession {
         if (outline) {
             d.settings.workflowName = this.startTargetName(d.activeWorkflowIndex);
             outline.trigger.status = 'pending';
-            for (const s of outline.steps) { s.status = 'pending'; }
+            // The build starts from nothing: a step an earlier outline had, kept only for the action it built, is not built again.
+            outline.steps = outline.steps.filter(s => !s.kept);
+            for (const s of outline.steps) { s.status = 'pending'; delete s.stale; }
         }
         if (!d.settings.workflowName) { d.settings.workflowName = 'pl-new-pipeline'; }
         const profile = this.effectiveProfile();
@@ -725,7 +729,6 @@ export class BuilderSession {
 
     // ── Recommendations ────────────────────────────────────────────────────
 
-    /** Catalog entries to put in the recommend prompt (exact shapes the model copies). */
     /**
      * The tool's choice between the next outline item's candidates (build.chooseEntryByRule), or undefined
      * when the evidence does not clearly point to one (see candidateChoice). Never when refining.
@@ -740,9 +743,47 @@ export class BuilderSession {
         return chooseCandidate({ lib, candidates: item.candidates, text: `${item.title} ${item.notes}`, facts: stepFacts(this.facts(lib), o.name, item.id) });
     }
 
-    /** `choose`: when the tool can choose one candidate, only that one (the AI can still say none fits). */
+    /**
+     * The entries one outline step needs: the candidates the analysis chose for it, plus only the patterns that
+     * step has a use for — the audit contract for an audit or log call, one condition shape for an If, the loop shape for
+     * a loop, the fan-out shape for a branch and the profile's error-handling pattern for a step of the failure path.
+     * No look-alikes from a text search: an unrelated operation next to the right one costs tokens on every call
+     * and invites the wrong choice. Empty when the analysis chose no trigger, action or operation for the step.
+     */
+    private focusedIds(lib: SkillsLibrary, step: { id?: string; title?: string; notes?: string; container?: string; candidates: string[] }, own: string[] = step.candidates): string[] {
+        const ids = [...new Set(own)].filter(id => !!lib.getEntry(id));
+        if (!ids.some(id => ['trigger', 'action', 'connectorOperation'].includes(lib.getEntry(id)!.kind))) { return []; }
+        const add = (id?: string) => { if (id && lib.getEntry(id) && !ids.includes(id)) { ids.push(id); } };
+        const profile = this.effectiveProfile();
+        const text = `${step.title ?? ''} ${step.notes ?? ''}`;
+        const best = (query: string, kinds: string[]) => lib.search(query, { kinds, limit: 1, profile })[0]?.entry.id;
+        const branching = placementHint(this.outline, step.id, this.stepActions())?.placement?.mode;
+        if (branching === 'parallel' || branching === 'join') { add('pattern.P1'); }
+        const logs = ids.some(id => ['action.webActivity', 'action.storedProcedure', 'action.script'].includes(id)) && /\b(?:audit|log(?:s|ger|ging)?)\b/i.test(text.replace(/_/g, ' '));
+        if (logs) { add('pattern.logging.audit'); }
+        if (handlesFailure(step)) { add((profile ? lib.profile(profile)?.errorPatterns ?? [] : []).find(id => !!lib.getEntry(id)) ?? 'pattern.errorHandling.common'); }
+        else if (ids.includes('action.ifCondition')) { add(best(text, ['conditionPattern'])); }
+        else if (ids.includes('action.until') || ids.includes('action.forEach')) { add(best(text, ['loopPattern'])); }
+        return ids;
+    }
+
+    /**
+     * Catalog entries to put in the recommend prompt (exact shapes the model copies). `choose` (the normal
+     * request): only what the step needs — the one entry the tool chose, or the analysis' candidates with the
+     * patterns they need. Refine, a step without candidates and the fallback after "none fits" search wider.
+     */
     public candidateIds(lib: SkillsLibrary, feedback?: string, choose = false): string[] {
         const chosen = choose ? this.chosenCandidate(lib, feedback) : undefined;
+        if (choose && !feedback) {
+            const item = nextPendingStep(this.outline);
+            if (item?.kind === 'trigger' && !triggerName(this.data.workflow)) {
+                const own = chosen ? [chosen.id] : item.candidates.filter(id => !!lib.getEntry(id));
+                if (own.length) { return own.slice(0, 5); }
+            } else if (item?.kind === 'step' && triggerName(this.data.workflow)) {
+                const own = this.focusedIds(lib, item, chosen ? [chosen.id] : item.candidates);
+                if (own.length) { return own.slice(0, 8); }
+            }
+        }
         if (chosen) { return [chosen.id]; }
         const ids: string[] = [];
         const add = (id?: string) => { if (id && lib.getEntry(id) && !ids.includes(id)) { ids.push(id); } };
@@ -780,11 +821,41 @@ export class BuilderSession {
         return ids.slice(0, 8);
     }
 
-    /** Catalog entries for a plan-first request: the analysis' candidates of every planned step. */
-    public planCandidateIds(lib: SkillsLibrary, steps: Array<{ candidates: string[] }>): string[] {
-        const ids: string[] = [];
-        for (const s of steps) { for (const id of s.candidates) { if (lib.getEntry(id) && !ids.includes(id)) { ids.push(id); } } }
-        return ids.slice(0, 16);
+    private placeContext(): PlaceContext {
+        return { containers: this.containers(), stepActions: this.stepActions() };
+    }
+
+    /** The container (id) the outline puts a step in, when the workflow has it: "Try (If true branch)" → the If in Try. */
+    public stepContainer(stepId: string | undefined): string | undefined {
+        const o = this.outline;
+        const s = stepId ? o?.steps.find(x => x.id.toLowerCase() === stepId.toLowerCase()) : undefined;
+        return o && s ? placeOf(o, s, this.placeContext())?.id : undefined;
+    }
+
+    /** The next unit of the outline: the steps one request can answer together (see units.ts). */
+    public nextUnit(lib: SkillsLibrary): BuildUnit | undefined {
+        const o = this.outline;
+        return nextUnit(o, {
+            ...this.placeContext(),
+            buildable: s => s.candidates.some(id => ['action', 'connectorOperation'].includes(lib.getEntry(id)?.kind ?? '')),
+            blocked: blockedSteps(this.data.analysis?.openQuestions, o?.name ?? ''),
+        });
+    }
+
+    /** Where each step of a unit goes, by outline step id. */
+    public unitPlaces(steps: OutlineStep[]): Record<string, StepPlace> {
+        const o = this.outline;
+        const ctx = this.placeContext();
+        const out: Record<string, StepPlace> = {};
+        for (const s of o ? steps : []) { const p = placeOf(o!, s, ctx); if (p) { out[s.id] = p; } }
+        return out;
+    }
+
+    /** Catalog entries for a request that covers several outline steps: what each of them needs, once. */
+    public planCandidateIds(lib: SkillsLibrary, steps: Array<{ id?: string; title?: string; notes?: string; container?: string; candidates: string[] }>): string[] {
+        const own = steps.flatMap(s => s.candidates.filter(id => !!lib.getEntry(id)));
+        // The steps' own entries first: they are never the ones cut.
+        return [...new Set([...own, ...steps.flatMap(s => this.focusedIds(lib, s))])].slice(0, 20);
     }
 
     /** Outline step id → name of the accepted action that implements it. */
@@ -802,7 +873,7 @@ export class BuilderSession {
         const a = this.data.analysis;
         return [
             ...this.data.documents.map(d => d.text),
-            ...(a?.openQuestions ?? []).map(q => `${q.answer ?? ''} ${q.proposedDefault ?? ''}`),
+            ...(a?.openQuestions ?? []).map(q => `${q.answer ?? ''} ${q.kind === 'component' ? '' : q.proposedDefault ?? ''}`),
             ...(a?.facts ?? []).map(f => f.value),
             ...(a?.appSettings ?? []),
             JSON.stringify(this.data.workflow.definition),
@@ -832,6 +903,9 @@ export class BuilderSession {
                 r = { ...r0, ...(r0.slots ? { slots: resolveFactRefs(r0.slots, facts, use, extra.strict) } : {}), ...(r0.definition ? { definition: resolveFactRefs(r0.definition, facts, use, extra.strict) } : {}) };
                 if (use.used.length) { assumptions.push(`Values from the LLD fact sheet: ${use.used.join(', ')}`); }
                 if (use.unknown.length) { warnings.push(`Fact reference ${use.unknown.join(', ')} is not in the fact sheet — written as a TODO`); }
+                const said = <T extends string | undefined>(t: T): T => (t ? resolveFactRefs(t, facts, newFactUse()) : t) as T;
+                r = { ...r, name: said(r.name), title: said(r.title), rationale: said(r.rationale), todos: r.todos.map(said) };
+                assumptions.forEach((x, k) => { assumptions[k] = said(x); });
                 if (use.unverified.length) { warnings.push(`Fact ${use.unverified.join(', ')} is UNVERIFIED (its quote was not found in the LLD)${extra.strict ? ' — written as a TODO' : ' — confirm the value'}`); }
             }
             // A step id the outline does not have (the model invented "S3") is ignored, not shown as an outline step.
@@ -848,26 +922,36 @@ export class BuilderSession {
             let builtBy: Recommendation['builtBy'] = 'model';
             let definition: JsonObject;
             let plan: AssemblyPlan | undefined;
+            const planOrWhy = lib && r.catalogId ? assemblyPlan(lib, r.catalogId) : 'no catalog entry';
+            const connectionKeys = typeof planOrWhy === 'object' ? extra.connectionKeys?.(planOrWhy.connection?.serviceProviderId, planOrWhy.connection?.managed) ?? [] : [];
             // For an assemblable entry the catalog values win over a model-written definition (the type, the
-            // operation identity and the connection are then right by construction); "update" always uses the definition.
-            const assemblable = !!(lib && r.catalogId && r.slots && r.mode !== 'update' && typeof assemblyPlan(lib, r.catalogId) === 'object');
-            if (r.definition && !assemblable) {
-                definition = clone(r.definition) as JsonObject;
-            } else {
-                const p = lib && r.catalogId && r.slots ? assemblyPlan(lib, r.catalogId) : 'no catalog entry';
-                if (typeof p !== 'object' || !r.slots) {
-                    extra.dropped?.push(`"${r.name}": catalog values for ${r.catalogId ?? 'no entry'} could not be built (${typeof p === 'string' ? p : 'no values'})`);
-                    return;
-                }
-                plan = p;
-                const built = assemble(p, r.slots, { connectionKeys: extra.connectionKeys?.(p.connection?.serviceProviderId, p.connection?.managed) ?? [] });
+            // operation identity and the connection are then right by construction); an "update" uses its definition when it has one.
+            let built: AssembleResult | undefined;
+            if (typeof planOrWhy === 'object' && r.slots && (r.mode !== 'update' || !r.definition)) {
+                plan = planOrWhy;
+                built = assemble(plan, r.slots, { connectionKeys });
+                if (r.definition) { assumptions.push('A definition written by the model was ignored: the step was built from the catalog values'); }
+            } else if (typeof planOrWhy === 'object' && r.definition && r.mode !== 'update') {
+                // Only a definition: built again from the entry when that keeps every property and value.
+                const again = rebuildFromDefinition(planOrWhy, r.definition as JsonObject, { connectionKeys });
+                if (again.result) { plan = planOrWhy; built = again.result; }
+                else if (again.lost.length) { assumptions.push(`Kept as the model wrote it: catalog ${planOrWhy.entryId} does not describe ${again.lost.slice(0, 6).join(', ')}${again.lost.length > 6 ? ` and ${again.lost.length - 6} more` : ''}`); }
+            }
+            if (built) {
                 definition = built.definition;
                 builtBy = 'catalog';
-                if (r.definition) { assumptions.push('A definition written by the model was ignored: the step was built from the catalog values'); }
                 warnings.push(...built.warnings);
                 assumptions.push(...built.defaults.map(x => `ASSUMED-DEFAULT ${x}`));
+            } else if (r.definition) {
+                definition = clone(r.definition) as JsonObject;
+            } else {
+                extra.dropped?.push(`"${r.name}": catalog values for ${r.catalogId ?? 'no entry'} could not be built (${typeof planOrWhy === 'string' ? planOrWhy : 'no values'})`);
+                return;
             }
             delete definition.runAfter;
+            // Names and values are what a model writes; Azure Data Factory stores a list.
+            const userProps = r.kind === 'action' && definition.userProperties !== undefined && !Array.isArray(definition.userProperties) ? userPropertyList(definition.userProperties) : undefined;
+            if (userProps) { definition.userProperties = userProps; }
             const entry = r.catalogId ? lib?.getEntry(r.catalogId, 'ground recommendation (tier)') : undefined;
             if (r.catalogId && !entry) { warnings.push(`catalogId "${r.catalogId}" is not in the skills catalog — UNVERIFIED (governance-grounding)`); }
             if (!r.catalogId) { warnings.push('Not linked to a catalog entry — UNVERIFIED (governance-grounding)'); }
@@ -905,10 +989,13 @@ export class BuilderSession {
                     }
                 }
             }
-            // FACT-CONFLICT: a literal that contradicts the verified LLD fact for this step's parameter.
-            for (const f of factFindings(definition, factsForStep(factIndex(this.facts(lib), this.data.settings.workflowName).values(), r.kind, r.stepRef))) {
-                if (f.kind === 'conflict' && !warnings.includes(f.message)) { warnings.push(f.message); }
+            // FACT-CONFLICT: a value that contradicts the verified LLD fact for this step's parameter; FACT-MISSING:
+            // the LLD gives a value for a parameter the step does not set.
+            for (const f of factFindings(definition, factsForStep(factIndex(this.facts(lib), this.data.settings.workflowName).values(), r.kind, r.stepRef), this.data.analysis?.appSettings)) {
+                if (!warnings.includes(f.message)) { warnings.push(f.message); }
             }
+            const userProperty = userPropertyFinding(definition, factIndex(this.data.analysis?.facts, this.data.settings.workflowName).values(), r.kind, r.stepRef);
+            if (userProperty) { warnings.push(userProperty); }
             const text = JSON.stringify(definition);
             if (text.includes('[PII:')) { warnings.push('Contains a redacted [PII:…] placeholder — replace it with a pipeline or global parameter (LBO-12)'); }
             if (/\[(?:SECRET|CONFIDENTIAL|HIDDEN):/.test(text) && ANY_PLACEHOLDER.test(text)) { warnings.push('Contains a protected [SECRET / CONFIDENTIAL / HIDDEN:…] placeholder — the real value never left this machine; use a global parameter or a Key Vault reference in the linked service instead'); }
@@ -922,6 +1009,12 @@ export class BuilderSession {
             let runAfter: Record<string, string[]> | undefined;
             let placement: Recommendation['placement'];
             let previewWiring: Record<string, Record<string, string[]>> | undefined;
+
+            // A variable is declared once, at the pipeline (standard.variables): the tool does it when the step is accepted.
+            const same = kind === 'action' ? sameVariable(this.data.workflow, definition) : undefined;
+            if (same) { (definition.typeProperties as JsonObject).variableName = same; }
+            const undeclared = kind === 'action' ? undeclaredVariable(this.data.workflow, definition) : undefined;
+            if (undeclared) { assumptions.push(`Variable "${undeclared.name}" (${undeclared.type}) is declared at the pipeline with this step`); }
 
             if (kind === 'trigger') {
                 mode = 'add';
@@ -949,13 +1042,20 @@ export class BuilderSession {
                     // A new container owns its (empty) children objects: actions, an If's else, a Switch's cases / default.
                     applyInvariants(definition);
                     const picked = this.pickedPlacement();
-                    container = r.container && containers.some(c => c.id === r.container) ? r.container : this.data.cursor;
+                    const asked = r.container && containers.some(c => c.id === r.container) ? r.container : undefined;
+                    // No such container: the outline's own place for the step, before the cursor.
+                    const planned = asked ? undefined : this.stepContainer(r.stepRef);
+                    container = asked ?? planned ?? this.data.cursor;
                     if (picked) { container = picked.container; }
-                    else if (r.container && container !== r.container) { warnings.push(`Container "${r.container}" does not exist — placed in "${container}"`); }
+                    else if (r.container && container !== r.container && !planned) { warnings.push(`Container "${r.container}" does not exist — placed in "${container}"`); }
                     const unique = uniqueName(def, name);
                     if (unique !== name) { warnings.push(`"${name}" already exists — will be named "${unique}"`); name = unique; }
                     // The same action again: same type, inputs and settings as one already in the workflow.
-                    const dup = duplicateOf(def, definition);
+                    // The same configuration in another branch or scope is normal when the LLD asks for it there (complete the
+                    // message on the success and on the error path); only a repeat beside the original is one.
+                    const same = duplicateOf(def, definition);
+                    const wanted = !!same && !extraStep && refStep?.status === 'pending' && !!r.catalogId && refStep.candidates.includes(r.catalogId) && findAction(def, same)?.containerId !== container;
+                    const dup = wanted ? undefined : same;
                     if (dup) { warnings.push(`Same configuration as the existing action "${dup}" — this adds a duplicate (DUPLICATE)`); }
                     if (extraStep) {
                         // Every outline item is decided: a repeat, or another container inside the error handling, is never what the LLD asks for.
@@ -991,6 +1091,12 @@ export class BuilderSession {
                         } else {
                             warnings.push(`No valid sibling for the "${r.placement.mode}" placement — appended in sequence instead`);
                         }
+                    }
+                    // No usable placement in the answer: the LLD's own branches and joins decide, and an action the step
+                    // reads runs before it. Wiring is the tool's work, so neither needs another AI call.
+                    if (!picked && !runAfter) {
+                        const found = this.placementFor(definition, container, name, placement, r.stepRef);
+                        if (found) { placement = found.placement; assumptions.push(found.note); }
                     }
                     if (placement?.mode === 'parallel') {
                         const t = String(definition.type ?? '').toLowerCase();
@@ -1052,6 +1158,70 @@ export class BuilderSession {
     }
 
     /**
+     * A recommendation with a corrected definition / placement, checked again from scratch. Undefined when the
+     * correction does not leave fewer of the findings `counts` selects, or adds other warnings.
+     */
+    public corrected(lib: SkillsLibrary | undefined, rec: Recommendation, change: { definition: JsonObject; placement?: Placement }, counts: (warning: string) => boolean, extra: NormalizeExtras = {}): Recommendation | undefined {
+        const raw: RawRecommendation = {
+            kind: rec.kind, mode: rec.mode, name: rec.name, container: rec.container, catalogId: rec.catalogId, stepRef: rec.stepRef,
+            title: rec.title, rationale: rec.rationale, lldRef: rec.lldRef, definition: change.definition,
+            ...(rec.targetAction ? { targetAction: rec.targetAction } : {}),
+            ...(change.placement ?? (rec.placement && rec.placement.mode !== 'first' ? rec.placement : undefined) ? { placement: (change.placement ?? rec.placement) as RawRecommendation['placement'] } : {}),
+            appSettings: [], connections: [], todos: [], assumptions: rec.assumptions, skillRules: rec.skillRules, confidence: rec.confidence,
+        };
+        const again = this.normalizeRecommendations(lib, [raw], rec.id.replace(/-\d+$/, ''), { ...extra, factRefs: false })[0];
+        if (!again) { return undefined; }
+        const n = (r: Recommendation, f: (w: string) => boolean) => r.warnings.filter(f).length;
+        if (n(again, counts) >= n(rec, counts) || n(again, w => !counts(w)) > n(rec, w => !counts(w))) { return undefined; }
+        return { ...again, id: rec.id, builtBy: rec.builtBy, assumptions: [...new Set([...rec.assumptions, ...again.assumptions])] };
+    }
+
+    /**
+     * The placement the tool can work out itself for a new action in `container`, or undefined when the given one
+     * (or a plain append) is already right:
+     *   1. the answer gave none and the LLD puts the step beside or after several built steps (placementHint);
+     *   2. where the step would go, something it reads does not run before it — it is placed after what it reads.
+     * A placement is only returned when, tried on a copy, no read is left out of order.
+     */
+    private placementFor(definition: JsonObject, container: string, name: string, given: Placement | undefined, stepRef: string | undefined): { placement: Placement; note: string } | undefined {
+        const def = this.data.workflow.definition;
+        const siblings = listContainers(def).find(c => c.id === container)?.actions ?? [];
+        if (!siblings.length) { return undefined; }
+        const known = new Set(outOfOrderReferences(def).map(x => `${x.from}|${x.name}`));
+        /** Reads that would be out of order with this placement: of the new action, and any the insert would break. */
+        const broken = (p: Placement | undefined): string[] | undefined => {
+            try {
+                const probe = clone(this.data.workflow);
+                const res = insertAction(probe, container, name, definition, undefined, p);
+                return outOfOrderReferences(probe.definition).filter(x => x.from === res.name || !known.has(`${x.from}|${x.name}`)).map(x => x.name);
+            } catch { return undefined; }
+        };
+        const type = String(definition.type ?? '').toLowerCase();
+        if (!given) {
+            const hint = placementHint(this.outline, this.outline?.steps.find(s => s.id.toLowerCase() === stepRef?.toLowerCase())?.id, this.stepActions())?.placement;
+            const fits = !!hint && hint.with.length > 0 && hint.with.every(x => siblings.includes(x))
+                && (hint.mode === 'join' || (hint.mode === 'parallel' && type !== 'fail'));
+            if (hint && fits && broken(hint)?.length === 0) {
+                return { placement: hint, note: `Placed ${hint.mode === 'join' ? 'after' : 'in parallel with'} ${hint.with.map(x => `"${x}"`).join(' and ')} as the LLD's step order says` };
+            }
+        }
+        const out = broken(given);
+        if (!out?.length) { return undefined; }
+        // The sibling in this container that is, or holds, each action read out of order.
+        const holders = new Set<string>();
+        for (const read of out) {
+            let loc = findAction(def, read);
+            while (loc && loc.containerId !== container) { loc = loc.containerId === ROOT ? undefined : findAction(def, loc.containerId.split('#')[0]); }
+            if (!loc) { return undefined; }
+            holders.add(loc.name);
+        }
+        const names = [...holders];
+        const tries: Placement[] = [...names.map((n): Placement => ({ mode: 'after', with: [n] })), ...(names.length > 1 ? [{ mode: 'join', with: names } as Placement] : [])];
+        const fit = tries.find(p => broken(p)?.length === 0);
+        return fit ? { placement: fit, note: `Placed after ${fit.with.map(x => `"${x}"`).join(' and ')} by the tool: the step reads its result` } : undefined;
+    }
+
+    /**
      * Strict values, after the repair call: expressions that still have findings become <TODO:fix …>; their
      * warnings say so and the TODOs join the recommendation's list.
      */
@@ -1099,6 +1269,10 @@ export class BuilderSession {
         let finalName = name;
         let containerId = container;
         const notes: string[] = [];
+        const known = rec.kind === 'trigger' ? undefined : sameVariable(wf, definition);
+        if (known) { (definition.typeProperties as JsonObject).variableName = known; }
+        const declared = rec.kind === 'trigger' ? undefined : declareVariable(wf, definition);
+        if (declared) { notes.push(`variable "${declared.name}" (${declared.type}) declared at the pipeline`); }
         if (rec.kind === 'trigger') {
             finalName = setTrigger(wf, name, definition);
             containerId = '';
@@ -1160,6 +1334,30 @@ export class BuilderSession {
         else if (gapStep) { this.markOutline(gapStep === 'TRIGGER' ? 'trigger' : 'action', gapStep === 'TRIGGER' ? undefined : gapStep, 'skipped'); }
         this.log('skipped', subject, reason?.trim() || undefined);
         this.data.pending = undefined;
+    }
+
+    /** Every outline item is decided but the AI named something no catalog entry fits: kept as a question, asked once per workflow. */
+    public noteOpenEnd(workflow: string, reason: string): void {
+        const qs = this.data.analysis?.openQuestions;
+        if (!qs || qs.some(q => q.kind === 'gap' && q.workflow === workflow && !q.step)) { return; }
+        let k = 1;
+        while (qs.some(q => q.id === `E${k}`)) { k++; }
+        qs.push({ id: `E${k}`, severity: 'MAJOR', kind: 'gap', workflow, question: `Every outline step of ${workflow} is decided, but no catalog entry fits what the AI says is left: ${reason.slice(0, 600)} Add it by hand if the design needs it.` });
+    }
+
+    /**
+     * Every outline item is decided, but a failure would still leave the run Succeeded: the Fail steps that end those
+     * paths are added to the outline (see failurePath.ts). Returns what was added.
+     */
+    public addFailureSteps(lib: SkillsLibrary): OutlineStep[] {
+        const o = this.outline;
+        if (!o || !o.steps.length || nextPendingStep(o)) { return []; }
+        const added = failureSteps(lib, this.data.workflow, o, this.stepActions());
+        if (added.length) {
+            o.steps.push(...added);
+            this.log('added', added.map(s => s.id).join(', '), 'outline steps: a failure would have left the run Succeeded (ERR-03)');
+        }
+        return added;
     }
 
     public dismiss(): void {

@@ -60,3 +60,18 @@ test('factIssues: the step built last for an outline item is checked; conflicts 
     ]);
     assert.deepEqual(factIssues(doc, steps, []), []);
 });
+
+test('factFindings: matches boolean literals and dotted path parameters accurately', () => {
+    const boolFacts = [
+        fact('F10', 'config.enabled', 'true', 'S2', 'inputs.parameters.enabled'),
+        fact('F11', 'retry.count', '5', 'S2', 'retryPolicy.count'),
+    ];
+    const s2 = factsForStep(boolFacts, 'action', 'S2');
+    const good = factFindings({ type: 'Http', inputs: { parameters: { enabled: true }, retryPolicy: { count: 5 } } }, s2);
+    assert.deepEqual(good, []);
+
+    const bad = factFindings({ type: 'Http', inputs: { parameters: { enabled: false }, retryPolicy: { count: 1 } } }, s2);
+    assert.equal(bad.length, 2);
+    assert.equal(bad[0].kind, 'conflict');
+    assert.equal(bad[1].kind, 'conflict');
+});

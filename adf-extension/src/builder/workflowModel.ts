@@ -116,7 +116,7 @@ export function triggersOf(def: JsonObject): JsonObject {
 }
 
 /** The child containers an action owns, as [containerId, actionsObject, label] (creating none). */
-function childContainers(name: string, action: JsonObject): Array<[string, JsonObject, string]> {
+export function childContainers(name: string, action: JsonObject): Array<[string, JsonObject, string]> {
     const out: Array<[string, JsonObject, string]> = [];
     const type = String(action.type ?? '').toLowerCase();
     if (type === 'ifcondition') {
@@ -283,6 +283,17 @@ export function listContainers(def: JsonObject): ContainerInfo[] {
     return out;
 }
 
+/** The actions reached when everything before them succeeded (a Catch scope is not one of them), in execution order. */
+export function successChain(siblings: JsonObject): Set<string> {
+    const onChain = new Set<string>();
+    for (const n of orderSiblings(siblings)) {
+        const ra = runAfterOf(siblings[n] as JsonObject);
+        const preds = Object.keys(ra).filter(p => p in siblings);
+        if (preds.length === 0 || preds.some(p => onChain.has(p) && hasSuccess(ra[p]))) { onChain.add(n); }
+    }
+    return onChain;
+}
+
 /**
  * Every end of the success chain: actions reached on success (or starting the container) that no
  * other action follows on success. One end = a sequence; several = parallel branches still open.
@@ -290,12 +301,7 @@ export function listContainers(def: JsonObject): ContainerInfo[] {
  */
 export function successEnds(siblings: JsonObject): string[] {
     const order = orderSiblings(siblings);
-    const onChain = new Set<string>();
-    for (const n of order) {
-        const ra = runAfterOf(siblings[n] as JsonObject);
-        const preds = Object.keys(ra).filter(p => p in siblings);
-        if (preds.length === 0 || preds.some(p => onChain.has(p) && hasSuccess(ra[p]))) { onChain.add(n); }
-    }
+    const onChain = successChain(siblings);
     return order.filter(n => onChain.has(n) && !isLoggerCall(n, siblings[n]) && !order.some(m => m !== n && onChain.has(m) && !isLoggerCall(m, siblings[m]) && hasSuccess(runAfterOf(siblings[m] as JsonObject)[n])));
 }
 
@@ -813,4 +819,41 @@ export function writtenVariables(action: unknown): string[] {
     };
     visit(action);
     return [...out];
+}
+
+/** Expressions whose result is true or false. */
+const BOOLEAN = /^@(?:bool|equals|not|and|or|greater|greaterOrEquals|less|lessOrEquals|contains|empty|startswith|endswith)\(/i;
+const ARRAY = /^@(?:array|createArray|split|union|intersection|skip|take|range)\(/i;
+
+/**
+ * The variable a Set variable / Append variable activity writes and the pipeline does not declare, with the type its
+ * value shows (Azure Data Factory has String, Boolean and Array). Undefined when it is declared, open or the return value.
+ */
+export function undeclaredVariable(doc: WorkflowDoc, definition: JsonObject): { name: string; type: 'String' | 'Boolean' | 'Array' } | undefined {
+    const tp = isObject(definition.typeProperties) ? definition.typeProperties : {};
+    const name = tp.variableName;
+    const type = String(definition.type ?? '').toLowerCase();
+    if (!VARIABLE_WRITERS.has(type) || typeof name !== 'string' || !/^[A-Za-z_][\w -]*$/.test(name) || /^pipelineReturnValue$/i.test(name)) { return undefined; }
+    const vars = isObject(doc.definition.variables) ? doc.definition.variables : {};
+    if (Object.keys(vars).some(v => v.toLowerCase() === name.toLowerCase())) { return undefined; }
+    const v = tp.value;
+    if (type === 'appendvariable' || Array.isArray(v) || (typeof v === 'string' && ARRAY.test(v))) { return { name, type: 'Array' }; }
+    return { name, type: typeof v === 'boolean' || (typeof v === 'string' && BOOLEAN.test(v)) ? 'Boolean' : 'String' };
+}
+
+/** The declared name of a variable the activity writes with other capitals ("businesskey" for BusinessKey), so that one name is used throughout. */
+export function sameVariable(doc: WorkflowDoc, definition: JsonObject): string | undefined {
+    const name = isObject(definition.typeProperties) ? definition.typeProperties.variableName : undefined;
+    const vars = isObject(doc.definition.variables) ? Object.keys(doc.definition.variables) : [];
+    if (!VARIABLE_WRITERS.has(String(definition.type ?? '').toLowerCase()) || typeof name !== 'string' || vars.includes(name)) { return undefined; }
+    return vars.find(v => v.toLowerCase() === name.toLowerCase());
+}
+
+/** Declares that variable at the pipeline (standard.variables). Returns what was added. */
+export function declareVariable(doc: WorkflowDoc, definition: JsonObject): { name: string; type: string } | undefined {
+    const v = undeclaredVariable(doc, definition);
+    if (!v) { return undefined; }
+    if (!isObject(doc.definition.variables)) { doc.definition.variables = {}; }
+    (doc.definition.variables as JsonObject)[v.name] = { type: v.type };
+    return v;
 }

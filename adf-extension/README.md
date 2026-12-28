@@ -2,7 +2,7 @@
 
 **Turn an LLD into Azure Data Factory pipelines, one step at a time.**
 
-The AI reads your LLD, plans the pipelines and suggests each trigger and activity from your team's Data Factory skills. You accept, refine or skip every step, and the pipeline grows on a canvas that looks like the ADF Studio.
+The AI reads your LLD, plans the pipelines and suggests each trigger and activity from your team's Data Factory skills. You accept, refine or skip every step, and the pipeline grows on a visual designer, with an ADF Studio view one click away.
 
 ## How it works
 
@@ -26,7 +26,7 @@ The AI reads your LLD, plans the pipelines and suggests each trigger and activit
 |---|---|
 | **Step by step or Full auto** | Review each step yourself, or build and save every pipeline in the LLD in one run. |
 | **Grounded in your documents** | Steps are built from your skills catalog. Each value shows the LLD quote it came from, and possible guesses are flagged. |
-| **Designer-style canvas** | Drag and drop, parallel branches, undo and redo, a code view, step search, sticky notes and multi-select. |
+| **Designer-style canvas** | Drag and drop, parallel branches, failure paths, undo and redo, an ADF Studio view, a code view, step search, sticky notes and multi-select. |
 | **Quality checks** | Checks run as you build, AI judges review the saved pipeline, and unit test cases are written for you. |
 | **Reads your documents** | Word, PowerPoint, Excel, Markdown, text, PDF, draw.io and Visio diagrams, and pictures. |
 | **Follows LLD changes** | When a document changes, you see which sections changed and which steps they affect. Accepted work is kept. |
@@ -43,6 +43,7 @@ The AI reads your LLD, plans the pipelines and suggests each trigger and activit
 |---|---|
 | GitHub Copilot | A Copilot subscription (no key needed) |
 | Anthropic Claude | An Anthropic API key |
+| Claude (signed in on this computer) | Claude Code, signed in with an API account or a cloud provider (it runs sandboxed and reads text only; no key is entered). A claude.ai plan sign-in can't be used by other products |
 | Google Gemini | A Google AI Studio API key |
 | IBM watsonx | An IBM Cloud API key and a watsonx project |
 | IBM Bob | IBM Bob Shell and a Bob API key (it runs sandboxed and reads text only) |
