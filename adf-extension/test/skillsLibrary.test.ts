@@ -83,6 +83,9 @@ test('compact index lists trigger ids with tiers', () => {
 });
 
 test('verified registry is loaded', () => {
-    assert.ok(lib().registry?.actionTypes?.coreWdl?.includes('WebActivity'));
+    assert.ok(lib().registry?.actionTypes?.verifiedInRepo?.includes('WebActivity'));
+    assert.ok(lib().registry?.actionTypes?.coreWdl?.includes('ForEach'));
+    assert.ok(lib().registry?.linkedServiceTypes?.verifiedInRepo?.includes('AzureKeyVault'));
+    assert.ok(lib().registry?.datasetTypes?.verifiedInRepo?.includes('AzureSqlTable'));
     assert.ok(lib().registry?.triggerTypes?.coreWdl?.includes('ScheduleTrigger'));
 });

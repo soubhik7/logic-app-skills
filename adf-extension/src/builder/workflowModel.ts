@@ -34,16 +34,17 @@ export const RUN_AFTER_STATUSES = ['SUCCEEDED', 'FAILED', 'SKIPPED', 'COMPLETED'
 const TERMINAL_TYPES = new Set(['fail']);
 
 /**
- * An audit/logging activity (pattern.logging.audit): a Web activity to the audit service or a stored procedure
- * named Audit_* / Logger_*. It is a side branch (LOG-14): it runs in
+ * An audit/logging activity (pattern.logging.audit): a Web activity to the audit service, a stored procedure
+ * named Audit_* / Logger_*, or a call of a shared logging pipeline (PL_…_Logger, PL_…_Audit_Log). It is a side branch (LOG-14): it runs in
  * parallel with the business flow, so it is never the tail a business step chains after and never an
  * open parallel branch a later step has to join.
  */
 export function isLoggerCall(name: string, a: unknown): boolean {
     if (!isObject(a)) { return false; }
     const type = String(a.type ?? '').toLowerCase();
-    if (type !== 'webactivity' && type !== 'sqlserverstoredprocedure') { return false; }
     const tp = isObject(a.typeProperties) ? (a.typeProperties as JsonObject) : {};
+    if (type === 'executepipeline') { return isObject(tp.pipeline) && /(?:logger|logging|audit_?log)$/i.test(String(tp.pipeline.referenceName ?? '')); }
+    if (type !== 'webactivity' && type !== 'sqlserverstoredprocedure') { return false; }
     const url = typeof tp.url === 'string' ? tp.url : isObject(tp.url) ? String((tp.url as JsonObject).value ?? '') : '';
     return /audit_?log|loggerUrl|logger_url/i.test(url) || /(audit|logger)_/i.test(name);
 }

@@ -1,0 +1,32 @@
+{
+    "name": "LS_OData_Erp",
+    "properties": {
+        "type": "OData",
+        "parameters": {
+            "Url": {
+                "type": "string"
+            },
+            "UserName": {
+                "type": "string"
+            }
+        },
+        "annotations": [],
+        "typeProperties": {
+            "url": "@{linkedService().Url}",
+            "authenticationType": "Windows",
+            "userName": "@{linkedService().UserName}",
+            "password": {
+                "type": "AzureKeyVaultSecret",
+                "store": {
+                    "referenceName": "LS_KeyVault",
+                    "type": "LinkedServiceReference"
+                },
+                "secretName": "erp-odata-password"
+            }
+        },
+        "connectVia": {
+            "referenceName": "IR-SelfHosted",
+            "type": "IntegrationRuntimeReference"
+        }
+    }
+}

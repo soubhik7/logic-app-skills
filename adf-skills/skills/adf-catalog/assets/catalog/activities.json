@@ -23,9 +23,10 @@
                 "B"
             ],
             "verification": {
-                "tier": "coreWdl",
+                "tier": "verifiedInRepo",
                 "evidence": [
-                    "docs:learn.microsoft.com/azure/data-factory/copy-activity-overview"
+                    "docs:learn.microsoft.com/azure/data-factory/copy-activity-overview",
+                    "export:ADF Studio support files of a published solution (2026-12-23), sanitised as evals/golden/ADF-GC-003"
                 ]
             },
             "skills": [
@@ -84,7 +85,7 @@
                     "path": "typeProperties.sink",
                     "type": "object",
                     "required": true,
-                    "description": "Sink type and its write settings (e.g. ParquetSink, AzureSqlSink + writeBehavior)"
+                    "description": "Sink type and its write settings (e.g. ParquetSink; AzureSqlSink + writeBehavior insert, or upsert with upsertSettings { useTempDB, keys })"
                 },
                 {
                     "name": "enableStaging",
@@ -92,6 +93,13 @@
                     "type": "boolean",
                     "required": false,
                     "default": false
+                },
+                {
+                    "name": "translator",
+                    "path": "typeProperties.translator",
+                    "type": "object",
+                    "required": false,
+                    "description": "Column mapping, when the LLD lists columns or the names differ: { type: TabularTranslator, mappings: [{ source: { name, type }, sink: { name, type } }] }"
                 },
                 {
                     "name": "policy",
@@ -198,9 +206,10 @@
                 "B"
             ],
             "verification": {
-                "tier": "coreWdl",
+                "tier": "verifiedInRepo",
                 "evidence": [
-                    "docs:learn.microsoft.com/azure/data-factory/control-flow-lookup-activity"
+                    "docs:learn.microsoft.com/azure/data-factory/control-flow-lookup-activity",
+                    "export:ADF Studio support files of a published solution (2026-12-23), sanitised as evals/golden/ADF-GC-003"
                 ]
             },
             "skills": [
@@ -808,9 +817,10 @@
                 "B"
             ],
             "verification": {
-                "tier": "coreWdl",
+                "tier": "verifiedInRepo",
                 "evidence": [
-                    "docs:learn.microsoft.com/azure/data-factory/control-flow-if-condition-activity"
+                    "docs:learn.microsoft.com/azure/data-factory/control-flow-if-condition-activity",
+                    "export:ADF Studio support files of a published solution (2026-12-23), sanitised as evals/golden/ADF-GC-003"
                 ]
             },
             "skills": [
@@ -1147,9 +1157,10 @@
                 "B"
             ],
             "verification": {
-                "tier": "coreWdl",
+                "tier": "verifiedInRepo",
                 "evidence": [
-                    "docs:learn.microsoft.com/azure/data-factory/control-flow-set-variable-activity"
+                    "docs:learn.microsoft.com/azure/data-factory/control-flow-set-variable-activity",
+                    "export:ADF Studio support files of a published solution (2026-12-23), sanitised as evals/golden/ADF-GC-003"
                 ]
             },
             "skills": [
@@ -1289,9 +1300,10 @@
                 "B"
             ],
             "verification": {
-                "tier": "coreWdl",
+                "tier": "verifiedInRepo",
                 "evidence": [
-                    "docs:learn.microsoft.com/azure/data-factory/control-flow-execute-pipeline-activity"
+                    "docs:learn.microsoft.com/azure/data-factory/control-flow-execute-pipeline-activity",
+                    "export:ADF Studio support files of a published solution (2026-12-23), sanitised as evals/golden/ADF-GC-003"
                 ]
             },
             "skills": [
@@ -1399,9 +1411,10 @@
                 "B"
             ],
             "verification": {
-                "tier": "coreWdl",
+                "tier": "verifiedInRepo",
                 "evidence": [
-                    "docs:learn.microsoft.com/azure/data-factory/control-flow-web-activity"
+                    "docs:learn.microsoft.com/azure/data-factory/control-flow-web-activity",
+                    "export:ADF Studio support files of a published solution (2026-12-23), sanitised as evals/golden/ADF-GC-003"
                 ]
             },
             "skills": [
@@ -1468,6 +1481,17 @@
                     "example": {
                         "type": "MSI",
                         "resource": "https://management.azure.com/"
+                    }
+                },
+                {
+                    "name": "connectVia",
+                    "path": "typeProperties.connectVia",
+                    "type": "object",
+                    "required": false,
+                    "description": "Integration runtime, only for an endpoint on a private network",
+                    "example": {
+                        "referenceName": "IR-SelfHosted",
+                        "type": "IntegrationRuntimeReference"
                     }
                 },
                 {
@@ -1764,9 +1788,10 @@
                 "B"
             ],
             "verification": {
-                "tier": "coreWdl",
+                "tier": "verifiedInRepo",
                 "evidence": [
-                    "docs:learn.microsoft.com/azure/data-factory/transform-data-using-stored-procedure"
+                    "docs:learn.microsoft.com/azure/data-factory/transform-data-using-stored-procedure",
+                    "export:ADF Studio support files of a published solution (2026-12-23), sanitised as evals/golden/ADF-GC-003"
                 ]
             },
             "skills": [

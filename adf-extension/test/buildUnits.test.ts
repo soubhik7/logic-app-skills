@@ -102,9 +102,12 @@ test('rebuild from the catalog happens only when nothing is lost', () => {
     const def = { type: 'WebActivity', typeProperties: { url: '@pipeline().globalParameters.Sample_Url', method: 'POST', body: { id: "@activity('Build').output.id" } }, policy: { timeout: '0.00:10:00', retry: 2, retryIntervalInSeconds: 30 } };
     assert.deepEqual(rebuildFromDefinition(p, def as never).lost, []);
     assert.ok(rebuildFromDefinition(p, def as never).result);
-    const extra = rebuildFromDefinition(p, { ...def, typeProperties: { ...def.typeProperties, connectVia: { referenceName: 'IR_Self', type: 'IntegrationRuntimeReference' } } } as never);
+    const via = rebuildFromDefinition(p, { ...def, typeProperties: { ...def.typeProperties, connectVia: { referenceName: 'IR_Self', type: 'IntegrationRuntimeReference' } } } as never);
+    assert.deepEqual(via.lost, [], 'the integration runtime is part of the catalog entry');
+    assert.match(JSON.stringify(via.result), /"referenceName":"IR_Self"/);
+    const extra = rebuildFromDefinition(p, { ...def, typeProperties: { ...def.typeProperties, turnOffAsync: true } } as never);
     assert.equal(extra.result, undefined, 'kept as the model wrote it');
-    assert.ok(extra.lost.some(x => x.includes('connectVia')), extra.lost.join(', '));
+    assert.ok(extra.lost.some(x => x.includes('turnOffAsync')), extra.lost.join(', '));
     assert.equal(rebuildFromDefinition(p, { ...def, type: 'WebHook' } as never).result, undefined, 'another type is never rebuilt');
 });
 

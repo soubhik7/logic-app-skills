@@ -79,6 +79,8 @@ export interface SkillRules {
 export interface VerifiedRegistry {
     actionTypes?: { verifiedInRepo?: string[]; coreWdl?: string[]; documentedUnverified?: string[] };
     triggerTypes?: { verifiedInRepo?: string[]; coreWdl?: string[]; documentedUnverified?: string[] };
+    linkedServiceTypes?: { verifiedInRepo?: string[]; coreWdl?: string[]; documentedUnverified?: string[] };
+    datasetTypes?: { verifiedInRepo?: string[]; coreWdl?: string[]; documentedUnverified?: string[] };
     serviceProviderOperations?: {
         verifiedInRepo?: Array<{ serviceProviderId: string; operationId: string }>;
         documentedUnverified?: Array<{ serviceProviderId: string; operationId: string }>;

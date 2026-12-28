@@ -35,7 +35,12 @@
             ],
             "about": {
                 "designerName": "Delimited text (CSV) dataset",
-                "datasetType": "DelimitedText"
+                "datasetType": "DelimitedText",
+                "linkedServiceType": "AzureBlobStorage",
+                "activityTypes": [
+                    "DelimitedTextSource",
+                    "DelimitedTextSink"
+                ]
             },
             "codeView": {
                 "DS_Csv_Blob": {
@@ -112,7 +117,12 @@
             ],
             "about": {
                 "designerName": "Parquet dataset",
-                "datasetType": "Parquet"
+                "datasetType": "Parquet",
+                "linkedServiceType": "AzureBlobFS",
+                "activityTypes": [
+                    "ParquetSource",
+                    "ParquetSink"
+                ]
             },
             "codeView": {
                 "DS_Parquet_Adls": {
@@ -170,9 +180,10 @@
                 "B"
             ],
             "verification": {
-                "tier": "documentedUnverified",
+                "tier": "verifiedInRepo",
                 "evidence": [
-                    "docs:learn.microsoft.com/azure/data-factory/connector-azure-sql-database"
+                    "docs:learn.microsoft.com/azure/data-factory/connector-azure-sql-database",
+                    "export:ADF Studio support files of a published solution (2026-12-23), sanitised as evals/golden/ADF-GC-003"
                 ]
             },
             "skills": [
@@ -185,7 +196,12 @@
             ],
             "about": {
                 "designerName": "Azure SQL table dataset",
-                "datasetType": "AzureSqlTable"
+                "datasetType": "AzureSqlTable",
+                "linkedServiceType": "AzureSqlDatabase",
+                "activityTypes": [
+                    "AzureSqlSource",
+                    "AzureSqlSink"
+                ]
             },
             "codeView": {
                 "DS_AzureSql_Table": {
@@ -196,10 +212,10 @@
                             "type": "LinkedServiceReference"
                         },
                         "parameters": {
-                            "FolderPath": {
+                            "SchemaName": {
                                 "type": "string"
                             },
-                            "FileName": {
+                            "TableName": {
                                 "type": "string"
                             }
                         },
@@ -220,6 +236,92 @@
             },
             "standards": [
                 "Parameterise folder, file and table names (@dataset().X) so one dataset serves many files and tables.",
+                "A dataset names a location and a format; the schema stays empty unless a mapping needs it."
+            ]
+        },
+        {
+            "id": "dataset.odata",
+            "kind": "configuration",
+            "title": "OData resource dataset",
+            "summary": "One OData entity set. The path is a parameter and can carry the query options ($filter for a delta, $select); URL and user are passed on to the linked service.",
+            "tags": [
+                "dataset",
+                "odata",
+                "web-service",
+                "delta"
+            ],
+            "profiles": [
+                "A",
+                "B"
+            ],
+            "verification": {
+                "tier": "verifiedInRepo",
+                "evidence": [
+                    "docs:learn.microsoft.com/azure/data-factory/connector-odata",
+                    "export:ADF Studio support files of a published solution (2026-12-23), sanitised as evals/golden/ADF-GC-003"
+                ]
+            },
+            "skills": [
+                "adf-linked-services",
+                "adf-activities-data"
+            ],
+            "related": [
+                "standard.naming.datasets",
+                "action.copy",
+                "connection.odata",
+                "pattern.incremental.watermark.staging"
+            ],
+            "about": {
+                "designerName": "OData resource dataset",
+                "datasetType": "ODataResource",
+                "linkedServiceType": "OData",
+                "activityTypes": [
+                    "ODataSource"
+                ]
+            },
+            "codeView": {
+                "DS_OData_Entity": {
+                    "name": "DS_OData_Entity",
+                    "properties": {
+                        "linkedServiceName": {
+                            "referenceName": "<TODO:linked service>",
+                            "type": "LinkedServiceReference",
+                            "parameters": {
+                                "Url": {
+                                    "value": "@dataset().Url",
+                                    "type": "Expression"
+                                },
+                                "UserName": {
+                                    "value": "@dataset().UserName",
+                                    "type": "Expression"
+                                }
+                            }
+                        },
+                        "parameters": {
+                            "Url": {
+                                "type": "string"
+                            },
+                            "UserName": {
+                                "type": "string"
+                            },
+                            "Path": {
+                                "type": "string"
+                            }
+                        },
+                        "annotations": [],
+                        "type": "ODataResource",
+                        "schema": [],
+                        "typeProperties": {
+                            "path": {
+                                "value": "@dataset().Path",
+                                "type": "Expression"
+                            }
+                        }
+                    }
+                }
+            },
+            "standards": [
+                "Pass every parameter of the linked service from a dataset parameter of the same name.",
                 "A dataset names a location and a format; the schema stays empty unless a mapping needs it."
             ]
         },
@@ -253,7 +355,12 @@
             ],
             "about": {
                 "designerName": "JSON dataset",
-                "datasetType": "Json"
+                "datasetType": "Json",
+                "linkedServiceType": "AzureBlobStorage",
+                "activityTypes": [
+                    "JsonSource",
+                    "JsonSink"
+                ]
             },
             "codeView": {
                 "DS_Json_Blob": {

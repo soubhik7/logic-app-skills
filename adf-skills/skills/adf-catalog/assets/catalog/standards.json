@@ -120,7 +120,7 @@
             "id": "standard.layout",
             "kind": "standard",
             "title": "Repository layout (ADF Git integration)",
-            "summary": "One folder per factory resource type; the file name is the resource name. Do not deviate.",
+            "summary": "One folder per factory resource type; the file name is the resource name. Written and checked in the order linkedService, dataset, trigger, pipeline. Do not deviate.",
             "tags": [
                 "layout",
                 "folders",
@@ -141,12 +141,13 @@
             ],
             "lines": [
                 "<project>/",
-                "  pipeline/<name>.json            # { name, properties: { activities, parameters, variables } }",
-                "  trigger/<name>.json             # { name, properties: { type, typeProperties, pipelines } }",
-                "  linkedService/<name>.json",
-                "  dataset/<name>.json",
-                "  dataflow/<name>.json",
+                "  linkedService/<name>.json       # 1. first: everything else refers to it",
+                "  dataset/<name>.json             # 2.",
+                "  trigger/<name>.json             # 3. { name, properties: { type, typeProperties, pipelines } }",
+                "  pipeline/<name>.json            # 4. { name, properties: { activities, parameters, variables } }",
                 "  globalParameters/<project>.json # { name, properties: { <param>: { type, value } } }",
+                "  dataflow/<name>.json",
+                "  integrationRuntime/<name>.json, managedVirtualNetwork/<name>.json # only when the LLD needs them",
                 "  <project>.versions/<pipeline>/vN/ # archived versions of a rebuilt pipeline"
             ]
         },

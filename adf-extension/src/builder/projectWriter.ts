@@ -1,6 +1,7 @@
 /**
  * Writes a built pipeline into an Azure Data Factory project folder in the layout ADF Git integration
- * uses: pipeline/<name>.json, trigger/<trigger>.json, linkedService/<name>.json, dataset/<name>.json.
+ * uses, always in this order: linkedService/<name>.json, dataset/<name>.json, trigger/<trigger>.json,
+ * pipeline/<name>.json (RESOURCE_ORDER), then the global parameters file.
  * writeProject is create-only: an existing pipeline file is never written over, and the shared files
  * (linked service and dataset skeletons, global parameters) are only created when missing — never
  * edited. Missing entries in an existing global parameters file are listed in the report instead.
@@ -13,8 +14,9 @@ import * as fs from 'fs';
 import * as path from 'path';
 import type { SkillsLibrary } from '../skills/skillsLibrary';
 import { looksSecret } from './session';
-import { type WorkflowDoc, serializeWorkflow, serializeAdfPipeline, serializeAdfTrigger, findAppSettings, findConnections, isObject, parseWorkflowText, triggersOf } from './workflowModel';
+import { type WorkflowDoc, serializeWorkflow, serializeAdfPipeline, serializeAdfTrigger, findAppSettings, parseWorkflowText, triggersOf } from './workflowModel';
 import { fromAdfTrigger } from './adfPipeline';
+import { projectResources, readResources } from './projectResources';
 
 export class WorkflowExistsError extends Error {
     constructor(public readonly file: string) {
@@ -193,26 +195,18 @@ export interface ProjectConfigFile {
 }
 
 /**
- * Linked service and dataset skeletons for the references the pipeline makes, and the global parameters
- * file for the pipeline().globalParameters it reads — built from catalog shapes (linkedService.<name> /
- * dataset.<name> entries) or with <TODO:…> where the catalog has none.
+ * Linked services and datasets for the references the pipeline makes (projectResources.ts: catalog shapes, with
+ * <TODO:…> for what the pipeline does not say), then the global parameters file for the pipeline().globalParameters
+ * it reads.
  */
 export function projectConfigFiles(plan: WritePlan, wf: WorkflowDoc, lib: SkillsLibrary | undefined, _profile: string | undefined): ProjectConfigFile[] {
     void _profile;
     const out: ProjectConfigFile[] = [];
-    for (const k of findConnections(wf.definition)) {
-        const isDataset = k.startsWith('dataset:');
-        const name = isDataset ? k.slice('dataset:'.length) : k;
-        const entryId = `${isDataset ? 'dataset' : 'linkedService'}.${name}`;
-        const cv = lib?.getEntry(entryId, 'project file: ' + (isDataset ? 'dataset' : 'linkedService'))?.codeView;
-        let value: unknown;
-        if (isObject(cv) && isObject(cv[name])) { value = cv[name]; }
-        else if (isDataset) {
-            value = { name, properties: { type: '<TODO:dataset type — no catalog entry ' + entryId + '>', linkedServiceName: { referenceName: '<TODO:linked service>', type: 'LinkedServiceReference' }, annotations: [], typeProperties: {} } };
-        } else {
-            value = { name, properties: { type: '<TODO:linked service type — no catalog entry ' + entryId + '>', annotations: [], typeProperties: {} } };
-        }
-        out.push({ file: path.join(plan.projectDir, isDataset ? 'dataset' : 'linkedService', `${name}.json`), value, indent: 4, kind: isDataset ? 'dataset' : 'linkedService' });
+    for (const r of projectResources(wf.definition, lib, readResources(plan.projectDir, 'linkedService'))) {
+        if (r.catalogId) { lib?.getEntry(r.catalogId, `project file: ${r.kind}`); }
+        const file = path.join(plan.projectDir, r.kind, `${r.name}.json`);
+        if (path.dirname(file) !== path.join(plan.projectDir, r.kind)) { throw new Error(`Invalid ${r.kind === 'dataset' ? 'dataset' : 'linked service'} name "${r.name}"`); }
+        out.push({ file, value: r.value, indent: 4, kind: r.kind });
     }
     // Global parameters (pipeline().globalParameters.X): the factory's per-environment values.
     const names = new Set(findAppSettings(wf.definition));
@@ -228,9 +222,9 @@ export function projectConfigFiles(plan: WritePlan, wf: WorkflowDoc, lib: Skills
 }
 
 /**
- * Writes pipeline/<name>.json (must not exist), trigger/<trigger>.json when the pipeline has a trigger, and,
- * when missing, the linked service / dataset skeletons and the global parameters file.
- * Returns created and skipped files.
+ * Writes the project files in their fixed order: missing linked services, missing datasets, the trigger, the pipeline
+ * (must not exist), then the global parameters file when missing. When one cannot be written, those this call created
+ * are taken back, so a failed save leaves no half of a pipeline behind. Returns created and skipped files.
  */
 export function writeProject(plan: WritePlan, wf: WorkflowDoc, lib: SkillsLibrary | undefined, profile: string | undefined): { created: string[]; skipped: string[] } {
     if (fs.existsSync(plan.workflowFile)) { throw new WorkflowExistsError(plan.workflowFile); }
@@ -238,13 +232,24 @@ export function writeProject(plan: WritePlan, wf: WorkflowDoc, lib: SkillsLibrar
     const created: string[] = [];
     const skipped: string[] = [];
     const name = path.basename(plan.workflowFile, '.json');
-    fs.mkdirSync(plan.workflowDir, { recursive: true });
-    fs.writeFileSync(plan.workflowFile, serializeAdfPipeline(wf, name), { encoding: 'utf8', flag: 'wx' });
-    created.push(plan.workflowFile);
+    const config = projectConfigFiles(plan, wf, lib, profile);
+    const text = (f: ProjectConfigFile) => JSON.stringify(f.value, null, f.indent) + '\n';
     const trigger = serializeAdfTrigger(wf, name);
-    if (trigger) { writeNew(path.join(plan.triggerDir, `${trigger.name}.json`), trigger.text, created, skipped); }
-    for (const f of projectConfigFiles(plan, wf, lib, profile)) {
-        writeNew(f.file, JSON.stringify(f.value, null, f.indent) + '\n', created, skipped);
+    const files: Array<[file: string, content: string]> = [
+        ...config.filter(f => f.kind === 'linkedService').map((f): [string, string] => [f.file, text(f)]),
+        ...config.filter(f => f.kind === 'dataset').map((f): [string, string] => [f.file, text(f)]),
+        ...(trigger ? [[path.join(plan.triggerDir, `${trigger.name}.json`), trigger.text] as [string, string]] : []),
+        [plan.workflowFile, serializeAdfPipeline(wf, name)],
+        ...config.filter(f => f.kind === 'globalParameters').map((f): [string, string] => [f.file, text(f)]),
+    ];
+    // Every folder is checked before the first write: any of them can be a link that leads out of the workspace.
+    for (const dir of new Set(files.map(([f]) => path.dirname(f)))) { assertInsideWorkspace(plan.workspaceRoot, dir); }
+    try {
+        for (const [file, content] of files) { writeNew(file, content, created, skipped); }
+        if (!created.includes(plan.workflowFile)) { throw new WorkflowExistsError(plan.workflowFile); }
+    } catch (e) {
+        for (const f of created) { try { fs.unlinkSync(f); } catch { /* it stays: create-only, so nothing of the project was replaced */ } }
+        throw e;
     }
     return { created, skipped };
 }

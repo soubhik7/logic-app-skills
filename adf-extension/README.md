@@ -84,5 +84,6 @@ You'll find every setting under **ADF Pipeline Builder** in VS Code Settings, or
 ## Good to know
 
 - Suggestions are recommendations. Check the TODOs and unverified items in the report before you deploy.
+- A project is written and checked in one order: linked service, dataset, trigger, pipeline. Linked services and datasets that the project already has are left as they are; new ones contain `<TODO:…>` where the design gives no value.
 - Saving never deletes anything. The previous version of a pipeline moves to `src/<project>.versions/`, which is not deployed.
 - Legacy `.doc`, `.ppt` and `.xls` files aren't supported. Save them as `.docx`, `.pptx` or `.xlsx` first.

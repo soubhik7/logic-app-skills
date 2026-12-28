@@ -10,7 +10,9 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { copyTree, tryReadJson, writeFileAtomic } from './fsutil';
 import { fromAdfPipeline, fromAdfTrigger } from '../builder/adfPipeline';
+import { checkProject } from '../builder/projectCheck';
 import { isObject, type JsonObject } from '../builder/workflowModel';
+import type { VerifiedRegistry } from '../skills/skillsLibrary';
 
 type Obj = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -105,7 +107,7 @@ export function readGoldenWorkflow(expectedDir: string, name: string): Obj | und
 }
 
 /** Folders the pipelines of a project share. */
-const PROJECT_DIRS = ['trigger', 'linkedService', 'dataset', 'globalParameters'];
+const PROJECT_DIRS = ['linkedService', 'dataset', 'trigger', 'globalParameters', 'integrationRuntime', 'managedVirtualNetwork'];
 
 /** Copies the named pipelines of a project, and the folders they share, into expected/. */
 export function copyProject(projectDir: string, workflows: string[], expectedDir: string): void {
@@ -114,4 +116,12 @@ export function copyProject(projectDir: string, workflows: string[], expectedDir
         const src = path.join(projectDir, d);
         if (fs.existsSync(src) && fs.statSync(src).isDirectory()) { copyTree(src, path.join(expectedDir, d)); }
     }
+}
+
+/**
+ * The project files of a golden case checked by themselves, before its pipelines are rebuilt: linked service, dataset,
+ * trigger, pipeline, always in this order (projectCheck.ts). Errors only: a warning is no reason to refuse a change.
+ */
+export function projectStages(expectedDir: string, registry: VerifiedRegistry | undefined): Array<{ stage: string; files: number; errors: string[] }> {
+    return checkProject(expectedDir, registry).stages.map(s => ({ stage: s.stage, files: s.names.length, errors: s.issues.filter(i => i.severity === 'error').map(i => `${i.name} ${i.message}${i.rule ? ` (${i.rule})` : ''}`) }));
 }

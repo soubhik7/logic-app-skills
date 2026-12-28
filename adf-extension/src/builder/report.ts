@@ -8,6 +8,7 @@ import type { SessionData } from './session';
 import { looksSecret } from './session';
 import type { Issue } from './validate';
 import type { SkillUsageView } from '../shared/types';
+import { projectCheckMarkdown, type ProjectCheck } from './projectCheck';
 import { findTodos, findAppSettings, findConnections, triggerName } from './workflowModel';
 
 export const VERIFIED = new Set(['verifiedInRepo', 'coreWdl']);
@@ -26,6 +27,8 @@ export interface ReportInput {
     skipped: string[];
     /** Live skills usage at save time — which skills / files shaped this workflow. */
     skillUsage?: SkillUsageView;
+    /** The saved files checked against each other: linked service, dataset, trigger, pipeline. */
+    projectCheck?: ProjectCheck;
     /** Version of the workflow this save made live, and where the earlier ones are kept. */
     version?: { number: number; earlier?: string };
 }
@@ -123,6 +126,8 @@ export function buildReport(r: ReportInput): string {
     out.push('## Linked services and datasets', '');
     out.push(connections.length ? connections.map(c => `- \`${c}\` — must exist as a linked service or dataset file`).join('\n') : 'None referenced.');
     out.push('');
+
+    if (r.projectCheck) { out.push(...projectCheckMarkdown(r.projectCheck)); }
 
     if (r.created.length || r.skipped.length) {
         out.push('## Files', '');

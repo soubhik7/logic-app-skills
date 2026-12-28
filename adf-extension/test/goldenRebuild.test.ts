@@ -314,7 +314,14 @@ test('learning loop: a learned change every older check passes is stopped by the
         assert.match(r.proposals[0].statusReason!, /^golden-rebuild: .*(Post_Orders|Get_Order_Status).*no longer built from the catalog \(was action\.webActivity\)/);
         const rec = JSON.parse(fs.readFileSync(path.join(hubDir, 'learning/proposals', `${r.proposals[0].proposal}.json`), 'utf8'));
         assert.deepEqual(rec.gate.checks.filter((c: Obj) => !c.passed).map((c: Obj) => c.id), ['golden-rebuild']);
-        assert.equal(rec.gate.golden.after.assembled, rec.gate.golden.before.assembled - 2);
+        // Every Web activity of the golden cases loses its catalog entry, and nothing else does.
+        const golden = path.join(hubDir, 'evals/golden');
+        const web = listGoldenCases(hubDir).flatMap(c => {
+            const dir = path.join(golden, c.id, 'expected/pipeline');
+            return fs.readdirSync(dir).flatMap(f => fs.readFileSync(path.join(dir, f), 'utf8').match(/"type":\s*"WebActivity"/g) ?? []);
+        }).length;
+        assert.ok(web >= 2, `${web} Web activities`);
+        assert.equal(rec.gate.golden.after.assembled, rec.gate.golden.before.assembled - web);
         assert.equal(r.release, undefined);
     } finally { rm(hubDir); }
 });

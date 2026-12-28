@@ -1,0 +1,12 @@
+{
+    "name": "LS_AzureSqlDb",
+    "properties": {
+        "type": "AzureSqlDatabase",
+        "annotations": [],
+        "typeProperties": {
+            "server": "<TODO:<server>.database.windows.net>",
+            "database": "<TODO:database>",
+            "authenticationType": "SystemAssignedManagedIdentity"
+        }
+    }
+}

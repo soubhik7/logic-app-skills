@@ -25,10 +25,12 @@ const FROM_ADF: Record<string, string> = { succeeded: 'SUCCEEDED', failed: 'FAIL
 
 /**
  * Inside the builder an expression is a plain string that starts with "@" ("@pipeline().parameters.X");
- * the ADF file stores it as { "value": "@…", "type": "Expression" }. Bodies and headers stay as they are:
- * ADF reads "@{…}" inside them as string interpolation.
+ * the ADF file stores it as { "value": "@…", "type": "Expression" }. Inside bodies and headers text stays as it is:
+ * ADF reads "@{…}" in it as string interpolation. A body or a header that is one expression as a whole
+ * ("@activity('X').output.value") is an Expression object, as ADF Studio exports it.
  */
 const KEEP_PLAIN = new Set(['body', 'headers', 'userProperties']);
+const isWholeExpression = (v: unknown): v is string => typeof v === 'string' && /^@(?![@{])/.test(v);
 const isExpressionObject = (v: unknown): v is JsonObject => isObj(v) && Object.keys(v).length === 2 && v.type === 'Expression' && typeof v.value === 'string';
 
 function wrapExpressions(v: Json, key?: string): Json {
@@ -37,10 +39,17 @@ function wrapExpressions(v: Json, key?: string): Json {
     if (isObj(v)) {
         if (isExpressionObject(v)) { return v; }
         const out: JsonObject = {};
-        for (const [k, x] of Object.entries(v)) { out[k] = KEEP_PLAIN.has(k) ? (x as Json) : wrapExpressions(x as Json, k); }
+        for (const [k, x] of Object.entries(v)) { out[k] = KEEP_PLAIN.has(k) ? wrapWhole(x as Json, k) : wrapExpressions(x as Json, k); }
         return out;
     }
     return v;
+}
+
+/** A body, or one header, that is an expression as a whole. Everything else in them stays text. */
+function wrapWhole(v: Json, key: string): Json {
+    if (key === 'body') { return isWholeExpression(v) ? { value: v, type: 'Expression' } : v; }
+    if (key !== 'headers' || !isObj(v)) { return v; }
+    return Object.fromEntries(Object.entries(v).map(([h, x]) => [h, isWholeExpression(x) ? { value: x, type: 'Expression' } : (x as Json)]));
 }
 
 function unwrapExpressions(v: Json): Json {

@@ -56,6 +56,11 @@
             "id": "INC-05",
             "level": "mustNot",
             "text": "Read the watermark and write the next one in the same activity before the data is loaded."
+        },
+        {
+            "id": "INC-06",
+            "level": "must",
+            "text": "A source that cannot give its newest value (OData, REST) loads through staging (pattern.incremental.watermark.staging); the watermark moves only after the target load, and never to null."
         }
     ],
     "checklist": [

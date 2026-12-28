@@ -19,9 +19,10 @@
                 "B"
             ],
             "verification": {
-                "tier": "documentedUnverified",
+                "tier": "verifiedInRepo",
                 "evidence": [
-                    "docs:learn.microsoft.com/azure/data-factory/store-credentials-in-key-vault"
+                    "docs:learn.microsoft.com/azure/data-factory/store-credentials-in-key-vault",
+                    "export:ADF Studio support files of a published solution (2026-12-23), sanitised as evals/golden/ADF-GC-003"
                 ]
             },
             "skills": [
@@ -180,7 +181,8 @@
             ],
             "related": [
                 "config.keyVaultReference",
-                "standard.naming.linkedServices"
+                "standard.naming.linkedServices",
+                "connection.azureSqlDatabase.sqlAuth"
             ],
             "about": {
                 "designerName": "Azure SQL Database linked service",
@@ -206,6 +208,73 @@
             ],
             "pitfalls": [
                 "With SQL authentication the password is an AzureKeyVaultSecret reference: {\"type\":\"AzureKeyVaultSecret\",\"store\":{\"referenceName\":\"LS_KeyVault\",\"type\":\"LinkedServiceReference\"},\"secretName\":\"sql-password\"}"
+            ]
+        },
+        {
+            "id": "connection.azureSqlDatabase.sqlAuth",
+            "kind": "connection",
+            "title": "Azure SQL Database linked service with SQL authentication",
+            "summary": "For a database where the factory identity has no user: the SQL user name is a property, the password a Key Vault secret. Prefer connection.azureSqlDatabase (managed identity).",
+            "tags": [
+                "linked-service",
+                "sql",
+                "azure-sql",
+                "sql-authentication",
+                "keyvault"
+            ],
+            "profiles": [
+                "A",
+                "B"
+            ],
+            "verification": {
+                "tier": "verifiedInRepo",
+                "evidence": [
+                    "docs:learn.microsoft.com/azure/data-factory/connector-azure-sql-database",
+                    "export:ADF Studio support files of a published solution (2026-12-23), sanitised as evals/golden/ADF-GC-003"
+                ]
+            },
+            "skills": [
+                "adf-linked-services"
+            ],
+            "related": [
+                "connection.azureSqlDatabase",
+                "connection.keyVault",
+                "config.keyVaultReference",
+                "config.integrationRuntime.managedVnet"
+            ],
+            "about": {
+                "designerName": "Azure SQL Database linked service",
+                "type": "AzureSqlDatabase",
+                "authentication": "SQL"
+            },
+            "codeView": {
+                "LS_AzureSqlDb": {
+                    "name": "LS_AzureSqlDb",
+                    "properties": {
+                        "type": "AzureSqlDatabase",
+                        "annotations": [],
+                        "typeProperties": {
+                            "server": "<TODO:<server>.database.windows.net>",
+                            "database": "<TODO:database>",
+                            "encrypt": "mandatory",
+                            "trustServerCertificate": false,
+                            "authenticationType": "SQL",
+                            "userName": "<TODO:SQL user>",
+                            "password": {
+                                "type": "AzureKeyVaultSecret",
+                                "store": {
+                                    "referenceName": "LS_KeyVault",
+                                    "type": "LinkedServiceReference"
+                                },
+                                "secretName": "sql-password"
+                            }
+                        }
+                    }
+                }
+            },
+            "standards": [
+                "encrypt stays mandatory and trustServerCertificate false: with true any server is accepted (LS-07).",
+                "Add connectVia only when the database is reached through a managed virtual network or a private network (LS-06)."
             ]
         },
         {
@@ -307,6 +376,80 @@
             "standards": [
                 "Authenticate with the factory managed identity or a Key Vault secret reference - never an inline key, SAS token or password (rule R2).",
                 "One linked service per system and environment; the environment value comes from the global parameters."
+            ]
+        },
+        {
+            "id": "connection.odata",
+            "kind": "connection",
+            "title": "OData linked service",
+            "summary": "An OData feed (ERP or line-of-business web services). URL and user are linked service parameters, so one linked service serves several companies or environments; the password is a Key Vault secret.",
+            "tags": [
+                "linked-service",
+                "odata",
+                "web-service",
+                "erp",
+                "on-premises"
+            ],
+            "profiles": [
+                "A",
+                "B"
+            ],
+            "verification": {
+                "tier": "verifiedInRepo",
+                "evidence": [
+                    "docs:learn.microsoft.com/azure/data-factory/connector-odata",
+                    "export:ADF Studio support files of a published solution (2026-12-23), sanitised as evals/golden/ADF-GC-003"
+                ]
+            },
+            "skills": [
+                "adf-linked-services"
+            ],
+            "related": [
+                "dataset.odata",
+                "connection.keyVault",
+                "config.keyVaultReference",
+                "config.integrationRuntime.selfHosted"
+            ],
+            "about": {
+                "designerName": "OData linked service",
+                "type": "OData"
+            },
+            "codeView": {
+                "LS_OData": {
+                    "name": "LS_OData",
+                    "properties": {
+                        "type": "OData",
+                        "parameters": {
+                            "Url": {
+                                "type": "string"
+                            },
+                            "UserName": {
+                                "type": "string"
+                            }
+                        },
+                        "annotations": [],
+                        "typeProperties": {
+                            "url": "@{linkedService().Url}",
+                            "authenticationType": "Windows",
+                            "userName": "@{linkedService().UserName}",
+                            "password": {
+                                "type": "AzureKeyVaultSecret",
+                                "store": {
+                                    "referenceName": "LS_KeyVault",
+                                    "type": "LinkedServiceReference"
+                                },
+                                "secretName": "odata-password"
+                            }
+                        }
+                    }
+                }
+            },
+            "standards": [
+                "authenticationType Windows needs a self-hosted integration runtime: connectVia { referenceName, type: IntegrationRuntimeReference }.",
+                "A secret name that depends on the user is an expression on linkedService().UserName; the secret itself stays in Key Vault (rule R2)."
+            ],
+            "pitfalls": [
+                "Each dataset passes every linked service parameter: linkedServiceName.parameters { Url, UserName }."
             ]
         },
         {

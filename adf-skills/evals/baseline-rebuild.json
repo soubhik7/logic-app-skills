@@ -66,6 +66,28 @@
       "invented": [],
       "validatorErrors": [],
       "catalogFindings": [],
+      "stages": [
+        {
+          "stage": "linkedService",
+          "files": 0,
+          "errors": 0
+        },
+        {
+          "stage": "dataset",
+          "files": 0,
+          "errors": 0
+        },
+        {
+          "stage": "trigger",
+          "files": 1,
+          "errors": 0
+        },
+        {
+          "stage": "pipeline",
+          "files": 1,
+          "errors": 0
+        }
+      ],
       "metrics": {
         "nodes": 6,
         "assembled": 6,
@@ -157,6 +179,28 @@
       "invented": [],
       "validatorErrors": [],
       "catalogFindings": [],
+      "stages": [
+        {
+          "stage": "linkedService",
+          "files": 1,
+          "errors": 0
+        },
+        {
+          "stage": "dataset",
+          "files": 1,
+          "errors": 0
+        },
+        {
+          "stage": "trigger",
+          "files": 1,
+          "errors": 0
+        },
+        {
+          "stage": "pipeline",
+          "files": 2,
+          "errors": 0
+        }
+      ],
       "metrics": {
         "nodes": 6,
         "assembled": 6,
@@ -168,11 +212,187 @@
         "validatorErrors": 0,
         "catalogFindings": 0
       }
+    },
+    {
+      "id": "ADF-GC-003",
+      "title": "Hourly delta load from OData through staging with a watermark (synthetic, modelled on a published solution)",
+      "review": "unreviewed",
+      "workflows": [
+        {
+          "name": "PL_Customer_Delta_Load",
+          "structuralMatchPct": 100,
+          "components": {
+            "trigger": 100,
+            "actionKinds": 100,
+            "actionNames": 100,
+            "runAfterEdges": 100,
+            "connections": 100,
+            "settings": 100
+          },
+          "nodes": {
+            "TR_Customer_Delta_Hourly": {
+              "kind": "trigger",
+              "mode": "assembled",
+              "entryId": "trigger.schedule",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Audit_Start": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.executePipeline",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Lookup_Watermark": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.lookup",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Copy_Source_To_Staging": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.copy",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "If_Rows_Copied": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.ifCondition",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Copy_Staging_To_Target": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.copy",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Lookup_New_Watermark": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.lookup",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "If_New_Watermark": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.ifCondition",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Update_Watermark": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.storedProcedure",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Audit_Success": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.executePipeline",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Audit_Failure": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.executePipeline",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Fail_Run": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.fail",
+              "fidelity": 1,
+              "todos": 0
+            }
+          }
+        },
+        {
+          "name": "PL_Shared_Audit_Log",
+          "structuralMatchPct": 100,
+          "components": {
+            "trigger": 100,
+            "actionKinds": 100,
+            "actionNames": 100,
+            "runAfterEdges": 100,
+            "connections": 100,
+            "settings": 100
+          },
+          "nodes": {
+            "Get_Audit_Key": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.webActivity",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Post_Audit_Event": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.webActivity",
+              "fidelity": 1,
+              "todos": 0
+            },
+            "Fail_Audit": {
+              "kind": "action",
+              "mode": "assembled",
+              "entryId": "action.fail",
+              "fidelity": 1,
+              "todos": 0
+            }
+          }
+        }
+      ],
+      "invented": [],
+      "validatorErrors": [],
+      "catalogFindings": [],
+      "stages": [
+        {
+          "stage": "linkedService",
+          "files": 3,
+          "errors": 0
+        },
+        {
+          "stage": "dataset",
+          "files": 2,
+          "errors": 0
+        },
+        {
+          "stage": "trigger",
+          "files": 1,
+          "errors": 0
+        },
+        {
+          "stage": "pipeline",
+          "files": 2,
+          "errors": 0
+        }
+      ],
+      "metrics": {
+        "nodes": 15,
+        "assembled": 15,
+        "assembledPct": 100,
+        "structuralMatchPct": 100,
+        "valueMatchPct": 100,
+        "inventedLiterals": 0,
+        "todos": 0,
+        "validatorErrors": 0,
+        "catalogFindings": 0
+      }
     }
   ],
   "totals": {
-    "nodes": 12,
-    "assembled": 12,
+    "nodes": 27,
+    "assembled": 27,
     "assembledPct": 100,
     "structuralMatchPct": 100,
     "valueMatchPct": 100,
@@ -180,22 +400,28 @@
     "todos": 0,
     "validatorErrors": 0,
     "catalogFindings": 0,
-    "cases": 2,
+    "cases": 3,
     "reviewed": 0
   },
   "readiness": {
-    "cases": 2,
-    "workflows": 3,
+    "cases": 3,
+    "workflows": 5,
     "reviewed": 0,
     "stale": 0,
-    "unreviewed": 2,
+    "unreviewed": 3,
     "ids": {
       "reviewed": [],
       "stale": [],
       "unreviewed": [
         "ADF-GC-001",
-        "ADF-GC-002"
+        "ADF-GC-002",
+        "ADF-GC-003"
       ]
-    }
+    },
+    "noCriteria": [
+      "ADF-GC-001",
+      "ADF-GC-002",
+      "ADF-GC-003"
+    ]
   }
 }

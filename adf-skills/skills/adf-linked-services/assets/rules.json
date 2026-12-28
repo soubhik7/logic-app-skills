@@ -72,6 +72,11 @@
             "id": "LS-06",
             "level": "must",
             "text": "Self-hosted integration runtime is named only when the LLD requires private network access; otherwise use the auto-resolve runtime."
+        },
+        {
+            "id": "LS-07",
+            "level": "must",
+            "text": "Keep the server check on: encrypt mandatory, trustServerCertificate false, server certificate and host key validation not skipped."
         }
     ],
     "checklist": [

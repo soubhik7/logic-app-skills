@@ -1,0 +1,20 @@
+{
+    "id": "ADF-GC-003",
+    "title": "Hourly delta load from OData through staging with a watermark (synthetic, modelled on a published solution)",
+    "patterns": [
+        "incremental-watermark-staging",
+        "shared-audit-pipeline"
+    ],
+    "lld": "input/lld.md",
+    "answers": null,
+    "expected": "expected",
+    "acceptance": "acceptance.json",
+    "workflows": [
+        "PL_Customer_Delta_Load",
+        "PL_Shared_Audit_Log"
+    ],
+    "reviewStatus": "baseline-unreviewed",
+    "reviewedBy": null,
+    "reviewedOn": null,
+    "createdOn": "2026-12-28"
+}

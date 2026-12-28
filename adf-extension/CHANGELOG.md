@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+**A whole project, not only a pipeline.** Learned from the export of a solution that is in use; nothing of that export is in this repository.
+
+- **Linked services and datasets are generated.** Saving a pipeline also writes `src/<project>/linkedService/<name>.json` and `src/<project>/dataset/<name>.json` for what the pipeline uses and the project does not have yet. Files that exist are never changed. Secrets are Key Vault references, and what the design does not say is a `<TODO:…>`.
+- **One order everywhere: linked service → dataset → trigger → pipeline.** Files are written in it, a saved project is checked in it (new section *Project check* in the generation report), and golden cases are evaluated in it. The check names missing files, parameters that are not declared or not passed, secrets in plain text, integration runtimes without a file and triggers that start nothing.
+- **Nothing half-written.** When a file of a save cannot be written, the new files of that save are removed again.
+- **Secrets in the run history.** A Web activity that reads a Key Vault secret without secure output, or sends it on without secure input, is a warning (ACT-15).
+- **Shared logging pipelines** (called with Execute Pipeline) count as logging, so ERR-06 no longer asks for a failure handler on them.
+- **Fixed: a body or header that is one expression** is written as an expression object, the way ADF Studio exports it.
+
 **The same builder as for Logic Apps.** Screen, token saving, accuracy checks and features now match the Logic App Workflow Builder. What only exists in Logic Apps has its Data Factory counterpart.
 
 *Screen*

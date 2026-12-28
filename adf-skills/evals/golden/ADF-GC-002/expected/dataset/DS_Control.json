@@ -1,0 +1,16 @@
+{
+    "name": "DS_Control",
+    "properties": {
+        "linkedServiceName": {
+            "referenceName": "LS_AzureSqlDb",
+            "type": "LinkedServiceReference"
+        },
+        "annotations": [],
+        "type": "AzureSqlTable",
+        "schema": [],
+        "typeProperties": {
+            "schema": "etl",
+            "table": "TableList"
+        }
+    }
+}

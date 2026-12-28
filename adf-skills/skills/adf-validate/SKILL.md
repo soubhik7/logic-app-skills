@@ -35,6 +35,7 @@ Levels: must / mustNot are mandatory; should is the default unless an approved d
 - **VAL-02** `must` - Report every warning in the build report; a warning may be accepted only with a recorded reason.
 - **VAL-03** `mustNot` - Edit a validator finding away by silencing the rule; fix the pipeline.
 - **VAL-04** `should` - Fix errors in the order they are reported: structure and names first, then dependencies, then policies and expressions.
+- **VAL-05** `must` - Evaluate the project in the order linked service, dataset, trigger, pipeline, and fix the first stage with errors first: later findings may be its effect.
 
 ## Contract (capability routing)
 
@@ -45,6 +46,7 @@ Levels: must / mustNot are mandatory; should is the default unless an approved d
 
 - [ ] **VAL-CL-1** Validator ran on the final files
 - [ ] **VAL-CL-2** 0 errors; warnings listed
+- [ ] **VAL-CL-3** All four stages evaluated, in order
 
 ## Related skills
 

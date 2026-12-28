@@ -36,6 +36,7 @@ Levels: must / mustNot are mandatory; should is the default unless an approved d
 - **LS-04** `must` - A Key Vault linked service exists before any linked service references a secret from it.
 - **LS-05** `should` - Parameterise datasets (container, folder, file, table, schema) so one dataset serves many activities.
 - **LS-06** `must` - Self-hosted integration runtime is named only when the LLD requires private network access; otherwise use the auto-resolve runtime.
+- **LS-07** `must` - Keep the server check on: encrypt mandatory, trustServerCertificate false, server certificate and host key validation not skipped.
 
 ## Contract (capability routing)
 

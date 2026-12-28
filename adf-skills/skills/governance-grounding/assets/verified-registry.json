@@ -1,26 +1,27 @@
 {
     "schemaVersion": 1,
-    "description": "Evidence registry read by the validator. coreWdl = documented core Azure Data Factory element; documentedUnverified = documented but not yet verified against a repository export; verifiedInRepo = proven by a real export (none yet). Do not edit by hand: change it through a Skill Change Proposal.",
+    "description": "Evidence registry read by the validator. coreWdl = documented core Azure Data Factory element; documentedUnverified = documented but not yet verified against a repository export; verifiedInRepo = proven by a real export (first one: published solution of 2026-12-23, sanitised as evals/golden/ADF-GC-003). Do not edit by hand: change it through a Skill Change Proposal.",
     "actionTypes": {
-        "verifiedInRepo": [],
-        "coreWdl": [
+        "verifiedInRepo": [
             "Copy",
             "Lookup",
+            "IfCondition",
+            "SetVariable",
+            "ExecutePipeline",
+            "WebActivity",
+            "SqlServerStoredProcedure"
+        ],
+        "coreWdl": [
             "GetMetadata",
             "Delete",
             "Validation",
             "Filter",
             "ForEach",
-            "IfCondition",
             "Switch",
             "Until",
             "Wait",
             "Fail",
-            "SetVariable",
             "AppendVariable",
-            "ExecutePipeline",
-            "WebActivity",
-            "SqlServerStoredProcedure",
             "Script",
             "ExecuteDataFlow",
             "AzureFunctionActivity"
@@ -48,6 +49,35 @@
         ],
         "documentedUnverified": [
             "CustomEventsTrigger"
+        ]
+    },
+    "linkedServiceTypes": {
+        "verifiedInRepo": [
+            "AzureKeyVault",
+            "AzureSqlDatabase",
+            "OData"
+        ],
+        "coreWdl": [],
+        "documentedUnverified": [
+            "AzureBlobStorage",
+            "AzureBlobFS",
+            "AzureSqlDW",
+            "RestService",
+            "AzureFunction",
+            "AzureDatabricks",
+            "Sftp"
+        ]
+    },
+    "datasetTypes": {
+        "verifiedInRepo": [
+            "AzureSqlTable",
+            "ODataResource"
+        ],
+        "coreWdl": [],
+        "documentedUnverified": [
+            "DelimitedText",
+            "Parquet",
+            "Json"
         ]
     },
     "expressionFunctions": {

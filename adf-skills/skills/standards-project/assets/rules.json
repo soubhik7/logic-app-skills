@@ -57,6 +57,11 @@
             "id": "STD-06",
             "level": "should",
             "text": "Keep the style of the pipeline you edit (casing, ordering) unless it breaks a rule."
+        },
+        {
+            "id": "STD-07",
+            "level": "must",
+            "text": "Create and evaluate resources in one fixed order: linked service, dataset, trigger, pipeline."
         }
     ],
     "checklist": [

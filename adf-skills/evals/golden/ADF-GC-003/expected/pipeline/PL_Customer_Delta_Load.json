@@ -1,0 +1,500 @@
+{
+    "name": "PL_Customer_Delta_Load",
+    "properties": {
+        "activities": [
+            {
+                "name": "Audit_Start",
+                "type": "ExecutePipeline",
+                "dependsOn": [],
+                "typeProperties": {
+                    "pipeline": {
+                        "referenceName": "PL_Shared_Audit_Log",
+                        "type": "PipelineReference"
+                    },
+                    "waitOnCompletion": false,
+                    "parameters": {
+                        "PipelineName": {
+                            "value": "@pipeline().Pipeline",
+                            "type": "Expression"
+                        },
+                        "RunId": {
+                            "value": "@pipeline().RunId",
+                            "type": "Expression"
+                        },
+                        "Status": "Started",
+                        "Message": "Load started"
+                    }
+                }
+            },
+            {
+                "name": "Lookup_Watermark",
+                "type": "Lookup",
+                "dependsOn": [],
+                "policy": {
+                    "timeout": "0.00:10:00",
+                    "retry": 2,
+                    "retryIntervalInSeconds": 30,
+                    "secureOutput": false,
+                    "secureInput": false
+                },
+                "typeProperties": {
+                    "source": {
+                        "type": "AzureSqlSource",
+                        "sqlReaderQuery": "SELECT WatermarkValue FROM etl.Watermark WHERE TableName = '@{pipeline().parameters.TableName}'",
+                        "queryTimeout": "00:10:00",
+                        "partitionOption": "None"
+                    },
+                    "dataset": {
+                        "referenceName": "DS_AzureSql_Table",
+                        "type": "DatasetReference",
+                        "parameters": {
+                            "SchemaName": "etl",
+                            "TableName": "Watermark"
+                        }
+                    },
+                    "firstRowOnly": true
+                }
+            },
+            {
+                "name": "Copy_Source_To_Staging",
+                "type": "Copy",
+                "dependsOn": [
+                    {
+                        "activity": "Lookup_Watermark",
+                        "dependencyConditions": [
+                            "Succeeded"
+                        ]
+                    }
+                ],
+                "policy": {
+                    "timeout": "0.01:00:00",
+                    "retry": 2,
+                    "retryIntervalInSeconds": 30,
+                    "secureOutput": false,
+                    "secureInput": false
+                },
+                "typeProperties": {
+                    "source": {
+                        "type": "ODataSource",
+                        "httpRequestTimeout": "00:05:00"
+                    },
+                    "sink": {
+                        "type": "AzureSqlSink",
+                        "preCopyScript": "TRUNCATE TABLE [@{pipeline().parameters.StageSchema}].[@{pipeline().parameters.TableName}]",
+                        "writeBehavior": "insert"
+                    },
+                    "enableStaging": false,
+                    "translator": {
+                        "type": "TabularTranslator",
+                        "mappings": [
+                            {
+                                "source": {
+                                    "name": "CustomerNo",
+                                    "type": "String"
+                                },
+                                "sink": {
+                                    "name": "CustomerNo",
+                                    "type": "String"
+                                }
+                            },
+                            {
+                                "source": {
+                                    "name": "CustomerName",
+                                    "type": "String"
+                                },
+                                "sink": {
+                                    "name": "CustomerName",
+                                    "type": "String"
+                                }
+                            },
+                            {
+                                "source": {
+                                    "name": "CountryCode",
+                                    "type": "String"
+                                },
+                                "sink": {
+                                    "name": "CountryCode",
+                                    "type": "String"
+                                }
+                            },
+                            {
+                                "source": {
+                                    "name": "ModifiedStamp",
+                                    "type": "Int64"
+                                },
+                                "sink": {
+                                    "name": "ModifiedStamp",
+                                    "type": "Int64"
+                                }
+                            }
+                        ]
+                    }
+                },
+                "inputs": [
+                    {
+                        "referenceName": "DS_OData_Entity",
+                        "type": "DatasetReference",
+                        "parameters": {
+                            "Url": {
+                                "value": "@pipeline().globalParameters.ErpODataUrl",
+                                "type": "Expression"
+                            },
+                            "UserName": {
+                                "value": "@pipeline().globalParameters.ErpUserName",
+                                "type": "Expression"
+                            },
+                            "Path": {
+                                "value": "@concat(pipeline().parameters.SourcePath, '?$filter=ModifiedStamp gt ', activity('Lookup_Watermark').output.firstRow.WatermarkValue)",
+                                "type": "Expression"
+                            }
+                        }
+                    }
+                ],
+                "outputs": [
+                    {
+                        "referenceName": "DS_AzureSql_Table",
+                        "type": "DatasetReference",
+                        "parameters": {
+                            "SchemaName": {
+                                "value": "@pipeline().parameters.StageSchema",
+                                "type": "Expression"
+                            },
+                            "TableName": {
+                                "value": "@pipeline().parameters.TableName",
+                                "type": "Expression"
+                            }
+                        }
+                    }
+                ]
+            },
+            {
+                "name": "If_Rows_Copied",
+                "type": "IfCondition",
+                "dependsOn": [
+                    {
+                        "activity": "Copy_Source_To_Staging",
+                        "dependencyConditions": [
+                            "Succeeded"
+                        ]
+                    }
+                ],
+                "typeProperties": {
+                    "expression": {
+                        "value": "@greater(activity('Copy_Source_To_Staging').output.rowsCopied, 0)",
+                        "type": "Expression"
+                    },
+                    "ifTrueActivities": [
+                        {
+                            "name": "Copy_Staging_To_Target",
+                            "type": "Copy",
+                            "dependsOn": [],
+                            "policy": {
+                                "timeout": "0.01:00:00",
+                                "retry": 2,
+                                "retryIntervalInSeconds": 30,
+                                "secureOutput": false,
+                                "secureInput": false
+                            },
+                            "typeProperties": {
+                                "source": {
+                                    "type": "AzureSqlSource",
+                                    "queryTimeout": "00:30:00",
+                                    "partitionOption": "None"
+                                },
+                                "sink": {
+                                    "type": "AzureSqlSink",
+                                    "writeBehavior": "upsert",
+                                    "upsertSettings": {
+                                        "useTempDB": true,
+                                        "keys": [
+                                            "CustomerNo"
+                                        ]
+                                    }
+                                },
+                                "enableStaging": false,
+                                "translator": {
+                                    "type": "TabularTranslator",
+                                    "mappings": [
+                                        {
+                                            "source": {
+                                                "name": "CustomerNo",
+                                                "type": "String"
+                                            },
+                                            "sink": {
+                                                "name": "CustomerNo",
+                                                "type": "String"
+                                            }
+                                        },
+                                        {
+                                            "source": {
+                                                "name": "CustomerName",
+                                                "type": "String"
+                                            },
+                                            "sink": {
+                                                "name": "CustomerName",
+                                                "type": "String"
+                                            }
+                                        },
+                                        {
+                                            "source": {
+                                                "name": "CountryCode",
+                                                "type": "String"
+                                            },
+                                            "sink": {
+                                                "name": "CountryCode",
+                                                "type": "String"
+                                            }
+                                        },
+                                        {
+                                            "source": {
+                                                "name": "ModifiedStamp",
+                                                "type": "Int64"
+                                            },
+                                            "sink": {
+                                                "name": "ModifiedStamp",
+                                                "type": "Int64"
+                                            }
+                                        }
+                                    ]
+                                }
+                            },
+                            "inputs": [
+                                {
+                                    "referenceName": "DS_AzureSql_Table",
+                                    "type": "DatasetReference",
+                                    "parameters": {
+                                        "SchemaName": {
+                                            "value": "@pipeline().parameters.StageSchema",
+                                            "type": "Expression"
+                                        },
+                                        "TableName": {
+                                            "value": "@pipeline().parameters.TableName",
+                                            "type": "Expression"
+                                        }
+                                    }
+                                }
+                            ],
+                            "outputs": [
+                                {
+                                    "referenceName": "DS_AzureSql_Table",
+                                    "type": "DatasetReference",
+                                    "parameters": {
+                                        "SchemaName": {
+                                            "value": "@pipeline().parameters.TargetSchema",
+                                            "type": "Expression"
+                                        },
+                                        "TableName": {
+                                            "value": "@pipeline().parameters.TableName",
+                                            "type": "Expression"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    ]
+                }
+            },
+            {
+                "name": "Lookup_New_Watermark",
+                "type": "Lookup",
+                "dependsOn": [
+                    {
+                        "activity": "If_Rows_Copied",
+                        "dependencyConditions": [
+                            "Succeeded"
+                        ]
+                    }
+                ],
+                "policy": {
+                    "timeout": "0.00:10:00",
+                    "retry": 2,
+                    "retryIntervalInSeconds": 30,
+                    "secureOutput": false,
+                    "secureInput": false
+                },
+                "typeProperties": {
+                    "source": {
+                        "type": "AzureSqlSource",
+                        "sqlReaderQuery": "SELECT MAX(ModifiedStamp) AS WatermarkValue FROM [@{pipeline().parameters.StageSchema}].[@{pipeline().parameters.TableName}]",
+                        "queryTimeout": "00:10:00",
+                        "partitionOption": "None"
+                    },
+                    "dataset": {
+                        "referenceName": "DS_AzureSql_Table",
+                        "type": "DatasetReference",
+                        "parameters": {
+                            "SchemaName": {
+                                "value": "@pipeline().parameters.StageSchema",
+                                "type": "Expression"
+                            },
+                            "TableName": {
+                                "value": "@pipeline().parameters.TableName",
+                                "type": "Expression"
+                            }
+                        }
+                    },
+                    "firstRowOnly": true
+                }
+            },
+            {
+                "name": "If_New_Watermark",
+                "type": "IfCondition",
+                "dependsOn": [
+                    {
+                        "activity": "Lookup_New_Watermark",
+                        "dependencyConditions": [
+                            "Succeeded"
+                        ]
+                    }
+                ],
+                "typeProperties": {
+                    "expression": {
+                        "value": "@not(equals(activity('Lookup_New_Watermark').output.firstRow.WatermarkValue, null))",
+                        "type": "Expression"
+                    },
+                    "ifTrueActivities": [
+                        {
+                            "name": "Update_Watermark",
+                            "type": "SqlServerStoredProcedure",
+                            "dependsOn": [],
+                            "policy": {
+                                "timeout": "0.00:10:00",
+                                "retry": 2,
+                                "retryIntervalInSeconds": 30,
+                                "secureOutput": false,
+                                "secureInput": false
+                            },
+                            "typeProperties": {
+                                "storedProcedureName": "[etl].[usp_UpdateWatermark]",
+                                "storedProcedureParameters": {
+                                    "TableName": {
+                                        "value": {
+                                            "value": "@pipeline().parameters.TableName",
+                                            "type": "Expression"
+                                        },
+                                        "type": "String"
+                                    },
+                                    "WatermarkValue": {
+                                        "value": {
+                                            "value": "@activity('Lookup_New_Watermark').output.firstRow.WatermarkValue",
+                                            "type": "Expression"
+                                        },
+                                        "type": "Int64"
+                                    }
+                                }
+                            },
+                            "linkedServiceName": {
+                                "referenceName": "LS_AzureSqlDb",
+                                "type": "LinkedServiceReference"
+                            }
+                        }
+                    ]
+                }
+            },
+            {
+                "name": "Audit_Success",
+                "type": "ExecutePipeline",
+                "dependsOn": [
+                    {
+                        "activity": "If_New_Watermark",
+                        "dependencyConditions": [
+                            "Succeeded"
+                        ]
+                    }
+                ],
+                "typeProperties": {
+                    "pipeline": {
+                        "referenceName": "PL_Shared_Audit_Log",
+                        "type": "PipelineReference"
+                    },
+                    "waitOnCompletion": false,
+                    "parameters": {
+                        "PipelineName": {
+                            "value": "@pipeline().Pipeline",
+                            "type": "Expression"
+                        },
+                        "RunId": {
+                            "value": "@pipeline().RunId",
+                            "type": "Expression"
+                        },
+                        "Status": "Succeeded",
+                        "Message": {
+                            "value": "@concat('Rows copied: ', string(activity('Copy_Source_To_Staging').output.rowsCopied))",
+                            "type": "Expression"
+                        }
+                    }
+                }
+            },
+            {
+                "name": "Audit_Failure",
+                "type": "ExecutePipeline",
+                "dependsOn": [
+                    {
+                        "activity": "If_New_Watermark",
+                        "dependencyConditions": [
+                            "Failed",
+                            "Skipped"
+                        ]
+                    }
+                ],
+                "typeProperties": {
+                    "pipeline": {
+                        "referenceName": "PL_Shared_Audit_Log",
+                        "type": "PipelineReference"
+                    },
+                    "waitOnCompletion": false,
+                    "parameters": {
+                        "PipelineName": {
+                            "value": "@pipeline().Pipeline",
+                            "type": "Expression"
+                        },
+                        "RunId": {
+                            "value": "@pipeline().RunId",
+                            "type": "Expression"
+                        },
+                        "Status": "Failed",
+                        "Message": "Delta load failed"
+                    }
+                }
+            },
+            {
+                "name": "Fail_Run",
+                "type": "Fail",
+                "dependsOn": [
+                    {
+                        "activity": "Audit_Failure",
+                        "dependencyConditions": [
+                            "Completed"
+                        ]
+                    }
+                ],
+                "typeProperties": {
+                    "message": {
+                        "value": "@concat('Delta load failed for ', pipeline().parameters.TableName)",
+                        "type": "Expression"
+                    },
+                    "errorCode": "DELTA_LOAD_FAILED"
+                }
+            }
+        ],
+        "parameters": {
+            "SourcePath": {
+                "type": "string",
+                "defaultValue": "Customers"
+            },
+            "TableName": {
+                "type": "string",
+                "defaultValue": "Customer"
+            },
+            "StageSchema": {
+                "type": "string",
+                "defaultValue": "stg"
+            },
+            "TargetSchema": {
+                "type": "string",
+                "defaultValue": "dbo"
+            }
+        },
+        "annotations": []
+    }
+}

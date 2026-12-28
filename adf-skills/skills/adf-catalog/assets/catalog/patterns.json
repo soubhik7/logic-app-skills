@@ -326,7 +326,8 @@
                 "action.lookup",
                 "action.copy",
                 "action.storedProcedure",
-                "pattern.incremental.window"
+                "pattern.incremental.window",
+                "pattern.incremental.watermark.staging"
             ],
             "codeView": {
                 "actions": {
@@ -363,6 +364,100 @@
                 "The source query filters with > old AND <= new so a rerun after a failure repeats the same range.",
                 "Update the watermark in its own activity after the Copy succeeded - never before.",
                 "Use the source modified column (not the pipeline clock) unless the source has no reliable one."
+            ]
+        },
+        {
+            "id": "pattern.incremental.watermark.staging",
+            "kind": "pattern",
+            "title": "Watermark load through a staging table",
+            "summary": "For a source that cannot be asked for its newest value (OData, REST): copy what is newer than the watermark into an emptied staging table, upsert it into the target, then take the new watermark from the staged rows.",
+            "tags": [
+                "watermark",
+                "incremental",
+                "delta",
+                "staging",
+                "upsert",
+                "odata",
+                "api"
+            ],
+            "profiles": [
+                "A",
+                "B"
+            ],
+            "verification": {
+                "tier": "verifiedInRepo",
+                "evidence": [
+                    "export:ADF Studio support files of a published solution (2026-12-23), sanitised as evals/golden/ADF-GC-003"
+                ]
+            },
+            "skills": [
+                "adf-incremental-load",
+                "adf-activities-data"
+            ],
+            "related": [
+                "action.lookup",
+                "action.copy",
+                "action.ifCondition",
+                "action.storedProcedure",
+                "dataset.odata",
+                "pattern.incremental.watermark"
+            ],
+            "codeView": {
+                "actions": {
+                    "Lookup_Watermark": {
+                        "type": "Lookup",
+                        "runAfter": {}
+                    },
+                    "Copy_Source_To_Staging": {
+                        "type": "Copy",
+                        "runAfter": {
+                            "Lookup_Watermark": [
+                                "SUCCEEDED"
+                            ]
+                        }
+                    },
+                    "If_Rows_Copied": {
+                        "type": "IfCondition",
+                        "actions": {
+                            "Copy_Staging_To_Target": {
+                                "type": "Copy",
+                                "runAfter": {}
+                            }
+                        },
+                        "runAfter": {
+                            "Copy_Source_To_Staging": [
+                                "SUCCEEDED"
+                            ]
+                        }
+                    },
+                    "Lookup_New_Watermark": {
+                        "type": "Lookup",
+                        "runAfter": {
+                            "If_Rows_Copied": [
+                                "SUCCEEDED"
+                            ]
+                        }
+                    },
+                    "If_New_Watermark": {
+                        "type": "IfCondition",
+                        "actions": {
+                            "Update_Watermark": {
+                                "type": "SqlServerStoredProcedure",
+                                "runAfter": {}
+                            }
+                        },
+                        "runAfter": {
+                            "Lookup_New_Watermark": [
+                                "SUCCEEDED"
+                            ]
+                        }
+                    }
+                }
+            },
+            "standards": [
+                "The staging sink empties its table first (preCopyScript TRUNCATE) and inserts; the target sink upserts on the business key, so a rerun gives the same rows.",
+                "The new watermark is the highest value in staging. No rows means no value: If_New_Watermark then leaves the old one.",
+                "Failure path on If_New_Watermark with Failed and Skipped: it sees every activity before it. End it with Fail."
             ]
         },
         {

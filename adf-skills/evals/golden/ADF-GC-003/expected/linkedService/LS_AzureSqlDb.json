@@ -1,0 +1,27 @@
+{
+    "name": "LS_AzureSqlDb",
+    "properties": {
+        "type": "AzureSqlDatabase",
+        "annotations": [],
+        "typeProperties": {
+            "server": "sql-example.database.windows.net",
+            "database": "sqldb-example",
+            "encrypt": "mandatory",
+            "trustServerCertificate": false,
+            "authenticationType": "SQL",
+            "userName": "adf_loader",
+            "password": {
+                "type": "AzureKeyVaultSecret",
+                "store": {
+                    "referenceName": "LS_KeyVault",
+                    "type": "LinkedServiceReference"
+                },
+                "secretName": "sql-loader-password"
+            }
+        },
+        "connectVia": {
+            "referenceName": "IR-ManagedVnet",
+            "type": "IntegrationRuntimeReference"
+        }
+    }
+}

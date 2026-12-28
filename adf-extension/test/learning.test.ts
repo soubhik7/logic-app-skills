@@ -233,7 +233,7 @@ test('learning run: shared observations → eval-gated change → new version �
         assert.equal(fs.readFileSync(path.join(hubDir, 'VERSION'), 'utf8').trim(), NEXT_VERSION);
         const entry = readCatalogEntry(hubDir, 'action.webActivity')!;
         assert.deepEqual(entry.codeView.Call_Orders_Api.policy.retry, RETRY_FIXED);
-        assert.equal(entry.verification.tier, 'coreWdl', 'a learned change never upgrades the tier (LRN-02)');
+        assert.equal(entry.verification.tier, readCatalogEntry(path.dirname(SKILLS_DIR), 'action.webActivity')!.verification.tier, 'a learned change never moves the tier (LRN-02)');
         assert.ok(entry.verification.evidence.some((e: string) => e.startsWith('learned:SP-')));
         const manifest = JSON.parse(fs.readFileSync(path.join(hubDir, 'skills-manifest.json'), 'utf8'));
         assert.equal(manifest.version, NEXT_VERSION);

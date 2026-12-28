@@ -1,0 +1,39 @@
+{
+    "name": "DS_OData_Entity",
+    "properties": {
+        "linkedServiceName": {
+            "referenceName": "LS_OData_Erp",
+            "type": "LinkedServiceReference",
+            "parameters": {
+                "Url": {
+                    "value": "@dataset().Url",
+                    "type": "Expression"
+                },
+                "UserName": {
+                    "value": "@dataset().UserName",
+                    "type": "Expression"
+                }
+            }
+        },
+        "parameters": {
+            "Url": {
+                "type": "string"
+            },
+            "UserName": {
+                "type": "string"
+            },
+            "Path": {
+                "type": "string"
+            }
+        },
+        "annotations": [],
+        "type": "ODataResource",
+        "schema": [],
+        "typeProperties": {
+            "path": {
+                "value": "@dataset().Path",
+                "type": "Expression"
+            }
+        }
+    }
+}

@@ -1,0 +1,21 @@
+{
+    "name": "GoldenErp",
+    "properties": {
+        "AuditApiUrl": {
+            "type": "string",
+            "value": "https://audit.example.invalid"
+        },
+        "ErpODataUrl": {
+            "type": "string",
+            "value": "https://erp.example.invalid/odata"
+        },
+        "ErpUserName": {
+            "type": "string",
+            "value": "svc_erp_reader"
+        },
+        "KeyVaultUrl": {
+            "type": "string",
+            "value": "https://kv-example.vault.azure.net/"
+        }
+    }
+}

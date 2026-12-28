@@ -54,6 +54,11 @@
             "id": "VAL-04",
             "level": "should",
             "text": "Fix errors in the order they are reported: structure and names first, then dependencies, then policies and expressions."
+        },
+        {
+            "id": "VAL-05",
+            "level": "must",
+            "text": "Evaluate the project in the order linked service, dataset, trigger, pipeline, and fix the first stage with errors first: later findings may be its effect."
         }
     ],
     "checklist": [
@@ -64,6 +69,10 @@
         {
             "id": "VAL-CL-2",
             "text": "0 errors; warnings listed"
+        },
+        {
+            "id": "VAL-CL-3",
+            "text": "All four stages evaluated, in order"
         }
     ]
 }

@@ -39,6 +39,7 @@ import { TEMPLATE_REPAIR_ANSWER, analysisSchema } from './ai/analysisSchema';
 import { FIXABLE, applyTemplateRepair, checkTemplates, hasTemplates, templateItems, templateQuestions, templateRepairPrompt } from './ai/templateCheck';
 import type { StepTemplate } from './shared/stepTemplate';
 import { coverageText, duplicateQuestions, gapQuestions, lldCoverage } from './builder/coverage';
+import { checkProject, STAGE_TITLE } from './builder/projectCheck';
 import { connectionKeysFor, conventionsText, scanConventions, settingsFilesText, type ProjectConventions } from './builder/conventions';
 import { ruleStep } from './builder/ruleStep';
 import { compactWorkflow, summarizeWorkflow, summaryNote } from './builder/workflowSummary';
@@ -2565,7 +2566,9 @@ export class BuilderController implements vscode.Disposable {
                 try { r = writeProject(plan, d.workflow, this.lib, profile); }
                 catch (e) { archived?.restore(); if (e instanceof WorkflowExistsError) { throw new Error(e.message); } throw e; }
                 const version = liveVersion(plan);
+                const projectCheck = checkProject(plan.projectDir, this.lib?.registry, { pipeline: wfName });
                 const report = buildReport({
+                    projectCheck,
                     data: d,
                     issues: this.issues,
                     skills: { version: this.lib?.version ?? 'unknown', source: this.lib?.source ?? 'none', root: this.lib ? (path.relative(root, this.lib.root).startsWith('..') ? this.lib.root : rel(this.lib.root)) : '' },
@@ -2577,13 +2580,17 @@ export class BuilderController implements vscode.Disposable {
                     version: { number: version, earlier: version > 1 ? rel(plan.versionsDir) : undefined },
                 });
                 writeReport(plan, report);
-                return { ...r, version, archived: archived ? rel(archived.dir) : undefined };
+                return { ...r, version, projectCheck, archived: archived ? rel(archived.dir) : undefined };
             });
             d.saved = { workflowPath: plan.workflowFile, reportPath: plan.reportFile, created: res.created.map(rel), skipped: res.skipped.map(rel), at: Date.now(), version: res.version, archived: res.archived, ...(this.lib ? { skillsVersion: this.lib.version } : {}) };
             this.pinSkillsVersion(rel(plan.workflowFile));
             this.diskCache = undefined;
             const outline = this.session.outline;
             if (outline) { outline.savedPath = rel(plan.workflowFile); }
+            for (const s of res.projectCheck.stages) {
+                this.output.appendLine(`[save] check ${STAGE_TITLE[s.stage].toLowerCase()}: ${s.names.length} file(s), ${s.issues.filter(i => i.severity === 'error').length} error(s), ${s.issues.filter(i => i.severity === 'warning').length} warning(s)`);
+                for (const i of s.issues.filter(x => x.severity !== 'info')) { this.output.appendLine(`[save]   ${i.severity}: ${i.name} ${i.message}`); }
+            }
             if (res.archived) { this.output.appendLine(`[save] ${wfName}: version ${res.version} is live; the previous version moved to ${res.archived}`); }
             this.session.log('accepted', `Saved ${rel(plan.workflowFile)}${res.version > 1 ? ` (version ${res.version})` : ''}`, `${res.created.length} file(s) created${res.archived ? `; previous version kept in ${res.archived}` : ''}${opts.auto ? ' (full auto)' : ''}`);
             // A finished full auto run that saved nothing is history once the engineer saves by hand.

@@ -32,6 +32,7 @@ Levels: must / mustNot are mandatory; should is the default unless an approved d
 - **STD-04** `must` - Apply the project rules R1 to R10 to every pipeline.
 - **STD-05** `must` - Do not rename a published pipeline; triggers and callers reference it.
 - **STD-06** `should` - Keep the style of the pipeline you edit (casing, ordering) unless it breaks a rule.
+- **STD-07** `must` - Create and evaluate resources in one fixed order: linked service, dataset, trigger, pipeline.
 
 ## Checklist
 

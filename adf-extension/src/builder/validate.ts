@@ -123,6 +123,15 @@ const isLiteral = (v: unknown): v is string => typeof v === 'string' && !v.inclu
 /** The string of a plain value or of an { value, type: 'Expression' } object. */
 const textOf = (v: unknown): string => (typeof v === 'string' ? v : isObject(v) && typeof v.value === 'string' ? v.value : '');
 
+/** A Web activity that reads a secret from the Key Vault REST API: a vault host or its managed identity resource, and a /secrets path. */
+function readsSecret(a: JsonObject): boolean {
+    if (String(a.type ?? '').toLowerCase() !== 'webactivity') { return false; }
+    const p = tp(a);
+    const url = textOf(p.url);
+    const resource = isObject(p.authentication) ? textOf(p.authentication.resource) : '';
+    return /secrets\//i.test(url) && /vault\.azure\.net/i.test(`${url} ${resource}`);
+}
+
 export interface ValidateOptions {
     requireFailureHandler?: boolean;
     /**
@@ -177,6 +186,8 @@ export function validateWorkflow(doc: WorkflowDoc, reg: VerifiedRegistry | undef
     const knownActionTypes = new Set([...lower(reg?.actionTypes?.verifiedInRepo), ...lower(reg?.actionTypes?.coreWdl), ...lower(reg?.actionTypes?.documentedUnverified)]);
     const unverifiedActionTypes = new Set(lower(reg?.actionTypes?.documentedUnverified));
     const names: string[] = [];
+    const secretReaders = new Set<string>();
+    walkActions(def, (n, a) => { if (readsSecret(a)) { secretReaders.add(n); } });
     const containers = new Map<string, JsonObject>();
     const declaredVars = new Set(Object.keys(isObject(def.variables) ? def.variables : {}));
     walkActions(def, (name, a, containerId, siblings) => {
@@ -238,6 +249,14 @@ export function validateWorkflow(doc: WorkflowDoc, reg: VerifiedRegistry | undef
             if (isObject(props.authentication) && textOf((props.authentication as JsonObject).password) && isLiteral(textOf((props.authentication as JsonObject).password))) {
                 err(`WebActivity '${name}' authentication password is a literal — use Key Vault or managed identity`, name, 'ACT-05');
             }
+        }
+        if (lt === 'webactivity') {
+            const policy: JsonObject = isObject(a.policy) ? a.policy : {};
+            if (readsSecret(a) && policy.secureOutput !== true) { warn(`WebActivity '${name}' reads a secret from Key Vault without secureOutput — the value is shown in the run history`, name, 'ACT-15'); }
+            // The activity that uses what a Key Vault call returned.
+            const sources = collectStrings({ headers: props.headers ?? null, body: props.body ?? null, authentication: props.authentication ?? null }).flatMap(s => [...s.matchAll(/\bactivity\s*\(\s*'((?:[^']|'')+)'\s*\)\.output/gi)].map(m => m[1].replace(/''/g, "'")));
+            const secret = sources.find(s => secretReaders.has(s));
+            if (secret && policy.secureInput !== true) { warn(`WebActivity '${name}' sends the secret of '${secret}' without secureInput — the value is shown in the run history`, name, 'ACT-15'); }
         }
         if (lt === 'executepipeline') {
             const ref = isObject(props.pipeline) ? props.pipeline : undefined;

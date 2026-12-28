@@ -21,7 +21,7 @@ import { SkillsLibrary } from '../skills/skillsLibrary';
 import { assemble, assemblyPlan, checkAgainstEntry, getAt, leafPaths, unsupportedLiterals, type AssemblyPlan, type SlotAnswer } from '../builder/assemble';
 import { clone, isObject, type Json, type JsonObject } from '../builder/workflowModel';
 import { validateWorkflow } from '../builder/validate';
-import { CATALOG_SKILL, DEFAULT_KIND, goldenWorkflowFile, readGoldenWorkflow } from './domain';
+import { CATALOG_SKILL, DEFAULT_KIND, goldenWorkflowFile, projectStages, readGoldenWorkflow } from './domain';
 import { listFiles, readText, tryReadJson } from './fsutil';
 import { goldenReadiness, listGoldenCases, type GoldenCase, type GoldenReadiness, type ReviewState } from './goldenCases';
 
@@ -74,6 +74,8 @@ export interface CaseRebuild {
     invented: string[];
     validatorErrors: string[];
     catalogFindings: string[];
+    /** Resources of the project checked before the workflows, in their fixed order (domain.ts); left out when there are none. */
+    stages?: Array<{ stage: string; files: number; errors: number }>;
     error?: string;
 }
 
@@ -374,7 +376,13 @@ export function rebuildCase(lib: SkillsLibrary, c: GoldenCase, skillsEvidence: s
     const invented: string[] = [];
     const validatorErrors: string[] = [];
     const catalogFindings: string[] = [];
+    const checked = { stages: [] as NonNullable<CaseRebuild['stages']> };
+    const stages = () => (checked.stages.length ? checked : {});
     try {
+        for (const s of projectStages(c.expectedDir, lib.registry)) {
+            checked.stages.push({ stage: s.stage, files: s.files, errors: s.errors.length });
+            validatorErrors.push(...s.errors.map(e => `${s.stage}: ${e}`));
+        }
         const lld = c.lld ? readText(c.lld).toLowerCase() : '';
         const evidence = `${lld}\n${answersText(c.answers)}\n${skillsEvidence}`;
         for (const wf of c.workflows) {
@@ -389,9 +397,9 @@ export function rebuildCase(lib: SkillsLibrary, c: GoldenCase, skillsEvidence: s
                 if (i.severity === 'error') { validatorErrors.push(`${wf}: ${i.rule ?? ''} ${i.message}`.replace(/\s+/g, ' ').trim()); }
             }
         }
-        return { id: c.id, title: c.title, review: c.review, workflows, invented, validatorErrors, catalogFindings, metrics: caseMetrics(workflows, invented, validatorErrors, catalogFindings) };
+        return { id: c.id, title: c.title, review: c.review, workflows, invented, validatorErrors, catalogFindings, ...stages(), metrics: caseMetrics(workflows, invented, validatorErrors, catalogFindings) };
     } catch (e) {
-        return { id: c.id, title: c.title, review: c.review, workflows, invented, validatorErrors, catalogFindings, metrics: zero(), error: (e as Error).message.slice(0, 300) };
+        return { id: c.id, title: c.title, review: c.review, workflows, invented, validatorErrors, catalogFindings, ...stages(), metrics: zero(), error: (e as Error).message.slice(0, 300) };
     }
 }
 
@@ -504,6 +512,7 @@ export function rebuildMarkdown(r: GoldenRebuildReport): string {
     }
     const t = r.totals;
     lines.push(`| **all** | ${t.reviewed}/${t.cases} | ${t.structuralMatchPct} | ${t.valueMatchPct} | ${t.assembled}/${t.nodes} | ${t.inventedLiterals} | ${t.todos} | ${t.validatorErrors} |`, '');
+    for (const c of r.cases.filter(x => x.stages?.length)) { lines.push(`${c.id}: ${c.stages!.map(s => `${s.stage} ${s.errors ? `${s.errors} error(s)` : s.files ? 'ok' : 'none'}`).join(' → ')}`, ''); }
     lines.push('Numbers against unreviewed cases show agreement with an earlier build, not accuracy (evals/README.md).', '');
     return lines.join('\n');
 }

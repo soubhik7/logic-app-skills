@@ -35,6 +35,7 @@ Levels: must / mustNot are mandatory; should is the default unless an approved d
 - **INC-03** `must` - The load of one window or watermark range is idempotent: delete-insert, merge or overwrite of the window (rule R7).
 - **INC-04** `should` - Take window start and end from trigger expressions, not from utcNow, so reruns and backfills read the same range.
 - **INC-05** `mustNot` - Read the watermark and write the next one in the same activity before the data is loaded.
+- **INC-06** `must` - A source that cannot give its newest value (OData, REST) loads through staging (pattern.incremental.watermark.staging); the watermark moves only after the target load, and never to null.
 
 ## Checklist
 

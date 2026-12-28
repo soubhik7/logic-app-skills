@@ -722,7 +722,7 @@
         "A",
         "B"
       ],
-      "tier": "coreWdl",
+      "tier": "verifiedInRepo",
       "skills": [
         "adf-activities-data",
         "adf-linked-services",
@@ -746,7 +746,7 @@
         "A",
         "B"
       ],
-      "tier": "coreWdl",
+      "tier": "verifiedInRepo",
       "skills": [
         "adf-activities-core",
         "adf-incremental-load"
@@ -876,7 +876,7 @@
         "A",
         "B"
       ],
-      "tier": "coreWdl",
+      "tier": "verifiedInRepo",
       "skills": [
         "adf-conditions"
       ]
@@ -980,7 +980,7 @@
         "A",
         "B"
       ],
-      "tier": "coreWdl",
+      "tier": "verifiedInRepo",
       "skills": [
         "adf-activities-core",
         "adf-expressions"
@@ -1024,7 +1024,7 @@
         "A",
         "B"
       ],
-      "tier": "coreWdl",
+      "tier": "verifiedInRepo",
       "skills": [
         "adf-shared-pipeline",
         "adf-loops"
@@ -1049,7 +1049,7 @@
         "A",
         "B"
       ],
-      "tier": "coreWdl",
+      "tier": "verifiedInRepo",
       "skills": [
         "adf-activities-external",
         "adf-error-handling",
@@ -1113,7 +1113,7 @@
         "A",
         "B"
       ],
-      "tier": "coreWdl",
+      "tier": "verifiedInRepo",
       "skills": [
         "adf-activities-data",
         "standards-logging"
@@ -1329,6 +1329,47 @@
       ]
     },
     {
+      "id": "config.integrationRuntime.selfHosted",
+      "kind": "configuration",
+      "title": "Self-hosted integration runtime",
+      "file": "catalog/configuration.json",
+      "tags": [
+        "integration-runtime",
+        "self-hosted",
+        "shir",
+        "private-network",
+        "connectvia"
+      ],
+      "profiles": [
+        "A",
+        "B"
+      ],
+      "tier": "verifiedInRepo",
+      "skills": [
+        "adf-linked-services"
+      ]
+    },
+    {
+      "id": "config.integrationRuntime.managedVnet",
+      "kind": "configuration",
+      "title": "Azure integration runtime in a managed virtual network",
+      "file": "catalog/configuration.json",
+      "tags": [
+        "integration-runtime",
+        "managed-vnet",
+        "private-endpoint",
+        "connectvia"
+      ],
+      "profiles": [
+        "A",
+        "B"
+      ],
+      "tier": "verifiedInRepo",
+      "skills": [
+        "adf-linked-services"
+      ]
+    },
+    {
       "id": "connection.keyVault",
       "kind": "connection",
       "title": "Azure Key Vault linked service",
@@ -1342,7 +1383,7 @@
         "A",
         "B"
       ],
-      "tier": "documentedUnverified",
+      "tier": "verifiedInRepo",
       "skills": [
         "adf-linked-services"
       ]
@@ -1408,6 +1449,27 @@
       ]
     },
     {
+      "id": "connection.azureSqlDatabase.sqlAuth",
+      "kind": "connection",
+      "title": "Azure SQL Database linked service with SQL authentication",
+      "file": "catalog/connections.json",
+      "tags": [
+        "linked-service",
+        "sql",
+        "azure-sql",
+        "sql-authentication",
+        "keyvault"
+      ],
+      "profiles": [
+        "A",
+        "B"
+      ],
+      "tier": "verifiedInRepo",
+      "skills": [
+        "adf-linked-services"
+      ]
+    },
+    {
       "id": "connection.synapse",
       "kind": "connection",
       "title": "Azure Synapse Analytics linked service",
@@ -1442,6 +1504,27 @@
         "B"
       ],
       "tier": "documentedUnverified",
+      "skills": [
+        "adf-linked-services"
+      ]
+    },
+    {
+      "id": "connection.odata",
+      "kind": "connection",
+      "title": "OData linked service",
+      "file": "catalog/connections.json",
+      "tags": [
+        "linked-service",
+        "odata",
+        "web-service",
+        "erp",
+        "on-premises"
+      ],
+      "profiles": [
+        "A",
+        "B"
+      ],
+      "tier": "verifiedInRepo",
       "skills": [
         "adf-linked-services"
       ]
@@ -1560,7 +1643,28 @@
         "A",
         "B"
       ],
-      "tier": "documentedUnverified",
+      "tier": "verifiedInRepo",
+      "skills": [
+        "adf-linked-services",
+        "adf-activities-data"
+      ]
+    },
+    {
+      "id": "dataset.odata",
+      "kind": "configuration",
+      "title": "OData resource dataset",
+      "file": "catalog/datasets.json",
+      "tags": [
+        "dataset",
+        "odata",
+        "web-service",
+        "delta"
+      ],
+      "profiles": [
+        "A",
+        "B"
+      ],
+      "tier": "verifiedInRepo",
       "skills": [
         "adf-linked-services",
         "adf-activities-data"
@@ -1946,6 +2050,30 @@
         "B"
       ],
       "tier": "skillGuidance",
+      "skills": [
+        "adf-incremental-load",
+        "adf-activities-data"
+      ]
+    },
+    {
+      "id": "pattern.incremental.watermark.staging",
+      "kind": "pattern",
+      "title": "Watermark load through a staging table",
+      "file": "catalog/patterns.json",
+      "tags": [
+        "watermark",
+        "incremental",
+        "delta",
+        "staging",
+        "upsert",
+        "odata",
+        "api"
+      ],
+      "profiles": [
+        "A",
+        "B"
+      ],
+      "tier": "verifiedInRepo",
       "skills": [
         "adf-incremental-load",
         "adf-activities-data"

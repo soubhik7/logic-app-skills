@@ -103,3 +103,11 @@ export function copyProject(projectDir: string, workflows: string[], expectedDir
         if (PROJECT_FILES.test(f) && fs.statSync(path.join(projectDir, f)).isFile()) { fs.copyFileSync(path.join(projectDir, f), path.join(expectedDir, f)); }
     }
 }
+
+/**
+ * Project files of a golden case that are checked by themselves, before its workflows are rebuilt, in the order they
+ * build on each other. A Logic Apps project has none: its connections are in one file, which the workflow checks read.
+ */
+export function projectStages(_expectedDir: string, _registry: unknown): Array<{ stage: string; files: number; errors: string[] }> {
+    return [];
+}
