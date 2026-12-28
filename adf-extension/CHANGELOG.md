@@ -11,16 +11,19 @@
 - **Shared logging pipelines** (called with Execute Pipeline) count as logging, so ERR-06 no longer asks for a failure handler on them.
 - **Fixed: a body or header that is one expression** is written as an expression object, the way ADF Studio exports it.
 
-**The same builder as for Logic Apps.** Screen, token saving, accuracy checks and features now match the Logic App Workflow Builder. What only exists in Logic Apps has its Data Factory counterpart.
+**The page looks and works like Azure Data Factory Studio.** The Author page of the current Studio is the only layout. The Logic Apps style designer and the switch between two canvases are gone.
 
-*Screen*
+- **Bars.** A blue top bar with the search box in the middle, the hub bar on the left (Home, LLD outline, Author, Monitor, Manage, Learning center), and the factory bar with *Validate all* and *Save pipeline*, which has a badge while something is not saved.
+- **Factory Resources.** The pipelines of the project, and the datasets and data flows the open pipeline uses, with a filter. Pipelines open as tabs.
+- **Activities pane.** Drag an activity onto the canvas, after a card or into a container. The AI then builds that activity for that place.
+- **Canvas.** Activity cards run from left to right. Pull one of the four handles of a card (skip, success, failure, completion) to another activity to make a dependency. If Condition, Switch, ForEach and Until show what they hold and open with the pencil. Cards can be moved; *Auto align* puts them back. A right click has Cut, Copy, Paste, Activate, Inactivate and Delete.
+- **Configuration pane.** Under the canvas, with the tabs of each activity (General, Source, Sink, Mapping, Settings, Activities, User properties). With nothing selected it has the parameters, variables and settings of the pipeline, which can now be edited here.
+- **Pipeline expression builder** (*Add dynamic content*), **Properties**, **Pipeline validation output** and **Edit trigger** open at the side, as in ADF Studio.
+- **The recommendation has a pane of its own** on the right. It can be closed and opened from the toolbar.
+- **Debug** says where a pipeline is debugged: in Data Factory, once the pipeline is saved and brought into your factory.
+- **Languages.** All ten say pipeline and activity instead of workflow and action. The new texts of this page are in English for now.
 
-- **The designer is the Logic App Builder's.** The pipeline runs from top to bottom, with brand-coloured cards, containers you can fold, a "+" on every connector (add an activity, a parallel branch, paste), drag to move, badges, notes, search, multi-select and a minimap.
-- **Failure paths are drawn where they start.** An activity that runs after a failure gets a dashed lane beside the way that goes on after success, with a light for each outcome it waits for. A path that watches several activities is drawn at the end and names them.
-- **Pipeline | ADF Studio | Code.** The earlier left-to-right canvas with the Activities pane is the second view. The "Microsoft Azure | Data Factory" bar on top is gone; the header is the same in both builders.
-- **Badges and settings of Data Factory.** A card shows its datasets or linked service, secure input or output, and *Inactive*. The panel can deactivate an activity (*Mark the activity as*) and set user properties.
-- **Languages.** All ten say pipeline and activity instead of workflow and action.
-- **Fixed: in a window narrower than about 580 pixels** the canvas buttons were cut off on the right. They wrap now.
+**The same features as for Logic Apps.** Token saving, accuracy checks and features match the Logic App Workflow Builder. What only exists in Logic Apps has its Data Factory counterpart.
 
 *Fewer tokens*
 

@@ -2,7 +2,7 @@
 
 **Turn an LLD into Azure Data Factory pipelines, one step at a time.**
 
-The AI reads your LLD, plans the pipelines and suggests each trigger and activity from your team's Data Factory skills. You accept, refine or skip every step, and the pipeline grows on a visual designer, with an ADF Studio view one click away.
+The AI reads your LLD, plans the pipelines and suggests each trigger and activity from your team's Data Factory skills. You accept, refine or skip every step, and the pipeline grows on a page laid out like the Author page of Azure Data Factory Studio.
 
 ## How it works
 
@@ -26,7 +26,7 @@ The AI reads your LLD, plans the pipelines and suggests each trigger and activit
 |---|---|
 | **Step by step or Full auto** | Review each step yourself, or build and save every pipeline in the LLD in one run. |
 | **Grounded in your documents** | Steps are built from your skills catalog. Each value shows the LLD quote it came from, and possible guesses are flagged. |
-| **Designer-style canvas** | Drag and drop, parallel branches, failure paths, undo and redo, an ADF Studio view, a code view, step search, sticky notes and multi-select. |
+| **The ADF Studio page** | Factory Resources, pipeline tabs, the Activities pane, a left-to-right canvas with success, failure, completion and skip links, the configuration pane under it, the expression builder, validation output, code, search, notes, undo and redo. |
 | **Quality checks** | Checks run as you build, AI judges review the saved pipeline, and unit test cases are written for you. |
 | **Reads your documents** | Word, PowerPoint, Excel, Markdown, text, PDF, draw.io and Visio diagrams, and pictures. |
 | **Follows LLD changes** | When a document changes, you see which sections changed and which steps they affect. Accepted work is kept. |

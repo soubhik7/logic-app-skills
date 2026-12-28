@@ -12,7 +12,7 @@ import { cx } from '../util';
 import { useT } from '../i18n';
 import { compact, usd } from '../format';
 import { closeReplay } from '../ui';
-import { Canvas } from './Canvas';
+import { StudioCanvas } from './StudioCanvas';
 import { JsonBlock } from './common';
 import { DecisionLog } from './SideTabs';
 import { HeroStat, Reveal, SlidePill } from './Motion';
@@ -155,7 +155,7 @@ export function SessionReplay({ s, id }: { s: SessionView; id: string }) {
                 {tab === 'flow' && w && view && (
                     <div className={cx('replay-flow', selected && 'with-panel')}>
                         <div className="replay-canvas">
-                            <Canvas s={view} selected={selected} onSelect={setSelected} readOnly />
+                            <StudioCanvas s={view} selected={selected} onSelect={setSelected} readOnly />
                         </div>
                         {selected ? <StepDetail name={selected} def={w.workflowJson.definition as Obj} step={w.steps.find(x => x.name === selected)} onClose={() => setSelected(undefined)} />
                             : <div className="replay-hint small muted"><Hand size={13} />{t('replay.pickStep')}</div>}

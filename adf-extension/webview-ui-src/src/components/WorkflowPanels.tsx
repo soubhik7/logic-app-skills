@@ -1,77 +1,244 @@
 /**
- * The designer's workflow-level panels — Parameters, Connections and Errors (LogicAppsUX opens them from the
- * command bar's "More" menu) — and its Code view. They read the workflow on the canvas; a check or a step
- * listed here opens that step's panel. Edits stay where they were: steps in the node panel, the whole
- * workflow in the pipeline.json editor.
+ * What ADF Studio shows about the pipeline itself: the tabs under the canvas when no activity is selected
+ * (Parameters, Variables, Settings, Output), the Properties pane (General, Related), the validation output,
+ * and the pipeline's code. Edits go to the host's editPipeline, each one undoable step.
  */
-import { AlertCircle, AlertTriangle, CheckCircle2, Info, X, Link2, SlidersHorizontal, Pencil, CheckCheck } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { AlertCircle, AlertTriangle, CheckCheck, CheckCircle2, Info, Pencil, Plus, Trash2, X } from 'lucide-react';
 import type { SessionView } from '@shared/types';
 import { act } from '../api';
-import { cx } from '../util';
+import { adfLabel, cx, typeIcon } from '../util';
 import { collectTodoItems } from '@shared/fixAll';
 import { recommendedAnswer } from '@shared/recommendedAnswer';
 import { useT, type Key } from '../i18n';
+import { resourcesOf, type ResourceKind, type Use } from '../resources';
 import { JsonBlock } from './common';
 import { openWorkflowEditor } from '../ui';
+import { ConfigFrame, type FrameTab, type PaneSize } from './ConfigFrame';
+import { usePanelCtx } from './panel/context';
+import { Field, SelectInput, TokenInput } from './panel/fields';
+import { asText, defaultOf, isObj, type Obj } from './panel/model';
+import { DescriptionField } from './panel/settings';
 
-type Obj = Record<string, unknown>;
-const isObj = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v);
+const definitionOf = (s: SessionView): Obj => s.workflowJson.definition as Obj;
 
-export type WfPanel = 'fix' | 'parameters' | 'connections' | 'errors';
+// ── Parameters and variables ──
 
-interface ConnectionUse { name: string; kind: 'linked service' | 'dataset'; steps: string[] }
-interface SettingUse { name: string; steps: string[] }
+type Kind = 'parameters' | 'variables';
+const TYPES: Record<Kind, Array<{ value: string; label: string }>> = {
+    parameters: [['string', 'String'], ['int', 'Int'], ['float', 'Float'], ['bool', 'Bool'], ['array', 'Array'], ['object', 'Object'], ['secureString', 'SecureString']].map(([value, label]) => ({ value, label })),
+    variables: ['String', 'Boolean', 'Array'].map(value => ({ value, label: value })),
+};
+interface Row { name: string; type: string; value: string }
+const rowsOf = (v: unknown): Row[] => Object.entries(isObj(v) ? v : {}).map(([name, x]) => ({ name, type: asText(isObj(x) ? x.type : ''), value: isObj(x) ? asText(x.defaultValue) : '' }));
 
-/** The datasets / linked services and global parameters the pipeline's activities use, with the activities that use each. */
-export function usesOf(def: Obj): { connections: ConnectionUse[]; settings: SettingUse[] } {
-    const connections = new Map<string, ConnectionUse>();
-    const settings = new Map<string, SettingUse>();
-    const note = <T extends { steps: string[] }>(m: Map<string, T>, key: string, make: () => T, step: string) => {
-        const e = m.get(key) ?? make();
-        if (!e.steps.includes(step)) { e.steps.push(step); }
-        m.set(key, e);
+const NAME = /^[A-Za-z_][A-Za-z0-9_]{0,259}$/;
+
+/** The table of ADF Studio: tick rows to delete them, "+ New" adds one; it is saved once it has a name. */
+function Declarations({ s, kind, readOnly }: { s: SessionView; kind: Kind; readOnly: boolean }) {
+    const t = useT();
+    const live = definitionOf(s)[kind];
+    const liveText = JSON.stringify(live ?? {});
+    const [rows, setRows] = useState<Row[]>(() => rowsOf(live));
+    const [picked, setPicked] = useState<ReadonlySet<number>>(new Set());
+    const table = useRef<HTMLTableElement>(null);
+    // The canvas has the last word; rows still without a name wait here.
+    useEffect(() => { setRows(r => [...rowsOf(live), ...r.filter(x => !x.name.trim())]); setPicked(new Set()); }, [liveText]); // eslint-disable-line react-hooks/exhaustive-deps
+    const badName = (r: Row, i: number) => !!r.name.trim() && (!NAME.test(r.name.trim()) || rows.some((x, j) => j !== i && x.name.trim().toLowerCase() === r.name.trim().toLowerCase()));
+    const save = (next: Row[]) => {
+        setRows(next);
+        const named = next.filter(r => r.name.trim());
+        const list = named.map(r => ({ name: r.name.trim(), type: r.type, defaultValue: r.type.toLowerCase() === 'securestring' ? undefined : defaultOf(r.type, r.value) }));
+        if (list.some(x => !NAME.test(x.name) || x.defaultValue instanceof Error) || new Set(list.map(x => x.name.toLowerCase())).size < list.length) { return; }
+        if (JSON.stringify(rowsOf(live)) === JSON.stringify(named)) { return; }
+        void act('editPipeline', { [kind]: list });
     };
-    const scanSettings = (v: unknown, step: string) => {
-        if (typeof v === 'string') {
-            for (const m of v.matchAll(/pipeline\(\)\.globalParameters\.(\w+)/gi)) { note(settings, m[1], () => ({ name: m[1], steps: [] }), step); }
-        } else if (Array.isArray(v)) { v.forEach(x => scanSettings(x, step)); }
-        else if (isObj(v)) { Object.values(v).forEach(x => scanSettings(x, step)); }
-    };
-    const visit = (name: string, node: unknown) => {
-        if (!isObj(node)) { return; }
-        const refOf = (v: unknown) => (isObj(v) && typeof v.referenceName === 'string' && v.referenceName ? v.referenceName : undefined);
-        const ls = refOf(node.linkedServiceName);
-        if (ls) { note(connections, ls, () => ({ name: ls, kind: 'linked service' as const, steps: [] }), name); }
-        const tp = isObj(node.typeProperties) ? node.typeProperties : undefined;
-        const refs = [tp && refOf(tp.dataset), ...(['inputs', 'outputs'] as const).flatMap(k => (Array.isArray(node[k]) ? (node[k] as unknown[]).map(refOf) : []))];
-        for (const ds of refs) { if (ds) { note(connections, ds, () => ({ name: ds, kind: 'dataset' as const, steps: [] }), name); } }
-        scanSettings(node.typeProperties, name);
-    };
-    const walk = (acts: unknown) => {
-        if (!isObj(acts)) { return; }
-        for (const [n, a] of Object.entries(acts)) {
-            visit(n, a);
-            if (!isObj(a)) { continue; }
-            walk(a.actions);
-            if (isObj(a.else)) { walk(a.else.actions); }
-            if (isObj(a.cases)) { for (const c of Object.values(a.cases)) { if (isObj(c)) { walk(c.actions); } } }
-            if (isObj(a.default)) { walk(a.default.actions); }
-        }
-    };
-    if (isObj(def.triggers)) { for (const [n, tr] of Object.entries(def.triggers)) { visit(n, tr); } }
-    walk(def.actions);
-    const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
-    return { connections: [...connections.values()].sort(byName), settings: [...settings.values()].sort(byName) };
+    const edit = (i: number, patch: Partial<Row>) => rows.map((r, j) => (j === i ? { ...r, ...patch } : r));
+    const add = () => { setRows([...rows, { name: '', type: TYPES[kind][0].value, value: '' }]); requestAnimationFrame(() => table.current?.querySelector<HTMLInputElement>('tbody tr:last-child .cfg-cell-name')?.focus()); };
+    const blurOnEnter = (e: React.KeyboardEvent<HTMLElement>) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); } if (e.key === 'Escape') { e.stopPropagation(); } };
+    return (
+        <div className="cfg-decl">
+            {!readOnly && (
+                <div className="cfg-bar">
+                    <button type="button" className="p-link" onClick={add}><Plus size={14} />{t('adf.new')}</button>
+                    <button type="button" className="p-link" disabled={!picked.size} onClick={() => save(rows.filter((_, i) => !picked.has(i)))}><Trash2 size={13} />{t('panel.delete')}</button>
+                </div>
+            )}
+            {rows.length > 0 && (
+                <table className="cfg-table" ref={table}>
+                    <thead><tr>
+                        <th className="cfg-pick"><input type="checkbox" aria-label={t('adf.pickAll')} disabled={readOnly} checked={picked.size === rows.length} onChange={e => setPicked(new Set(e.target.checked ? rows.map((_, i) => i) : []))} /></th>
+                        <th scope="col">{t('p.name')}</th><th scope="col">{t('p.type')}</th><th scope="col">{t('adf.defaultValue')}</th>
+                    </tr></thead>
+                    <tbody>{rows.map((r, i) => {
+                        const secret = r.type.toLowerCase() === 'securestring';
+                        const bad = !secret && defaultOf(r.type, r.value) instanceof Error;
+                        const who = r.name || String(i + 1);
+                        return (
+                            <tr key={i}>
+                                <td className="cfg-pick"><input type="checkbox" aria-label={t('adf.pick', { name: who })} disabled={readOnly} checked={picked.has(i)} onChange={() => setPicked(p => { const n = new Set(p); if (!n.delete(i)) { n.add(i); } return n; })} /></td>
+                                <td><input className={cx('p-editor p-input cfg-cell-name', badName(r, i) && 'invalid')} value={r.name} readOnly={readOnly} placeholder={t('p.name')} aria-label={`${t('p.name')} ${who}`} aria-invalid={badName(r, i) || undefined} title={badName(r, i) ? t('adf.badDeclName') : undefined} spellCheck={false} dir="ltr" onChange={e => setRows(edit(i, { name: e.target.value }))} onBlur={() => save(rows)} onKeyDown={blurOnEnter} /></td>
+                                <td><SelectInput t={t} label={`${t('p.type')} ${who}`} value={r.type} options={TYPES[kind]} custom readOnly={readOnly} onChange={v => save(edit(i, { type: v ?? r.type }))} /></td>
+                                <td><input className={cx('p-editor p-input', bad && 'invalid')} value={secret ? '' : r.value} disabled={secret} readOnly={readOnly} placeholder={t(secret ? 'adf.secretDefault' : 'p.value')} aria-label={`${t('adf.defaultValue')} ${who}`} aria-invalid={bad || undefined} title={bad ? t('adf.badDefault', { type: r.type }) : undefined} spellCheck={false} dir="ltr" onChange={e => setRows(edit(i, { value: e.target.value }))} onBlur={() => save(rows)} onKeyDown={blurOnEnter} /></td>
+                            </tr>
+                        );
+                    })}</tbody>
+                </table>
+            )}
+            {!rows.length && <div className="p-empty">{t(kind === 'parameters' ? 'wfp.noParameters' : 'adf.noVariables')}</div>}
+        </div>
+    );
 }
 
-/** Workflow parameters (without the Consumption "$connections" plumbing). */
-function parametersOf(def: Obj): Array<{ name: string; type: string; value: unknown }> {
-    const p = isObj(def.parameters) ? def.parameters : {};
-    return Object.entries(p).filter(([n]) => n !== '$connections').map(([name, v]) => ({
-        name, type: isObj(v) && typeof v.type === 'string' ? v.type : '—', value: isObj(v) ? (v.defaultValue ?? v.value) : undefined,
-    }));
+// ── Settings and output ──
+
+function PipelineSettings({ s }: { s: SessionView }) {
+    const t = useT();
+    const id = useId();
+    const pctx = usePanelCtx(s);
+    const now = asText(definitionOf(s).concurrency);
+    return (
+        <Field id={id} label={t('adf.concurrency')} info={t('adf.concurrencyInfo')}>
+            <TokenInput id={id} pctx={pctx} value={now} label={t('adf.concurrency')} plain onCommit={v => void act('editPipeline', { concurrency: v.trim() ? Number(v.trim()) : null })} />
+        </Field>
+    );
 }
+
+/** ADF Studio lists the activity runs of a debug run here; nothing runs in the builder, so it lists what was built. */
+function Output({ s, onOpen }: { s: SessionView; onOpen: (n: string) => void }) {
+    const t = useT();
+    const failing = new Set(s.issues.filter(i => i.severity === 'error').map(i => i.target));
+    return (
+        <>
+            <p className="cfg-note" dir="auto">{t('adf.outputNote')}</p>
+            {s.steps.length > 0 && (
+                <table className="cfg-table">
+                    <thead><tr><th scope="col">{t('adf.out.name')}</th><th scope="col">{t('adf.out.status')}</th><th scope="col">{t('adf.out.type')}</th><th scope="col">{t('adf.out.added')}</th></tr></thead>
+                    <tbody>{[...s.steps].reverse().map(x => {
+                        const [cls, key]: [string, Key] = failing.has(x.name) ? ['err', 'adf.out.error'] : x.todos.length ? ['warn', 'adf.out.open'] : ['ok', 'adf.out.done'];
+                        return (
+                            <tr key={`${x.seq}:${x.name}`}>
+                                <td><button type="button" className="p-link" dir="ltr" onClick={() => onOpen(x.name)}>{typeIcon(x.type, 16)}{x.name}</button></td>
+                                <td><span className={`cfg-status ${cls}`}>{cls === 'ok' ? <CheckCircle2 size={14} /> : cls === 'warn' ? <AlertTriangle size={14} /> : <AlertCircle size={14} />}{t(key)}</span></td>
+                                <td>{adfLabel(x.type)}</td>
+                                <td>{new Date(x.at).toLocaleString()}</td>
+                            </tr>
+                        );
+                    })}</tbody>
+                </table>
+            )}
+        </>
+    );
+}
+
+type PipeTab = 'parameters' | 'variables' | 'settings' | 'output';
+let pipeTab: PipeTab = 'parameters';
+
+/** The configuration pane while no activity is selected. */
+export function PipelineConfig({ s, size, readOnly, onOpen }: { s: SessionView; size: PaneSize; readOnly: boolean; onOpen: (n: string) => void }) {
+    const t = useT();
+    const [tab, setTab] = useState(pipeTab);
+    const tabs: Array<FrameTab<PipeTab>> = (['parameters', 'variables', 'settings', 'output'] as const).map(id => ({ id, label: t(`adf.pipe.${id}` as Key) }));
+    return (
+        <ConfigFrame label={t('adf.pipe.label')} tabs={tabs} tab={tab} onTab={x => { pipeTab = x; setTab(x); }} size={size}>
+            {tab === 'parameters' || tab === 'variables' ? <Declarations key={`${s.settings.workflowName}:${tab}`} s={s} kind={tab} readOnly={readOnly} />
+                : tab === 'settings' ? <div className="cfg-form"><PipelineSettings s={s} /></div> : <Output s={s} onOpen={onOpen} />}
+        </ConfigFrame>
+    );
+}
+
+// ── Properties ──
+
+function Annotations({ s, readOnly }: { s: SessionView; readOnly: boolean }) {
+    const t = useT();
+    const v = definitionOf(s).annotations;
+    const live = Array.isArray(v) ? v.map(String) : [];
+    const [rows, setRows] = useState(live);
+    const key = JSON.stringify(live);
+    useEffect(() => { setRows(live); }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+    const save = (next: string[]) => { setRows(next); const list = next.map(x => x.trim()).filter(Boolean); if (JSON.stringify(list) !== key) { void act('editPipeline', { annotations: list }); } };
+    return (
+        <div className="p-field">
+            <div className="p-label-row"><span className="p-label">{t('adf.annotations')}</span></div>
+            <div className="p-control p-rows" role="group" aria-label={t('adf.annotations')}>
+                {!readOnly && <button type="button" className="p-link" disabled={rows.some(x => !x.trim())} onClick={() => setRows([...rows, ''])}><Plus size={13} />{t('adf.new')}</button>}
+                {rows.map((x, i) => (
+                    <div key={i} className="p-rows-row">
+                        <input className="p-editor p-input" value={x} readOnly={readOnly} autoFocus={!x} aria-label={`${t('adf.annotations')} ${i + 1}`} onChange={e => setRows(rows.map((y, j) => (j === i ? e.target.value : y)))} onBlur={() => save(rows)}
+                            onKeyDown={e => { if (e.key === 'Enter') { e.currentTarget.blur(); } if (e.key === 'Escape') { e.stopPropagation(); setRows(live); } }} />
+                        {!readOnly && <button type="button" className="p-row-del" title={t('panel.delete')} aria-label={`${t('panel.delete')} ${x}`} onClick={() => save(rows.filter((_, j) => j !== i))}><Trash2 size={13} /></button>}
+                    </div>
+                ))}
+            </div>
+        </div>
+    );
+}
+
+const RELATED: ResourceKind[] = ['datasets', 'linkedServices', 'dataflows', 'pipelines', 'globals'];
+function Related({ s, onOpen }: { s: SessionView; onOpen: (n: string) => void }) {
+    const t = useT();
+    const uses = useMemo(() => resourcesOf(definitionOf(s)), [s.workflowJson]);
+    // The outline names every linked service of the project; without one nothing can be missing.
+    const known = s.analysis?.connections ?? [];
+    const row = (kind: ResourceKind, u: Use) => (
+        <div key={u.name} className="wfp-item">
+            <div className="row" style={{ gap: 8 }}><span className="strong mono" dir="ltr">{u.name}</span>{(kind === 'linkedServices' || kind === 'datasets') && known.length > 0 && !known.includes(u.name) ? <span className="pill warn">{t('wfp.notInOutline')}</span> : null}</div>
+            <Steps steps={u.steps} onOpen={onOpen} />
+        </div>
+    );
+    const some = RELATED.filter(k => uses[k].length);
+    return (
+        <div className="stack" style={{ gap: 14 }}>
+            {!some.length && <div className="p-empty">{t('adf.noRelated')}</div>}
+            {some.map(k => <div key={k}><div className="wfp-sub">{t(`adf.res.${k}` as Key)}</div>{uses[k].map(u => row(k, u))}</div>)}
+            <div className="small muted">{t('wfp.connectionsHint')}</div>
+        </div>
+    );
+}
+
+/** The heading of a right-hand pane with its close button. */
+function PaneHead({ title, sub, onClose }: { title: string; sub?: string; onClose: () => void }) {
+    const t = useT();
+    return (
+        <div className="np-head">
+            <div className="np-title-wrap"><div className="np-title">{title}</div>{sub && <div className="np-sub" dir="ltr">{sub}</div>}</div>
+            <button type="button" className="adf-icon-btn" onClick={onClose} aria-label={t('common.close')} title={t('common.close')}><X size={16} /></button>
+        </div>
+    );
+}
+
+function PaneTabs<T extends string>({ label, tabs, tab, onTab }: { label: string; tabs: Array<{ id: T; label: string; count?: number; bad?: boolean }>; tab: T; onTab: (t: T) => void }) {
+    return (
+        <div className="cfg-tabs np-tabs" role="tablist" aria-label={label}>
+            {tabs.map(x => <button key={x.id} type="button" role="tab" aria-selected={tab === x.id} className={cx('cfg-tab', tab === x.id && 'on')} onClick={() => onTab(x.id)}>{x.label}{x.count ? <span className={cx('count', x.bad && 'err')}>{x.count}</span> : null}</button>)}
+        </div>
+    );
+}
+
+export function PropertiesPane({ s, readOnly, onClose, onOpen }: { s: SessionView; readOnly: boolean; onClose: () => void; onOpen: (n: string) => void }) {
+    const t = useT();
+    const id = useId();
+    const pctx = usePanelCtx(s);
+    const [tab, setTab] = useState<'general' | 'related'>('general');
+    const def = definitionOf(s);
+    return (
+        <aside className="np" aria-label={t('adf.properties')}>
+            <PaneHead title={t('adf.properties')} onClose={onClose} />
+            <PaneTabs label={t('adf.properties')} tab={tab} onTab={setTab} tabs={[{ id: 'general', label: t('adf.tab.general') }, { id: 'related', label: t('adf.related') }]} />
+            <div className="np-body" role="tabpanel">
+                {tab === 'general' ? (
+                    <div className="cfg-form stacked">
+                        <Field id={id} label={t('p.name')} required info={t('adf.nameInfo')}><input id={id} className="p-editor p-input" value={s.settings.workflowName} readOnly dir="ltr" aria-label={t('p.name')} /></Field>
+                        <DescriptionField pctx={pctx} value={typeof def.description === 'string' ? def.description : ''} onCommit={v => void act('editPipeline', { description: v })} />
+                        <Annotations s={s} readOnly={readOnly} />
+                    </div>
+                ) : <Related s={s} onOpen={onOpen} />}
+            </div>
+        </aside>
+    );
+}
+
+// ── Validation ──
 
 /** What is still open: placeholders and unanswered questions. */
 export function openItems(s: SessionView) {
@@ -124,54 +291,9 @@ function Steps({ steps, onOpen }: { steps: string[]; onOpen: (n: string) => void
     );
 }
 
-function ParametersList({ s }: { s: SessionView }) {
-    const t = useT();
-    const list = parametersOf(s.workflowJson.definition as Obj);
-    if (!list.length) { return <div className="muted small">{t('wfp.noParameters')}</div>; }
-    return (
-        <div className="stack" style={{ gap: 8 }}>
-            {list.map(p => (
-                <div key={p.name} className="wfp-item">
-                    <div className="row" style={{ gap: 8 }}><span className="strong mono" dir="ltr">{p.name}</span><span className="pill">{p.type}</span></div>
-                    {p.value !== undefined && <div className="mono small muted" dir="ltr">{typeof p.value === 'string' ? p.value : JSON.stringify(p.value)}</div>}
-                </div>
-            ))}
-        </div>
-    );
-}
-
-function ConnectionsList({ s, onOpen }: { s: SessionView; onOpen: (n: string) => void }) {
-    const t = useT();
-    const { connections, settings } = useMemo(() => usesOf(s.workflowJson.definition as Obj), [s.workflowJson]);
-    const missing = (n: string) => s.analysis?.connections.length && !s.analysis.connections.includes(n);
-    return (
-        <div className="stack" style={{ gap: 14 }}>
-            <div>
-                <div className="wfp-sub">{t('wfp.connections')}</div>
-                {!connections.length ? <div className="muted small">{t('wfp.noConnections')}</div> : connections.map(c => (
-                    <div key={c.name} className="wfp-item">
-                        <div className="row" style={{ gap: 8 }}><Link2 size={13} /><span className="strong mono" dir="ltr">{c.name}</span><span className="pill">{t(c.kind === 'dataset' ? 'wfp.managed' : 'wfp.builtIn')}</span>{missing(c.name) ? <span className="pill warn">{t('wfp.notInOutline')}</span> : null}</div>
-                        <Steps steps={c.steps} onOpen={onOpen} />
-                    </div>
-                ))}
-            </div>
-            <div>
-                <div className="wfp-sub">{t('wfp.appSettings')}</div>
-                {!settings.length ? <div className="muted small">{t('wfp.noSettings')}</div> : settings.map(a => (
-                    <div key={a.name} className="wfp-item">
-                        <div className="row" style={{ gap: 8 }}><SlidersHorizontal size={13} /><span className="strong mono" dir="ltr">{a.name}</span></div>
-                        <Steps steps={a.steps} onOpen={onOpen} />
-                    </div>
-                ))}
-            </div>
-            <div className="small muted">{t('wfp.connectionsHint')}</div>
-        </div>
-    );
-}
-
 function ErrorsList({ s, onOpen }: { s: SessionView; onOpen: (n: string) => void }) {
     const t = useT();
-    if (!s.issues.length) { return <div className="banner ok small"><CheckCircle2 size={15} />{t('checks.none')}</div>; }
+    if (!s.issues.length) { return <div className="banner ok small"><CheckCircle2 size={15} />{t('adf.validated')}</div>; }
     const order = { error: 0, warning: 1, info: 2 } as const;
     return (
         <div>
@@ -187,42 +309,22 @@ function ErrorsList({ s, onOpen }: { s: SessionView; onOpen: (n: string) => void
     );
 }
 
-/** The right column's panel for the workflow itself (replaces the recommendation column, like a step's panel). */
-export function WorkflowPanel({ s, panel, onPanel, onClose, onOpen }: { s: SessionView; panel: WfPanel; onPanel: (p: WfPanel) => void; onClose: () => void; onOpen: (n: string) => void }) {
+export type CheckTab = 'errors' | 'fix';
+/** "Pipeline validation output": the findings of the checks, and what still has to be filled in. */
+export function ValidationPane({ s, tab, onTab, onClose, onOpen }: { s: SessionView; tab: CheckTab; onTab: (t: CheckTab) => void; onClose: () => void; onOpen: (n: string) => void }) {
     const t = useT();
-    const errors = s.issues.filter(i => i.severity === 'error').length;
-    const open = openItems(s).count;
-    const tabs: Array<{ id: WfPanel; key: Key; count?: number }> = [
-        { id: 'fix', key: 'fix.tab', count: open },
-        { id: 'parameters', key: 'wfp.parameters' },
-        { id: 'connections', key: 'wfp.connectionsTab' },
-        { id: 'errors', key: 'wfp.errors', count: s.issues.length },
-    ];
+    const errors = s.issues.some(i => i.severity === 'error');
     return (
-        <aside className="np" aria-label={t('wfp.label')}>
-            <div className="np-head">
-                <div className="np-title-wrap"><div className="np-title wfp-title">{t('wfp.title')}</div><div className="np-sub" dir="ltr">{s.settings.workflowName || 'pipeline'}</div></div>
-                <button type="button" className="p-icon-btn" onClick={onClose} aria-label={t('common.close')} title={t('common.close')}><X size={16} /></button>
-            </div>
-            <div className="np-tabs" role="tablist" aria-label={t('wfp.label')}>
-                {tabs.map(x => (
-                    <button key={x.id} type="button" role="tab" aria-selected={panel === x.id} className={cx('np-tab', panel === x.id && 'on')} onClick={() => onPanel(x.id)}>
-                        {t(x.key)}{x.count ? <span className={cx('count', x.id === 'errors' && errors ? 'err' : undefined)}>{x.count}</span> : null}
-                    </button>
-                ))}
-            </div>
-            <div className="np-body" role="tabpanel">
-                {panel === 'fix' && <FixAll s={s} onOpen={onOpen} />}
-                {panel === 'parameters' && <ParametersList s={s} />}
-                {panel === 'connections' && <ConnectionsList s={s} onOpen={onOpen} />}
-                {panel === 'errors' && <ErrorsList s={s} onOpen={onOpen} />}
-            </div>
+        <aside className="np" aria-label={t('adf.validation')}>
+            <PaneHead title={t('adf.validation')} sub={s.settings.workflowName || 'pipeline'} onClose={onClose} />
+            <PaneTabs label={t('adf.validation')} tab={tab} onTab={onTab} tabs={[{ id: 'errors', label: t('wfp.errors'), count: s.issues.length, bad: errors }, { id: 'fix', label: t('fix.tab'), count: openItems(s).count }]} />
+            <div className="np-body" role="tabpanel">{tab === 'fix' ? <FixAll s={s} onOpen={onOpen} /> : <ErrorsList s={s} onOpen={onOpen} />}</div>
         </aside>
     );
 }
 
-/** The canvas column's Code view: the pipeline.json on the canvas; Edit opens the editor. */
-export function CodeView({ s }: { s: SessionView }) {
+/** The pipeline.json on the canvas ("{}"); Edit opens the editor beside the recommendation. */
+export function CodeView({ s, onEdit }: { s: SessionView; onEdit: () => void }) {
     const t = useT();
     const json = useMemo(() => JSON.stringify(s.workflowJson, null, 4), [s.workflowJson]);
     return (
@@ -230,7 +332,7 @@ export function CodeView({ s }: { s: SessionView }) {
             <div className="row" style={{ marginBottom: 8, gap: 8 }}>
                 <span className="small muted" dir="auto">{t('code.desc')}</span>
                 <div className="spacer" />
-                <button className="btn sm" disabled={!!s.busy} onClick={() => openWorkflowEditor(false)}><Pencil size={12} />{t('wf.edit')}</button>
+                <button className="btn sm" disabled={!!s.busy} onClick={() => { onEdit(); openWorkflowEditor(false); }}><Pencil size={12} />{t('wf.edit')}</button>
             </div>
             <JsonBlock text={json} tall />
         </div>

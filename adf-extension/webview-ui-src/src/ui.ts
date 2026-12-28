@@ -8,9 +8,11 @@ interface Ui {
     replayId?: string;
     /** A request to open the workflow.json editor (optionally with the clipboard pasted in). */
     wfEditor?: { paste: boolean; tick: number };
+    /** Counts the presses of the top bar's search box; the build view opens its search pane on each. */
+    searchTick: number;
 }
 
-let ui: Ui = { settingsOpen: false, settingsTab: 'appearance', skillsOpen: false, tokensOpen: false };
+let ui: Ui = { settingsOpen: false, settingsTab: 'appearance', skillsOpen: false, tokensOpen: false, searchTick: 0 };
 const listeners = new Set<() => void>();
 const set = (patch: Partial<Ui>) => { ui = { ...ui, ...patch }; listeners.forEach(l => l()); };
 
@@ -25,6 +27,7 @@ export const closeSkills = () => set({ skillsOpen: false });
 export const openTokens = () => set({ tokensOpen: true, skillsOpen: false });
 export const closeTokens = () => set({ tokensOpen: false });
 export const openWorkflowEditor = (paste: boolean) => set({ wfEditor: { paste, tick: (ui.wfEditor?.tick ?? 0) + 1 } });
+export const requestSearch = () => set({ searchTick: ui.searchTick + 1 });
 export const consumeWorkflowEditor = () => set({ wfEditor: undefined });
 
 export function useUi(): Ui {

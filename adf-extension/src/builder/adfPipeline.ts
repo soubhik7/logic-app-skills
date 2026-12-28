@@ -158,6 +158,7 @@ function activityFromAdf(a: JsonObject): JsonObject {
 /** ADF pipeline file content ({ name, properties }) for a builder definition. */
 export function toAdfPipeline(pipelineName: string, definition: JsonObject): JsonObject {
     const properties: JsonObject = {
+        ...(typeof definition.description === 'string' && definition.description ? { description: definition.description } : {}),
         activities: activitiesOf(definition.actions),
         ...(isObj(definition.parameters) && Object.keys(definition.parameters).length ? { parameters: clone(definition.parameters) } : {}),
         ...(isObj(definition.variables) && Object.keys(definition.variables).length ? { variables: clone(definition.variables) } : {}),
@@ -191,6 +192,7 @@ export function fromAdfPipeline(raw: JsonObject): { name: string; definition: Js
         actions: mapOf(p.activities),
         triggers: {},
     };
+    if (typeof p.description === 'string' && p.description) { definition.description = p.description; }
     if (Array.isArray(p.annotations) && p.annotations.length) { definition.annotations = clone(p.annotations); }
     if (p.concurrency !== undefined) { definition.concurrency = p.concurrency as Json; }
     if (isObj(p.folder)) { definition.folder = clone(p.folder); }

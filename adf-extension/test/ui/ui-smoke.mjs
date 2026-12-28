@@ -158,7 +158,7 @@ async function type(sel, value) {
     await sleep(100);
     return ok;
 }
-/** Types into a node-panel field and leaves it (the panel saves a field when it is left). */
+/** Types into a field of a pane and leaves it (a field is saved when it is left). */
 async function typeAndLeave(sel, value) {
     const ok = await js(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return false; e.focus(); const proto = e.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype; Object.getOwnPropertyDescriptor(proto, 'value').set.call(e, ${JSON.stringify(value)}); e.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
     await sleep(60);
@@ -173,27 +173,44 @@ async function choose(sel, value) {
     return ok;
 }
 const key = async (k, code = k, vk = 0) => { await cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: k, code, windowsVirtualKeyCode: vk }); await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code, windowsVirtualKeyCode: vk }); await sleep(150); };
-const panelText = () => js(`document.querySelector('.np')?.innerText ?? ''`);
-const labels = () => js(`[...document.querySelectorAll('.np-body .p-label')].map(l => l.textContent.replace('*', '').trim())`);
-async function panelTab(name) { const ok = await click('.np-tab', name); await sleep(100); return ok; }
+/** The configuration pane under the canvas: its text, field labels and tabs. */
+const cfgText = () => js(`document.querySelector('.cfg')?.innerText ?? ''`);
+const labels = () => js(`[...document.querySelectorAll('.cfg-body .p-label')].map(l => l.textContent.replace('*', '').trim())`);
+const cfgTabs = () => js(`[...document.querySelectorAll('.cfg .cfg-tab')].map(t => t.textContent.replace(/[0-9]+$/, '')).join('|')`);
+async function cfgTab(name) { const ok = await click('.cfg .cfg-tab', name); await sleep(100); return ok; }
+/** The name field on the General tab. */
+const nameField = () => js(`document.querySelector('.cfg .cfg-name')?.value`);
+const mouse = (type, x, y, more = {}) => cdp('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1, ...more });
+/** A right click, as the context menu needs it. */
+const rightClick = async sel => { const c = await centreOf(sel); await js(`document.elementFromPoint(${c.x}, ${c.y}).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: ${c.x}, clientY: ${c.y} }))`); await sleep(150); };
+/** A right click on the empty canvas, at its bottom left. */
+const rightClickCanvas = async () => { await js(`(() => { const e = document.querySelector('.d-stage'), r = e.getBoundingClientRect(); e.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 40, clientY: r.bottom - 40 })); })()`); await sleep(150); };
+const menuTexts = () => js(`[...document.querySelectorAll('.adf-menu .adf-menu-text')].map(e => e.textContent).join('|')`);
 const centreOf = sel => js(`(() => { const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }; })()`);
 
 section('setup', async () => {
-    // 1 Setup → back to the pipeline through the stepper
+    // 1 Home → back to the pipeline through the hub bar on the left
     scenario = 'setup';
     await open('#setup', '?theme=dark');
     expect((await text()).includes('Back to the pipeline'), 'resume banner on Documents');
     await layoutChecks();
-    expect(await click('.stepper .step', 'Build step by step'), 'stepper "Build step by step" is clickable');
-    expect(await js(`!!document.querySelector('.canvas')`), 'stepper returns to the build view');
-    expect(await click('.stepper .step', 'Documents'), 'stepper "Documents" is clickable');
-    expect(await js(`!document.querySelector('.canvas')`), 'Documents view shown');
-    expect(await js(`[...document.querySelectorAll('.stepper .step')].find(b => b.textContent.includes('LLD outline'))?.disabled === true`), '"LLD outline" disabled when there is no outline');
+    expect(await click('[data-step=build]'), 'the hub "Author" is clickable');
+    expect(await js(`!!document.querySelector('.canvas')`), 'Author shows the canvas');
+    expect(await click('[data-step=setup]'), 'the hub "Home" is clickable');
+    expect(await js(`!document.querySelector('.canvas')`), 'Home shown');
+    expect(await js(`document.querySelector('[data-step=outline]').disabled === true`), 'the outline is disabled when there is none');
+    expect(await js(`[...document.querySelectorAll('.stepper .step')].every(b => b.getAttribute('aria-label') && !b.textContent.trim())`), 'the bar shows icons only, each with a name');
+    expect(await click('.rail-toggle'), 'the bar expands');
+    expect(await js(`[...document.querySelectorAll('.step-label')].map(e => e.textContent).join('|')`) === 'Home|LLD outline|Author|Monitor|Manage|Learning center', `expanded: the hubs by name (${await js(`[...document.querySelectorAll('.step-label')].map(e => e.textContent).join('|')`)})`);
+    await click('.rail-toggle');
     await open('#build', '?theme=dark');
-    expect(await click('.stepper .step', 'LLD outline'), 'stepper "LLD outline" is clickable');
+    expect(await click('[data-step=outline]'), 'the outline is clickable');
     expect((await text()).includes('Open questions'), 'outline view shown');
-    expect(await click('.stepper .step', 'Build step by step'), 'stepper back to the build');
+    expect(await click('[data-step=build]'), 'back to Author');
     expect(await js(`!!document.querySelector('.canvas')`), 'build view shown again');
+    expect(await click('[data-step=monitor]') && await js(`!!document.querySelector('.drawer .tok-viz')`), 'Monitor opens the token tracker');
+    await click('.drawer-head button[title="Close"]'); await sleep(450);
+    expect(await click('[data-step=manage]') && await js(`!!document.querySelector('.settings-nav')`), 'Manage opens the settings');
 });
 
 section('outline', async () => {
@@ -226,7 +243,7 @@ section('outline', async () => {
 });
 
 section('build', async () => {
-    // 3 Build: side tabs, node selection, alternatives
+    // 3 Author: the page is laid out as in ADF Studio, with the recommendation in a pane of its own
     scenario = 'build';
     await open('#build', '?theme=dark');
     await layoutChecks();
@@ -234,202 +251,231 @@ section('build', async () => {
         expect(await click('.tabs .tab', tab), `side tab ${tab} clickable`);
         expect(await js(`document.querySelector('.tabs .tab.on')?.textContent.includes(${JSON.stringify(tab)})`), `side tab ${tab} becomes active`);
     }
-    expect(!(await js(`[...document.querySelectorAll('.tabs .tab')].some(t => t.textContent.includes('Inspector'))`)), 'no Inspector tab (the node panel replaces it)');
     await click('.tabs .tab', 'Checks');
+    expect(await cfgTabs() === 'Parameters|Variables|Settings|Output', `nothing selected: the configuration pane shows the pipeline (${await cfgTabs()})`);
     expect(await click('.node', 'Lookup_New_Invoices'), 'canvas node clickable');
-    expect(await js(`!!document.querySelector('.np')`), 'selecting a node opens its panel');
-    expect(await js(`document.querySelector('.np-title')?.value`) === 'Lookup_New_Invoices', 'the panel is titled with the step name');
-    expect((await panelText()).includes('Lookup'), 'the panel shows the step type');
-    expect(await click('.np .p-icon-btn[aria-label="Close"]'), 'the panel closes');
-    expect(await js(`!document.querySelector('.np') && !document.querySelector('[data-node="Lookup_New_Invoices"]').classList.contains('selected')`), 'closing it deselects the step');
-    // The column comes back on the tab it was on.
-    expect(await js(`document.querySelector('.tabs .tab.on')?.textContent.includes('Checks')`), 'side tab kept while the panel was open');
-    // Stretchable columns: the divider moves with the pointer and with the arrow keys; double-click resets.
-    const leftW = () => js(`Math.round(document.querySelector('.build > .col').getBoundingClientRect().width)`);
-    const w0 = await leftW();
-    expect(await js(`!!document.querySelector('.build > .col-split[role=separator]')`), 'a divider sits between the columns');
+    expect(await cfgTabs() === 'General|Settings|User properties', `an activity selected: its own tabs (${await cfgTabs()})`);
+    await cfgTab('General');
+    expect(await nameField() === 'Lookup_New_Invoices', 'the General tab has the name of the activity');
+    expect(await js(`!!document.querySelector('.tabs .tab.on') && document.querySelector('.tabs .tab.on').textContent.includes('Checks')`), 'the recommendation stays open beside it, on the same tab');
+    await js(`document.querySelector('.d-stage').click()`); await sleep(150);
+    expect(await cfgTabs() === 'Parameters|Variables|Settings|Output' && await js(`!document.querySelector('.adf-node.selected')`), 'a click on the background deselects');
+    // The right pane: its edge moves with the arrow keys; double-click resets; it closes and opens from the toolbar.
+    const paneW = () => js(`Math.round(document.querySelector('.adf-row > .col')?.getBoundingClientRect().width ?? 0)`);
+    const w0 = await paneW();
+    expect(await js(`!!document.querySelector('.adf-row > .col-split[role=separator]')`), 'a divider sits before the right pane');
     await js(`(() => { const d = document.querySelector('.col-split'); d.focus(); d.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })); })()`); await sleep(100);
-    expect((await leftW()) > w0, `ArrowRight stretches the canvas column (${w0} → ${await leftW()})`);
+    expect((await paneW()) < w0, `ArrowRight makes the pane narrower (${w0} → ${await paneW()})`);
     await js(`document.querySelector('.col-split').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))`); await sleep(100);
-    expect(Math.abs((await leftW()) - w0) <= 2, 'double-click puts the columns back');
+    expect(Math.abs((await paneW()) - w0) <= 2, 'double-click puts it back');
+    expect(await click('.adf-toolbar button[aria-label="Recommendation"]') && (await paneW()) === 0, 'the toolbar puts the recommendation away');
+    expect(await click('.adf-toolbar button[aria-label="Recommendation"]') && (await paneW()) === w0, 'and brings it back');
     // Every section folds: one by its heading, all by the buttons above the column.
     expect(await click('.col-head .sections-toggle', 'Collapse all'), 'collapse all sections');
     expect(await js(`[...document.querySelectorAll('.col-body .coll-toggle')].every(b => b.getAttribute('aria-expanded') === 'false')`), 'every section is folded');
     expect(await click('.col-head .sections-toggle', 'Expand all'), 'expand all sections');
     expect(await js(`[...document.querySelectorAll('.col-body .coll-toggle')].every(b => b.getAttribute('aria-expanded') === 'true')`), 'every section is open again');
-    const issueTarget = await js(`[...document.querySelectorAll('.issue.clickable')].length`);
-    if (issueTarget) {
-        expect(await click('.issue.clickable'), 'a check about a step is clickable');
-        expect(await js(`!!document.querySelector('.np')`), 'a check opens its step in the panel');
-        await key('Escape', 'Escape', 27);
-        expect(await js(`!document.querySelector('.np')`), 'Escape closes the panel');
-    }
+    expect(await click('.issue.clickable'), 'a check about a step is clickable');
+    expect(await js(`!!document.querySelector('.adf-node.selected')`), 'a check selects its activity');
     const alts = await js(`document.querySelectorAll('.alt-tabs [role=tab]').length`);
     expect(alts >= 2, 'recommendation alternatives shown');
     if (alts >= 2) { await js(`document.querySelectorAll('.alt-tabs [role=tab]')[1].click()`); await sleep(150); expect(await js(`document.querySelectorAll('.alt-tabs [role=tab]')[1].getAttribute('aria-selected') === 'true'`), 'alternative can be selected'); }
     await shot('build-1280');
 });
 
+section('author', async () => {
+    // 3a The bars and panes around the canvas
+    scenario = 'author'; await open('#designer', '?theme=light');
+    expect(await js(`getComputedStyle(document.querySelector('.header')).backgroundColor`) === 'rgb(0, 120, 212)', 'the top bar is the blue of ADF Studio');
+    expect(await measure('.brand-title') >= 4.5, 'its text is readable');
+    expect(await js(`!document.querySelector('.view-switch')`), 'one layout: no switch to another canvas');
+    // Factory bar: validate all needs saved files; the publish button counts what is not saved
+    expect(await js(`document.querySelector('.fbar .adf-btn').disabled && document.querySelector('.fbar .adf-btn').title.includes('Save first')`), 'Validate all waits for the saved files, and says so');
+    expect(await js(`document.querySelector('.fbar-save.on .fbar-badge')?.textContent`) === '1', 'the save button has a badge while something is not saved');
+    // Factory Resources: narrow windows start with it folded
+    expect(await click('.adf-pane-open', 'Factory Resources'), 'Factory Resources opens');
+    expect(await js(`[...document.querySelectorAll('.fr-head')].map(h => h.textContent).join('|')`) === 'Pipelines4|Datasets2|Data flows0', `its groups with their counts (${await js(`[...document.querySelectorAll('.fr-head')].map(h => h.textContent).join('|')`)})`);
+    expect(await js(`document.querySelector('.fr-item.on .fr-name').textContent`) === 'PL_Sales_Sync_Order' && await js(`!!document.querySelector('.fr-item.on .fr-dot')`), 'the open pipeline is marked, with a dot: not saved');
+    await type('.adf-pane.fr .adf-search input', 'lake');
+    expect(await js(`[...document.querySelectorAll('.fr-name')].map(e => e.textContent).join('|')`) === 'DS_Lake_Order', 'the filter narrows every group');
+    expect(await click('.fr-item', 'DS_Lake_Order') && await js(`!!document.querySelector('.adf-node.selected')`), 'a dataset leads to the activity that uses it');
+    await type('.adf-pane.fr .adf-search input', '');
+    await click('button[aria-label="Hide Factory Resources"]');
+    // Activities pane
+    expect(await js(`document.querySelectorAll('.adf-group-head').length >= 5 && [...document.querySelectorAll('.adf-group-head')].every(h => h.getAttribute('aria-expanded') === 'false')`), 'the Activities groups start collapsed');
+    expect(await click('.adf-group-head', 'General') && await js(`document.querySelectorAll('.adf-item.card[draggable=true]').length`) > 8, 'a group opens: cards to drag');
+    await type('.adf-pane .adf-search input', 'look');
+    expect(await js(`[...document.querySelectorAll('.adf-item')].map(e => e.textContent).join('|')`) === 'Lookup', 'the search finds an activity');
+    expect(await click('.adf-item', 'Lookup'), 'a click asks for the activity');
+    expect((await js(`(window.__asked || []).at(-1)?.feedback ?? ''`)).includes('Lookup'), 'the AI is asked for it as the next step');
+    await type('.adf-pane .adf-search input', '');
+    // Toolbar
+    expect(await click('.adf-toolbar .adf-btn', 'Debug') && (await text()).includes('debugged in Data Factory'), 'Debug says where a pipeline is debugged');
+    expect(await click('.adf-toolbar .adf-btn', 'Validate') && await js(`document.querySelector('.np-title')?.textContent`) === 'Pipeline validation output', 'Validate opens the validation output');
+    await click('.np .adf-icon-btn[aria-label="Close"]');
+    expect(await click('.adf-toolbar .adf-btn', 'Trigger (1)') && await click('.p-menu-item', 'New/Edit'), 'Trigger has New/Edit');
+    expect(await js(`document.querySelector('.np-title')?.textContent`) === 'Edit trigger' && await js(`document.querySelector('.np .cfg-name').value`) === 'TR_Order_Hourly', 'it opens the trigger');
+    await click('.np .adf-icon-btn[aria-label="Close"]');
+    // Properties
+    expect(await click('.adf-toolbar button[aria-label="Properties"]'), 'Properties opens');
+    expect(await js(`[...document.querySelectorAll('.np .cfg-tab')].map(t => t.textContent.replace(/[0-9]+$/, '')).join('|')`) === 'General|Related', 'its tabs: General and Related');
+    await typeAndLeave('.np .cfg-desc', 'Sends the orders');
+    expect(await click('.np .cfg-tab', 'Related') && await js(`document.querySelector('.np-body').textContent.includes('DS_Sql_Order')`), 'Related lists what the pipeline uses');
+    await layoutChecks(); await shot('author-properties-1280');
+    // The code of the pipeline in a blade
+    expect(await click('.adf-toolbar button[aria-label="Show the pipeline code"]'), 'the code button');
+    expect(await js(`document.querySelector('.adf-blade').textContent.includes('Sends the orders')`), 'a blade shows the JSON, with the description just typed');
+    await layoutChecks(); await shot('author-code-1280');
+    await key('Escape', 'Escape', 27);
+    expect(await js(`!document.querySelector('.adf-blade')`), 'Escape closes the blade');
+    // Only the canvas
+    expect(await click('button[aria-label="Enlarge the canvas"]') && await js(`!document.querySelector('.adf-pane, .adf-row > .col') && !!document.querySelector('.adf-canvas')`), 'enlarged: only the editor is left');
+    expect(await click('button[aria-label="Show the panes again"]') && await js(`!!document.querySelector('.adf-pane')`), 'and the panes come back');
+});
+
 section('parallel', async () => {
-    // 3b Parallel branches: lanes side by side, the join previewed under them, placement badge
+    // 3b Parallel branches: side by side in one column, the join previewed after them, placement badge
     scenario = 'parallel';
     await open('#parallel', '?theme=dark');
     await layoutChecks();
-    expect(await js(`document.querySelectorAll('.par').length`) === 1, 'one parallel block');
-    expect(await js(`document.querySelectorAll('.par .par-lane').length`) === 2, 'two lanes');
-    expect(await js(`[...document.querySelectorAll('.par .par-lane')].some(l => l.textContent.includes('Archive_Invoice_To_Blob')) && [...document.querySelectorAll('.par .par-lane')].some(l => l.textContent.includes('Post_Invoice_To_Partner_Api'))`), 'each branch in its own lane');
-    expect(await js(`(() => { const p = document.querySelector('.par'); const g = document.querySelector('.node.ghost'); return !!g && !p.contains(g) && (p.compareDocumentPosition(g) & Node.DOCUMENT_POSITION_FOLLOWING) > 0; })()`), 'the join is previewed below the lanes');
+    const box = n => js(`(() => { const r = document.querySelector('${n}').getBoundingClientRect(); return { l: Math.round(r.left), r: Math.round(r.right), t: Math.round(r.top) }; })()`);
+    const a = await box('[data-node="Archive_Invoice_To_Blob"]'), c = await box('[data-node="Copy_Invoices_To_Lake"]'), p = await box('[data-node="Post_Invoice_To_Partner_Api"]'), g = await box('.node.ghost');
+    expect(a.l === c.l && a.t !== c.t, 'the branches start in the same column, one below the other');
+    expect(g.l > p.r && g.l > a.r, 'the join is previewed after both branches');
+    expect(await js(`document.querySelectorAll('.adf-linkg.ghosted').length`) === 2, 'with a dashed link from each');
     expect((await text()).includes('Joins Post_Invoice_To_Partner_Api + Archive_Invoice_To_Blob'), 'placement badge on the recommendation');
-    expect((await text()).toLowerCase().includes('parallel · 2 branches'), 'parallel label');
-    // Selecting a step lights every connector that leaves or enters it, through the fork and join lines too
-    expect(await click('[data-node="Archive_Invoice_To_Blob"]'), 'select a step in a parallel lane');
-    expect(await js(`(() => { const lane = [...document.querySelectorAll('.par .par-lane')].find(l => l.textContent.includes('Archive_Invoice_To_Blob')); return !!lane.querySelector('.lane-in.hl') && !!lane.querySelector('.lane-out.hl'); })()`), 'its fork line and join line are lit');
-    expect(await js(`(() => { const other = [...document.querySelectorAll('.par .par-lane')].find(l => l.textContent.includes('Post_Invoice_To_Partner_Api')); return !other.querySelector('.lane-in.hl') && !other.querySelector('.lane-out.hl'); })()`), 'the other lane stays grey');
-    expect(await js(`getComputedStyle(document.querySelector('.par .lane-in.hl .edge-cap, .par .lane-in.hl')).getPropertyValue('--d-edge').trim().toLowerCase() === '#1f85ff'`), 'lit lines are blue');
-    await click('[data-node="Archive_Invoice_To_Blob"]');
-
+    expect(await click('[data-node="Archive_Invoice_To_Blob"]'), 'select a step of a branch');
+    expect(await js(`document.querySelectorAll('.adf-linkg.hl:not(.ghosted)').length`) === 1, 'the link to it is highlighted');
+    expect(await js(`(() => { const s = document.querySelector('.d-stage').getBoundingClientRect(); const n = document.querySelector('.node.ghost').getBoundingClientRect(); const t = document.querySelector('.d-tools').getBoundingClientRect(); return n.left >= s.left && n.right <= t.left; })()`), 'the recommended activity is in view, not under the controls');
     await shot('parallel-1280');
 });
 
-section('designer', async () => {
-    // The designer (after the Logic App Builder's): container header cards, branch cards, brand colours,
-    // run-after lights, badges, "+" on every connector, zoom / fit, collapse, minimap
-    scenario = 'designer';
+section('canvas', async () => {
+    // 3c The canvas: cards with a header strip, coloured links, containers that show what they hold
+    scenario = 'canvas';
     await open('#designer', '?theme=light');
     await layoutChecks();
-    expect(await js(`document.querySelectorAll('.cont-head').length`) === 4, 'a header card per container (If Condition, ForEach, Switch, Until)');
-    expect(await js(`[...document.querySelectorAll('.branch-card')].map(b => b.textContent).join('|')`) === 'True|False|North|South|Default', 'True / False and case cards');
-    expect(await js(`getComputedStyle(document.querySelector('[data-node="Check_Order_Type"]')).backgroundColor`) === 'rgb(72, 79, 88)', 'an If Condition header in its brand colour');
-    expect(await js(`getComputedStyle(document.querySelector('[data-node="For_each_line"]')).backgroundColor`) === 'rgb(72, 105, 145)', 'a loop header in its brand colour');
-    expect(await js(`getComputedStyle(document.querySelector('[data-node="Post_To_ERP"] .node-icon')).backgroundColor`) === 'rgb(112, 151, 39)', 'a Web card with its brand icon tile');
-    const iconOf = n => js(`(() => { const i = document.querySelector('[data-node="${n}"] .node-icon img.op-img'); return i ? (/^data:image\\/(svg\\+xml|png);base64,/.exec(i.getAttribute('src')) || ['other'])[0] + (i.complete && i.naturalWidth > 0 ? 'loaded' : 'broken') : 'none'; })()`);
-    for (const n of ['TR_Order_Hourly', 'Initialize_status', 'Lookup_Order', 'Check_Order_Type', 'Copy_B2B_Order', 'Post_To_ERP', 'Set_Retail_Order', 'For_each_line', 'Route_By_Warehouse', 'Log_Unknown_Warehouse', 'Until_confirmed', 'Delay', 'Log_Failure', 'Fail_Run']) {
-        const v = await iconOf(n);
-        expect(/^data:image\/(svg\+xml|png);base64,loaded$/.test(v), `${n}: its own icon, loaded (${v})`);
+    expect(await js(`document.querySelectorAll('.adf-node').length`) >= 7 && await js(`[...document.querySelectorAll('.adf-node')].every(n => !!n.querySelector('.adf-head .adf-type') && !!n.querySelector('.adf-body svg') && !!n.querySelector('.adf-name'))`), 'every card: the type in a strip, an icon and the name');
+    expect(await js(`getComputedStyle(document.querySelector('.d-stage')).backgroundImage`) === 'none', 'a plain canvas without dots');
+    expect(await js(`getComputedStyle(document.querySelector('[data-node="Lookup_Order"] .adf-head')).backgroundColor`) === 'rgb(229, 229, 229)', 'a grey strip');
+    expect(await js(`(() => { const x = n => document.querySelector('[data-node="' + n + '"]').getBoundingClientRect().left; return x('Initialize_status') < x('Lookup_Order') && x('Lookup_Order') < x('Check_Order_Type') && x('Check_Order_Type') < x('For_each_line') && x('For_each_line') < x('Until_confirmed'); })()`), 'from left to right in the order they run');
+    expect(await js(`(() => { const s = document.querySelector('.d-stage').getBoundingClientRect(); const n = document.querySelector('[data-node="Initialize_status"]').getBoundingClientRect(); return n.left >= s.left && n.right <= s.right; })()`), 'it opens at the first activity');
+    for (const [c, colour] of [['SUCCEEDED', 'rgb(66, 138, 70)'], ['FAILED', 'rgb(210, 96, 74)'], ['COMPLETED', 'rgb(26, 127, 168)'], ['SKIPPED', 'rgb(138, 136, 134)']]) {
+        expect(await js(`(() => { const e = document.querySelector('.adf-linkg.c-${c} .adf-link'); return e ? getComputedStyle(e).stroke : ''; })()`) === colour, `a link for ${c} in its colour`);
     }
-    expect(await js(`document.querySelectorAll('.designer .node-icon svg').length`) === 0, 'no drawn glyph stands in for an activity icon');
-    const badges = n => js(`[...document.querySelectorAll('[data-node="${n}"] .card-badge')].map(b => b.dataset.badge + (b.classList.contains('inactive') ? '-' : '')).join(',')`);
-    const badgeText = (n, b) => js(`document.querySelector('[data-node="${n}"] [data-badge="${b}"]')?.getAttribute('aria-label') ?? ''`);
-    expect(await badges('Get_Status') === 'inactive', `inactive badge on a deactivated activity (${await badges('Get_Status')})`);
-    expect((await badgeText('Get_Status', 'inactive')).includes('does not run'), 'the inactive badge says what it means');
-    expect(await badges('Lookup_Order') === 'connection' && (await badgeText('Lookup_Order', 'connection')).includes('DS_Sql_Order'), `the connection badge names the dataset (${await badgeText('Lookup_Order', 'connection')})`);
-    expect((await badgeText('Copy_B2B_Order', 'connection')).includes('DS_Sql_Order, DS_Lake_Order'), 'a Copy names its source and its sink');
-    expect(await badges('Archive_South') === 'connection-' && (await badgeText('Archive_South', 'connection')).includes('required'), `a Copy without datasets says they are required (${await badges('Archive_South')})`);
-    expect(await badges('Log_Failure') === 'description,connection,secure', `description, linked service and lock badges, in the designer's order (${await badges('Log_Failure')})`);
-    expect((await badgeText('Log_Failure', 'connection')).includes('LS_AzureSql_Finance'), 'an activity without a dataset names its linked service');
-    expect((await badgeText('Log_Failure', 'secure')).includes('monitoring logs'), 'the lock badge says why');
-    expect(await badges('Post_To_ERP') === '', 'no badges where nothing applies');
-    expect(await js(`(() => { const b = document.querySelector('[data-node="Lookup_Order"] > .card-badges'); const n = document.querySelector('[data-node="Lookup_Order"]'); return !!b && b.getBoundingClientRect().top >= n.getBoundingClientRect().bottom - 1; })()`), 'the badges are below the card');
-
-    // The failure path: a lane of its own beside the way that goes on after success
-    expect(await js(`document.querySelectorAll('.par.cond').length`) === 1 && await js(`document.querySelectorAll('.lane-in.cond').length`) === 1, 'one failure lane');
-    expect(await js(`(() => { const l = [...document.querySelectorAll('.par.cond .par-lane')]; return l.length === 2 && l[0].textContent.includes('Notify_Done') && !l[0].querySelector('.lane-in.cond') && l[1].textContent.includes('Log_Failure') && l[1].textContent.includes('Fail_Run') && !!l[1].querySelector('.lane-in.cond'); })()`), 'the way after success comes first, the failure lane second');
-    expect(await js(`(() => { const c = getComputedStyle(document.querySelector('.lane-in.cond'), '::before'); return [c.borderTopStyle, c.borderInlineEndStyle].includes('dashed') && c.borderBottomStyle !== 'dashed'; })()`), 'its connector is dashed');
-    expect((await js(`document.querySelector('.lane-in.cond .ra-lights').getAttribute('aria-label')`)) === 'Runs after Until_confirmed: has failed, is skipped', 'its lights name the activity and the outcomes it waits for');
-    expect(await js(`document.querySelectorAll('.lane-in.cond .ra-dot.on').length`) === 2, 'one light per outcome');
-    expect(await js(`document.querySelectorAll('.edge.dashed .ra-lights').length`) === 1, 'Fail_Run waits for "has completed": dashed, with lights');
-
-    // A "+" on the connectors: a menu to add an activity here or a parallel branch; the choice aims the next step
-    expect(await js(`document.querySelectorAll('.edge.has-plus .plus').length`) > 5, 'a "+" on the connectors');
-    expect(await js(`getComputedStyle(document.querySelector('.edge.has-plus .plus')).borderRadius`) === '50%', 'the "+" is round');
-    await js(`document.querySelector('.edge.has-plus .plus').click()`);
-    expect(await js(`[...document.querySelectorAll('.plus-menu [role=menuitem]')].length >= 1`), 'the "+" opens its menu');
-    await js(`document.querySelector('.plus-menu [role=menuitem]').click()`);
-    expect(await js(`document.querySelectorAll('.plus-menu').length === 0 && document.querySelectorAll('.edge-plus.active').length === 1`), 'choosing "Add an activity" closes the menu and keeps the "+" lit');
-
+    // Containers
+    expect(await js(`[...document.querySelectorAll('[data-node="Check_Order_Type"] .adf-panel-name')].map(e => e.textContent).join('|')`) === 'True|False', 'an If Condition shows its True and False activities');
+    expect(await js(`document.querySelectorAll('[data-node="Check_Order_Type"] .adf-mini').length`) === 3, 'as small icons');
+    expect(await click('[data-node="For_each_line"] .adf-fold') && await js(`!document.querySelector('[data-node="For_each_line"] .adf-panels')`), 'a container folds');
+    expect(await click('[data-node="For_each_line"] .adf-fold') && await js(`!!document.querySelector('[data-node="For_each_line"] .adf-panels')`), 'and unfolds');
+    expect(await click('.d-ctl[aria-label="Collapse all containers"]') && await js(`document.querySelectorAll('.adf-panels').length`) === 0, 'collapse all');
+    expect(await click('.d-ctl[aria-label="Expand all containers"]') && await js(`document.querySelectorAll('.adf-panels').length`) === 3, 'expand all');
+    expect(await click('[data-node="For_each_line"] .adf-mini-btn:not(.plus)'), 'the pencil opens a container');
+    expect(await js(`[...document.querySelectorAll('.adf-crumb')].map(c => c.textContent).join('|')`) === 'PL_Sales_Sync_Order|For_each_line', 'a breadcrumb says where you are');
+    expect(await js(`[...document.querySelectorAll('[data-node="Route_By_Warehouse"] .adf-case-name')].map(e => e.textContent).join('|')`) === 'Default|North|South', 'a Switch lists its cases, the default first');
+    expect(await click('.adf-crumb:not(.here)') && await js(`!!document.querySelector('[data-node="For_each_line"]') && !document.querySelector('.adf-crumb')`), 'the breadcrumb leads back');
+    // A selected card
+    expect(await click('[data-node="Lookup_Order"]'), 'select a card');
+    expect(await js(`getComputedStyle(document.querySelector('[data-node="Lookup_Order"] .adf-head')).backgroundColor`) === 'rgb(0, 120, 212)', 'its strip turns blue');
+    expect(await js(`document.querySelectorAll('[data-node="Lookup_Order"] .adf-tools .adf-tool').length`) === 4, 'it grows delete, code, clone and add');
+    expect(await js(`[...document.querySelectorAll('[data-node="Lookup_Order"] .adf-handle')].map(h => h.dataset.cond + getComputedStyle(h).opacity).join('|')`) === 'SKIPPED1|SUCCEEDED1|FAILED1|COMPLETED1', 'and the four condition handles');
+    expect(await click('[data-node="Lookup_Order"] .adf-tool', '') && await js(`JSON.stringify((window.__removed || []).at(-1))`) === '{"names":["Lookup_Order"]}', 'delete removes it');
+    await click('[data-node="Lookup_Order"]');
+    expect(await click('[data-node="Lookup_Order"] .adf-tool.go'), 'the blue arrow');
+    expect(await js(`!!document.querySelector('.adf-picker .adf-search') && document.querySelectorAll('.adf-picker .adf-radios input').length`) === 2, 'the arrow opens the activity picker: after it, or beside it');
+    expect(await js(`[...document.querySelectorAll('.adf-picker-foot .adf-menu-item')].map(b => b.textContent).join('|').includes('JSON')`), 'the picker can also add from JSON');
+    await shot('canvas-picker-1280');
+    await click('.adf-picker-foot .adf-menu-item', 'JSON');
+    expect(await js(`!!document.querySelector('.dialog textarea')`), 'its dialog opens');
+    await key('Escape', 'Escape', 27);
+    // Zoom
     const zoom = () => js(`document.querySelector('.d-zoom').textContent`);
-    const z0 = await zoom();
-    expect(await click('.d-ctl[aria-label="Zoom in"]'), 'zoom in');
-    expect((await zoom()) !== z0, `zoom in changes the zoom (${z0} → ${await zoom()})`);
-    expect(await click('.d-zoom'), 'zoom to 100%');
-    expect((await zoom()) === '100%', 'back to 100%');
-    expect(await click('.d-ctl[aria-label="Zoom view to fit"]'), 'fit');
-    await sleep(350);
-    const fb = await js(`(() => { const s = document.querySelector('.d-stage').getBoundingClientRect(); const r = document.querySelector('.flow').getBoundingClientRect(); return { s: [s.left, s.top, s.right, s.bottom].map(Math.round), r: [r.left, r.top, r.right, r.bottom].map(Math.round), z: document.querySelector('.d-zoom').textContent }; })()`);
-    expect(fb.r[1] >= fb.s[1] - 1 && fb.r[3] <= fb.s[3] + 1 && fb.r[0] >= fb.s[0] - 1 && fb.r[2] <= fb.s[2] + 1, `fit shows the whole pipeline (stage ${fb.s}, flow ${fb.r}, zoom ${fb.z})`);
-    expect(await click('[data-node="For_each_line"] .cont-toggle'), 'collapse a container');
-    expect(await js(`!document.querySelector('[data-node="Route_By_Warehouse"]') && !!document.querySelector('.collapsed-card')`), 'its activities fold into a summary card');
-    expect((await js(`document.querySelector('.collapsed-card').textContent`)).includes('+4'), 'the summary counts the activities inside');
-    expect(await click('.collapsed-card'), 'expand from the summary');
-    expect(await js(`!!document.querySelector('[data-node="Send_To_North"]')`), 'the activities are back');
-    expect(await click('.d-ctl[aria-label="Collapse all containers"]'), 'collapse all');
-    expect(await js(`document.querySelectorAll('.cont.collapsed').length`) === 3, 'the three containers of the pipeline are collapsed (the one inside is hidden)');
-    expect(await click('.d-ctl[aria-label="Expand all containers"]'), 'expand all');
-    expect(await js(`document.querySelectorAll('.cont.collapsed').length`) === 0, 'every container open again');
-    expect(await click('.d-ctl[aria-label="Show or hide the minimap"]'), 'minimap toggle');
-    expect(await js(`document.querySelectorAll('.d-minimap rect.mm-node').length`) === 14 && await js(`document.querySelectorAll('.d-minimap rect.mm-head').length`) === 4, 'the minimap draws every card and container header');
+    expect(await click('.d-zoom') && (await zoom()) === '100%', 'zoom to 100%');
+    expect(await click('.d-ctl[aria-label="Zoom in"]') && (await zoom()) !== '100%', 'zoom in');
+    expect(await js(`(() => { const e = document.querySelector('.d-slider'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(e, '60'); e.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`), 'the zoom slider'); await sleep(300);
+    expect((await zoom()) === '60%', `the slider sets the zoom (${await zoom()})`);
+    expect(await click('.d-ctl[aria-label="Zoom view to fit"]'), 'fit'); await sleep(400);
+    const fb = await js(`(() => { const s = document.querySelector('.d-stage').getBoundingClientRect(), t = document.querySelector('.d-tools').getBoundingClientRect(); const r = [...document.querySelectorAll('.adf-node')].map(e => e.getBoundingClientRect()); return Math.min(...r.map(x => x.left)) >= s.left && Math.max(...r.map(x => x.right)) <= t.left && Math.max(...r.map(x => x.bottom)) <= s.bottom && Math.min(...r.map(x => x.top)) >= s.top; })()`);
+    expect(fb, 'fit shows the whole pipeline beside the controls');
+    expect(await click('.d-ctl[aria-label="Show or hide the minimap"]') && await js(`document.querySelectorAll('.d-minimap rect.mm-node').length`) === await js(`document.querySelectorAll('.adf-node').length`), 'the minimap draws every card');
     await layoutChecks();
-    await shot('designer-light-1280');
+    await shot('canvas-light-1280');
 });
 
 section('drag', async () => {
     scenario = 'drag'; await open('#designer', '?theme=light');
     await click('.d-ctl[aria-label="Zoom view to fit"]'); await sleep(400);
-    const moved = await js(`document.querySelector('.d-content').style.transform`);
-    const p = await js(`(() => { const r = document.querySelector('.d-stage').getBoundingClientRect(); return { x: Math.round(r.right - 30), y: Math.round(r.top + 30) }; })()`);
-    await cdp('Input.dispatchMouseEvent', { type: 'mousePressed', x: p.x, y: p.y, button: 'left', buttons: 1, clickCount: 1 });
-    for (let i = 1; i <= 5; i++) { await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: p.x - i * 20, y: p.y + i * 12, button: 'left', buttons: 1 }); }
-    await cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x: p.x - 100, y: p.y + 60, button: 'left', buttons: 0, clickCount: 1 });
-    await sleep(150);
-    expect((await js(`document.querySelector('.d-content').style.transform`)) !== moved, 'dragging the canvas pans it');
-    // Drag and drop a step: press a card, move, drop on a connector → one moveStep call
+    const view = () => js(`document.querySelector('.d-content').style.transform`);
+    const v0 = await view();
+    const p = await js(`(() => { const r = document.querySelector('.d-stage').getBoundingClientRect(); return { x: Math.round(r.left + 60), y: Math.round(r.bottom - 30) }; })()`);
+    await mouse('mousePressed', p.x, p.y);
+    for (let i = 1; i <= 5; i++) { await mouse('mouseMoved', p.x + i * 12, p.y - i * 8); }
+    await mouse('mouseReleased', p.x + 60, p.y - 40); await sleep(150);
+    expect((await view()) !== v0, 'dragging the canvas pans it');
+    // A card moves freely; Auto align puts it back
     await click('.d-ctl[aria-label="Zoom view to fit"]'); await sleep(400);
-    const centre = centreOf;
-    const src = await centre('[data-node="Delay"]');
-    await cdp('Input.dispatchMouseEvent', { type: 'mousePressed', x: src.x, y: src.y, button: 'left', buttons: 1, clickCount: 1 });
-    await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: src.x + 12, y: src.y + 12, button: 'left', buttons: 1 });
-    await sleep(120);
-    expect(await js(`!!document.querySelector('.drag-preview') && !!document.querySelector('.node.drag-src')`), 'dragging a card shows its picture at the pointer and leaves a placeholder');
-    expect(await js(`(() => { const p = document.querySelector('.drag-preview'); const o = document.querySelector('.node.drag-src'); const r = p.getBoundingClientRect(); const q = o.getBoundingClientRect(); const cs = getComputedStyle(p); return Math.abs(r.width - q.width) < 2 && Math.abs(r.height - q.height) < 2 && Number(cs.opacity) > 0.8 && cs.visibility === 'visible' && p.textContent.includes('Delay'); })()`), 'the picture is the card itself: same size, opaque, with its title');
-    expect(await js(`Number(getComputedStyle(document.querySelector('.node.drag-src')).opacity) >= 0.4`), 'the placeholder stays visible');
-    expect(await js(`(() => { const p = document.querySelector('.drag-preview').getBoundingClientRect(); return Math.abs((p.left + p.width / 2) - ${src.x - 0} - 12) < 6 && Math.abs((p.top + p.height / 2) - ${src.y - 0} - 12) < 6; })()`), 'the picture follows the pointer');
-    expect(await js(`document.querySelectorAll('.edge-drop.block').length`) >= 1, 'a connector where the step cannot land shows the blocked marker');
-    expect(await js(`document.querySelectorAll('.edge-drop').length`) > 3, 'every connector becomes a drop zone');
-    expect(await js(`!document.querySelector('.edge-drop[data-anchor="Get_Status"]') && !document.querySelector('.edge-drop[data-anchor="Delay"]')`), 'the dragged step has no drop zone on its own connectors');
-    const dst = await centre('.edge-drop[data-container="Until_confirmed"][data-mode="first"]');
-    await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: dst.x, y: dst.y, button: 'left', buttons: 1 });
-    await sleep(120);
-    expect(await js(`!!document.querySelector('.edge-drop.over')`), 'the connector under the pointer lights up');
-    await cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x: dst.x, y: dst.y, button: 'left', buttons: 0, clickCount: 1 });
-    await sleep(200);
-    expect(await js(`JSON.stringify((window.__moves || []).at(-1))`) === JSON.stringify({ name: 'Delay', container: 'Until_confirmed', mode: 'first' }), `dropping on a connector moves the step (${await js(`JSON.stringify(window.__moves || [])`)})`);
-    expect(await js(`!document.querySelector('.drag-preview') && !document.querySelector('.edge-drop') && !document.querySelector('.np')`), 'the drag ends cleanly and does not open the panel');
-    const n0 = await js(`(window.__moves || []).length`);
-    await cdp('Input.dispatchMouseEvent', { type: 'mousePressed', x: src.x, y: src.y, button: 'left', buttons: 1, clickCount: 1 });
-    await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: src.x + 14, y: src.y + 14, button: 'left', buttons: 1 });
-    await sleep(100);
-    await cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
-    await cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x: dst.x, y: dst.y, button: 'left', buttons: 0, clickCount: 1 });
-    await sleep(150);
-    expect(await js(`(window.__moves || []).length`) === n0 && await js(`!document.querySelector('.drag-preview')`), 'Escape cancels the drag');
+    const at = n => js(`(() => { const e = document.querySelector('[data-node="${n}"]'); return [e.offsetLeft, e.offsetTop].join(); })()`);
+    const p0 = await at('Notify_Done'), c = await centreOf('[data-node="Notify_Done"] .adf-name');
+    await mouse('mousePressed', c.x, c.y);
+    for (let i = 1; i <= 4; i++) { await mouse('mouseMoved', c.x, c.y - i * 10); }
+    await mouse('mouseReleased', c.x, c.y - 40); await sleep(150);
+    expect((await at('Notify_Done')) !== p0 && await js(`!document.querySelector('.adf-node.selected')`), 'a card is dragged to another place, without selecting it');
+    expect(await click('.d-ctl[aria-label="Auto align"]') && (await at('Notify_Done')) === p0, 'Auto align puts it back');
+    // A dependency: from the failure handle of one card to another card
+    const cond = (from, to, k) => js(`document.querySelector('.adf-link-tools') || true`).then(() => js(`[...document.querySelectorAll('.adf-linkg.c-${k} title')].some(t => t.textContent.includes('${from}') && t.textContent.includes('${to}'))`));
+    expect(!(await cond('Lookup_Order', 'Log_Failure', 'FAILED')), 'no failure path from the Lookup yet');
+    await js(`document.querySelector('[data-node="Lookup_Order"]').focus()`);
+    const h = await centreOf('[data-node="Lookup_Order"] .adf-handle[data-cond=FAILED]'), to = await centreOf('[data-node="Log_Failure"] .adf-name');
+    await mouse('mousePressed', h.x, h.y); await mouse('mouseMoved', h.x + 30, h.y + 20); await sleep(80);
+    expect(await js(`!!document.querySelector('.adf-link.drawing.c-FAILED')`), 'pulling the failure handle draws a red link');
+    await mouse('mouseMoved', to.x, to.y); await sleep(80);
+    expect(await js(`document.querySelector('[data-node="Log_Failure"]').classList.contains('drop')`), 'the card under the pointer is marked');
+    await mouse('mouseReleased', to.x, to.y); await sleep(300);
+    expect(await cond('Lookup_Order', 'Log_Failure', 'FAILED'), 'dropping it makes the dependency "On failure"');
+    // A loop is refused
+    await js(`document.querySelector('[data-node="Lookup_Order"]').focus()`);
+    const h2 = await centreOf('[data-node="Lookup_Order"] .adf-handle[data-cond=SUCCEEDED]'), first = await centreOf('[data-node="Initialize_status"] .adf-name');
+    await mouse('mousePressed', h2.x, h2.y); await mouse('mouseMoved', first.x, first.y); await mouse('mouseReleased', first.x, first.y); await sleep(200);
+    expect((await text()).includes('would make a loop'), 'a dependency that would make a loop is refused, with the reason');
+    // Escape gives up
+    await mouse('mousePressed', h2.x, h2.y); await mouse('mouseMoved', h2.x + 40, h2.y + 60); await sleep(80);
+    await key('Escape', 'Escape', 27);
+    expect(await js(`!document.querySelector('.adf-link.drawing')`), 'Escape gives up the link');
+    await mouse('mouseReleased', h2.x + 40, h2.y + 60);
+    // An activity from the Activities pane is dropped into a container
+    await js(`(() => { const box = document.querySelector('[data-node="For_each_line"] [data-cid]').getBoundingClientRect(); const dt = new DataTransfer(); const at = { bubbles: true, cancelable: true, dataTransfer: dt, clientX: box.left + box.width / 2, clientY: box.top + 8 };
+        [...document.querySelectorAll('.adf-group-head')].find(b => b.textContent.includes('General')).click();
+        return new Promise(r => setTimeout(() => { const card = [...document.querySelectorAll('.adf-item.card')].find(b => b.textContent === 'Web'); card.dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: dt })); const el = document.elementFromPoint(at.clientX, at.clientY); el.dispatchEvent(new DragEvent('dragover', at)); el.dispatchEvent(new DragEvent('drop', at)); setTimeout(r, 200); }, 100)); })()`);
+    expect(await js(`(() => { const a = (window.__asked || []).at(-1); return !!a && a.feedback.includes('Web'); })()`), 'dropping a Web activity asks the AI for it');
+    expect(await js(`JSON.stringify(document.querySelector('[data-node="For_each_line"] .adf-panel').classList.contains('next'))`) === 'true', 'in the container it was dropped on');
 });
 
-section('designer-look', async () => {
-    scenario = 'designer-dark'; await open('#designer', '?theme=dark'); await layoutChecks(); await shot('designer-dark-1280');
-    scenario = 'designer-rtl'; await open('#designer', '?theme=dark&lang=ar');
-    expect(await js(`document.documentElement.dir`) === 'rtl', 'the designer in right-to-left');
-    expect(await js(`(() => { const s = document.querySelector('.d-stage').getBoundingClientRect(); const r = document.querySelector('[data-node="TR_Order_Hourly"]').getBoundingClientRect(); return r.left >= s.left && r.right <= s.right; })()`), 'right-to-left: the trigger starts in view');
-    expect(await js(`(() => { const t = document.querySelector('.branch-card.t').getBoundingClientRect(); const f = document.querySelector('.branch-card.f').getBoundingClientRect(); return t.left > f.left; })()`), 'right-to-left: the True branch is on the right');
-    expect(await js(`(() => { const c = n => document.querySelector('[data-node="' + n + '"]').getBoundingClientRect().left; return c('Notify_Done') > c('Log_Failure'); })()`), 'right-to-left: the failure lane is on the left');
-    await layoutChecks(); await shot('designer-rtl-1280');
-    expect(await click('[data-node="Post_To_ERP"]'), 'right-to-left: a card opens its panel');
-    expect(await js(`(() => { const i = document.querySelector('.np-icon').getBoundingClientRect(); const t = document.querySelector('.np-title').getBoundingClientRect(); return i.left > t.left; })()`), 'right-to-left: the panel icon is on the right');
-    await layoutChecks(); await shot('panel-rtl-1280');
+section('canvas-look', async () => {
+    scenario = 'canvas-dark'; await open('#designer', '?theme=dark'); await layoutChecks(); await shot('canvas-dark-1280');
+    scenario = 'canvas-rtl'; await open('#designer', '?theme=dark&lang=ar');
+    expect(await js(`document.documentElement.dir`) === 'rtl', 'the page in right-to-left');
+    expect(await js(`document.querySelector('.stepper').getBoundingClientRect().left > document.querySelector('.adf-editor').getBoundingClientRect().left`), 'right-to-left: the hub bar is on the right');
+    expect(await js(`(() => { const x = n => document.querySelector('[data-node="' + n + '"]').getBoundingClientRect(); const s = document.querySelector('.d-stage').getBoundingClientRect(); return x('Initialize_status').left >= s.left && x('Initialize_status').right <= s.right && x('Initialize_status').left < x('Lookup_Order').left; })()`), 'right-to-left: the pipeline still runs left to right, from the first activity');
+    await layoutChecks(); await shot('canvas-rtl-1280');
+    expect(await click('[data-node="Lookup_Order"]'), 'right-to-left: a card opens its configuration');
+    expect(await js(`(() => { const l = document.querySelector('.cfg-form .p-label').getBoundingClientRect(); const f = document.querySelector('.cfg-form .p-editor').getBoundingClientRect(); return l.left > f.left; })()`), 'right-to-left: labels are on the right of their fields');
+    await layoutChecks(); await shot('config-rtl-1280');
 });
 
-section('designer-extras', async () => {
-    // 3c-2 Designer extras: Go to operation (search), sticky notes, multi-select
-    scenario = 'designer-extras'; await open('#designer', '?theme=light');
-    expect(await click('.d-ctl[aria-label="Search pipeline activities"]'), 'the search control opens "Go to operation"');
+section('canvas-extras', async () => {
+    // 3c-2 Search, sticky notes, the context menu, selecting several activities
+    scenario = 'canvas-extras'; await open('#designer', '?theme=light');
+    expect(await click('.head-search'), 'the search box in the top bar opens the search');
     expect(await js(`!!document.querySelector('.np[role=dialog]') && document.querySelectorAll('.ns-item').length >= 10`), 'every step is listed');
-    await type('.ns-box input', 'post erp');
-    expect(await js(`document.querySelector('.ns-item .ns-name')?.textContent`) === 'Post_To_ERP', 'typing narrows the list; the best match is first');
+    await type('.ns-box input', 'notify');
+    expect(await js(`document.querySelector('.ns-item .ns-name')?.textContent`) === 'Notify_Done', 'typing narrows the list; the best match is first');
     await type('.ns-box input', 'zzzz');
     expect(await js(`document.querySelectorAll('.ns-item').length === 0 && document.body.innerText.includes('No activity matches')`), 'no match says so');
-    await type('.ns-box input', 'delay');
-    expect(await click('.ns-item'), 'choosing a result');
-    expect(await js(`!!document.querySelector('.np-title') && document.querySelector('.np-title').value === 'Delay'`), 'it opens that step\'s panel');
-    await click('.np .p-icon-btn[aria-label="Close"]');
+    await type('.ns-box input', 'post erp');
+    expect(await click('.ns-item'), 'choosing a result'); await sleep(200);
+    expect(await nameField() === 'Post_To_ERP' && await js(`document.querySelector('.adf-crumb.here')?.textContent.includes('True')`), `it opens the container the activity is in, and its configuration (${await js(`document.querySelector('.adf-crumb.here')?.textContent`)})`);
+    await click('.np .adf-icon-btn[aria-label="Close"]');
+    await click('.adf-crumb:not(.here)');
     // Sticky notes
     expect(await click('.d-ctl[aria-label="Add a note"]'), 'add a note');
     await sleep(300);
@@ -442,167 +488,132 @@ section('designer-extras', async () => {
     expect(await click('.note-swatch[aria-label$="#CCE5FF"]'), 'recolour the note');
     await sleep(300);
     expect(await js(`getComputedStyle(document.querySelector('.note')).backgroundColor`) === 'rgb(204, 229, 255)', 'the note is blue');
-    expect(await js(`document.querySelector('.note').offsetWidth > 100`), 'the note has a size on the canvas');
     expect(await click('.note-del'), 'delete the note');
     await sleep(300);
     expect(await js(`document.querySelectorAll('.note').length === 0`), 'the note is gone');
-    // Multi-select: Shift + click picks, a bar offers Copy / Delete
-    const centre = centreOf;
-    const shiftClick = async sel => { const c = await centre(sel); await cdp('Input.dispatchMouseEvent', { type: 'mousePressed', x: c.x, y: c.y, button: 'left', buttons: 1, clickCount: 1, modifiers: 8 }); await cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x: c.x, y: c.y, button: 'left', buttons: 0, clickCount: 1, modifiers: 8 }); await sleep(150); };
+    // Context menu
     await click('.d-ctl[aria-label="Zoom view to fit"]'); await sleep(400);
-    await shiftClick('[data-node="Delay"]');
-    await shiftClick('[data-node="Post_To_ERP"]');
-    expect(await js(`document.querySelectorAll('.node.multi').length === 2 && !!document.querySelector('.multi-bar') && !document.querySelector('.np')`), `Shift + click picks several steps without opening a panel (${await js(`JSON.stringify({ multi: document.querySelectorAll('.node.multi').length, bar: !!document.querySelector('.multi-bar'), np: !!document.querySelector('.np'), notes: document.querySelectorAll('.note').length })`)})`);
+    await rightClick('[data-node="Notify_Done"] .adf-name');
+    expect(await menuTexts() === 'Cut|Copy|Paste|Activate|Inactivate|Delete', `the menu of an activity (${await menuTexts()})`);
+    await shot('canvas-menu-1280');
+    expect(await click('.adf-menu-item', 'Inactivate'), 'inactivate'); await sleep(200);
+    expect(await js(`document.querySelector('[data-node="Notify_Done"]').classList.contains('inactive')`), 'the card is drawn as inactive');
+    await rightClickCanvas();
+    expect(await menuTexts() === 'Add activity|Paste|Select all|Auto align', `the menu of the canvas (${await menuTexts()})`);
+    await key('Escape', 'Escape', 27);
+    expect(await js(`!document.querySelector('.adf-menu')`), 'Escape closes the menu');
+    // Several activities: Shift + click picks, a bar offers Copy / Delete
+    const shiftClick = async sel => { const c = await centreOf(sel); await mouse('mousePressed', c.x, c.y, { modifiers: 8 }); await mouse('mouseReleased', c.x, c.y, { modifiers: 8 }); await sleep(150); };
+    await js(`document.querySelector('.d-stage').click()`);
+    await click('.d-ctl[aria-label="Zoom view to fit"]'); await sleep(400);
+    await shiftClick('[data-node="Lookup_Order"] .adf-name');
+    await shiftClick('[data-node="Notify_Done"] .adf-name');
+    expect(await js(`document.querySelectorAll('.node.multi').length === 2 && !!document.querySelector('.multi-bar')`), 'Shift + click picks several activities');
     expect((await js(`document.querySelector('.multi-count').textContent`)).includes('2'), 'the bar counts them');
     expect(await click('.multi-bar button', 'Delete'), 'delete the selection');
-    expect(await js(`JSON.stringify((window.__removed || []).at(-1))`) === JSON.stringify({ names: ['Delay', 'Post_To_ERP'] }), `one call removes both (${await js(`JSON.stringify(window.__removed || [])`)})`);
+    expect(await js(`JSON.stringify((window.__removed || []).at(-1))`) === JSON.stringify({ names: ['Lookup_Order', 'Notify_Done'] }), `one call removes both (${await js(`JSON.stringify(window.__removed || [])`)})`);
     expect(await js(`!document.querySelector('.multi-bar')`), 'the selection is cleared');
-    await shiftClick('[data-node="Delay"]');
-    await cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
-    await sleep(150);
+    await shiftClick('[data-node="Lookup_Order"] .adf-name');
+    await key('Escape', 'Escape', 27);
     expect(await js(`!document.querySelector('.multi-bar') && document.querySelectorAll('.node.multi').length === 0`), 'Escape clears the selection');
-    expect(await click('.edge.has-plus .plus'), 'the "+" menu opens');
-    expect(await js(`[...document.querySelectorAll('.plus-menu [role=menuitem]')].some(b => b.textContent.includes('Paste copied activity'))`), 'the "+" menu can paste a copied action');
-    await layoutChecks(); await shot('designer-extras-1280');
+    await layoutChecks(); await shot('canvas-extras-1280');
 });
 
-section('studio', async () => {
-    // The ADF Studio view of the same pipeline: left to right, Activities pane, coloured dependency links,
-    // containers opened one at a time with a breadcrumb
-    scenario = 'studio-parallel';
-    const studio = () => click('.view-btn', 'ADF Studio');
-    await open('#parallel', '?theme=dark');
-    expect(await js(`[...document.querySelectorAll('.view-btn')].map(b => b.textContent).join('|')`) === 'Pipeline|ADF Studio|Code', 'three views: Pipeline, ADF Studio, Code');
-    expect(await js(`document.querySelector('.view-btn.on').textContent`) === 'Pipeline', 'the designer is the first view');
-    expect(await studio(), 'the ADF Studio view opens');
-    expect(await js(`!document.querySelector('.designer .par') && document.querySelectorAll('.adf-node').length >= 2`), 'activity cards on the ADF Studio canvas');
-    await layoutChecks();
-    expect(await js(`[...document.querySelectorAll('.adf-node')].every(n => !!n.querySelector('.adf-head .adf-type') && !!n.querySelector('.adf-body'))`), 'every card has a header strip with its type and a body');
-    expect(await js(`!!document.querySelector('.node.ghost')`), 'the recommended activity is drawn as a ghost card');
-    expect(await js(`document.querySelectorAll('.adf-link').length`) >= 1, 'dependency links are drawn');
-    expect(await js(`(() => { const x = [...document.querySelectorAll('.adf-node')].map(n => n.getBoundingClientRect().left); return new Set(x.map(v => Math.round(v))).size >= 2; })()`), 'cards are laid out in columns, left to right');
-    expect(await js(`(() => { const s = document.querySelector('.d-stage').getBoundingClientRect(); const n = document.querySelector('.node.ghost').getBoundingClientRect(); return n.right > s.left && n.left < s.right; })()`), 'it opens at the step that is recommended next');
-    await shot('studio-parallel-1280');
-    scenario = 'studio';
-    await open('#designer', '?theme=light'); await studio();
-    await layoutChecks();
-    expect(await js(`(() => { const s = document.querySelector('.d-stage').getBoundingClientRect(); const n = document.querySelector('[data-node="Initialize_status"]').getBoundingClientRect(); return n.left >= s.left && n.right <= s.right; })()`), 'nothing pending: the first activity is in view');
-    expect(await js(`!!document.querySelector('.adf-pane') && document.querySelectorAll('.adf-group').length >= 5`), 'Activities pane with its groups');
-    expect(await js(`document.querySelector('.adf-group-head')?.getAttribute('aria-expanded') === 'false'`), 'groups start collapsed');
-    expect(await click('.adf-group-head', 'General'), 'a group opens');
-    expect(await js(`[...document.querySelectorAll('.adf-group-head')].find(b => b.textContent.includes('General')).getAttribute('aria-expanded') === 'true'`), 'the opened group is expanded');
-    expect(await js(`document.querySelectorAll('.adf-group .adf-item').length`) >= 1, 'activity items are listed');
-    expect(await js(`!!document.querySelector('.adf-search input')`), 'the pane has a search box');
-    for (const c of ['SUCCEEDED', 'FAILED', 'COMPLETED']) { expect(await js(`!!document.querySelector('.adf-link[class*="${c}" i]')`), `a link for ${c}`); }
-    await shot('studio-1280');
-    expect(await js(`!!document.querySelector('.adf-crumb.here')`), 'breadcrumb shows where you are');
-    expect(await js(`document.querySelectorAll('.adf-scope').length`) >= 1, 'container activities list what is inside');
-    await js(`document.querySelector('.adf-scope').click()`); await sleep(200);
-    expect(await js(`document.querySelectorAll('.adf-crumb').length`) >= 2, 'opening a container adds a breadcrumb step');
-    expect(await click('.adf-crumb:not(.here)'), 'the breadcrumb leads back');
-    expect(await js(`document.querySelectorAll('.adf-crumb').length`) === 1, 'back at the pipeline root');
-    expect(await click('[data-node="Lookup_Order"]'), 'a card opens its panel');
-    expect(await js(`document.querySelector('.np-title')?.value`) === 'Lookup_Order', 'the panel is titled with the activity name');
-    expect(await js(`document.querySelector('[data-node="Lookup_Order"]').classList.contains('selected')`), 'the card is selected');
-    await key('Escape', 'Escape', 27);
-    expect(await js(`!document.querySelector('.np')`), 'Escape closes the panel');
-    expect(await click('.adf-crumb-add[aria-label="Add from JSON here"]'), 'add from JSON on the ADF Studio canvas');
-    expect(await js(`!!document.querySelector('.dialog textarea')`), 'its dialog opens');
-    await key('Escape', 'Escape', 27);
-    expect(await click('.view-btn', 'Code') && await js(`document.querySelector('.build > .col').textContent.includes('Lookup_Order')`), 'the Code view shows the pipeline');
-    expect(await click('.view-btn', 'Pipeline') && await js(`!!document.querySelector('.par.cond')`), 'back to the designer');
-    scenario = 'studio-rtl'; await open('#designer', '?theme=dark&lang=ar'); await studio(); await layoutChecks(); await shot('studio-rtl-1280');
-});
+section('config', async () => {
+    // The configuration pane of every kind of activity
+    scenario = 'config'; await open('#designer', '?theme=light');
+    const codeOf = async n => { await click(`[data-node="${n}"]`); await js(`document.querySelector('[data-node="${n}"] .adf-tool[aria-label^="Show the code"]').click()`); await sleep(150); const c = await js(`document.querySelector('.adf-blade .peek-code')?.textContent ?? ''`); await key('Escape', 'Escape', 27); return c; };
+    expect(await click('[data-node="Notify_Done"]'), 'a Web card opens its configuration');
+    expect(await cfgTabs() === 'General|Settings|User properties', `the tabs of a Web activity (${await cfgTabs()})`);
+    await cfgTab('General');
+    expect(['Name', 'Description', 'Activity state', 'Timeout', 'Retry', 'Retry interval (seconds)', 'Secure output', 'Secure input'].join('|') === (await labels()).join('|'), `General, in the order of ADF Studio (${await labels()})`);
+    expect(await js(`(() => { const l = document.querySelector('.cfg-form .p-label').getBoundingClientRect(); const f = document.querySelector('.cfg-form .p-editor').getBoundingClientRect(); return l.right <= f.left && Math.abs(l.top - f.top) < 12; })()`), 'labels are on the left of their fields');
+    expect(/^https:\/\/learn\.microsoft\.com\/azure\/data-factory\//.test(await js(`document.querySelector('.cfg-learn')?.href ?? ''`)), 'Learn more links to the Data Factory documentation');
+    expect(await click('.cfg input[aria-label="Secure input"]'), 'turn on secure input'); await sleep(200);
+    expect(await js(`!!document.querySelector('[data-node="Notify_Done"] .adf-lock')`), 'the card shows the lock');
+    expect(await js(`[...document.querySelectorAll('.cfg-dep-name')].map(e => e.textContent).join('|')`) === 'Until_confirmed', 'Dependencies lists the activity it waits for');
+    const failed = await js(`document.querySelectorAll('.adf-linkg.c-FAILED').length`);
+    expect(await click('.cfg-dep .c-FAILED input'), 'also when it has failed'); await sleep(200);
+    expect(await js(`document.querySelectorAll('.adf-linkg.c-FAILED').length`) === failed + 1, 'the canvas draws the new link');
+    expect(await js(`(() => { document.querySelectorAll('.cfg-radios input')[1].click(); return true; })()`), 'deactivate the activity'); await sleep(200);
+    expect(await js(`document.querySelector('[data-node="Notify_Done"]').classList.contains('inactive')`) && (await labels()).includes('Mark the activity as'), 'the card is inactive, and the outcome it reports is asked for');
+    await layoutChecks(); await shot('config-general-1280');
+    const code = await codeOf('Notify_Done');
+    expect(/"secureInput": true/.test(code) && /"FAILED"/i.test(code) && /"state": "Inactive"/.test(code) && /"onInactiveMarkAs": "Succeeded"/.test(code), 'saved the way Data Factory writes it');
+    await js(`document.querySelectorAll('.cfg-radios input')[0].click()`); await sleep(250);
+    expect(!/"state"|onInactiveMarkAs/.test(await codeOf('Notify_Done')), 'an active activity keeps no trace of it');
 
-section('node-panel', async () => {
-    // The activity panel: header, Parameters / Settings / Code view / About, every kind of activity
-    scenario = 'node-panel'; await open('#designer', '?theme=light');
-    const codeView = async () => { await panelTab('Code view'); return js(`document.querySelector('.peek-code')?.textContent ?? ''`); };
-    const flip = name => click(`.np button[role="switch"][aria-label="${name}"]`);
-    expect(await click('[data-node="Post_To_ERP"]'), 'a Web card opens its panel');
-    expect(await js(`[...document.querySelectorAll('.np-tab')].map(t => t.textContent).join('|')`) === 'Parameters|Settings|Code view|About', 'Parameters, Settings, Code view and About tabs');
-    expect(await js(`getComputedStyle(document.querySelector('.np-icon')).backgroundColor`) === 'rgb(112, 151, 39)', 'the header icon in the brand colour of the Web activity');
-    expect(JSON.stringify(await labels()) === JSON.stringify(['URL', 'Method', 'Headers', 'Body', 'Advanced parameters']), `Web parameters in ADF Studio's order (${await labels()})`);
-    expect(await js(`document.querySelectorAll('.np-body .p-req').length`) === 2, 'URL and Method are required');
-    expect(await js(`document.querySelector('.np-body .p-tokens .ptok')?.textContent`) === 'ErpBaseUrl', 'an expression in a field shows as a token');
-    expect(await js(`!!document.querySelector('.np-head .np-icon img.op-img')`), 'the header shows the activity icon');
-    expect((await panelText()).includes('Showing 0 of 1'), 'advanced parameters: showing 0 of 1');
-    expect(await click('.p-advanced button', 'Show all'), 'show all advanced parameters');
-    expect(await js(`!!document.querySelector('.p-remove[aria-label*="Authentication"]')`), 'Authentication shown');
-    expect(await click('.p-remove[aria-label*="Authentication"]'), 'an advanced parameter can be removed');
-    expect((await panelText()).includes('Showing 0 of 1'), 'Authentication hidden again');
-    expect(await choose('.np select[aria-label="Method"]', 'PUT'), 'change the method');
-    expect((await codeView()).includes('"method": "PUT"'), 'the change is saved (code view)');
-    expect(await js(`document.querySelector('.peek-gutter').textContent.split('\\n').length === document.querySelector('.peek-code').textContent.split('\\n').length`), 'a line number per line');
-    await shot('panel-code-1280');
-
-    await panelTab('Settings');
-    expect(await js(`[...document.querySelectorAll('.set-head')].map(h => h.textContent).join('|')`) === 'General|Run after|Security|Tracking', 'settings sections of an activity with a policy');
-    const st = await panelText();
-    for (const x of ['Active', 'Timeout', 'Retry', 'Retry interval (seconds)', 'User properties']) { expect(st.includes(x), `setting "${x}" is offered`); }
-    expect(await flip('Secure inputs'), 'turn on secure inputs');
-    expect(await js(`document.querySelector('.np button[role="switch"][aria-label="Secure inputs"]').getAttribute('aria-checked')`) === 'true', 'secure inputs on');
-    await sleep(150);
-    expect(await js(`!!document.querySelector('[data-node="Post_To_ERP"] .card-badge[data-badge="secure"] svg')`), 'secure inputs on: the card shows the lock badge');
-    expect(await js(`[...document.querySelectorAll('.ra-item-name')].map(n => n.textContent).join('|')`) === 'Copy_B2B_Order', 'run after lists the activity it waits for');
-    const dashed = await js(`document.querySelectorAll('.edge.dashed').length`);
-    expect(await click('.ra-st-failed input'), 'run after: has failed');
-    await sleep(150);
-    expect(await js(`document.querySelectorAll('.edge.dashed').length`) === dashed + 1, 'the canvas connector turns dashed (runs on a failure too)');
-    expect(await js(`document.querySelector('.ra-st-succeeded input').disabled === false`), 'with two outcomes either can be cleared');
-    expect(await flip('Active'), 'deactivate the activity');
-    await sleep(200);
-    expect(await js(`!!document.querySelector('[data-node="Post_To_ERP"] [data-badge="inactive"]')`), 'the card shows the inactive badge');
-    expect((await panelText()).includes('Mark the activity as'), 'a deactivated activity asks for the outcome it reports');
-    await layoutChecks();
-    await shot('panel-settings-1280');
-    const code = await codeView();
-    expect(/"secureInput": true/.test(code) && /"FAILED"/i.test(code) && /"state": "Inactive"/.test(code) && /"onInactiveMarkAs": "Succeeded"/.test(code), 'secure input, run after and the inactive state are saved the way Data Factory writes them');
-    await panelTab('Settings');
-    expect(await flip('Active'), 'activate it again');
-    await sleep(200);
-    expect(!/"state"|onInactiveMarkAs/.test(await codeView()), 'an active activity keeps no trace of it');
-    await panelTab('About');
-    expect((await panelText()).includes('Call a REST endpoint') && (await panelText()).includes('Built-in'), 'about: operation note and tags');
-    expect(/^https:\/\/learn\.microsoft\.com\/azure\/data-factory\//.test(await js(`document.querySelector('.about-link')?.href ?? ''`)), 'about: Learn more links to the Data Factory documentation');
-    await shot('panel-about-1280');
-
-    await panelTab('Parameters');
-    const fields = { Lookup_Order: ['Dataset', 'Source', 'First row only'], Copy_B2B_Order: ['Source', 'Sink', 'Advanced parameters'], Check_Order_Type: ['Condition expression'], For_each_line: ['Items', 'Sequential', 'Advanced parameters', 'Batch count'],
-        Until_confirmed: ['Loop until', 'Timeout'], Initialize_status: ['Variable name', 'Value'], Log_Failure: ['Stored procedure name', 'Stored procedure parameters'], Delay: ['Wait time in seconds'], Fail_Run: ['Message', 'Error code'] };
-    for (const [n, want] of Object.entries(fields)) {
-        expect(await click(`[data-node="${n}"]`), `${n} opens its panel`);
-        expect(await js(`document.querySelector('.np-title')?.value`) === n && JSON.stringify(await labels()) === JSON.stringify(want), `${n}: ${want.join(', ')} (${await labels()})`);
-        await panelTab('Settings');
-        // Data Factory has timeout, retry and secure input only on activities with a policy.
-        const policy = !['Check_Order_Type', 'For_each_line', 'Until_confirmed', 'Delay', 'Fail_Run'].includes(n);
-        expect(await js(`[...document.querySelectorAll('.set-head')].some(h => h.textContent === 'Security')`) === policy, `${n}: ${policy ? 'has' : 'has no'} security settings`);
-        await panelTab('Parameters');
+    // The tabs and fields of each type, as in ADF Studio
+    const policy = 'General|', want = {
+        Initialize_status: ['General|Settings|User properties', 'Settings', ['Name', 'Value']],
+        Lookup_Order: [`${policy}Settings|User properties`, 'Settings', undefined],
+        Check_Order_Type: ['General|Activities (3)|User properties', 'Activities', ['Expression']],
+        For_each_line: ['General|Settings|Activities (1)|User properties', 'Settings', ['Sequential', 'Batch count', 'Items']],
+        Until_confirmed: ['General|Settings|Activities (2)|User properties', 'Settings', undefined],
+        Log_Failure: ['General|Settings|User properties', 'Settings', ['Linked service', 'Stored procedure name', 'Stored procedure parameters']],
+        Fail_Run: ['General|Settings|User properties', 'Settings', ['Fail message', 'Error code']],
+    };
+    for (const [n, [tabs, tab, fields]] of Object.entries(want)) {
+        expect(await click(`[data-node="${n}"]`), `${n} opens its configuration`);
+        expect(await cfgTabs() === tabs, `${n}: ${tabs} (${await cfgTabs()})`);
+        await cfgTab('General');
+        const secure = !['Check_Order_Type', 'For_each_line', 'Until_confirmed', 'Fail_Run'].includes(n);
+        expect((await labels()).includes('Secure input') === secure, `${n}: ${secure ? 'has' : 'has no'} secure input`);
+        await cfgTab(tab);
+        if (fields) { expect((await labels()).join('|') === fields.join('|'), `${n}: ${fields.join(', ')} (${await labels()})`); }
+        else { expect((await labels()).length > 0, `${n}: has settings (${await labels()})`); }
     }
-    expect(await click('.branch-card[data-case="Route_By_Warehouse#case:North"]'), 'a Switch case opens its panel');
-    expect(await js(`document.querySelector('.np-title').value`) === 'North' && await js(`document.querySelectorAll('.np-tab').length`) === 1, 'a case: its name and only Parameters');
-    expect(await js(`document.querySelector('.branch-card[data-case="Route_By_Warehouse#case:North"]').classList.contains('selected')`), 'the case card is selected');
-    await typeAndLeave('.np-title', 'Nord');
-    expect(await js(`[...document.querySelectorAll('.branch-card')].some(b => b.textContent === 'Nord')`), 'renaming a case renames its card');
-    expect(await js(`document.querySelector('.np-title')?.value`) === 'Nord', 'the panel follows the renamed case');
-
-    expect(await click('[data-node="Set_Retail_Order"]'), 'a Set variable opens its panel');
-    await typeAndLeave('.np-desc', 'Retail orders keep their channel');
-    await typeAndLeave('.np-title', 'Set Retail');
-    await sleep(200);
-    expect(await js(`!!document.querySelector('[data-node="Set_Retail"]') && !document.querySelector('[data-node="Set_Retail_Order"]')`), 'renaming from the title renames the activity (spaces become underscores)');
-    expect(await js(`document.querySelector('.np-title')?.value`) === 'Set_Retail', 'the panel stays open on the renamed activity');
-    expect(await js(`document.querySelector('.np-desc')?.value`) === 'Retail orders keep their channel', 'its description kept');
-    await typeAndLeave('.np-title', 'Bad/Name');
-    expect(await js(`!!document.querySelector('.np-title-err')`), 'a name with / is refused');
-    await shot('panel-rename-1280');
-    await js(`document.querySelector('.d-stage').focus()`);
+    // Copy: source, sink and mapping have tabs of their own; it is inside the If Condition
+    await click('[data-node="Check_Order_Type"] .adf-mini-btn:not(.plus)');
+    expect(await click('[data-node="Copy_B2B_Order"]') && await cfgTabs() === 'General|Source|Sink|Mapping|Settings|User properties', `the tabs of Copy data (${await cfgTabs()})`);
+    await cfgTab('Source');
+    expect((await labels()).join('|').startsWith('Source dataset|Source type'), `Source (${await labels()})`);
+    // An expression is tinted; the builder writes one
+    await click('[data-node="Post_To_ERP"]'); await cfgTab('Settings');
+    expect((await labels()).join('|').startsWith('URL|Method|Body|Headers'), `Web settings, in the order of ADF Studio (${await labels()})`);
+    expect(await js(`document.querySelectorAll('.cfg-body .p-dyn').length`) >= 1, 'a field with an expression is tinted');
+    await js(`document.querySelector('.cfg-body .p-dynwrap textarea').focus()`); await sleep(120);
+    expect(await click('.p-dynlink'), 'Add dynamic content');
+    expect(await js(`document.querySelector('.adf-blade-title')?.textContent`) === 'Pipeline expression builder', 'opens the expression builder');
+    await layoutChecks(); await shot('config-expression-1280');
+    await click('.adf-blade .p-link', 'Clear contents');
+    await click('.adf-blade .cfg-tab', 'System variables');
+    expect(await click('.expr-item', 'pipeline().RunId'), 'a system variable can be inserted');
+    const typed = await js(`document.querySelector('.expr-text').value`);
+    expect(typed.startsWith('@'), `it starts the expression with @ (${typed})`);
+    expect(await click('.adf-blade-foot button', 'OK'), 'OK'); await sleep(250);
+    expect(await js(`[...document.querySelectorAll('.cfg-body .p-dynwrap textarea')].some(e => e.value === ${JSON.stringify(typed)})`), 'the expression is in the field');
+    // Names
+    await cfgTab('General');
+    await typeAndLeave('.cfg .cfg-name', 'Send To ERP'); await sleep(200);
+    expect(await js(`!!document.querySelector('[data-node="Send_To_ERP"].selected')`) && await nameField() === 'Send_To_ERP', 'renaming keeps the activity open (spaces become underscores)');
+    await typeAndLeave('.cfg .cfg-name', 'Bad/Name');
+    expect(await js(`!!document.querySelector('.cfg .p-error')`), 'a name with / is refused');
+    // The pane itself
+    const h0 = await js(`document.querySelector('.cfg').offsetHeight`);
+    await js(`(() => { const d = document.querySelector('.cfg-grip'); d.focus(); d.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true })); })()`); await sleep(100);
+    expect(await js(`document.querySelector('.cfg').offsetHeight`) > h0, 'ArrowUp on its edge makes it taller');
+    expect(await click('.cfg-top button[aria-label="Collapse the pane"]') && await js(`!document.querySelector('.cfg-body')`), 'it collapses to its tabs');
+    expect(await cfgTab('General') && await js(`!!document.querySelector('.cfg-body')`), 'a tab opens it again');
+    // The pipeline's own parameters and variables
+    await js(`document.querySelector('.d-stage').click()`); await sleep(150);
+    await cfgTab('Variables');
+    const rows = () => js(`document.querySelectorAll('.cfg-cell-name').length`);
+    const n0 = await rows();
+    expect(await click('.cfg-bar .p-link', 'New') && await rows() === n0 + 1, 'a new variable');
+    await js(`[...document.querySelectorAll('.cfg-cell-name')].at(-1).id = 'newvar'`);
+    await typeAndLeave('#newvar', '1bad');
+    expect(await js(`document.querySelector('#newvar').classList.contains('invalid')`), 'a wrong name is marked');
+    await typeAndLeave('#newvar', 'watermark');
+    await click('.adf-toolbar button[aria-label="Show the pipeline code"]');
+    expect(await js(`document.querySelector('.adf-blade').textContent.includes('watermark')`), 'the variable is in the pipeline');
     await key('Escape', 'Escape', 27);
-    expect(await js(`!document.querySelector('.np')`), 'Escape closes the panel');
-    expect(await js(`!!document.querySelector('.judges, .rec, .tabs')`), 'and the recommendation column is back');
-    scenario = 'node-panel-dark'; await open('#designer', '?theme=dark');
-    await click('[data-node="Post_To_ERP"]');
-    await layoutChecks(); await shot('panel-dark-1280');
+    await cfgTab('Settings');
+    expect((await labels()).includes('Concurrency'), 'Settings has the concurrency');
+    await layoutChecks(); await shot('config-pipeline-1280');
+    scenario = 'config-dark'; await open('#designer', '?theme=dark');
+    await click('[data-node="Lookup_Order"]'); await cfgTab('Settings');
+    await layoutChecks(); await shot('config-dark-1280');
 });
 
 section('tracker', async () => {
@@ -678,10 +689,10 @@ section('replay', async () => {
     expect(await js(`[...document.querySelectorAll('.drawer .pill')].some(p => p.textContent.trim() === 'finished' && /started another/.test(p.title))`), 'a session ended by New says finished, not new session');
     expect(await click('.drawer .session-open'), 'an earlier session opens');
     await sleep(500);
-    expect(await js(`!document.querySelector('.drawer') && !!document.querySelector('.page.replay') && !document.querySelector('.stepper')`), 'the session view replaces the build; drawer and stepper go');
+    expect(await js(`!document.querySelector('.drawer') && !!document.querySelector('.page.replay') && !document.querySelector('.step[aria-current]')`), 'the session view replaces the build; the drawer goes, and no hub is current');
     expect(await js(`document.querySelector('.replay-title')?.textContent`) === 'PL_Sales_Load_Customer', 'the session view names the session');
     expect(await js(`document.querySelectorAll('.replay-canvas [data-node]').length`) > 2, 'the flow is drawn');
-    expect(await js(`document.querySelectorAll('.replay-canvas .edge-plus, .replay-canvas .node-del, .replay-canvas .slot-row, .replay-canvas .notes-layer').length`) === 0, 'the flow is view only: no insert, delete, slot or note');
+    expect(await js(`document.querySelectorAll('.replay-canvas .adf-tools, .replay-canvas .adf-mini-btn.plus, .replay-canvas .adf-link-hit, .replay-canvas .notes-layer').length`) === 0, 'the flow is view only: no add, delete, link or note');
     expect(await click('.replay-canvas [data-node]', 'Get_Watermark'), 'a step can be picked');
     expect(await js(`(document.querySelector('.replay-panel')?.textContent ?? '').includes('AzureSqlSource')`), 'a picked step shows its JSON');
     await layoutChecks();
@@ -696,7 +707,7 @@ section('replay', async () => {
     await sleep(300);
     expect((await text()).includes('Not saved to the project'), 'the second pipeline says it was not saved');
     await js(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`); await sleep(400);
-    expect(await js(`!document.querySelector('.page.replay') && !!document.querySelector('.stepper')`), 'Esc goes back to the current build');
+    expect(await js(`!document.querySelector('.page.replay') && !!document.querySelector('.step[data-step=build][aria-current]')`), 'Esc goes back to the current build');
     scenario = 'replay-rtl'; await open('#replay:s0', '?lang=ar&theme=dark-studio');
     await sleep(300);
     expect(await js(`!!document.querySelector('.page.replay') && document.documentElement.dir === 'rtl'`), 'the session view opens in Arabic, right to left');
@@ -793,7 +804,8 @@ section('hand-edits', async () => {
     expect(await js(`(() => { const l = [...document.querySelectorAll('label.wf-learn')].find(x => x.textContent.includes('Learn from it')); return !!l && l.querySelector('input[type=checkbox]').disabled === false; })()`), 'learn from the pasted pipeline offered (hub connected)');
     await shot('hand-edit-workflow-1280');
     await layoutChecks();
-    expect(await click('.slot-json'), 'a slot offers add from JSON');
+    await rightClickCanvas();
+    expect(await click('.adf-menu-item', 'Add activity') && await click('.adf-picker-foot .adf-menu-item', 'JSON'), 'the canvas menu offers add from JSON');
     expect(await js(`!!document.querySelector('.dialog textarea')`), 'add-from-JSON dialog');
     await type('.dialog textarea', '{ "type": "Compose", "inputs": 1 }');
     expect(await js(`document.querySelector('.dialog button.primary').disabled === true`), 'a bare definition needs a name');
@@ -806,18 +818,21 @@ section('hand-edits', async () => {
 });
 
 section('switcher', async () => {
-    // 5c Workflow switcher: every pipeline of the project can be opened on the canvas
+    // 5c Factory Resources: every pipeline of the project opens on the canvas, as a tab
     scenario = 'switcher'; await open('#build', '?theme=dark');
-    expect(await js(`document.querySelectorAll('select.wf-switch option').length`) === 3, 'switcher lists the project pipelines');
-    expect(await js(`document.querySelector('select.wf-switch').value`) === 'PL_Finance_Send_Invoice', 'the canvas pipeline is selected');
-    expect(await js(`[...document.querySelectorAll('select.wf-switch option')].some(o => o.textContent.includes('v2') && o.textContent.includes('not saved'))`), 'version and unsaved state in the label');
+    await click('.adf-pane-open', 'Factory Resources');
+    expect(await js(`document.querySelectorAll('.fr-group:first-child .fr-item').length`) === 3, 'Factory Resources lists the project pipelines');
+    expect(await js(`document.querySelector('.fr-item.on .fr-name').textContent`) === 'PL_Finance_Send_Invoice', 'the canvas pipeline is selected');
+    expect(await js(`document.querySelector('.fr-item.on .fr-version').textContent === 'v2' && !!document.querySelector('.fr-item.on .fr-dot[aria-label="not saved"]')`), 'with its version and unsaved state');
     await layoutChecks();
-    await js(`(() => { const e = document.querySelector('select.wf-switch'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(e, 'PL_Finance_Check_Status'); e.dispatchEvent(new Event('change', { bubbles: true })); })()`);
-    await sleep(300);
-    expect(await js(`document.querySelector('select.wf-switch').value`) === 'PL_Finance_Check_Status', 'switching opens the other pipeline');
+    expect(await click('.fr-item', 'PL_Finance_Check_Status'), 'another pipeline'); await sleep(300);
+    expect(await js(`document.querySelector('.fr-item.on .fr-name').textContent`) === 'PL_Finance_Check_Status', 'it opens on the canvas');
+    expect(await js(`[...document.querySelectorAll('.pl-tab')].map(t => t.textContent + (t.classList.contains('on') ? '*' : '')).join('|')`) === 'PL_Finance_Send_Invoice|PL_Finance_Check_Status*', 'as a tab beside the first one');
     expect((await text()).includes('Opened DataFactory/pipeline/PL_Finance_Check_Status'), 'says which pipeline was opened');
     await layoutChecks();
     await shot('switcher-opened-1280');
+    expect(await click('.pl-tab-name', 'PL_Finance_Send_Invoice') && await js(`document.querySelector('.pl-tab.on').textContent`) === 'PL_Finance_Send_Invoice', 'a tab switches back');
+    expect(await click('.pl-tab-x[aria-label="Close PL_Finance_Check_Status"]') && await js(`document.querySelectorAll('.pl-tab').length`) === 1, 'a tab closes');
     scenario = 'auto-open'; await open('#auto', '?theme=dark');
     expect(!(await js(`[...document.querySelectorAll('button')].some(b => b.textContent.includes('Open on canvas'))`)), 'no open-on-canvas while the auto run is running');
     // Live progress: steps decided, what is asked for now, a clock that ticks.
@@ -941,7 +956,7 @@ for (const [lang, theme] of [['de', 'light-studio'], ['ja', 'dark'], ['ar', 'dar
 section('narrow', async () => {
     await open('#build', '?theme=dark');
     await size(480); await settle();
-    expect(await js(`[...document.querySelectorAll('.col-head button')].every(b => { const r = b.getBoundingClientRect(); return !r.width || (r.left >= -1 && r.right <= innerWidth + 1); })`), 'every button of the column heads is inside a narrow window');
+    expect(await js(`[...document.querySelectorAll('.col-head button, .adf-toolbar button, .fbar button')].every(b => { const r = b.getBoundingClientRect(); return !r.width || (r.left >= -1 && r.right <= innerWidth + 1); })`), 'every button of the bars is inside a narrow window');
     await size(800, 900); await shot('build-800'); await size(1280);
 });
 

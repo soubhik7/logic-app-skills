@@ -13,7 +13,7 @@ import { SkillsLibrary, workspaceSkillsCandidates, isSkillsFolder } from './skil
 import { bundledSkillsDir } from './skills/skillsPack';
 import { SkillUsageTracker, type ActivityKind } from './skills/usageTracker';
 import { SessionArchive, hasContent, type SessionSnapshot } from './builder/sessionArchive';
-import { BuilderSession, newSessionData, newId, safeFolderName, LONG_ANSWER_CHARS, type NormalizeExtras, type SessionData, type WorkflowChanges } from './builder/session';
+import { BuilderSession, newSessionData, newId, safeFolderName, LONG_ANSWER_CHARS, type NormalizeExtras, type SessionData, type WorkflowChanges, type PipelinePatch } from './builder/session';
 import { ObservationRecorder } from './learning/recorder';
 import { validateWorkflow, type Issue } from './builder/validate';
 import { catalogIssues } from './builder/catalogCheck';
@@ -3320,6 +3320,13 @@ export class BuilderController implements vscode.Disposable {
             }
             case 'judge': if (this.recordBuild(await this.judge())) { this.submitObservations(); } return this.view();
             case 'editNode': return { name: this.editNode(str('name'), str('definitionText'), str('newName') || undefined, str('note') || undefined) };
+            case 'editPipeline': {
+                this.requireEditable();
+                const { parameters, variables, concurrency, description, annotations } = p as PipelinePatch;
+                s.editPipeline({ parameters, variables, concurrency, description, annotations });
+                this.changed();
+                return this.view();
+            }
             case 'fixAll': {
                 const rec = (v: unknown): Record<string, string> => Object.fromEntries(Object.entries(v && typeof v === 'object' ? v as Record<string, unknown> : {}).filter(([, x]) => typeof x === 'string') as Array<[string, string]>);
                 return this.fixAll(rec(p.todos), rec(p.questions));

@@ -1,10 +1,9 @@
 /**
- * What the node panel knows about an operation, after the Azure Logic Apps designer (LogicAppsUX):
- * the parameters each built-in operation shows (its manifest), which settings it supports, its
- * connector and description for the About tab, and how expressions read as tokens. Plain data and
- * helpers; the editors live in fields.tsx, condition.tsx and the tab files.
+ * What the configuration pane knows about an activity, after ADF Studio: the tabs of its type and the
+ * fields on each (as paths into the activity's JSON), which general settings it supports, and its
+ * description and documentation page. Plain data and helpers; the editors live in fields.tsx.
  */
-import type { Key } from '../../i18n';
+import type { Key } from '../../i18n/en';
 
 export type Obj = Record<string, unknown>;
 export type Path = Array<string | number>;
@@ -64,36 +63,30 @@ export function setAt(root: Obj, path: Path, value: unknown): Obj {
     return root;
 }
 
-// ── operationOptions ("DisableAsyncPattern, SuppressWorkflowHeaders") ─────────────────────────
+// ── Parameters (the fields ADF Studio shows, by tab) ────────────────────────────────────────────
 
-const optionList = (def: Obj) => String(def.operationOptions ?? '').split(',').map(x => x.trim()).filter(Boolean);
-export const hasOption = (def: Obj, opt: string) => optionList(def).some(x => x.toLowerCase() === opt.toLowerCase());
-export function setOption(def: Obj, opt: string, on: boolean): void {
-    const list = optionList(def).filter(x => x.toLowerCase() !== opt.toLowerCase());
-    if (on) { list.push(opt); }
-    if (list.length) { def.operationOptions = list.join(', '); } else { delete def.operationOptions; }
-}
-
-// ── Parameters (the manifest's inputs) ──────────────────────────────────────────────────────────
-
-export type Editor =
-    | 'token' | 'text' | 'number' | 'select' | 'dict' | 'any' | 'json' | 'code' | 'schema'
-    | 'condition' | 'variables' | 'varname' | 'weekdays' | 'readonly' | 'list';
+export type Editor = 'token' | 'text' | 'number' | 'select' | 'dict' | 'any' | 'json' | 'bool' | 'ref' | 'rows' | 'varname' | 'weekdays' | 'list';
+/** What a reference field points to; its "type" is written with the name. */
+export type RefType = 'DatasetReference' | 'LinkedServiceReference' | 'DataFlowReference' | 'PipelineReference';
+/** The tabs of the configuration pane between General and User properties. */
+export type SpecTab = 'settings' | 'source' | 'sink' | 'mapping' | 'logging' | 'parameters' | 'service';
 
 export interface ParamSpec {
     id: string;
     path: Path;
     label: Key;
     editor: Editor;
+    /** The tab it is on ('settings' without one). */
+    tab?: SpecTab;
     required?: boolean;
-    /** Shown on request, under "Advanced parameters" (the manifest's conditional visibility). */
+    /** Under "Advanced", which is closed until it is opened or holds a value. */
     advanced?: boolean;
     options?: Array<{ value: string; label?: Key }>;
     /** A select that also keeps a value outside its options (HTTP methods, expressions). */
     custom?: boolean;
+    ref?: RefType;
     info?: Key;
     placeholder?: Key;
-    /** Value put in when the field is first given one (e.g. a new variable's type). */
     when?: (def: Obj) => boolean;
     multiline?: boolean;
 }
@@ -101,167 +94,263 @@ export interface ParamSpec {
 const METHODS = ['GET', 'PUT', 'POST', 'PATCH', 'DELETE'].map(value => ({ value }));
 const FREQ = (['Minute', 'Hour', 'Day', 'Week', 'Month'] as const).map(u => ({ value: u, label: `p.unit.${u}` as Key }));
 const TP = (...k: string[]): Path => ['typeProperties', ...k];
-const datasetRef = (): ParamSpec => ({ id: 'dataset', path: TP('dataset', 'referenceName'), label: 'adf.dataset', editor: 'text', required: true });
+const dataset = (tab?: SpecTab, label: Key = 'adf.dataset', path: Path = TP('dataset')): ParamSpec => ({ id: `dataset-${path.join('.')}`, path, label, editor: 'ref', ref: 'DatasetReference', required: true, tab });
+/** The store settings and every property without a field of its own, as JSON. */
+const rest = (k: string, label: Key, tab?: SpecTab): ParamSpec => ({ id: `${k}Json`, path: TP(k), label, editor: 'json', advanced: true, tab });
+const isSql = (k: 'source' | 'sink') => (d: Obj) => /sql|synapse|oracle|postgre|db2/i.test(String(getAt(d, TP(k, 'type')) ?? ''));
+const querySpec = (tab?: SpecTab): ParamSpec => ({ id: 'query', path: TP('source', 'sqlReaderQuery'), label: 'adf.query', editor: 'token', multiline: true, tab, when: isSql('source') });
+const REST_METHOD_BODY = (d: Obj) => String(getAt(d, TP('method')) ?? '').toUpperCase() !== 'GET' || getAt(d, TP('body')) !== undefined;
 
 const webParams = (): ParamSpec[] => [
     { id: 'url', path: TP('url'), label: 'adf.url', editor: 'token', required: true },
     { id: 'method', path: TP('method'), label: 'p.method', editor: 'select', required: true, options: METHODS, custom: true },
-    { id: 'headers', path: TP('headers'), label: 'p.headers', editor: 'dict' },
-    { id: 'body', path: TP('body'), label: 'p.body', editor: 'any', multiline: true },
+    { id: 'body', path: TP('body'), label: 'p.body', editor: 'any', multiline: true, when: REST_METHOD_BODY },
     { id: 'authentication', path: TP('authentication'), label: 'p.authentication', editor: 'json', advanced: true },
+    { id: 'headers', path: TP('headers'), label: 'p.headers', editor: 'dict' },
 ];
 
+/** Activities that name their linked service themselves: the label of that field and its tab. */
+const SERVICE: Record<string, { label: Key; tab?: SpecTab }> = {
+    azurefunctionactivity: { label: 'adf.functionService' },
+    sqlserverstoredprocedure: { label: 'adf.linkedService' },
+    script: { label: 'adf.linkedService' },
+    databricksnotebook: { label: 'adf.databricksService', tab: 'service' },
+    databrickssparkjar: { label: 'adf.databricksService', tab: 'service' },
+    databrickssparkpython: { label: 'adf.databricksService', tab: 'service' },
+};
+
 /**
- * The parameters shown for an ADF trigger/activity, in order, as typeProperties paths. 'none' = nothing
- * to set; undefined = not covered here: the generic editor of every typeProperties entry.
+ * The fields of an ADF trigger/activity, in ADF Studio's order, as typeProperties paths. undefined = not
+ * covered here: the generic editor of every typeProperties entry.
  */
-export function paramSpecs(type: string, _def: Obj, _isTrigger: boolean): ParamSpec[] | 'none' | undefined {
-    switch (type.toLowerCase()) {
+export function paramSpecs(type: string): ParamSpec[] | undefined {
+    const lt = type.toLowerCase();
+    const own = specsOf(lt);
+    const svc = SERVICE[lt];
+    return svc && own ? [{ id: 'linkedService', path: ['linkedServiceName'], label: svc.label, editor: 'ref', ref: 'LinkedServiceReference', required: true, tab: svc.tab }, ...own] : own;
+}
+
+function specsOf(lt: string): ParamSpec[] | undefined {
+    switch (lt) {
         case 'scheduletrigger': return [
-            { id: 'frequency', path: TP('recurrence', 'frequency'), label: 'p.frequency', editor: 'select', required: true, options: FREQ },
-            { id: 'interval', path: TP('recurrence', 'interval'), label: 'p.interval', editor: 'number', required: true },
             { id: 'startTime', path: TP('recurrence', 'startTime'), label: 'p.startTime', editor: 'text', placeholder: 'p.ph.startTime' },
+            { id: 'timeZone', path: TP('recurrence', 'timeZone'), label: 'p.timeZone', editor: 'text' },
+            { id: 'interval', path: TP('recurrence', 'interval'), label: 'adf.every', editor: 'number', required: true },
+            { id: 'frequency', path: TP('recurrence', 'frequency'), label: 'p.frequency', editor: 'select', required: true, options: FREQ },
             { id: 'endTime', path: TP('recurrence', 'endTime'), label: 'adf.endTime', editor: 'text', advanced: true },
-            { id: 'timeZone', path: TP('recurrence', 'timeZone'), label: 'p.timeZone', editor: 'text', advanced: true },
             { id: 'weekDays', path: TP('recurrence', 'schedule', 'weekDays'), label: 'p.weekDays', editor: 'weekdays', advanced: true },
             { id: 'hours', path: TP('recurrence', 'schedule', 'hours'), label: 'p.hours', editor: 'list', advanced: true, placeholder: 'p.ph.hours' },
             { id: 'minutes', path: TP('recurrence', 'schedule', 'minutes'), label: 'p.minutes', editor: 'list', advanced: true, placeholder: 'p.ph.minutes' },
         ];
         case 'tumblingwindowtrigger': return [
-            { id: 'frequency', path: TP('frequency'), label: 'p.frequency', editor: 'select', required: true, options: [{ value: 'Minute', label: 'p.unit.Minute' }, { value: 'Hour', label: 'p.unit.Hour' }, { value: 'Month', label: 'p.unit.Month' }] },
-            { id: 'interval', path: TP('interval'), label: 'p.interval', editor: 'number', required: true },
             { id: 'startTime', path: TP('startTime'), label: 'p.startTime', editor: 'text', required: true, placeholder: 'p.ph.startTime' },
+            { id: 'interval', path: TP('interval'), label: 'adf.every', editor: 'number', required: true },
+            { id: 'frequency', path: TP('frequency'), label: 'p.frequency', editor: 'select', required: true, options: [{ value: 'Minute', label: 'p.unit.Minute' }, { value: 'Hour', label: 'p.unit.Hour' }, { value: 'Month', label: 'p.unit.Month' }] },
+            { id: 'maxConcurrency', path: TP('maxConcurrency'), label: 'adf.maxConcurrency', editor: 'number', required: true },
             { id: 'endTime', path: TP('endTime'), label: 'adf.endTime', editor: 'text', advanced: true },
             { id: 'delay', path: TP('delay'), label: 'adf.delay', editor: 'text', advanced: true },
-            { id: 'maxConcurrency', path: TP('maxConcurrency'), label: 'adf.maxConcurrency', editor: 'number', required: true },
             { id: 'retryPolicy', path: TP('retryPolicy'), label: 'adf.retryPolicy', editor: 'json', advanced: true },
         ];
         case 'blobeventstrigger': return [
             { id: 'scope', path: TP('scope'), label: 'adf.scope', editor: 'text', required: true },
-            { id: 'events', path: TP('events'), label: 'adf.events', editor: 'json', required: true },
             { id: 'begins', path: TP('blobPathBeginsWith'), label: 'adf.pathBegins', editor: 'text' },
             { id: 'ends', path: TP('blobPathEndsWith'), label: 'adf.pathEnds', editor: 'text' },
-            { id: 'ignoreEmpty', path: TP('ignoreEmptyBlobs'), label: 'adf.ignoreEmpty', editor: 'any', advanced: true },
+            { id: 'events', path: TP('events'), label: 'adf.events', editor: 'rows', required: true, options: ['Microsoft.Storage.BlobCreated', 'Microsoft.Storage.BlobDeleted'].map(value => ({ value })) },
+            { id: 'ignoreEmpty', path: TP('ignoreEmptyBlobs'), label: 'adf.ignoreEmpty', editor: 'bool' },
         ];
         case 'customeventstrigger': return [
             { id: 'scope', path: TP('scope'), label: 'adf.scope', editor: 'text', required: true },
-            { id: 'events', path: TP('events'), label: 'adf.events', editor: 'json', required: true },
             { id: 'begins', path: TP('subjectBeginsWith'), label: 'adf.subjectBegins', editor: 'text' },
             { id: 'ends', path: TP('subjectEndsWith'), label: 'adf.subjectEnds', editor: 'text' },
+            { id: 'events', path: TP('events'), label: 'adf.events', editor: 'json', required: true },
         ];
         case 'foreach': return [
+            { id: 'sequential', path: TP('isSequential'), label: 'adf.sequential', editor: 'bool' },
+            { id: 'batchCount', path: TP('batchCount'), label: 'adf.batchCount', editor: 'number', when: d => getAt(d, TP('isSequential')) !== true },
             { id: 'items', path: TP('items'), label: 'adf.items', editor: 'token', required: true },
-            { id: 'sequential', path: TP('isSequential'), label: 'adf.sequential', editor: 'any' },
-            { id: 'batchCount', path: TP('batchCount'), label: 'adf.batchCount', editor: 'number', advanced: true },
         ];
-        case 'ifcondition': return [{ id: 'expression', path: TP('expression'), label: 'p.condition', editor: 'token', required: true, multiline: true }];
-        case 'switch': return [{ id: 'on', path: TP('on'), label: 'p.on', editor: 'token', required: true }];
+        // The expression of these two is on the Activities tab, above the cases, as in ADF Studio.
+        case 'ifcondition': case 'switch': return [];
         case 'until': return [
-            { id: 'expression', path: TP('expression'), label: 'p.loopUntil', editor: 'token', required: true, multiline: true },
+            { id: 'expression', path: TP('expression'), label: 'adf.expression', editor: 'token', required: true, multiline: true },
             { id: 'timeout', path: TP('timeout'), label: 'p.timeout', editor: 'text', placeholder: 'adf.ph.timeout' },
         ];
         case 'wait': return [{ id: 'seconds', path: TP('waitTimeInSeconds'), label: 'adf.waitSeconds', editor: 'number', required: true }];
         case 'setvariable': case 'appendvariable': return [
-            { id: 'name', path: TP('variableName'), label: 'adf.variableName', editor: 'varname', required: true },
+            { id: 'name', path: TP('variableName'), label: 'p.name', editor: 'varname', required: true },
             { id: 'value', path: TP('value'), label: 'p.value', editor: 'any', required: true },
         ];
         case 'fail': return [
-            { id: 'message', path: TP('message'), label: 'p.message', editor: 'token', required: true },
+            { id: 'message', path: TP('message'), label: 'adf.failMessage', editor: 'token', required: true },
             { id: 'errorCode', path: TP('errorCode'), label: 'adf.errorCode', editor: 'token', required: true },
         ];
         case 'executepipeline': return [
-            { id: 'pipeline', path: TP('pipeline', 'referenceName'), label: 'adf.pipeline', editor: 'text', required: true },
+            { id: 'pipeline', path: TP('pipeline'), label: 'adf.invokedPipeline', editor: 'ref', ref: 'PipelineReference', required: true },
+            { id: 'wait', path: TP('waitOnCompletion'), label: 'adf.waitOnCompletion', editor: 'bool' },
             { id: 'parameters', path: TP('parameters'), label: 'adf.parameters', editor: 'dict' },
-            { id: 'wait', path: TP('waitOnCompletion'), label: 'adf.waitOnCompletion', editor: 'any' },
         ];
         case 'webactivity': return webParams();
-        case 'webhook': return [...webParams().filter(p => p.id !== 'authentication'), { id: 'timeout', path: TP('timeout'), label: 'p.timeout', editor: 'text', placeholder: 'adf.ph.timeout' }, ...webParams().filter(p => p.id === 'authentication')];
+        case 'webhook': return [...webParams(), { id: 'timeout', path: TP('timeout'), label: 'p.timeout', editor: 'text', placeholder: 'adf.ph.timeout' }];
         case 'azurefunctionactivity': return [
             { id: 'functionName', path: TP('functionName'), label: 'adf.functionName', editor: 'token', required: true },
             { id: 'method', path: TP('method'), label: 'p.method', editor: 'select', required: true, options: METHODS, custom: true },
             { id: 'headers', path: TP('headers'), label: 'p.headers', editor: 'dict' },
-            { id: 'body', path: TP('body'), label: 'p.body', editor: 'any', multiline: true },
+            { id: 'body', path: TP('body'), label: 'p.body', editor: 'any', multiline: true, when: REST_METHOD_BODY },
         ];
         case 'filter': return [
             { id: 'items', path: TP('items'), label: 'adf.items', editor: 'token', required: true },
-            { id: 'condition', path: TP('condition'), label: 'p.condition', editor: 'token', required: true, multiline: true },
+            { id: 'condition', path: TP('condition'), label: 'adf.filterCondition', editor: 'token', required: true, multiline: true },
         ];
         case 'lookup': return [
-            datasetRef(),
-            { id: 'source', path: TP('source'), label: 'adf.source', editor: 'json', required: true },
-            { id: 'firstRow', path: TP('firstRowOnly'), label: 'adf.firstRowOnly', editor: 'any' },
+            dataset(undefined, 'adf.sourceDataset'),
+            { id: 'firstRow', path: TP('firstRowOnly'), label: 'adf.firstRowOnly', editor: 'bool' },
+            { ...querySpec(), required: false },
+            rest('source', 'adf.sourceJson'),
         ];
         case 'getmetadata': return [
-            datasetRef(),
-            { id: 'fieldList', path: TP('fieldList'), label: 'adf.fieldList', editor: 'json', required: true },
+            dataset(),
+            { id: 'fieldList', path: TP('fieldList'), label: 'adf.fieldList', editor: 'rows', required: true, options: ['childItems', 'columnCount', 'contentMD5', 'created', 'exists', 'itemName', 'itemType', 'lastModified', 'size', 'structure'].map(value => ({ value })) },
+            rest('storeSettings', 'adf.storeSettings'),
         ];
         case 'delete': return [
-            datasetRef(),
-            { id: 'recursive', path: TP('recursive'), label: 'adf.recursive', editor: 'any' },
-            { id: 'logging', path: TP('enableLogging'), label: 'adf.logging', editor: 'any', advanced: true },
+            dataset('source'),
+            { id: 'recursive', path: TP('recursive'), label: 'adf.recursive', editor: 'bool', tab: 'source' },
+            rest('storeSettings', 'adf.storeSettings', 'source'),
+            { id: 'logging', path: TP('enableLogging'), label: 'adf.logging', editor: 'bool', tab: 'logging' },
+            { id: 'logSettings', path: TP('logStorageSettings'), label: 'adf.logSettings', editor: 'json', tab: 'logging', when: d => getAt(d, TP('enableLogging')) === true },
         ];
         case 'validation': return [
-            datasetRef(),
+            dataset(),
             { id: 'timeout', path: TP('timeout'), label: 'p.timeout', editor: 'text', placeholder: 'adf.ph.timeout' },
             { id: 'sleep', path: TP('sleep'), label: 'adf.sleep', editor: 'number' },
-            { id: 'minimumSize', path: TP('minimumSize'), label: 'adf.minSize', editor: 'number', advanced: true },
+            { id: 'minimumSize', path: TP('minimumSize'), label: 'adf.minSize', editor: 'number' },
         ];
         case 'copy': return [
-            { id: 'source', path: TP('source'), label: 'adf.source', editor: 'json', required: true },
-            { id: 'sink', path: TP('sink'), label: 'adf.sink', editor: 'json', required: true },
-            { id: 'translator', path: TP('translator'), label: 'adf.translator', editor: 'json', advanced: true },
-            { id: 'staging', path: TP('enableStaging'), label: 'adf.staging', editor: 'any', advanced: true },
+            dataset('source', 'adf.sourceDataset', ['inputs', 0]),
+            { id: 'sourceType', path: TP('source', 'type'), label: 'adf.sourceType', editor: 'text', required: true, tab: 'source' },
+            querySpec('source'),
+            rest('source', 'adf.sourceJson', 'source'),
+            dataset('sink', 'adf.sinkDataset', ['outputs', 0]),
+            { id: 'sinkType', path: TP('sink', 'type'), label: 'adf.sinkType', editor: 'text', required: true, tab: 'sink' },
+            { id: 'preCopyScript', path: TP('sink', 'preCopyScript'), label: 'adf.preCopyScript', editor: 'token', multiline: true, tab: 'sink', when: isSql('sink') },
+            rest('sink', 'adf.sinkJson', 'sink'),
+            { id: 'translator', path: TP('translator'), label: 'adf.translator', editor: 'json', tab: 'mapping' },
+            { id: 'diu', path: TP('dataIntegrationUnits'), label: 'adf.diu', editor: 'number', placeholder: 'adf.ph.auto' },
+            { id: 'parallelCopies', path: TP('parallelCopies'), label: 'adf.parallelCopies', editor: 'number' },
+            { id: 'consistency', path: TP('validateDataConsistency'), label: 'adf.consistency', editor: 'bool' },
+            { id: 'faultTolerance', path: TP('enableSkipIncompatibleRow'), label: 'adf.faultTolerance', editor: 'bool' },
+            { id: 'staging', path: TP('enableStaging'), label: 'adf.staging', editor: 'bool' },
+            { id: 'stagingSettings', path: TP('stagingSettings'), label: 'adf.stagingSettings', editor: 'json', when: d => getAt(d, TP('enableStaging')) === true },
         ];
         case 'sqlserverstoredprocedure': return [
             { id: 'proc', path: TP('storedProcedureName'), label: 'adf.storedProc', editor: 'token', required: true },
             { id: 'params', path: TP('storedProcedureParameters'), label: 'adf.spParams', editor: 'json' },
         ];
+        case 'script': return [
+            { id: 'scripts', path: TP('scripts'), label: 'adf.scripts', editor: 'json', required: true },
+            { id: 'scriptTimeout', path: TP('scriptBlockExecutionTimeout'), label: 'adf.scriptTimeout', editor: 'text', placeholder: 'adf.ph.timeout', advanced: true },
+        ];
+        case 'databricksnotebook': return [
+            { id: 'notebook', path: TP('notebookPath'), label: 'adf.notebookPath', editor: 'token', required: true },
+            { id: 'base', path: TP('baseParameters'), label: 'adf.baseParameters', editor: 'dict' },
+            { id: 'libraries', path: TP('libraries'), label: 'adf.libraries', editor: 'json', advanced: true },
+        ];
+        case 'databrickssparkjar': return [
+            { id: 'mainClass', path: TP('mainClassName'), label: 'adf.mainClass', editor: 'token', required: true },
+            { id: 'params', path: TP('parameters'), label: 'adf.parameters', editor: 'json' },
+            { id: 'libraries', path: TP('libraries'), label: 'adf.libraries', editor: 'json', advanced: true },
+        ];
+        case 'databrickssparkpython': return [
+            { id: 'pythonFile', path: TP('pythonFile'), label: 'adf.pythonFile', editor: 'token', required: true },
+            { id: 'params', path: TP('parameters'), label: 'adf.parameters', editor: 'json' },
+            { id: 'libraries', path: TP('libraries'), label: 'adf.libraries', editor: 'json', advanced: true },
+        ];
         case 'executedataflow': return [
-            { id: 'dataflow', path: TP('dataflow', 'referenceName'), label: 'adf.dataflow', editor: 'text', required: true },
-            { id: 'compute', path: TP('compute'), label: 'adf.compute', editor: 'json', advanced: true },
+            { id: 'dataflow', path: TP('dataflow'), label: 'adf.dataflow', editor: 'ref', ref: 'DataFlowReference', required: true },
+            { id: 'computeType', path: TP('compute', 'computeType'), label: 'adf.computeType', editor: 'select', custom: true, options: ['General', 'MemoryOptimized'].map(value => ({ value })) },
+            { id: 'coreCount', path: TP('compute', 'coreCount'), label: 'adf.coreCount', editor: 'number' },
+            { id: 'staging', path: TP('staging'), label: 'adf.stagingSettings', editor: 'json', advanced: true },
+            { id: 'dfParams', path: TP('dataflow', 'parameters'), label: 'adf.parameters', editor: 'json', tab: 'parameters' },
         ];
         default: return undefined;
     }
 }
 
-// ── Settings support (the manifests' settings, or the designer's defaults without one) ──────────
+/** "Switch" and "If Condition": the expression that picks the case. */
+export const branchSpec = (lt: string): ParamSpec | undefined => (lt === 'ifcondition' || lt === 'switch'
+    ? { id: 'expression', path: TP(lt === 'switch' ? 'on' : 'expression'), label: 'adf.expression', editor: 'token', required: true, multiline: true } : undefined);
 
-export interface SettingSupport {
-    /** The activity can be deactivated (state / onInactiveMarkAs). */
-    state: boolean;
-    userProperties: boolean;
-    timeout: boolean;
-    retry: boolean;
-    runAfter: boolean;
-    secureInputs: boolean;
-    secureOutputs: boolean;
+/** The fields to draw: those of the type, or one per typeProperties entry when the type has no list above. */
+export function specsFor(type: string, def: Obj): ParamSpec[] {
+    const specs = paramSpecs(type);
+    if (specs) { return specs.filter(s => !s.when || s.when(def)); }
+    const tp = def.typeProperties;
+    return isObj(tp) ? Object.entries(tp).map(([key, value]) => ({ id: key, path: TP(key), label: key as Key, editor: genericEditor(value) })) : [];
 }
+/** An entry without a field of its own: its editor follows the value. */
+const genericEditor = (value: unknown): Editor => (typeof value === 'number' ? 'number' : typeof value === 'boolean' ? 'bool'
+    : isObj(value) && Object.values(value).every(v => ['string', 'number', 'boolean'].includes(typeof v)) ? 'dict' : isObj(value) || Array.isArray(value) ? 'json' : 'any');
+
+/** Nothing was given for a field Data Factory needs. */
+export function isMissing(spec: ParamSpec, def: Obj): boolean {
+    if (!spec.required) { return false; }
+    const v = getAt(def, spec.path);
+    if (spec.editor === 'ref') { return !(isObj(v) && v.referenceName); }
+    return v === undefined || v === null || v === '' || (Array.isArray(v) && !v.length);
+}
+
+// ── Tabs of the configuration pane ──────────────────────────────────────────────────────────────
+
+export type CfgTab = 'general' | SpecTab | 'activities' | 'user';
+const CONTAINERS = new Set(['foreach', 'ifcondition', 'switch', 'until']);
+/** The tabs ADF Studio gives an activity of this type, in its order. */
+export function tabsOf(type: string): CfgTab[] {
+    const lt = type.toLowerCase();
+    const own = paramSpecs(type)?.map(s => s.tab ?? 'settings') ?? ['settings' as const];
+    const order: SpecTab[] = ['source', 'sink', 'mapping', 'logging', 'service', 'settings', 'parameters'];
+    return ['general', ...order.filter(t => own.includes(t)), ...(CONTAINERS.has(lt) ? ['activities' as const] : []), 'user'];
+}
+
+// ── Declared values ────────────────────────────────────────────────────────────────────────────
+
+/** The default value as its type asks for; an Error says why it is not one. */
+export function defaultOf(type: string, text: string): unknown | Error {
+    if (!text.trim()) { return undefined; }
+    switch (type.toLowerCase()) {
+        case 'int': return /^-?\d+$/.test(text.trim()) ? Number(text) : new Error('int');
+        case 'float': return Number.isFinite(Number(text)) ? Number(text) : new Error('float');
+        case 'bool': case 'boolean': return /^(true|false)$/i.test(text.trim()) ? text.trim().toLowerCase() === 'true' : new Error('bool');
+        case 'array': case 'object': {
+            try {
+                const v = JSON.parse(text) as unknown;
+                return (type.toLowerCase() === 'array' ? Array.isArray(v) : isObj(v)) ? v : new Error(type);
+            } catch { return new Error(type); }
+        }
+        default: return text;
+    }
+}
+
+// ── Settings support ────────────────────────────────────────────────────────────────────────────
+
+export interface SettingSupport { timeout: boolean; retry: boolean; secure: boolean }
 
 /** Control activities have no execution policy; variable activities carry only the secure flags. */
 const NO_POLICY = new Set(['foreach', 'ifcondition', 'switch', 'until', 'fail', 'wait']);
 const SECURE_ONLY = new Set(['setvariable', 'appendvariable']);
 
-export function settingSupport(type: string, _def: Obj, isTrigger: boolean): SettingSupport {
+export function settingSupport(type: string): SettingSupport {
     const t = type.toLowerCase();
-    const policy = !isTrigger && !NO_POLICY.has(t);
-    return {
-        state: !isTrigger,
-        userProperties: !isTrigger,
-        timeout: policy && !SECURE_ONLY.has(t),
-        retry: policy && !SECURE_ONLY.has(t),
-        runAfter: !isTrigger,
-        secureInputs: policy,
-        secureOutputs: policy,
-    };
+    const policy = !NO_POLICY.has(t);
+    return { timeout: policy && !SECURE_ONLY.has(t), retry: policy && !SECURE_ONLY.has(t), secure: policy };
 }
 
-// ── About: connector, operation note, documentation ─────────────────────────────────────────────
+// ── Description and documentation ───────────────────────────────────────────────────────────────
 
 const DOCS = 'https://learn.microsoft.com/azure/data-factory/';
 export interface OpInfo { connector: Key | string; note?: Key; docs?: string; builtIn: boolean }
 
 const CONTROL = 'Control flow';
-export function opInfo(type: string, _def: Obj): OpInfo {
+export function opInfo(type: string): OpInfo {
     const t = type.toLowerCase();
     const o = (connector: string, note: Key | undefined, docs: string): OpInfo => ({ connector, note, docs: `${DOCS}${docs}`, builtIn: true });
     switch (t) {
@@ -295,70 +384,10 @@ export function opInfo(type: string, _def: Obj): OpInfo {
     }
 }
 
-// ── Expressions as tokens ───────────────────────────────────────────────────────────────────────
+// ── Expressions ─────────────────────────────────────────────────────────────────────────────────
 
-/** An expression token: its label, the type that gives icon and colour, and the step it reads (src; TRIGGER_SRC for the trigger). */
-export interface TokenPart { kind: 'token'; label: string; type: string; expr: string; src?: string }
-/** src of a trigger token ("/" cannot be in a step name). */
-export const TRIGGER_SRC = '/trigger';
-export type Part = { kind: 'text'; text: string } | TokenPart;
-
-/** Index after the `}` closing the `@{` at `start` (quotes respected), or -1. */
-function closeBrace(s: string, start: number): number {
-    let depth = 0;
-    let quote = false;
-    for (let i = start; i < s.length; i++) {
-        const c = s[i];
-        if (quote) { if (c === '\'') { if (s[i + 1] === '\'') { i++; } else { quote = false; } } continue; }
-        if (c === '\'') { quote = true; } else if (c === '{') { depth++; } else if (c === '}') { depth--; if (depth === 0) { return i + 1; } }
-    }
-    return -1;
-}
-
-const lastProp = (rest: string): string | undefined => {
-    const props = [...rest.matchAll(/\[\s*'((?:[^']|'')*)'\s*\]|\.([A-Za-z_][\w]*)/g)].map(m => m[1] ?? m[2]);
-    return props[props.length - 1];
-};
-
-/** What a token stands for: the step it reads (its type gives icon and colour) and a short label. */
-export function classify(expr: string, typeOf: (name: string) => string | undefined, triggerType: string): TokenPart {
-    const e = expr.trim();
-    let m = /^activity\(\s*'((?:[^']|'')+)'\s*\)(.*)$/s.exec(e);
-    if (m) { return { kind: 'token', expr, type: typeOf(m[1]) ?? 'Copy', label: lastProp(m[2]) ?? 'Output', src: m[1] }; }
-    m = /^trigger\(\s*\)(.*)$/s.exec(e);
-    if (m) { return { kind: 'token', expr, type: triggerType, label: lastProp(m[1]) ?? 'Trigger', src: TRIGGER_SRC }; }
-    m = /^variables\(\s*'((?:[^']|'')+)'\s*\)$/.exec(e);
-    if (m) { return { kind: 'token', expr, type: 'SetVariable', label: m[1] }; }
-    m = /^item\(\s*\)(.*)$/s.exec(e);
-    if (m) { return { kind: 'token', expr, type: '$item', label: lastProp(m[1]) ?? 'Current item' }; }
-    m = /^pipeline\(\)\.(?:globalParameters|parameters)\.(\w+)(.*)$/s.exec(e);
-    if (m) { return { kind: 'token', expr, type: '$parameter', label: m[1] }; }
-    const fn = /^([A-Za-z_]\w*)\(/.exec(e)?.[1];
-    return { kind: 'token', expr, type: '$fx', label: fn ? `${fn}(…)` : e };
-}
-
-/** Splits a value into text and expression tokens ("@body('X')", "a @{variables('v')} b"). */
-export function parts(value: string, typeOf: (name: string) => string | undefined, triggerType: string): Part[] {
-    if (/^@(?![@{])/.test(value)) { return [classify(value.slice(1), typeOf, triggerType)]; }
-    const out: Part[] = [];
-    let i = 0;
-    while (i < value.length) {
-        const at = value.indexOf('@{', i);
-        if (at < 0) { out.push({ kind: 'text', text: value.slice(i) }); break; }
-        if (at > 0 && value[at - 1] === '@') { out.push({ kind: 'text', text: value.slice(i, at + 2) }); i = at + 2; continue; }
-        const end = closeBrace(value, at + 1);
-        if (end < 0) { out.push({ kind: 'text', text: value.slice(i) }); break; }
-        if (at > i) { out.push({ kind: 'text', text: value.slice(i, at) }); }
-        out.push(classify(value.slice(at + 2, end - 1), typeOf, triggerType));
-        i = end;
-    }
-    return out.filter(p => p.kind === 'token' || p.text);
-}
-
+/** Dynamic content: the whole value is an expression ("@…"), or text with "@{…}" in it. */
 export const hasTokens = (v: string) => /^@(?![@{])/.test(v) || /(^|[^@])@\{/.test(v);
-
-/** Brand colour of a token's source (pipeline parameters, loop items and expressions). */
-export const TOKEN_BRAND: Record<string, string> = { $parameter: '#916F6F', $item: '#486991', $fx: '#AD008C' };
 
 // ── Values typed into fields ────────────────────────────────────────────────────────────────────
 
@@ -375,22 +404,8 @@ export function looseValue(text: string, previous: unknown): unknown {
 
 export const asText = (v: unknown): string => (v === undefined || v === null ? '' : typeof v === 'string' ? v : JSON.stringify(v, null, 2));
 
-/** "containerName" → "Container name" (connector parameters have no manifest here). */
+/** "containerName" → "Container name", for a property without a label of its own. */
 export const humanize = (key: string) => {
     const s = key.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ').trim();
     return s ? s[0].toUpperCase() + s.slice(1).toLowerCase() : key;
 };
-
-/** JSON schema from a sample payload ("Use sample payload to generate schema"). */
-export function schemaFrom(sample: unknown): Obj {
-    if (Array.isArray(sample)) { return { type: 'array', items: sample.length ? schemaFrom(sample[0]) : {} }; }
-    if (isObj(sample)) {
-        const properties: Obj = {};
-        for (const [k, v] of Object.entries(sample)) { properties[k] = schemaFrom(v); }
-        return { type: 'object', properties };
-    }
-    if (typeof sample === 'number') { return { type: Number.isInteger(sample) ? 'integer' : 'number' }; }
-    if (typeof sample === 'boolean') { return { type: 'boolean' }; }
-    if (sample === null) { return {}; }
-    return { type: 'string' };
-}

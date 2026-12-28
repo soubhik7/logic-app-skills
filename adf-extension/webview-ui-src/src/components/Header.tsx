@@ -1,17 +1,20 @@
-import { Sparkles, BookOpen, RefreshCw, FilePlus2, Settings, Palette, Lock, GraduationCap, Coins } from 'lucide-react';
+import { BookOpen, ChevronRight, RefreshCw, FilePlus2, Settings, Palette, Lock, GraduationCap, Coins, Search } from 'lucide-react';
 import type { SessionView } from '@shared/types';
 import { act } from '../api';
 import { cx } from '../util';
 import { useT } from '../i18n';
-import { openSettings, openSkills, openTokens } from '../ui';
+import { openSettings, openSkills, openTokens, requestSearch, useUi } from '../ui';
 import { ProviderMark } from './common';
 import { compact, usd } from '../format';
 import { useRef } from 'react';
 import { CountUp } from './Motion';
 import { useOnChange, wiggle } from '../motion';
 
+/** The top bar: where you are (product ▸ factory), the search box in the middle, and the tools at the end. */
 export function Header({ s }: { s: SessionView }) {
     const t = useT();
+    const ui = useUi();
+    const authoring = s.phase === 'build' && !ui.settingsOpen && !ui.replayId;
     const sk = s.skills;
     const u = s.skillUsage;
     const running = u.activities.find(a => a.id === u.runningId);
@@ -28,9 +31,9 @@ export function Header({ s }: { s: SessionView }) {
     const skillVars = { version: sk.version, seen: seen.skills.length, skills: sk.skillCount, seenEntries: seen.entries, entries: sk.entryCount, read: seen.readSkills, readEntries: seen.readEntries };
     return (
         <header className="header">
-            <div className="logo" title={t('brand.sub')}><Sparkles size={18} /></div>
-            <div className="brand-title" style={{ minWidth: 0 }}>{t('brand.title')}</div>
-            <div className="spacer" />
+            <div className="brand-title" title={t('brand.sub')}>{t('brand.title')}</div>
+            <div className="brand-path" dir="ltr"><span>Data Factory</span>{s.settings.projectName && <><ChevronRight size={13} aria-hidden="true" /><span className="ellipsis">{s.settings.projectName}</span></>}</div>
+            <button type="button" className="head-search" disabled={!authoring} onClick={requestSearch} title={t(authoring ? 'search.title' : 'adf.searchLater')}><Search size={14} /><span>{t('canvas.search')}</span></button>
 
             <button ref={skillsChip} className={cx('chip-btn', sk.ok ? 'ok' : 'bad')} onClick={() => (sk.ok ? openSkills() : void act('selectSkillsFolder'))} title={sk.ok ? `${t('header.skillsLiveTitle', skillVars)}\n${sk.root}` : sk.error}>
                 {running ? <span className="live-dot" /> : <span className={cx('dot', sk.ok ? 'ok' : 'bad')} />}

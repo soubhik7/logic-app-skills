@@ -1,48 +1,11 @@
 import type { ReactNode } from 'react';
-import {
-    ArrowRightLeft, Variable, Webhook, Workflow, Filter, Repeat, GitBranch, Clock, Database, Globe, Search, FileSearch, RotateCw,
-    OctagonX, FileCode, Zap, BookOpen, ListTree, ShieldCheck, Trash2, Calendar, Cog, Terminal, Network, type LucideIcon,
-} from 'lucide-react';
-import { OP_ICONS, FLUENT_16, type OpIconId, type FluentId } from './icons/logicapps';
+import { FLUENT_16, type FluentId } from './icons/logicapps';
+import { ActivityIcon } from './icons/adf';
+import type { T } from './i18n';
 
-/** ADF has no per-step connector icon: a step's linked service is not part of its definition. */
-export function connectorIcon(_definition?: unknown): OpIconId | undefined {
-    return undefined;
-}
-
-/** Which of the bundled generic icons an ADF trigger/activity shows. */
-export function opIconId(type: string, _definition?: unknown): OpIconId {
-    switch ((type || '').toLowerCase()) {
-        case 'copy': case 'executedataflow': return 'batch';
-        case 'lookup': case 'getmetadata': case 'filter': case 'validation': return 'dataOperations';
-        case 'delete': case 'fail': return 'terminate';
-        case 'foreach': return 'foreach';
-        case 'ifcondition': return 'condition';
-        case 'switch': return 'switch';
-        case 'until': return 'until';
-        case 'wait': return 'delay';
-        case 'setvariable': case 'appendvariable': return 'variable';
-        case 'executepipeline': return 'workflow';
-        case 'webactivity': return 'http';
-        case 'webhook': return 'webhook';
-        case 'azurefunctionactivity': return 'function';
-        case 'sqlserverstoredprocedure': case 'script': return 'sql';
-        case 'databricksnotebook': case 'databrickssparkjar': case 'databrickssparkpython':
-        case 'synapsenotebook': case 'sparkjob': case 'synapsesparkjob': return 'inlineCode';
-        case 'scheduletrigger': case 'tumblingwindowtrigger': return 'schedule';
-        case 'blobeventstrigger': case 'customeventstrigger': return 'azureblob';
-        default: return 'connector';
-    }
-}
-
-/** One of the designer's icons: a brand-coloured tile that fills its box (size is its own width otherwise). */
-export function OpIcon({ id, size = 16 }: { id: OpIconId; size?: number }) {
-    return <img className="op-img" src={OP_ICONS[id]} alt="" width={size} height={size} draggable={false} />;
-}
-
-/** Icon for a trigger/action: the one its designer shows for it. */
-export function typeIcon(type: string, size = 16, definition?: unknown): ReactNode {
-    return <OpIcon id={opIconId(type, definition)} size={size} />;
+/** Icon for a trigger or activity: its ADF Studio pictogram (coloured by itself, no brand tile behind it). */
+export function typeIcon(type: string, size = 16, _definition?: unknown): ReactNode {
+    return <ActivityIcon type={type} size={size} />;
 }
 
 /** A Fluent UI System Icons glyph (16px regular) in currentColor: the designer's card badges. */
@@ -119,19 +82,6 @@ const ADF_LABELS: Record<string, string> = {
 };
 export const adfLabel = (type: string): string => ADF_LABELS[(type || '').toLowerCase()] ?? type;
 
-const GLYPHS: Record<string, LucideIcon> = {
-    copy: ArrowRightLeft, executedataflow: Network, lookup: Search, getmetadata: FileSearch, filter: Filter, validation: ShieldCheck, delete: Trash2,
-    foreach: Repeat, ifcondition: GitBranch, switch: ListTree, until: RotateCw, wait: Clock, setvariable: Variable, appendvariable: Variable,
-    fail: OctagonX, executepipeline: Workflow, webactivity: Globe, webhook: Webhook, azurefunctionactivity: Zap, sqlserverstoredprocedure: Database,
-    script: FileCode, databricksnotebook: BookOpen, databrickssparkjar: Cog, databrickssparkpython: Terminal, synapsenotebook: BookOpen,
-    sparkjob: Cog, synapsesparkjob: Cog, scheduletrigger: Calendar, tumblingwindowtrigger: Calendar, blobeventstrigger: Zap, customeventstrigger: Zap,
-};
-/** The glyph of an ADF activity, drawn in its group colour (ADF Studio shows a plain pictogram, not a coloured tile). */
-export function adfGlyph(type: string, size = 22): ReactNode {
-    const Glyph = GLYPHS[(type || '').toLowerCase()] ?? Cog;
-    return <Glyph size={size} strokeWidth={1.6} color={typeBrand(type)} aria-hidden="true" />;
-}
-
 /** The Activities pane of ADF Studio: the groups, in its order, with the activity types this builder can write. */
 export const ADF_GROUPS: Array<{ id: string; label: string; items: string[] }> = [
     { id: 'move', label: 'Move & transform', items: ['Copy', 'ExecuteDataFlow'] },
@@ -204,3 +154,6 @@ export function safeHttps(url: string | undefined): string | undefined {
     if (!url) { return undefined; }
     try { const u = new URL(url); return u.protocol === 'https:' && !u.username && !u.password ? u.toString() : undefined; } catch { return undefined; }
 }
+
+/** "1 activity", "3 activities". */
+export const countText = (t: T, n: number): string => (n === 1 ? t('adf.oneActivity') : t('adf.nActivities', { n }));

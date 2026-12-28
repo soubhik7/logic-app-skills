@@ -25,7 +25,7 @@ import { failureSteps, handlesFailure } from './failurePath';
 import { blockedSteps, nextUnit, placeOf, type BuildUnit, type PlaceContext, type StepPlace } from './units';
 import { assemblyPlan, assemble, catalogParameters, valueNames, rebuildFromDefinition, applyInvariants, checkAgainstEntry, unsupportedLiterals, leafPaths, getAt, outOfOrderReferences, userPropertyList, type AssemblyPlan, type AssembleResult } from './assemble';
 import {
-    type JsonObject, type WorkflowDoc, type Placement, ROOT, clone, emptyWorkflow, listContainers, insertAction, updateAction, removeAction, moveAction,
+    type Json, type JsonObject, type WorkflowDoc, type Placement, ROOT, clone, emptyWorkflow, listContainers, insertAction, updateAction, removeAction, moveAction,
     setTrigger, removeTrigger, triggerName, findAction, defaultCursor, sanitizeName, uniqueName, isContainerType, isObject,
     findTodos, findAppSettings, findConnections, serializeWorkflow, ancestorsOf, writtenVariables,
     renameAction, parseWorkflowText, parseNodesText, duplicateNames, triggersOf, walkActions, orderKeys,
@@ -45,6 +45,20 @@ export interface NodeChange {
 }
 
 export interface WorkflowChanges { changed: NodeChange[]; removed: NodeChange[]; added: NodeChange[] }
+
+/** One pipeline parameter or variable as the Parameters / Variables tab edits it. */
+export interface PipelineDeclaration { name: string; type: string; defaultValue?: Json }
+/** The pipeline's own properties; a key that is left out stays as it is, concurrency null removes the limit. */
+export interface PipelinePatch {
+    parameters?: PipelineDeclaration[];
+    variables?: PipelineDeclaration[];
+    concurrency?: number | null;
+    description?: string;
+    annotations?: string[];
+}
+/** As Data Factory writes them. */
+const PARAMETER_TYPES = ['string', 'int', 'float', 'bool', 'array', 'object', 'secureString'] as const;
+const VARIABLE_TYPES = ['String', 'Boolean', 'Array'] as const;
 
 const CHILD_KEYS = ['runAfter', 'actions', 'else', 'cases', 'default'];
 
@@ -1474,6 +1488,54 @@ export class BuilderSession {
         this.data.lastAdded = name;
         this.data.saved = undefined;
         this.log('edited', name, `moved to ${this.containers().find(x => x.id === res.containerId)?.label ?? res.containerId}`);
+    }
+
+    /**
+     * What ADF Studio edits on the pipeline itself: parameters, variables, concurrency, description and
+     * annotations. Only the keys given change, as one undoable edit; the activities and a pending
+     * recommendation stay as they are.
+     */
+    public editPipeline(patch: PipelinePatch): void {
+        const def = clone(this.data.workflow.definition);
+        const set = (key: string, value: Json | undefined) => { if (value === undefined) { delete def[key]; } else { def[key] = value; } };
+        const declared = (what: 'parameter' | 'variable', list: unknown, types: readonly string[]): JsonObject => {
+            if (!Array.isArray(list)) { throw new Error(`The ${what}s must be a list`); }
+            const old = isObject(def[`${what}s`]) ? def[`${what}s`] as JsonObject : {};
+            const out: JsonObject = {};
+            const seen = new Set<string>();
+            for (const x of list as PipelineDeclaration[]) {
+                const name = String(x?.name ?? '').trim();
+                if (!/^[A-Za-z_][A-Za-z0-9_]{0,259}$/.test(name)) { throw new Error(`"${name}" is not a valid ${what} name: letters, digits and _, not starting with a digit`); }
+                if (seen.has(name.toLowerCase())) { throw new Error(`There are two ${what}s named "${name}"`); }
+                seen.add(name.toLowerCase());
+                // A type the pipeline already has stays, however it is spelled.
+                const had = isObject(old[name]) ? String((old[name] as JsonObject).type ?? '') : '';
+                const given = String(x.type ?? '');
+                const type = had && had.toLowerCase() === given.toLowerCase() ? had : types.find(t => t.toLowerCase() === given.toLowerCase());
+                if (!type) { throw new Error(`"${name}" needs one of the types ${types.join(', ')}`); }
+                const { type: _t, defaultValue: _d, ...rest } = isObject(old[name]) ? old[name] as JsonObject : {};
+                void _t; void _d;
+                out[name] = { type, ...(x.defaultValue !== undefined && x.defaultValue !== '' ? { defaultValue: clone(x.defaultValue) } : {}), ...rest };
+            }
+            return out;
+        };
+        if (patch.parameters !== undefined) { set('parameters', declared('parameter', patch.parameters, PARAMETER_TYPES)); }
+        if (patch.variables !== undefined) { set('variables', declared('variable', patch.variables, VARIABLE_TYPES)); }
+        if (patch.concurrency !== undefined) {
+            const n = patch.concurrency;
+            if (n !== null && !(Number.isInteger(n) && n >= 1)) { throw new Error('Concurrency is a whole number, 1 or more'); }
+            set('concurrency', n ?? undefined);
+        }
+        if (patch.description !== undefined) { set('description', String(patch.description).trim().slice(0, 5000) || undefined); }
+        if (patch.annotations !== undefined) {
+            const list = (Array.isArray(patch.annotations) ? patch.annotations : []).map(x => String(x).trim()).filter(Boolean);
+            set('annotations', list.length ? [...new Set(list)] : undefined);
+        }
+        if (JSON.stringify(def) === JSON.stringify(this.data.workflow.definition)) { return; }
+        this.snapshot();
+        this.data.workflow = { ...this.data.workflow, definition: def };
+        this.data.saved = undefined;
+        this.log('edited', 'Pipeline', `${Object.keys(patch).join(', ')} changed by hand`);
     }
 
     // ── Hand edits (inspector, judges card, workflow.json tab, canvas slot) ──

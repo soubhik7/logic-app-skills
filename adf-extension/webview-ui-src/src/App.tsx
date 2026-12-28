@@ -35,7 +35,7 @@ export function App() {
     const tokensDrawer = usePresence(ui.tokensOpen, 280);
     // Each view's cards rise in one after another when the view changes.
     const view = !s ? 'loading' : ui.replayId ? `replay:${ui.replayId}` : ui.settingsOpen ? 'settings' : s.phase;
-    const mainRef = useReveal<HTMLElement>(view, '.page > *, .page .card, .page .banner, .settings, .build > .col');
+    const mainRef = useReveal<HTMLElement>(view, '.page > *, .page .card, .page .banner, .settings');
     // The header's items drop in once, on first paint.
     const shell = useRef<HTMLDivElement>(null);
     const ready = !!s;
@@ -49,16 +49,18 @@ export function App() {
     return (
         <div className="app" ref={shell}>
             <Header s={s} />
-            {!ui.settingsOpen && !ui.replayId && <Stepper s={s} />}
-            <main className="main" ref={mainRef}>
-                {ui.replayId ? <SessionReplay s={s} id={ui.replayId} /> : ui.settingsOpen ? <SettingsView s={s} /> : (
-                    <>
-                        {s.phase === 'setup' && <SetupView s={s} />}
-                        {s.phase === 'outline' && <OutlineView s={s} />}
-                        {s.phase === 'build' && <BuildView s={s} />}
-                    </>
-                )}
-            </main>
+            <div className="shell">
+                <Stepper s={s} />
+                <main className="main" ref={mainRef}>
+                    {ui.replayId ? <SessionReplay s={s} id={ui.replayId} /> : ui.settingsOpen ? <SettingsView s={s} /> : (
+                        <>
+                            {s.phase === 'setup' && <SetupView s={s} />}
+                            {s.phase === 'outline' && <OutlineView s={s} />}
+                            {s.phase === 'build' && <BuildView s={s} />}
+                        </>
+                    )}
+                </main>
+            </div>
             {skillsDrawer.mounted && <SkillsTracker s={s} closing={skillsDrawer.closing} />}
             {tokensDrawer.mounted && <TokenTracker s={s} closing={tokensDrawer.closing} />}
             <Tooltips />

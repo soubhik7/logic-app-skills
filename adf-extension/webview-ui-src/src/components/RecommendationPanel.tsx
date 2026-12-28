@@ -5,7 +5,7 @@ import {
 } from 'lucide-react';
 import type { SessionView, Recommendation } from '@shared/types';
 import { act } from '../api';
-import { cx, typeIcon, typeBrand } from '../util';
+import { cx, typeIcon } from '../util';
 import { useT, type Key } from '../i18n';
 import { openSettings, openSkills } from '../ui';
 import { JsonBlock, TierPill, ConfidenceMeter, Section, BuiltByPill, Elapsed } from './common';
@@ -179,7 +179,7 @@ function RecCard({ s, recs }: { s: SessionView; recs: Recommendation[] }) {
             </div>
             <div className="rec-body">
                 <div className="row" style={{ alignItems: 'flex-start', gap: 12 }}>
-                    <div className="node-icon" style={{ width: 38, height: 38, borderRadius: 6, background: typeBrand(type, rec.definition) }}>{typeIcon(type, 19, rec.definition)}</div>
+                    <div className="node-icon">{typeIcon(type, 32)}</div>
                     <div style={{ flex: 1, minWidth: 0 }}>
                         <div className="rec-title" dir="auto">{rec.title}</div>
                         <div className="row wrap" style={{ gap: 6 }}>

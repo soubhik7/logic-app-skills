@@ -1,26 +1,35 @@
+/**
+ * The Author page, laid out as in ADF Studio: the factory bar (validate all, save, discard) over Factory
+ * Resources, the open pipelines as tabs, and under the tab the Activities pane, the toolbar, the canvas and
+ * the configuration pane. The pane on the right is this builder's own: the recommendation, one step at a
+ * time. Properties, the validation output, the trigger and the search open in its place.
+ */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Undo2, Redo2, RotateCcw, Save, CheckCircle2, FileText, ShieldCheck, Workflow as WfIcon, ListChecks, X, FilePlus2, Info, MoreHorizontal, SlidersHorizontal, Link2, AlertCircle, FlaskConical, Braces, CheckCheck, Zap, ChevronsRight } from 'lucide-react';
+import { AlertCircle, Braces, CheckCheck, CheckCircle2, ChevronsRight, FilePlus2, FileText, FlaskConical, Info, Link2, ListChecks, Maximize2, Minimize2, MoreHorizontal, Play, Redo2, RefreshCw, RotateCcw, Save, ShieldCheck, SlidersHorizontal, Sparkles, Trash2, Undo2, Workflow as WfIcon, Wrench, X } from 'lucide-react';
 import type { SessionView } from '@shared/types';
-import { act } from '../api';
-import { Canvas } from './Canvas';
+import { act, toast } from '../api';
+import { ChromeIcon } from '../icons/adf';
 import { ActivitiesPane } from './ActivitiesPane';
+import { Blade } from './Blade';
+import { CFG_HEIGHT, type PaneSize } from './ConfigFrame';
+import { FactoryResources, cannotSwitch, pipelinesOf } from './FactoryResources';
 import { StudioCanvas } from './StudioCanvas';
-import { SlidePill } from './Motion';
 import { NodeSearchPanel } from './NodeSearch';
 import { RecommendationPanel } from './RecommendationPanel';
 import { SideTabs } from './SideTabs';
-import { NodePanel } from './NodePanel';
+import { ActivityConfig, TriggerPane } from './NodePanel';
+import { ExpressionBuilder } from './panel/builder';
+import { CodeTab } from './panel/about';
+import { isReadOnly } from './panel/context';
 import { MenuButton } from './panel/fields';
-import { CodeView, WorkflowPanel, openItems, type WfPanel } from './WorkflowPanels';
+import type { Obj } from './panel/model';
+import { CodeView, PipelineConfig, PropertiesPane, ValidationPane, openItems, type CheckTab } from './WorkflowPanels';
 import { useUi } from '../ui';
 import { JudgesCard, LearnFromWorkflowCard } from './Learning';
-import { AddJsonDialog } from './NodeEditor';
-import { useT, type Key } from '../i18n';
+import { AddJsonDialog, findNode } from './NodeEditor';
+import { useT } from '../i18n';
 import { AutoRunCard, LldChangeBanner, CatalogDriftBanner, SectionsToggle } from './common';
 import { cx } from '../util';
-
-/** Left column's share of the width; module-level so it survives switching views. */
-let leftShare = 0.48;
 
 function SavedBanner({ s }: { s: SessionView }) {
     const t = useT();
@@ -57,89 +66,117 @@ function SavedBanner({ s }: { s: SessionView }) {
     );
 }
 
-/**
- * The workflow on the canvas — and, when the project or this session has others, a switcher to open
- * one of them (to judge it, correct it or save a new version). The one on the canvas is kept.
- */
-function WorkflowSwitcher({ s, disabled }: { s: SessionView; disabled: boolean }) {
-    const t = useT();
-    const current = s.settings.workflowName || 'workflow';
-    const list = s.projectWorkflows;
-    if (list.length < 2 || !list.some(w => w.name === current)) { return <div className="strong mono ellipsis" dir="ltr">{current}</div>; }
-    const label = (w: SessionView['projectWorkflows'][number]) => [
-        w.name,
-        w.version ? t('build.wfVersion', { n: w.version }) : '',
-        w.unsaved ? t('build.wfUnsaved') : '',
-        w.verdict ? t('build.wfJudged', { v: t(`judge.verdict.${w.verdict}` as Key) }) : '',
-    ].filter(Boolean).join(' · ');
-    return (
-        <select className="select mono wf-switch" value={current} disabled={disabled} dir="ltr"
-            onChange={e => void act('openWorkflow', { name: e.target.value })} aria-label={t('build.switch')} title={t(s.busy?.kind === 'recommend' || s.autoRun?.running ? 'build.switchStops' : 'build.switchTitle')}>
-            {list.map(w => <option key={w.name} value={w.name}>{label(w)}</option>)}
-        </select>
-    );
+/** What the right pane shows in place of the recommendation. */
+type Side = 'props' | 'check' | 'search' | 'trigger';
+const SIDE_WIDTH = 420;
+const SIDE_MIN = 300;
+/** The editor keeps at least this much beside the right pane. */
+const EDITOR_MIN = 420;
+/** The page as the user arranged it, kept while the webview lives. */
+const view = {
+    resources: window.innerWidth >= 1500, activities: window.innerWidth >= 980, ai: true, side: SIDE_WIDTH,
+    cfgOpen: window.innerHeight >= 680, cfgHeight: CFG_HEIGHT, tabs: [] as string[],
+};
+/** One value of `view` that redraws. */
+function useKept<K extends keyof typeof view>(key: K): [(typeof view)[K], (v: (typeof view)[K]) => void] {
+    const [value, set] = useState(view[key]);
+    return [value, useCallback((v: (typeof view)[K]) => { view[key] = v; set(v); }, [key])];
 }
 
-/**
- * What the canvas column shows: the designer (the same as the Logic App Builder's), the left-to-right canvas
- * of ADF Studio, or the pipeline's code; kept while the webview lives.
- */
-type CanvasView = 'designer' | 'studio' | 'code';
-let canvasView: CanvasView = 'designer';
-/** The Activities pane is open, kept while the webview lives. */
-let paneOpen = true;
+/** The open pipelines as tabs; the one on the canvas is always among them. */
+function PipelineTabs({ s, onPipeline, full, onFull }: { s: SessionView; onPipeline: (name: string) => void; full: boolean; onFull: () => void }) {
+    const t = useT();
+    const all = pipelinesOf(s);
+    const current = all.find(w => w.current)!.name;
+    const [kept, setKept] = useKept('tabs');
+    const tabs = [...kept.filter(n => all.some(w => w.name === n)), ...(kept.includes(current) ? [] : [current])];
+    useEffect(() => { if (!kept.includes(current)) { setKept(tabs); } }, [current]); // eslint-disable-line react-hooks/exhaustive-deps
+    const close = (n: string) => {
+        const rest = tabs.filter(x => x !== n);
+        setKept(rest);
+        if (n === current && rest.length) { onPipeline(rest[Math.min(tabs.indexOf(n), rest.length - 1)]); }
+    };
+    const locked = cannotSwitch(s);
+    return (
+        <div className="pl-tabs">
+            <div className="pl-tablist" role="group" aria-label={t('adf.openPipelines')}>
+                {tabs.map(n => {
+                    const w = all.find(x => x.name === n)!;
+                    return (
+                        <div key={n} className={cx('pl-tab', w.current && 'on')}>
+                            <button type="button" className="pl-tab-name" aria-current={w.current || undefined} disabled={locked && !w.current} title={w.unsaved ? `${n} (${t('build.wfUnsaved')})` : n} onClick={() => { if (!w.current) { onPipeline(n); } }}>
+                                <ChromeIcon id="pipeline" size={16} /><span dir="ltr">{n}</span>{w.unsaved && <span className="fr-dot" role="img" aria-label={t('build.wfUnsaved')} />}
+                            </button>
+                            {tabs.length > 1 && <button type="button" className="pl-tab-x" disabled={locked && w.current} title={t('adf.closeTab', { name: n })} aria-label={t('adf.closeTab', { name: n })} onClick={() => close(n)}><X size={12} /></button>}
+                        </div>
+                    );
+                })}
+            </div>
+            <button type="button" className="adf-icon-btn" aria-pressed={full} onClick={onFull} title={t(full ? 'adf.shrink' : 'adf.enlarge')} aria-label={t(full ? 'adf.shrink' : 'adf.enlarge')}>{full ? <Minimize2 size={14} /> : <Maximize2 size={14} />}</button>
+        </div>
+    );
+}
 
 export function BuildView({ s }: { s: SessionView }) {
     const t = useT();
     const ui = useUi();
-    const [view, setViewState] = useState(canvasView);
-    const setView = (v: CanvasView) => { canvasView = v; setViewState(v); };
-    const [pane, setPaneState] = useState(paneOpen);
-    const setPane = (v: boolean) => { paneOpen = v; setPaneState(v); };
-    /** Parameters / Connections / Errors of the whole workflow, in the right column (like a step's panel). */
-    const [wfPanel, setWfPanel] = useState<WfPanel>();
-    const [selected, setSelected] = useState<string | undefined>();
+    const [resources, setResources] = useKept('resources');
+    const [activities, setActivities] = useKept('activities');
+    const [aiOpen, setAiOpen] = useKept('ai');
+    const [sideWidth, setSideWidth] = useKept('side');
+    const [cfgOpen, setCfgOpen] = useKept('cfgOpen');
+    const [cfgHeight, setCfgHeight] = useKept('cfgHeight');
+    const size: PaneSize = { open: cfgOpen, setOpen: setCfgOpen, height: cfgHeight, setHeight: setCfgHeight };
+    /** The enlarged editor: every pane around the canvas is put away. */
+    const [full, setFull] = useState(false);
+    const [side, setSide] = useState<Side>();
+    const [checkTab, setCheckTab] = useState<CheckTab>('errors');
+    const [selected, setSelected] = useState<string>();
     const [focus, setFocus] = useState<{ name: string; tick: number }>();
+    const [scope, setScope] = useState<{ cid: string; tick: number }>();
     const [addJson, setAddJson] = useState<string>();
-    /** The step (or "Switch#case:Key") whose details panel replaces the right column, as in the designer. */
-    const [panel, setPanel] = useState<string>();
-    /** "Go to operation": the canvas's search control replaces the right column until a step or another panel is opened. */
-    const [searching, setSearching] = useState(false);
-    useEffect(() => { if (panel || wfPanel) { setSearching(false); } }, [panel, wfPanel]);
-    const openSearch = useCallback(() => { setPanel(undefined); setSelected(undefined); setWfPanel(undefined); setSearching(true); }, []);
-    /** Selects a node; the canvas centres it and flashes it (judge findings, added nodes). An open panel follows it. */
-    const focusNode = useCallback((name: string) => {
+    /** The JSON blade: an activity's (its name) or the pipeline's (''). */
+    const [code, setCode] = useState<string>();
+    const readOnly = isReadOnly(s);
+    const def = s.workflowJson.definition as Obj;
+
+    /** A click on a card shows its configuration; a click on the background the pipeline's. */
+    const select = useCallback((name?: string) => {
         setSelected(name);
-        setPanel(p => (p ? name : p));
+        setSide(x => (x === 'trigger' ? undefined : x));
+        if (name) { setCfgOpen(true); }
+    }, [setCfgOpen]);
+    const editTrigger = useCallback(() => { setSelected(undefined); setSide('trigger'); }, []);
+    /** Selects an activity from a list (a finding, a search hit) and centres it; the trigger opens its pane. */
+    const show = useCallback((name: string) => {
+        if (name === s.triggerName) { editTrigger(); return; }
+        select(name);
         setFocus(f => ({ name, tick: (f?.tick ?? 0) + 1 }));
-    }, []);
-    /** A click on the canvas (or a check) opens the step's panel; a click on the background closes it. */
-    const select = useCallback((name?: string) => { setSelected(name); setPanel(name); if (name) { setWfPanel(undefined); } }, []);
-    const openFromList = useCallback((name: string) => { select(name); setFocus(f => ({ name, tick: (f?.tick ?? 0) + 1 })); }, [select]);
-    const closePanel = useCallback(() => { setPanel(undefined); setSelected(undefined); }, []);
-    const renamed = useCallback((target: string) => { setSelected(target); setPanel(target); }, []);
-    // The left column's share of the width (stretched with the divider; kept while the view is open).
-    const [split, setSplit] = useState(() => leftShare);
-    const grid = useRef<HTMLDivElement>(null);
-    const startResize = (e: React.PointerEvent) => {
-        const box = grid.current?.getBoundingClientRect();
-        if (!box) { return; }
+    }, [s.triggerName, select, editTrigger]);
+    const deselect = useCallback(() => setSelected(undefined), []);
+    const openPipeline = useCallback((name: string) => { setSelected(undefined); setSide(x => (x === 'trigger' ? undefined : x)); void act('openWorkflow', { name }); }, []);
+    // The AI pane shows what the "Edit" of the code view and "Paste corrected pipeline" ask for.
+    useEffect(() => { if (ui.wfEditor) { setSide(undefined); setAiOpen(true); setFull(false); } }, [ui.wfEditor?.tick]); // eslint-disable-line react-hooks/exhaustive-deps
+    const searched = useRef(ui.searchTick);
+    useEffect(() => { if (ui.searchTick !== searched.current) { searched.current = ui.searchTick; setSide('search'); } }, [ui.searchTick]);
+
+    // The width of the right pane (dragged on its edge, or with the arrow keys).
+    const row = useRef<HTMLDivElement>(null);
+    const clampSide = (px: number) => Math.round(Math.max(SIDE_MIN, Math.min(px, Math.max(SIDE_MIN, (row.current?.clientWidth ?? 1400) - EDITOR_MIN))));
+    const startResize = (e: React.PointerEvent<HTMLElement>) => {
+        const box = row.current!.getBoundingClientRect();
+        const rtl = getComputedStyle(row.current!).direction === 'rtl';
         e.preventDefault();
-        (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-        const move = (ev: PointerEvent) => {
-            const rtl = getComputedStyle(grid.current!).direction === 'rtl';
-            const x = rtl ? box.right - ev.clientX : ev.clientX - box.left;
-            setSplit(leftShare = Math.min(0.75, Math.max(0.25, x / box.width)));
-        };
-        const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); };
+        e.currentTarget.setPointerCapture(e.pointerId);
+        const move = (ev: PointerEvent) => setSideWidth(clampSide(rtl ? ev.clientX - box.left : box.right - ev.clientX));
+        const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up); };
         window.addEventListener('pointermove', move);
         window.addEventListener('pointerup', up);
+        window.addEventListener('pointercancel', up);
     };
+
     const errors = s.issues.filter(i => i.severity === 'error').length;
     const openCount = openItems(s).count;
-    const busy = !!s.busy || !!s.autoRun?.running;
-    // "Edit" in the Code view (or "Paste corrected workflow") asks for the editor, which lives in the right column's tabs.
-    useEffect(() => { if (ui.wfEditor) { setPanel(undefined); setSelected(undefined); setWfPanel(undefined); } }, [ui.wfEditor?.tick]); // eslint-disable-line react-hooks/exhaustive-deps
     // Ctrl/⌘+Z undoes, Ctrl+Y or Ctrl/⌘+Shift+Z redoes — not while typing, and not under a dialog or drawer.
     useEffect(() => {
         const onKey = (e: KeyboardEvent) => {
@@ -148,118 +185,128 @@ export function BuildView({ s }: { s: SessionView }) {
             const redo = key === 'y' || (key === 'z' && e.shiftKey);
             if (!redo && key !== 'z') { return; }
             const el = e.target as HTMLElement | null;
-            if (el?.closest?.('input, textarea, select, [contenteditable="true"]') || document.querySelector('.dialog, .drawer')) { return; }
-            if (busy || !(redo ? s.canRedo : s.canUndo)) { return; }
+            if (el?.closest?.('input, textarea, select, [contenteditable="true"]') || document.querySelector('.dialog, .drawer, .adf-blade')) { return; }
+            if (readOnly || !(redo ? s.canRedo : s.canUndo)) { return; }
             e.preventDefault();
             void act(redo ? 'redo' : 'undo');
         };
         window.addEventListener('keydown', onKey);
         return () => window.removeEventListener('keydown', onKey);
-    }, [busy, s.canUndo, s.canRedo]);
-    const actionCount = s.containers.reduce((n, c) => n + c.actions.length, 0);
+    }, [readOnly, s.canUndo, s.canRedo]);
+
     // A full auto build takes every step itself: nothing to decide here until it ends.
     const auto = !!s.autoRun?.running;
     // The full auto card already lists what it saved; a save made by hand gets its own banner.
     const savedByAuto = !!s.saved && !!s.autoRun?.results.some(r => r.saved && s.saved!.created.includes(r.saved));
+    const check = (tab: CheckTab) => { setCheckTab(tab); setSide(side === 'check' && checkTab === tab ? undefined : 'check'); };
+    const pane = full ? undefined : side ?? (aiOpen ? 'ai' : undefined);
+    const closeSide = () => setSide(undefined);
+    const saveTitle = s.saved ? t('build.savedTitle') : [t(s.saveAsNewVersion ? 'build.saveNewTitle' : 'build.saveTitle'), errors ? t('build.saveErrors', { n: errors }) : ''].filter(Boolean).join(' — ');
+    const node = code ? findNode(def, code) : undefined;
+    const showAi = () => { if (side || full) { setSide(undefined); setFull(false); setAiOpen(true); } else { setAiOpen(!aiOpen); } };
     return (
-        <div className="build" ref={grid} style={{ gridTemplateColumns: `minmax(0, ${split}fr) 1px minmax(0, ${1 - split}fr)` }}>
-            <div className="col">
-                <div className="col-head">
-                    {/* Icon and name stay together and give way first; the tools wrap below them when both do not fit. */}
-                    <div className="col-title">
-                        <WfIcon size={16} style={{ color: 'var(--accent-text)', flex: 'none' }} />
-                        <div style={{ minWidth: 0, flex: 1 }} title={t('build.meta', { project: s.settings.projectName, trigger: s.triggerName ? t('build.oneTrigger') : t('build.noTrigger'), actions: actionCount, accepted: s.steps.length })}>
-                            <WorkflowSwitcher s={s} disabled={(!!s.busy && s.busy.kind !== 'recommend') || s.learning.judging} />
-                        </div>
-                    </div>
-                    <div className="view-switch" role="group" aria-label={t('view.label')}>
-                        <SlidePill />
-                        <button type="button" className={cx('view-btn', view === 'designer' && 'on')} aria-pressed={view === 'designer'} onClick={() => setView('designer')}>{t('view.workflow')}</button>
-                        <button type="button" className={cx('view-btn', view === 'studio' && 'on')} aria-pressed={view === 'studio'} onClick={() => setView('studio')} title={t('view.studioTitle')}>{t('view.studio')}</button>
-                        <button type="button" className={cx('view-btn', view === 'code' && 'on')} aria-pressed={view === 'code'} onClick={() => setView('code')}>{t('view.code')}</button>
-                    </div>
-                    <button className="btn sm ghost" disabled={!s.canUndo || busy} onClick={() => void act('undo')} title={`${t('build.undoTitle')} (Ctrl+Z)`}><Undo2 size={14} />{t('build.undo')}</button>
-                    <button className="btn sm ghost icon" disabled={!s.canRedo || busy} onClick={() => void act('redo')} title={`${t('build.redoTitle')} (Ctrl+Y)`} aria-label={t('build.redo')}><Redo2 size={14} /></button>
-                    <button className="btn sm ghost icon" disabled={!!s.saved || busy || !s.projectWorkflows.some(w => w.current && w.path)} onClick={() => void act('discard')} title={t('build.discardTitle')} aria-label={t('build.discard')}><RotateCcw size={14} /></button>
-                    {openCount > 0 && <button className="btn sm" onClick={() => { setPanel(undefined); setSelected(undefined); setWfPanel('fix'); }} title={t('fix.title')}><CheckCheck size={14} />{t('fix.button')}<span className="count">{openCount}</span></button>}
-                    {s.saved
-                        // Every change clears `saved`: until then there is nothing new to write (saved pipelines are never overwritten).
-                        ? <button className="btn sm" disabled title={t('build.savedTitle')}><CheckCircle2 size={14} />{t('build.saved')}</button>
-                        : <button className="btn sm primary" disabled={!s.triggerName || !!s.busy || auto} onClick={() => void act('save')}
-                            title={[t(s.saveAsNewVersion ? 'build.saveNewTitle' : 'build.saveTitle'), errors ? t('build.saveErrors', { n: errors }) : ''].filter(Boolean).join(' — ')}>
-                            <Save size={14} />{t(s.saveAsNewVersion ? 'build.saveNew' : 'build.save')}{errors ? <span className="count err">{errors}</span> : null}
-                        </button>}
-                    <MenuButton label={t('build.more')} icon={<MoreHorizontal size={15} />} items={[
-                        { label: t('fix.tab'), icon: <CheckCheck size={14} />, disabled: !openCount, onClick: () => { setPanel(undefined); setSelected(undefined); setWfPanel('fix'); } },
-                        { label: t('wfp.parameters'), icon: <SlidersHorizontal size={14} />, onClick: () => { setPanel(undefined); setSelected(undefined); setWfPanel('parameters'); } },
-                        { label: t('wfp.connectionsTab'), icon: <Link2 size={14} />, onClick: () => { setPanel(undefined); setSelected(undefined); setWfPanel('connections'); } },
-                        { label: t('wfp.errors'), icon: <AlertCircle size={14} />, disabled: !s.issues.length, onClick: () => { setPanel(undefined); setSelected(undefined); setWfPanel('errors'); } },
-                        { label: t('build.unitTests'), icon: <FlaskConical size={14} />, disabled: !s.triggerName || busy, onClick: () => { void act('unitTestCases'); } },
-                        { label: t('build.openJson'), icon: <Braces size={14} />, onClick: () => setView('code') },
-                    ]} />
-                </div>
-                {view === 'studio' ? (
-                    <>
-                        {/* The trigger is not an activity: ADF Studio shows it in the toolbar, not on the canvas. */}
-                        <div className="adf-toolbar" role="toolbar" aria-label={t('view.studio')}>
-                            {s.triggerName
-                                ? <button className={cx('adf-btn', selected === s.triggerName && 'on')} onClick={() => select(s.triggerName)} title={t('adf.trigger', { name: s.triggerName })}><Zap size={15} /><span className="adf-btn-text" dir="ltr">{s.triggerName}</span></button>
-                                : <button className="adf-btn" onClick={() => setAddJson('$trigger')} title={t('canvas.addTriggerJson')}><Zap size={15} />{t('adf.addTrigger')}</button>}
-                            <button className="adf-btn" disabled={!s.saved || !!s.busy} onClick={() => void act('runSkillsValidator')} title={t('adf.validateTitle')}><ShieldCheck size={15} />{t('adf.validate')}</button>
-                        </div>
-                        <div className="adf-work">
-                            {pane
-                                ? <ActivitiesPane s={s} onHide={() => setPane(false)} />
-                                : <button className="adf-pane-open" onClick={() => setPane(true)} title={t('adf.showPane')} aria-label={t('adf.showPane')}><ChevronsRight size={14} /></button>}
-                            <div className="col-body canvas">
-                                <StudioCanvas s={s} selected={selected} onSelect={select} onAddJson={setAddJson} onSearch={openSearch} focus={focus} />
+        <div className="build">
+            <div className="fbar" role="toolbar" aria-label={t('adf.factoryBar')}>
+                <span className="fbar-name" dir="ltr"><ChromeIcon id="factory" size={16} />{s.settings.projectName || 'Data Factory'}</span>
+                <span className="adf-sep" />
+                <button type="button" className="adf-btn" disabled={!s.saved || !!s.busy} onClick={() => void act('runSkillsValidator')} title={t(s.saved ? 'adf.validateAllTitle' : 'adf.validateAllLater')}><CheckCheck size={15} />{t('adf.validateAll')}</button>
+                <button type="button" className={cx('fbar-save', !s.saved && 'on')} disabled={!!s.saved || !s.triggerName || readOnly} onClick={() => void act('save')} title={saveTitle}>
+                    {s.saved ? <CheckCircle2 size={14} /> : <Save size={14} />}{t(s.saved ? 'build.saved' : s.saveAsNewVersion ? 'build.saveNew' : 'build.save')}
+                    {!s.saved && <span className={cx('fbar-badge', errors > 0 && 'err')}>{errors || 1}</span>}
+                </button>
+                <span className="spacer" />
+                <button type="button" className="adf-icon-btn" onClick={() => void act('init')} title={t('adf.refresh')} aria-label={t('adf.refresh')}><RefreshCw size={15} /></button>
+                <button type="button" className="adf-icon-btn" disabled={!!s.saved || readOnly || !s.projectWorkflows.some(w => w.current && w.path)} onClick={() => void act('discard')} title={t('build.discardTitle')} aria-label={t('build.discard')}><RotateCcw size={15} /></button>
+            </div>
+            <div className={cx('adf-row', full && 'full')} ref={row}>
+                {!full && (resources
+                    ? <FactoryResources s={s} onHide={() => setResources(false)} onOpen={show} onPipeline={openPipeline} />
+                    : <button type="button" className="adf-pane-open" onClick={() => setResources(true)} title={t('adf.res.show')} aria-label={t('adf.res.show')}><ChevronsRight size={14} className="flip-rtl" /><span>{t('adf.res.title')}</span></button>)}
+                <div className="adf-editor">
+                    <PipelineTabs s={s} onPipeline={openPipeline} full={full} onFull={() => setFull(!full)} />
+                    <div className="adf-work">
+                        {!full && (activities
+                            ? <ActivitiesPane s={s} onHide={() => setActivities(false)} />
+                            : <button type="button" className="adf-pane-open" onClick={() => setActivities(true)} title={t('adf.showPane')} aria-label={t('adf.showPane')}><ChevronsRight size={14} className="flip-rtl" /><span>{t('adf.activities')}</span></button>)}
+                        <div className="adf-center">
+                            <div className="adf-toolbar" role="toolbar" aria-label={t('adf.toolbar')}>
+                                <button type="button" className={cx('adf-btn', side === 'check' && checkTab === 'errors' && 'on')} onClick={() => check('errors')} title={t('adf.validateTitle')}><ShieldCheck size={15} />{t('adf.validate')}{errors > 0 && <span className="count err">{errors}</span>}</button>
+                                {/* Not "disabled": the press says why, and where a pipeline is debugged. */}
+                                <button type="button" className="adf-btn dim" aria-disabled="true" onClick={() => toast(t('adf.debugInfo'))} title={t('adf.debugInfo')}><Play size={14} />{t('adf.debug')}</button>
+                                {s.triggerName
+                                    ? <MenuButton label={t('adf.trigger', { name: s.triggerName })} text={t('adf.triggerN', { n: 1 })} icon={<ChromeIcon id="trigger" size={15} />} className={cx('adf-btn', side === 'trigger' && 'on')} items={[
+                                        { label: t('adf.newEdit'), onClick: editTrigger },
+                                        { label: t('adf.openCode', { name: s.triggerName }), icon: <Braces size={14} />, onClick: () => setCode(s.triggerName) },
+                                        { label: t('canvas.remove', { name: s.triggerName }), icon: <Trash2 size={14} />, danger: true, disabled: readOnly, onClick: () => { void act('removeStep', { name: s.triggerName }); } },
+                                    ]} />
+                                    : <button type="button" className="adf-btn" disabled={readOnly} onClick={() => setAddJson('$trigger')} title={t('canvas.addTriggerJson')}><ChromeIcon id="trigger" size={15} />{t('adf.addTrigger')}</button>}
+                                <span className="spacer" />
+                                {openCount > 0 && <button type="button" className={cx('adf-btn', side === 'check' && checkTab === 'fix' && 'on')} onClick={() => check('fix')} title={t('fix.title')} aria-label={t('fix.button')}><Wrench size={14} /><span className="adf-lbl">{t('fix.button')}</span><span className="count">{openCount}</span></button>}
+                                <button type="button" className="adf-icon-btn" disabled={!s.canUndo || readOnly} onClick={() => void act('undo')} title={`${t('build.undoTitle')} (Ctrl+Z)`} aria-label={t('build.undo')}><Undo2 size={15} /></button>
+                                <button type="button" className="adf-icon-btn" disabled={!s.canRedo || readOnly} onClick={() => void act('redo')} title={`${t('build.redoTitle')} (Ctrl+Y)`} aria-label={t('build.redo')}><Redo2 size={15} /></button>
+                                <span className="adf-sep" />
+                                <button type="button" className={cx('adf-btn', pane === 'ai' && 'on')} aria-pressed={pane === 'ai'} onClick={showAi} title={t('adf.aiPane')} aria-label={t('build.recommendation')}>{s.busy ? <span className="live-dot" /> : <Sparkles size={15} />}<span className="adf-lbl">{t('build.recommendation')}</span></button>
+                                <button type="button" className="adf-icon-btn" onClick={() => setCode('')} title={t('build.openJson')} aria-label={t('build.openJson')}><Braces size={15} /></button>
+                                <button type="button" className={cx('adf-icon-btn', side === 'props' && 'on')} aria-pressed={side === 'props'} onClick={() => { setFull(false); setSide(side === 'props' ? undefined : 'props'); }} title={t('adf.properties')} aria-label={t('adf.properties')}><SlidersHorizontal size={15} /></button>
+                                <MenuButton label={t('build.more')} icon={<MoreHorizontal size={15} />} className="adf-icon-btn" items={[
+                                    { label: t('fix.tab'), icon: <CheckCheck size={14} />, disabled: !openCount, onClick: () => { setCheckTab('fix'); setSide('check'); } },
+                                    { label: t('wfp.errors'), icon: <AlertCircle size={14} />, disabled: !s.issues.length, onClick: () => { setCheckTab('errors'); setSide('check'); } },
+                                    { label: t('wfp.connectionsTab'), icon: <Link2 size={14} />, onClick: () => setSide('props') },
+                                    { label: t('build.unitTests'), icon: <FlaskConical size={14} />, disabled: !s.triggerName || readOnly, onClick: () => { void act('unitTestCases'); } },
+                                ]} />
                             </div>
+                            <div className="col-body canvas">
+                                <StudioCanvas s={s} selected={selected} onSelect={select} onAddJson={setAddJson} onSearch={() => { setFull(false); setSide('search'); }} onCode={setCode} focus={focus} open={scope} />
+                            </div>
+                            {/* Not keyed by name: a rename keeps the pane (and its unsaved edits) in place. */}
+                            {selected ? <ActivityConfig s={s} name={selected} size={size} onClose={deselect} onRenamed={setSelected} onOpenScope={cid => setScope(x => ({ cid, tick: (x?.tick ?? 0) + 1 }))} />
+                                : <PipelineConfig s={s} size={size} readOnly={readOnly} onOpen={show} />}
                         </div>
-                    </>
-                ) : (
-                    <div className={cx('col-body', view === 'designer' && 'canvas')}>
-                        {view === 'designer'
-                            ? <Canvas s={s} selected={selected} onSelect={select} onAddJson={setAddJson} onSearch={openSearch} focus={focus} />
-                            : <CodeView s={s} />}
                     </div>
-                )}
-            </div>
-            <div className="col-split" role="separator" aria-orientation="vertical" aria-label={t('build.resize')} tabIndex={0}
-                aria-valuemin={25} aria-valuemax={75} aria-valuenow={Math.round(split * 100)}
-                onPointerDown={startResize} onDoubleClick={() => setSplit(leftShare = 0.48)}
-                onKeyDown={e => {
-                    const d = e.key === 'ArrowLeft' ? -0.03 : e.key === 'ArrowRight' ? 0.03 : 0;
-                    if (d) { e.preventDefault(); setSplit(leftShare = Math.min(0.75, Math.max(0.25, split + d))); }
-                }} />
-            <div className="col">
-                {/* Not keyed by name: a rename keeps the panel (and its unsaved edits) in place. */}
-                {panel ? <NodePanel s={s} target={panel} onClose={closePanel} onRenamed={renamed} /> : wfPanel ? (
-                    <WorkflowPanel s={s} panel={wfPanel} onPanel={setWfPanel} onClose={() => setWfPanel(undefined)} onOpen={openFromList} />
-                ) : searching ? (
-                    <NodeSearchPanel s={s} onOpen={openFromList} onClose={() => setSearching(false)} />
-                ) : (
+                </div>
+                {pane && (
                     <>
-                        <div className="col-head">
-                            <ListChecks size={16} style={{ color: 'var(--accent-text)' }} />
-                            <span className="strong">{t('build.recommendation')}</span>
-                            <span className="info-tip" tabIndex={0} role="img" aria-label={auto ? t('mode.autoDesc') : t('build.recommendationSub')} data-tip={auto ? t('mode.autoDesc') : t('build.recommendationSub')}><Info size={13} /></span>
-                            <div className="spacer" />
-                            <SectionsToggle />
-                        </div>
-                        <div className="col-body">
-                            <AutoRunCard s={s} />
-                            {!auto && <LldChangeBanner s={s} compact />}
-                            {!auto && <CatalogDriftBanner s={s} />}
-                            {s.saved && !auto && !savedByAuto && <SavedBanner s={s} />}
-                            <LearnFromWorkflowCard s={s} />
-                            <JudgesCard s={s} onFocusNode={focusNode} />
-                            {!auto && <RecommendationPanel s={s} />}
-                            <SideTabs s={s} onOpen={openFromList} />
+                        <div className="col-split" role="separator" aria-orientation="vertical" aria-label={t('build.resize')} title={t('build.resize')} tabIndex={0} aria-valuemin={SIDE_MIN} aria-valuemax={1200} aria-valuenow={sideWidth}
+                            onPointerDown={startResize} onDoubleClick={() => setSideWidth(clampSide(SIDE_WIDTH))}
+                            onKeyDown={e => { const d = (e.key === 'ArrowLeft' ? 24 : e.key === 'ArrowRight' ? -24 : 0) * (document.documentElement.dir === 'rtl' ? -1 : 1); if (d) { e.preventDefault(); setSideWidth(clampSide(sideWidth + d)); } }} />
+                        <div className="col" style={{ width: sideWidth }}>
+                            {pane === 'props' ? <PropertiesPane s={s} readOnly={readOnly} onClose={closeSide} onOpen={show} />
+                                : pane === 'check' ? <ValidationPane s={s} tab={checkTab} onTab={setCheckTab} onClose={closeSide} onOpen={show} />
+                                    : pane === 'search' ? <NodeSearchPanel s={s} onOpen={show} onClose={closeSide} />
+                                        : pane === 'trigger' && s.triggerName ? <TriggerPane s={s} name={s.triggerName} onClose={closeSide} onRenamed={() => undefined} onCode={() => setCode(s.triggerName)} />
+                                            : (
+                                                <>
+                                                    <div className="col-head">
+                                                        <ListChecks size={16} style={{ color: 'var(--accent-text)' }} />
+                                                        <span className="strong">{t('build.recommendation')}</span>
+                                                        <span className="info-tip" tabIndex={0} role="img" aria-label={auto ? t('mode.autoDesc') : t('build.recommendationSub')} data-tip={auto ? t('mode.autoDesc') : t('build.recommendationSub')}><Info size={13} /></span>
+                                                        <div className="spacer" />
+                                                        <SectionsToggle />
+                                                        <button type="button" className="adf-icon-btn" onClick={() => setAiOpen(false)} title={t('common.close')} aria-label={t('common.close')}><X size={15} /></button>
+                                                    </div>
+                                                    <div className="col-body">
+                                                        <AutoRunCard s={s} />
+                                                        {!auto && <LldChangeBanner s={s} compact />}
+                                                        {!auto && <CatalogDriftBanner s={s} />}
+                                                        {s.saved && !auto && !savedByAuto && <SavedBanner s={s} />}
+                                                        <LearnFromWorkflowCard s={s} />
+                                                        <JudgesCard s={s} onFocusNode={show} />
+                                                        {!auto && <RecommendationPanel s={s} />}
+                                                        <SideTabs s={s} onOpen={show} />
+                                                    </div>
+                                                </>
+                                            )}
                         </div>
                     </>
                 )}
             </div>
-            {addJson && <AddJsonDialog s={s} container={addJson} onClose={() => setAddJson(undefined)} onAdded={focusNode} />}
+            {addJson && <AddJsonDialog s={s} container={addJson} onClose={() => setAddJson(undefined)} onAdded={show} />}
+            {code !== undefined && (
+                <Blade title={code || s.settings.workflowName || 'pipeline'} onClose={() => setCode(undefined)}>
+                    {node ? <CodeTab s={s} name={code} json={node} readOnly={readOnly} onRenamed={n => { setCode(n); if (selected === code) { setSelected(n); } }} /> : <CodeView s={s} onEdit={() => setCode(undefined)} />}
+                </Blade>
+            )}
+            <ExpressionBuilder />
         </div>
     );
 }

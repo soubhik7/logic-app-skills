@@ -499,6 +499,7 @@ export function createMockHost(push: (s: SessionView) => void): (method: string,
             s = { ...s, analysis: { ...s.analysis, openQuestions: s.analysis.openQuestions.map(q => (q.id in given ? { ...q, answer: String(given[q.id]) || undefined } : q)) } };
         }
         if (method === 'approveTemplates' && s.analysis) { s = { ...s, analysis: { ...s.analysis, workflows: s.analysis.workflows.map(w => w.name === params.workflow ? { ...w, templatesApproved: true } : w) } }; }
+        if (method === 'recommend') { ((window as unknown as { __asked?: unknown[] }).__asked ??= []).push({ ...params, insertAt: s.insertAt }); }
         if (method === 'moveStep') { ((window as unknown as { __moves?: unknown[] }).__moves ??= []).push(params); }
         if (method === 'setInsertAt') {
             const p = params as { container: string; mode: 'first' | 'after' | 'parallel'; anchor?: string };
@@ -526,7 +527,19 @@ export function createMockHost(push: (s: SessionView) => void): (method: string,
             setTimeout(() => push(s), 16);
             return method === 'setNote' ? { id } : s;
         }
+        if (method === 'removeStep') { ((window as unknown as { __removed?: unknown[] }).__removed ??= []).push({ names: [params.name] }); }
         if (method === 'removeSteps') { ((window as unknown as { __removed?: unknown[] }).__removed ??= []).push(params); }
+        if (method === 'editPipeline') {
+            // Like ADF Studio's own panes: only the keys given change.
+            const def = JSON.parse(JSON.stringify(s.workflowJson.definition)) as Record<string, unknown>;
+            for (const [key, v] of Object.entries(params)) {
+                const value = key === 'parameters' || key === 'variables'
+                    ? Object.fromEntries((v as { name: string; type: string; defaultValue?: unknown }[]).map(({ name, ...d }) => [name, d]))
+                    : v;
+                if (value === null || value === '' || (Array.isArray(value) && !value.length)) { delete def[key]; } else if (value !== undefined) { def[key] = value; }
+            }
+            s = { ...s, workflowJson: { ...s.workflowJson, definition: def as SessionView['workflowJson']['definition'] } };
+        }
         if (method === 'editNode') {
             const r = mockEditNode(s, params);
             s = r.s;
@@ -534,7 +547,7 @@ export function createMockHost(push: (s: SessionView) => void): (method: string,
             setTimeout(() => push(s), 16);
             return { name: r.name };
         }
-        if (method === 'addNodes') { return { names: [String(params.name || 'Pasted_Action')] }; }
+        if (method === 'addNodes') { ((window as unknown as { __added?: unknown[] }).__added ??= []).push(params); return { names: [String(params.name || 'Pasted_Action')] }; }
         if (method === 'replaceWorkflow') {
             const learning = params.learn === true;
             s = { ...s, judgesStale: true, learning: learning ? { ...s.learning, fromWorkflow: { workflow: s.settings.workflowName, running: true, progress: 'Proposing a skill change…', startedAt: Date.now(), signals: 1, proposals: [] } } : s.learning };

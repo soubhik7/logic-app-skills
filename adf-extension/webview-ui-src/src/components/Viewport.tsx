@@ -1,8 +1,7 @@
 /**
- * The designer's pan & zoom stage, after the Azure Logic Apps designer (LogicAppsUX / React Flow):
- * drag the canvas or scroll to move it, Ctrl/⌘ + scroll to zoom at the pointer, arrow keys and
- * + / − when the canvas has focus, controls at the bottom left (zoom in / out / 100 % / fit, extra
- * buttons from the caller, minimap) and a minimap that can be clicked or dragged.
+ * The canvas's pan & zoom stage: drag the canvas or scroll to move it, Ctrl/⌘ + scroll to zoom at the
+ * pointer, arrow keys and + / − when the canvas has focus. The ADF Studio canvas (`start`) has its controls
+ * in a column at the top right — search, zoom in, a slider, zoom out, fit and the caller's own.
  * Plain DOM and a CSS transform — no graph library.
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
@@ -20,6 +19,8 @@ const MIN_Z = 0.05;   // as the designer's DESIGNER_MIN_ZOOM, so a long workflow
 const MAX_Z = 2;
 const STEP = 1.2;
 const PAD = 24;
+/** The strip at the end of the ADF Studio canvas its controls float over. */
+const TOOLS = 44;
 /** Part of the drawing that always stays on screen, however far it is dragged. */
 const KEEP = 64;
 const clampZ = (z: number) => Math.min(MAX_Z, Math.max(MIN_Z, z));
@@ -42,7 +43,7 @@ export function layoutBox(el: HTMLElement, root: HTMLElement): Box | undefined {
     return e === root ? { x, y, w: el.offsetWidth, h: el.offsetHeight } : undefined;
 }
 
-export function Viewport({ t, resetKey, start, focus, reveal, onBackground, onAddNote, controls, overlay, children }: {
+export function Viewport({ t, resetKey, start, focus, reveal, onBackground, onAddNote, controls, lead, overlay, children }: {
     t: T;
     /** A new value (another workflow on the canvas) starts again from the top-centred view. */
     resetKey: string;
@@ -57,6 +58,8 @@ export function Viewport({ t, resetKey, start, focus, reveal, onBackground, onAd
     onAddNote?: (at: { x: number; y: number }) => void;
     /** Extra control buttons, between "fit" and "minimap". */
     controls?: ReactNode;
+    /** The first control button, above "zoom in". */
+    lead?: ReactNode;
     /** Drawn over the canvas, not zoomed (a selection bar). */
     overlay?: ReactNode;
     children: ReactNode;
@@ -100,8 +103,9 @@ export function Viewport({ t, resetKey, start, focus, reveal, onBackground, onAd
         const m = metrics();
         if (!m) { return; }
         if (start) {
-            const z = clampZ(Math.min(1, Math.max(0.8, (m.sw - 2 * PAD) / Math.max(1, m.cw))));
-            apply({ x: getComputedStyle(stageRef.current!).direction === 'rtl' ? m.sw - m.cw * z - PAD : 0, y: PAD, z });
+            const z = clampZ(Math.min(1, Math.max(0.8, (m.sw - 2 * PAD - TOOLS) / Math.max(1, m.cw))));
+            // The pipeline runs left to right in every language; right to left, the controls are on the left.
+            apply({ x: getComputedStyle(stageRef.current!).direction === 'rtl' ? TOOLS : 0, y: PAD, z });
             return;
         }
         const z = clampZ(Math.min(1, Math.max(0.5, (m.sw - 2 * PAD) / Math.max(1, m.cw))));
@@ -111,9 +115,10 @@ export function Viewport({ t, resetKey, start, focus, reveal, onBackground, onAd
     const fit = () => {
         const m = metrics();
         if (!m) { return; }
-        const z = clampZ(Math.min(1, (m.sw - 2 * PAD) / Math.max(1, m.cw), (m.sh - 2 * PAD) / Math.max(1, m.ch)));
+        const strip = start ? TOOLS : 0;
+        const z = clampZ(Math.min(1, (m.sw - strip - 2 * PAD) / Math.max(1, m.cw), (m.sh - 2 * PAD) / Math.max(1, m.ch)));
         moved.current = true;
-        apply({ x: (m.sw - m.cw * z) / 2, y: Math.max(PAD, (m.sh - m.ch * z) / 2), z }, true);
+        apply({ x: (m.sw - strip - m.cw * z) / 2 + (getComputedStyle(stageRef.current!).direction === 'rtl' ? strip : 0), y: Math.max(PAD, (m.sh - m.ch * z) / 2), z }, true);
     };
 
     const zoomAt = useCallback((factor: number, px: number, py: number, animate = false) => {
@@ -262,8 +267,10 @@ export function Viewport({ t, resetKey, start, focus, reveal, onBackground, onAd
             let dy = 0;
             if (bottom > m.sh - 2 * PAD) { dy = m.sh - 2 * PAD - bottom; }
             if (top + dy < PAD) { dy = PAD - top; }
-            if (right > m.sw - PAD) { dx = m.sw - PAD - right; }
-            if (left + dx < PAD) { dx = PAD - left; }
+            // The controls float over the end of the canvas: nothing is shown under them.
+            const [atLeft, atRight] = !start ? [0, 0] : getComputedStyle(stageRef.current!).direction === 'rtl' ? [TOOLS, 0] : [0, TOOLS];
+            if (right > m.sw - PAD - atRight) { dx = m.sw - PAD - atRight - right; }
+            if (left + dx < PAD + atLeft) { dx = PAD + atLeft - left; }
             if (dx || dy) { moved.current = true; apply({ ...v, x: v.x + dx, y: v.y + dy }, true); }
         });
         return () => cancelAnimationFrame(frame);
@@ -284,9 +291,14 @@ export function Viewport({ t, resetKey, start, focus, reveal, onBackground, onAd
                 </div>
             </div>
             {overlay}
-            <div className="d-tools" data-no-pan>
+            <div className={cx('d-tools', start && 'studio')} data-no-pan>
                 <div className="d-controls" role="toolbar" aria-orientation="vertical" aria-label={t('canvas.controls')}>
+                    {lead}
                     <button className="d-ctl" onClick={() => zoomCentre(STEP)} disabled={view.z >= MAX_Z} aria-label={t('canvas.zoomIn')} title={t('canvas.zoomIn')}><Plus size={15} /></button>
+                    {start && (
+                        <input className="d-slider" type="range" min={10} max={200} step={5} value={Math.max(10, pct)} aria-label={t('adf.zoom')} title={`${pct}%`}
+                            onChange={e => zoomCentre(Number(e.target.value) / 100 / viewRef.current.z)} />
+                    )}
                     <button className="d-ctl" onClick={() => zoomCentre(1 / STEP)} disabled={view.z <= MIN_Z} aria-label={t('canvas.zoomOut')} title={t('canvas.zoomOut')}><Minus size={15} /></button>
                     <button className="d-ctl d-zoom" onClick={() => zoomCentre(1 / view.z)} aria-label={t('canvas.zoomReset', { n: pct })} title={t('canvas.zoomReset', { n: pct })}>{pct}%</button>
                     <button className="d-ctl" onClick={fit} aria-label={t('canvas.fit')} title={t('canvas.fit')}><Maximize size={14} /></button>
