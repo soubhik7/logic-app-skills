@@ -196,7 +196,7 @@ const MIXED_CASE = /[a-z][A-Z]|[A-Z]{2}[a-z]|[a-zA-Z]\d|\d[a-zA-Z]/;
 export function splitIdentifier(word: string): string[] {
     return word
         .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
-        .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
+        .replace(/(?<=[A-Z])(?=[A-Z][a-z])/g, ' ')
         .toLowerCase()
         .split(' ')
         .filter(p => p.length > 1 && !STOP_WORDS.has(p));

@@ -283,6 +283,9 @@ export class GitHubHub implements Hub {
         this.branch = opts.branch || 'main';
         this.dataBranch = opts.dataBranch || 'skills-learning';
         this.sub = (opts.path ?? '').replace(/^\/+|\/+$/g, '');
+        // "." and ".." are folded away in a URL: the request (with the token) would go to another repository or endpoint.
+        const parts = [this.owner, this.repo, ...[this.branch, this.dataBranch, this.sub].flatMap(p => p.split('/'))];
+        if (parts.some(p => p === '.' || p === '..')) { throw new Error('The hub repository, branch and folder cannot contain "." or ".." as a name'); }
         this.api = (opts.apiBase ?? 'https://api.github.com').replace(/\/+$/, '');
         this.fetchImpl = opts.fetchImpl ?? fetch;
     }

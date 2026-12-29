@@ -52,7 +52,7 @@ export interface RoutedSkill { name: string; score: number; reasons: string[] }
 
 /** E-mail addresses and URLs carry words ("api", "net") that say nothing about the build. */
 function signalText(docsText: string): string {
-    return docsText.replace(/\b[\w.+-]+@[\w-]+(?:\.[\w-]+)+\b/g, ' ').replace(/\bhttps?:\/\/\S+/g, ' ');
+    return docsText.replace(/(?<![\w.+-])[\w.+-]+@[\w-]+(?:\.[\w-]+)+\b/g, ' ').replace(/\bhttps?:\/\/\S+/g, ' ');
 }
 
 /**

@@ -138,8 +138,8 @@ function convert(ctx: Ctx, rule: R.KeyRule, v: string, raw?: unknown): string | 
 
 function personLabel(ctx: Ctx, v: string, bareName = false): string | undefined {
     let out = v, changed = false;
-    for (const part of v.split(/\s*(?:,|;|\/|&|\+|\band\b|\bund\b|\bet\b|<br\s*\/?>|\s[-–—]\s|\|)\s*/)) {
-        const n = R.stripHonorific(part.replace(/<[^>]*>/g, '').replace(/\s*\([^)]*\)\s*$/, '').replace(/^\s*[-*•@]\s*/, '').trim()).trim();
+    for (const part of v.split(/,|;|\/|&|\+|\band\b|\bund\b|\bet\b|<br\s*\/?>|\s[-–—]\s|\|/)) {
+        const n = R.stripHonorific(dropLastParen(part.replace(/<[^>]*>?/g, x => (x.endsWith('>') ? '' : x))).trim().replace(/^\s*[-*•@]\s*/, '').trim()).trim();
         if (!n || skipValue(ctx, 'PERSON', n) || !R.isPersonName(n) || (bareName && R.NAME_LABEL_TECH.test(n))) { continue; }
         ctx.persons.add(n);
         out = out.split(n).join(ph(ctx, 'PERSON', n));
@@ -156,8 +156,16 @@ function personLabel(ctx: Ctx, v: string, bareName = false): string | undefined 
     return changed ? out : undefined;
 }
 
+/** "Jane Doe (Contractor)" → "Jane Doe": without the parenthesis the text ends with. */
+function dropLastParen(v: string): string {
+    const t = v.trimEnd();
+    if (!t.endsWith(')')) { return v; }
+    const open = t.indexOf('(', t.lastIndexOf(')', t.length - 2) + 1);
+    return open < 0 ? v : t.slice(0, open);
+}
+
 function clientLabel(ctx: Ctx, v: string): string | undefined {
-    const t = v.replace(/\s*\([^)]*\)\s*$/, '').trim();
+    const t = dropLastParen(v).trim();
     if (!R.isOrgName(t)) { return undefined; }
     // Several words or a legal form: safe to replace everywhere. A single word only here.
     if (/\s/.test(t) && t.length >= 5) { ctx.clients.add(t); }
@@ -165,6 +173,7 @@ function clientLabel(ctx: Ctx, v: string): string | undefined {
 }
 
 function isFictionalEmail(v: string): boolean {
+    if (v.length > 1000) { return false; }
     const m = /@([^\s>]+)$/.exec(v.trim());
     return !!m && R.FICTIONAL_DOMAIN.test(m[1]);
 }
@@ -289,17 +298,18 @@ function structuredSecrets(ctx: Ctx, text: string): string {
             return `${pre}${key}${eq}${val.replace(inner, ph(ctx, cat, inner))}`;
         });
     if (source) {
-        // Who and where, inside a connection string (Server=…; User ID=…; AccountName=…).
-        text = rep(text, /(^|;)(\s*)(User\s?ID|UID|User\s?Name|Username|Login)(\s*=\s*)([^;"'\n<>]+)(?=;|["']|$)/gim, (m, a: string, sp: string, k: string, eq: string, v: string) => {
-            const r = ctx.layers.pii ? convert(ctx, { cat: 'USERNAME' }, v) : undefined;
+        // Who and where, inside a connection string (Server=…; User ID=…; AccountName=…). The space before a name stays
+        // on its line ("^" matches on the next one): with \s, a run of blank lines is read again from each of them.
+        text = rep(text, /(^|;)([^\S\r\n\u2028\u2029]*)(User\s?ID|UID|User\s?Name|Username|Login)(\s*=\s*)([^;"'\n<>]+)/gim, (m, a: string, sp: string, k: string, eq: string, v: string, off: number, all: string) => {
+            const r = ctx.layers.pii && !/[<>]/.test(all[off + m.length] ?? '') ? convert(ctx, { cat: 'USERNAME' }, v) : undefined;
             return r === undefined ? m : `${a}${sp}${k}${eq}${r}`;
         });
-        text = rep(text, /(^|;|\b)(Server|Data\s?Source|Address|Addr|Network\s?Address|Host|Hostname)(\s*=\s*)([^;"'\n<>]+)(?=;|["']|$)/gim, (m, a: string, k: string, eq: string, v: string) => {
-            if (!ctx.layers.confidential || /^\s*(?:@|\{|<|\[|\$|%)/.test(v)) { return m; }
+        text = rep(text, /(^|;|\b)(Server|Data\s?Source|Address|Addr|Network\s?Address|Host|Hostname)(\s*=\s*)([^;"'\n<>]+)/gim, (m, a: string, k: string, eq: string, v: string, off: number, all: string) => {
+            if (!ctx.layers.confidential || /[<>]/.test(all[off + m.length] ?? '') || /^\s*(?:@|\{|<|\[|\$|%)/.test(v)) { return m; }
             const r = hostValue(ctx, v.trim());
             return r === undefined ? m : `${a}${k}${eq}${v.replace(v.trim(), r)}`;
         });
-        text = rep(text, /(^|;)(\s*AccountName\s*=\s*)([^;"'\n<>]+)/gim, (m, a: string, k: string, v: string) => {
+        text = rep(text, /(^|;)([^\S\r\n\u2028\u2029]*AccountName\s*=\s*)([^;"'\n<>]+)/gim, (m, a: string, k: string, v: string) => {
             const r = convert(ctx, { cat: 'RESOURCE' }, v);
             return r === undefined ? m : `${a}${k}${r}`;
         });
@@ -364,7 +374,7 @@ function jsonParentKey(all: string, off: number): string | undefined {
 /** The innermost open XML element before position `off`, or undefined. */
 function xmlParent(all: string, off: number): string | undefined {
     const open: string[] = [];
-    for (const m of all.slice(Math.max(0, off - 3000), off).matchAll(/<(\/?)((?:[\w-]+:)?[\w-]+)(?:\s[^>]*)?(\/?)>/g)) {
+    for (const m of all.slice(Math.max(0, off - 3000), off).matchAll(/<(\/?)((?:[\w-]+:)?[\w-]+)(?:\s[^<>]*)?(\/?)>/g)) {
         if (m[3]) { continue; }
         if (m[1]) { const k = open.lastIndexOf(m[2]); if (k >= 0) { open.length = k; } } else { open.push(m[2]); }
     }
@@ -387,7 +397,7 @@ function keyedValues(ctx: Ctx, text: string): string {
     // JSON / JS / Python pairs: "key": "value", 'key': 'value', "key": 12345
     text = rep(text, /(["'])([A-Za-z@$][\w\-.@$: ]{0,60}?)\1(\s*:\s*)(?:(["'])((?:(?!\4)[^\\\n]|\\.)*)\4|(-?\d[\d.,]*)(?=\s*[,}\]\n]))/g,
         (m, q: string, k: string, sep: string, q2: string | undefined, sv: string | undefined, nv: string | undefined, off: number, all: string) => {
-            if (sv !== undefined && ctx.layers.pii && ctx.mode === 'source' && personUnder(jsonParentKey(all, off), k, sv)) {
+            if (sv !== undefined && ctx.layers.pii && ctx.mode === 'source' && NAME_KEY.test(R.normKey(k)) && personUnder(jsonParentKey(all, off), k, sv)) {
                 ctx.persons.add(sv.trim());
                 return `${q}${k}${q}${sep}${q2}${sv.replace(sv.trim(), ph(ctx, 'PERSON', sv.trim()))}${q2}`;
             }
@@ -402,8 +412,8 @@ function keyedValues(ctx: Ctx, text: string): string {
             return r === undefined ? m : `${q}${k}${q}${sep}${q2}${r}${q2}`;
         });
     // XML elements: <Password>…</Password>, <ns0:Email>…</ns0:Email>
-    text = rep(text, /<((?:[A-Za-z][\w-]*:)?[A-Za-z][\w-]*)(\s[^>\n]*)?>([^<\n]+)<\/\1>/g, (m, k: string, attrs: string | undefined, v: string, off: number, all: string) => {
-        if (ctx.layers.pii && ctx.mode === 'source' && personUnder(xmlParent(all, off), k, v)) {
+    text = rep(text, /<((?:[A-Za-z][\w-]*:)?[A-Za-z][\w-]*)(\s[^<>\n]*)?>([^<\n]+)<\/\1>/g, (m, k: string, attrs: string | undefined, v: string, off: number, all: string) => {
+        if (ctx.layers.pii && ctx.mode === 'source' && NAME_KEY.test(R.normKey(k)) && personUnder(xmlParent(all, off), k, v)) {
             ctx.persons.add(v.trim());
             return `<${k}${attrs ?? ''}>${v.replace(v.trim(), ph(ctx, 'PERSON', v.trim()))}</${k}>`;
         }
@@ -425,7 +435,8 @@ function keyedValues(ctx: Ctx, text: string): string {
         return r === undefined ? m : `${k}${eq}${q}${r}${q}`;
     });
     // Label lines: "Author: Jane Doe", "- **Approved by:** Jane Doe", "password: \"x\"", "SFTP_PASSWORD=x"
-    text = rep(text, /^([ \t>]*(?:[-*+][ \t]+|\d{1,2}[.)][ \t]+)?(?:export[ \t]+|set[ \t]+|\$(?:env:)?)?(?:\*\*|__|\*|_)?)(\p{L}[\p{L}\p{N} \-_./()#&']{0,48}?)((?:\*\*|__|\*|_)?[ \t]*[:=\uFF1A][ \t]*(?:\*\*|__|\*|_)?[ \t]*)([^\n|{}]+?)([ \t]*(?:\*\*|__|\*|_)?[ \t]*[,;]?)$/gmu,
+    // Label and value end in a character that is no blank, so blanks are tried once, not in every split between the groups.
+    text = rep(text, /^([ \t>]*(?:[-*+][ \t]+|\d{1,2}[.)][ \t]+)?(?:export[ \t]+|set[ \t]+|\$(?:env:)?)?(?:\*\*|__|\*|_)?)(\p{L}(?:[\p{L}\p{N} \-_./()#&']{0,47}?[\p{L}\p{N}\-_./()#&'])?)([ \t]*(?:(?:\*\*|__|\*|_)[ \t]*)?[:=\uFF1A][ \t]*(?:(?:\*\*|__|\*|_)[ \t]*)?)(?![ \t])([^\n|{}]*?[^\n|{} \t])([ \t]*(?:(?:\*\*|__|\*|_)[ \t]*)?[,;]?)$/gmu,
         (m, pre: string, k: string, mid: string, v: string, post: string) => {
             // A bare "Name:" counts on a label line only (in JSON / XML / tables "name" is mostly technical).
             const rule = labelRule(k) ?? (/^names?$/i.test(k.replace(/[*_`]/g, '').trim()) ? { cat: 'NAME-LABEL' } : undefined);
@@ -436,7 +447,7 @@ function keyedValues(ctx: Ctx, text: string): string {
             return r === undefined ? m : pre + k + mid + (q ? v.replace(inner, r) : r) + post;
         });
     // Inline labels anywhere on a line: "… Contact: Jane Doe, Phone: 020 7946 0958 …"
-    text = rep(text, /(?<![\p{L}\p{N}_\-.@/])(\p{L}[\p{L}\p{N}_\-./]{1,30}(?:[ \t]\p{L}[\p{L}\p{N}_\-./]{0,30}){0,2})([ \t]*[:=\uFF1A][ \t]*(?:\*\*|__)?[ \t]*)("[^"\n]{1,200}"|'[^'\n]{1,200}'|[^\s,;|"'<>()[\]{}]+(?:[ \t]+(?![^\s:=]+[ \t]*[:=])[^\s,;|"'<>()[\]{}:=]+){0,3})/gu,
+    text = rep(text, /(?<![\p{L}\p{N}_\-.@/])(\p{L}[\p{L}\p{N}_\-./]{1,30}(?:[ \t]\p{L}[\p{L}\p{N}_\-./]{0,30}){0,2})([ \t]*[:=\uFF1A][ \t]*(?:(?:\*\*|__)[ \t]*)?)("[^"\n]{1,200}"|'[^'\n]{1,200}'|[^\s,;|"'<>()[\]{}]+(?:[ \t]+(?![^\s:=]+[ \t]*[:=])[^\s,;|"'<>()[\]{}:=]+){0,3})/gu,
         (m, k: string, mid: string, v: string) => {
             if (/^(?:https?|s?ftps?|sb|mailto|file|urn|tcp|data)$/i.test(k)) { return m; }
             const rule = labelRule(k);
@@ -492,7 +503,7 @@ function redactCells(ctx: Ctx, cells: string[], plan: TablePlan | undefined, for
     const out = cells.slice();
     const put = (c: number, rule: R.KeyRule) => {
         if (c >= out.length) { return; }
-        const v = out[c].replace(/^\s*[*_`]+|[*_`]+\s*$/g, '').trim();
+        const v = out[c].replace(/^\s*[*_`]+|(?<![*_`])[*_`]+\s*$/g, '').trim();
         const r = convert(ctx, rule.cat === 'PERSON' ? { cat: 'PERSON-LABEL' } : rule, v);
         if (r !== undefined && v) { out[c] = out[c].replace(v, r); changed = true; }
     };
@@ -599,7 +610,7 @@ function looseSecrets(ctx: Ctx, text: string): string {
     text = rep(text, new RegExp(String.raw`\b(password|passwd|pwd|passphrase|pin|passcode|secret|client secret|api key|apikey|access key|account key|token|access token|subscription key|shared access key)` + said + String.raw`["'\u201C\u2018` + '`' + String.raw`]?([^\s"'\u201D\u2019` + '`' + String.raw`,;<>()]{4,})`, 'gi'),
         (m, k: string, raw: string) => {
             // Markdown emphasis around a word ("secret **names**") is not part of a value.
-            const v = raw.replace(/^[*_~]+|[*_~]+$/g, '');
+            const v = raw.replace(/^[*_~]+|(?<![*_~])[*_~]+$/g, '');
             if (!v) { return m; }
             const t = v.replace(/[.!?]$/, (x: string) => (/[A-Za-z0-9]/.test(v.slice(-2, -1)) && x === '.' ? '' : x));
             if (MASK.test(t) || isPlaceholder(t) || R.NOT_VALUE.test(t) || allowed(ctx, t)) { return m; }
@@ -615,8 +626,8 @@ function looseSecrets(ctx: Ctx, text: string): string {
     if (ctx.mode === 'source') {
         text = rep(text, /^.*\b(?:password|passwd|pwd|passphrase|passcode|pin|secret|credentials?|api[ -]?key|access[ -]?key|token|login|log[ -]?in|sign[ -]?in)\b.*$/gim, line =>
             line.replace(/(?<![^\s([{"'`,;])([^\s"'`()[\]{}<>,;]{6,})(?=$|[\s"'`)\]},;])/g, (tok: string) => {
-                const t = tok.replace(/[.,:;?]+$/, '').replace(/^[*_`~]+|[*_`~]+$/g, '');
-                if (t.length < 6 || MASK.test(t) || HAS_MASK.test(t) || allowed(ctx, t) || /:\/\/|@.*\.|^[@$%/\\]|\/|\\/.test(t) || R.NOT_VALUE.test(t)) { return tok; }
+                const t = tok.replace(/(?<![.,:;?])[.,:;?]+$/, '').replace(/^[*_`~]+|(?<![*_`~])[*_`~]+$/g, '');
+                if (t.length < 6 || MASK.test(t) || HAS_MASK.test(t) || allowed(ctx, t) || /:\/\/|@[^@.]*\.|^[@$%/\\]|\/|\\/.test(t) || R.NOT_VALUE.test(t)) { return tok; }
                 if (!/\d/.test(t) || !/[A-Za-z]/.test(t) || new RegExp(`^${GUID}$`).test(t)) { return tok; }
                 if (!/[!#$%^&*?~@]/.test(t.slice(1)) && !randomCode(t)) { return tok; }
                 return tok.replace(t, ph(ctx, 'PASSWORD', t));
@@ -643,7 +654,7 @@ const STREET = 'Street|St\\.?|Road|Rd\\.?|Avenue|Ave\\.?|Lane|Ln\\.?|Boulevard|B
 
 const PII_PATTERNS: Pattern[] = [
     { cat: 'EMAIL', guard: true, rx: /(?<![\w.%+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}(?![\w-])/g, check: v => !isFictionalEmail(v) },
-    { cat: 'EMAIL', rx: /(?<![\w.])[A-Za-z0-9._%+-]+\s*[[({<]\s*at\s*[\])}>]\s*[A-Za-z0-9-]+(?:\s*(?:[[({<]\s*dot\s*[\])}>]|\.)\s*[A-Za-z0-9-]+)+/gi },
+    { cat: 'EMAIL', rx: /(?<![\w.%+-])[A-Za-z0-9._%+-]+\s*[[({<]\s*at\s*[\])}>]\s*[A-Za-z0-9-]+(?:\s*(?:[[({<]\s*dot\s*[\])}>]|\.)\s*[A-Za-z0-9-]+)+/gi },
     { cat: 'BANK', guard: true, rx: /\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){2,7}(?: ?[A-Z0-9]{1,4})?\b/g, check: v => R.ibanValid(v) },
     { cat: 'CARD', guard: true, rx: /(?<![\d-])(?:\d[ -]?){12,18}\d(?![\d-])/g, check: v => { const d = v.replace(/\D/g, ''); return d.length >= 13 && d.length <= 19 && R.luhn(d) && !/^(\d)\1+$/.test(d); } },
     { cat: 'PHONE', guard: true, rx: /(?<![\w+])\+\d{1,3}(?:[ .-]?\(?\d{1,5}\)?){2,6}(?![\w])/g, check: v => { const n = v.replace(/\D/g, '').length; return n >= 8 && n <= 15; } },
@@ -660,7 +671,7 @@ const PII_PATTERNS: Pattern[] = [
     // An identity number right after its name, without a colon: "Aadhaar 2345 6789 0123", "passport no K1234567".
     { cat: 'NATIONAL-ID', rx: /\b(?:aadhaa?r|uidai|pan|ssn|social security(?: number| no\.?)?|passport|nhs|national insurance|ni number|nino|sin|cpf|nric|tax id|tin|driver'?s? licen[cs]e|driving licen[cs]e|licen[cs]e|id card|identity card|national id)(?:\s*(?:no\.?|number|num|#|card|id))?\s*[:#-]?\s*([A-Z0-9][A-Z0-9 -]{2,20}[A-Z0-9])(?![A-Za-z0-9])/gi, group: 1, check: v => (v.match(/\d/g)?.length ?? 0) >= 3 },
     { cat: 'DOB', rx: new RegExp(`\\b(?:born(?:\\s+on)?|d\\.?o\\.?b\\.?|date\\s+of\\s+birth|birth\\s?date|birthday)\\s*[:\\-–]?\\s*${DATE}`, 'gi'), group: 1 },
-    { cat: 'BANK', rx: /\b(?:account\s*(?:number|no\.?|#|num)|acct\.?\s*(?:no\.?|#)?|a\/c\s*(?:no\.?)?|routing\s*(?:number|no\.?)?|sort\s*code|aba)\s*[:#]?\s*(\d[\d\s-]{4,20}\d)/gi, group: 1 },
+    { cat: 'BANK', rx: /\b(?:account\s*(?:number|no\.?|#|num)\s*|acct\.?\s*(?:(?:no\.?|#)\s*)?|a\/c\s*(?:no\.?\s*)?|routing\s*(?:(?:number|no\.?)\s*)?|sort\s*code\s*|aba\s*)(?:[:#]\s*)?(\d[\d\s-]{4,20}\d)/gi, group: 1 },
     { cat: 'ADDRESS', rx: new RegExp(`\\b\\d{1,5}[A-Za-z]?(?:[-/]\\d{1,4}[A-Za-z]?)?\\s+(?:\\p{Lu}[\\p{L}'’.-]+\\s+){1,4}(?:${STREET})(?![\\p{L}])`, 'gu') },
     { cat: 'ADDRESS', rx: /\b\p{Lu}[\p{Ll}]+(?:straße|strasse|str\.|weg|gasse|platz|allee|laan|straat|vej|gatan|gade)\s+\d{1,4}[a-z]?\b/gu },
     { cat: 'ADDRESS', rx: /\b(?:GIR ?0AA|[A-PR-UWYZ][A-HK-Y]?\d[A-Z\d]? ?\d[ABD-HJLNP-UW-Z]{2})\b/g },
@@ -672,9 +683,9 @@ const PII_PATTERNS: Pattern[] = [
     { cat: 'BANK', rx: /(?<!(?:g\/l|gl|ledger|cost|revenue|expense|offset|vendor|customer)\s)\baccount\s*[:#]?\s*(\d{8,18})(?![\d-])/gi, group: 1 },
     // Staff numbers: "EMP-004521", "employee id E12345".
     { cat: 'ID', rx: /\b(?:EMP|EMPL|EMPID|STAFF|EID)[-_ ]?\d{3,10}\b/g },
-    { cat: 'ID', rx: /\b(?:employee|staff|personnel)\s*(?:id|no\.?|number|#|code)?\s*[:#]?\s*([A-Z]{1,4}[-_]?\d{3,10}|\d{5,10})(?![\w-])/gi, group: 1 },
+    { cat: 'ID', rx: /\b(?:employee|staff|personnel)\s*(?:(?:id|no\.?|number|#|code)\s*)?(?:[:#]\s*)?([A-Z]{1,4}[-_]?\d{3,10}|\d{5,10})(?![\w-])/gi, group: 1 },
     // Spelt-out addresses: "john.smith at acmecorp dot com".
-    { cat: 'EMAIL', rx: /(?<![\w.])[A-Za-z0-9._%+-]{2,}\s+at\s+[A-Za-z0-9-]{2,}(?:\s+dot\s+[A-Za-z0-9-]{2,})+/gi, check: v => /\s+dot\s+(?:com|net|org|io|co|uk|in|de|fr|nl|au|ca|ch|eu|us|edu|gov|info|biz|me|ai)$/i.test(v) },
+    { cat: 'EMAIL', rx: /(?<![\w.%+-])[A-Za-z0-9._%+-]{2,}\s+at\s+[A-Za-z0-9-]{2,}(?:\s+dot\s+[A-Za-z0-9-]{2,})+/gi, check: v => /\s+dot\s+(?:com|net|org|io|co|uk|in|de|fr|nl|au|ca|ch|eu|us|edu|gov|info|biz|me|ai)$/i.test(v) },
 ];
 
 const NAME_TOKEN = "\\p{Lu}[\\p{Ll}'’-]+";
@@ -736,7 +747,7 @@ const GIVEN_NAME = new RegExp(`(?<![\\p{L}\\p{N}_@./\\[-])(${NAME_TOKEN})((?:\\s
 const CJK_ROLE_NAME = /(?:负责人|聯絡人|联系人|作者|审批人|審批人|审核人|批准人|对接人|經辦人|经办人|担当者|作成者|承認者|담당자|작성자|승인자)\s*(?:是|为|為|は|:|：)?\s*([\p{Script=Han}]{2,3}|[\p{Script=Hangul}]{2,4})/gu;
 /** An organisation with a legal form: "Globex Corporation", "Initech Pvt Ltd", "Umbrella GmbH". */
 const LEGAL_FORM = String.raw`(?:Corporation|Corp\.?|Incorporated|Inc\.?|Ltd\.?|Limited|LLC|L\.L\.C\.|LLP|GmbH|AG|PLC|plc|S\.A\.|B\.V\.|N\.V\.|S\.p\.A\.|S\.r\.l\.|Pty\.? Ltd\.?|Pvt\.? Ltd\.?|Private Limited|Co\.,? Ltd\.?)`;
-const ORG_NAME = new RegExp(`(?<![\\p{L}\\p{N}_@./-])((?:[\\p{Lu}\\p{N}][\\p{L}\\p{N}&'’.-]*,?\\s+){1,4}${LEGAL_FORM})(?![\\p{L}\\p{N}])`, 'gu');
+const ORG_NAME = new RegExp(`(?<![\\p{L}\\p{N}_@./-])((?:[\\p{Lu}\\p{N}][\\p{L}\\p{N}&'’.-]{0,80},?\\s+){1,4}${LEGAL_FORM})(?![\\p{L}\\p{N}])`, 'gu');
 const LEADING_NOT_ORG = /^(?:the|from|via|with|into|onto|to|for|and|or|by|of|at|in|on|send|sends|sent|receive|receives|received|call|calls|between|a|an)$/i;
 
 /** A person name that is safe to replace: a name shape, no product / team / integration word. */
@@ -945,7 +956,8 @@ function unlabelledCodes(ctx: Ctx, text: string): string {
 
 function run(ctx: Ctx, input: string): string {
     if (!input) { return input; }
-    let text = input.replace(/\r\n/g, '\n');
+    // Many patterns below try every blank of a run: a run of thousands (no real document has one) would take minutes.
+    let text = input.replace(/\r\n/g, '\n').replace(/(\s{200})\s+/g, '$1');
     // Every stage sees the placeholders of the earlier ones masked, so none is ever re-matched.
     for (const stage of [structuredSecrets, keyedValues, looseSecrets, personalData, propagate, confidential, unlabelledCodes, sensitiveTerms]) {
         text = masked(text, s => stage(ctx, s));

@@ -16,6 +16,7 @@
  */
 import * as fs from 'fs';
 import * as path from 'path';
+import { replaceBlocks, replaceTags, stripTags } from './scan';
 import { decodeEntities } from './xml';
 import { drawioFromPng, drawioFromSvg, looksLikeDrawio, parseDrawio, readVsdx, sniffImage, svgText } from './diagramReader';
 import { IMAGE_MARKER, VISION_MIMES, imageMarker, readDocx, readPptx, readXlsx, type PictureOptions, type ReadPicture } from './officeReader';
@@ -69,21 +70,19 @@ export interface DocumentInput {
 }
 
 export function htmlToText(html: string): string {
-    return decodeEntities(html
-        .replace(/<(script|style)[\s\S]*?<\/\1>/gi, '')
-        // Table rows as "| a | b |" lines, one after the other (as Word and Excel are read), so the table
-        // protection sees them: paragraphs, breaks and source line breaks inside a cell become spaces.
-        .replace(/<tr\b[^>]*>([\s\S]*?)<\/tr>\s*/gi, (_, inner: string) => {
-            const cells = inner.replace(/<\/(?:p|div|li)>|<br\s*\/?>/gi, ' ').replace(/<\/t[dh]>/gi, '\u0001').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').split('\u0001').map(c => c.trim());
-            if (cells.length > 1 && !cells[cells.length - 1]) { cells.pop(); }
-            return `\n| ${cells.join(' | ')} |`;
-        })
-        .replace(/<\/table>/gi, '\n')
-        .replace(/<h([1-6])[^>]*>/gi, (_, l: string) => `\n${'#'.repeat(Number(l))} `)
+    let s = replaceBlocks(html, /<(script|style)/i, o => new RegExp(`</${o[1].toLowerCase()}>`, 'i'), () => '', { tag: false });
+    // Table rows as "| a | b |" lines, one after the other (as Word and Excel are read), so the table
+    // protection sees them: paragraphs, breaks and source line breaks inside a cell become spaces.
+    s = replaceBlocks(s, /<tr\b/i, /<\/tr>\s*/i, b => {
+        const cells = stripTags((b.inner ?? '').replace(/<\/(?:p|div|li)>|<br\s*\/?>/gi, ' ').replace(/<\/t[dh]>/gi, '\u0001')).replace(/\s+/g, ' ').split('\u0001').map(c => c.trim());
+        if (cells.length > 1 && !cells[cells.length - 1]) { cells.pop(); }
+        return `\n| ${cells.join(' | ')} |`;
+    });
+    s = replaceTags(s.replace(/<\/table>/gi, '\n'), /<h([1-6])/i, m => `\n${'#'.repeat(Number(m[1]))} `);
+    return decodeEntities(stripTags(s
         .replace(/<\/(p|div|h[1-6]|li|tr)>/gi, '\n')
         .replace(/<\/t[dh]>/gi, ' | ')
-        .replace(/<br\s*\/?>/gi, '\n')
-        .replace(/<[^>]+>/g, ''))
+        .replace(/<br\s*\/?>/gi, '\n')))
         .replace(/\n{3,}/g, '\n\n')
         .trim();
 }

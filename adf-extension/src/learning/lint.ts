@@ -84,7 +84,7 @@ export function lintSkills(root: string): string[] {
             if (/\.(png|jpg|gif|zip|dll|exe)$/i.test(rel)) { continue; }
             const t = fs.readFileSync(path.join(dir, ...rel.split('/')), 'utf8');
             if (/(AccountKey|SharedAccessKey|client_secret|password)\s*[=:]\s*["']?[A-Za-z0-9+/=_-]{12,}/i.test(t)) { errs.push(`${n}/${rel} : possible secret`); }
-            if (!rel.endsWith('.ps1') && /[A-Za-z0-9._%+-]+@(?!example\.|appsetting)[A-Za-z0-9.-]+\.(com|net|org)\b/.test(t)) { errs.push(`${n}/${rel} : contains an email address`); }
+            if (!rel.endsWith('.ps1') && /(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@(?!example\.|appsetting)[A-Za-z0-9.-]+\.(com|net|org)\b/.test(t)) { errs.push(`${n}/${rel} : contains an email address`); }
         }
     }
     return errs;

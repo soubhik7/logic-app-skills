@@ -71,7 +71,7 @@ test('repairRecommendations: a better answer replaces the definition (never its 
     const fixedAnswer = { definition: { type: 'Compose', inputs: "@body('Parse_Order')", runAfter: { Ghost: ['Succeeded'] } } };
     const asked: string[] = [];
     const a = rec('Compose_A'), clean = { name: 'Clean', definition: { type: 'Compose', inputs: 1 }, warnings: [], assumptions: [] } as any, b = rec('Compose_B'), c = rec('Compose_C');
-    const calls = await repairRecommendations([a, clean, b, c], doc, reg(), async (req, label) => { asked.push(label); return fixedAnswer; }, { maxCalls: 2 });
+    const calls = await repairRecommendations([a, clean, b, c], doc, reg(), async (_req, label) => { asked.push(label); return fixedAnswer; }, { maxCalls: 2 });
     assert.equal(calls, 2, 'at most maxCalls; a step without findings costs nothing');
     assert.deepEqual(asked, ['Fix Compose_A (1 finding)', 'Fix Compose_B (1 finding)']);
     assert.equal(a.definition.inputs, "@body('Parse_Order')");

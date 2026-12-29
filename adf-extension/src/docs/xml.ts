@@ -1,7 +1,10 @@
 /**
  * Tiny XML helpers for the document readers (no dependency): entity decoding, attribute parsing
  * and HTML-label flattening. Good enough for the well-formed XML that Office and draw.io write.
+ * Tag patterns stop at "<" as well as ">" ("<" is always escaped inside a tag of well-formed XML): a run of
+ * unclosed tags is then read once, not once per tag. Pairs of tags are read with scan.ts for the same reason.
  */
+import { blocks, stripTags } from './scan';
 
 export function decodeEntities(s: string): string {
     return s
@@ -18,7 +21,7 @@ function safeCodePoint(n: number): string {
 /** Attributes of one start tag (`a="1" b='2'`), values entity-decoded. */
 export function parseAttrs(s: string): Record<string, string> {
     const out: Record<string, string> = {};
-    const re = /([A-Za-z_:][\w:.-]*)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
+    const re = /(?<![\w:.-])[\d.-]*([A-Za-z_:][\w:.-]*)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
     let m: RegExpExecArray | null;
     while ((m = re.exec(s))) { out[m[1]] = decodeEntities(m[2] ?? m[3] ?? ''); }
     return out;
@@ -30,24 +33,20 @@ export function flattenLabel(s: string): string {
     let t = s;
     // The value attribute is decoded once already; HTML inside it may be encoded a second time.
     if (/&lt;|&gt;|&amp;|&nbsp;|&#/.test(t)) { t = decodeEntities(t); }
-    t = t.replace(/<br\s*\/?>/gi, ' ').replace(/<\/(div|p|li|tr|h[1-6])>/gi, ' ').replace(/<[^>]+>/g, '');
+    t = stripTags(t.replace(/<br\s*\/?>/gi, ' ').replace(/<\/(div|p|li|tr|h[1-6])>/gi, ' '));
     return decodeEntities(t).replace(/[ \s]+/g, ' ').trim();
 }
 
 /** Text of every `<tag>…</tag>` (e.g. a:t, w:t) in document order. */
 export function textsOf(xml: string, tag: string): string[] {
-    const out: string[] = [];
-    const re = new RegExp(`<${tag}\\b[^>]*>([\\s\\S]*?)<\\/${tag}>`, 'g');
-    let m: RegExpExecArray | null;
-    while ((m = re.exec(xml))) { out.push(decodeEntities(m[1].replace(/<[^>]+>/g, ''))); }
-    return out;
+    return Array.from(blocks(xml, new RegExp(`<${tag}\\b`), new RegExp(`</${tag}>`)), b => decodeEntities(stripTags(b.inner ?? '')));
 }
 
 /** OPC relationships (`*.rels`): id → target path resolved against `baseDir` (external links skipped). */
 export function parseRels(xml: string | undefined, baseDir: string): Map<string, string> {
     const map = new Map<string, string>();
     if (!xml) { return map; }
-    const re = /<Relationship\b([^>]*?)\/?>/g;
+    const re = /<Relationship\b([^<>]*?)\/?>/g;
     let m: RegExpExecArray | null;
     while ((m = re.exec(xml))) {
         const a = parseAttrs(m[1]);

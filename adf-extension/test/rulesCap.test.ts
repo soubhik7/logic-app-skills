@@ -27,7 +27,7 @@ test('over the cap: every must / mustNot rule that can fit stays, none is cut in
         const cap = 2_800;
         if (full.length <= cap) { continue; }
         const dropped: string[] = [];
-        L.onRulesDropped = (s, ids) => dropped.push(...ids);
+        L.onRulesDropped = (_s, ids) => dropped.push(...ids);
         const cut = L.skillRulesText(name, { maxChars: cap, includeDecisionTables: true });
         assert.ok(cut.length <= cap + 40, `${name}: ${cut.length} chars for a cap of ${cap}`);
         assert.ok(!cut.includes('…(truncated)'), `${name}: old mid-rule cut is gone`);

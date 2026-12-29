@@ -67,7 +67,7 @@ test('GitHub gets the VS Code GitHub token, never another host\'s credential; Az
 
 test('redirects: same host followed, another host refused (credentials never leave); errors are readable', async () => {
     let n = 0;
-    const same = stubFetch(r => (n++ === 0 ? new Response('', { status: 302, headers: { location: '/wiki/rest/api/content/9?expand=body.storage' } }) : json({ title: 'T', body: { storage: { value: '<p>ok</p>' } } })));
+    const same = stubFetch(() => (n++ === 0 ? new Response('', { status: 302, headers: { location: '/wiki/rest/api/content/9?expand=body.storage' } }) : json({ title: 'T', body: { storage: { value: '<p>ok</p>' } } })));
     assert.equal((await fetchGuideline({ url: 'https://contoso.atlassian.net/wiki/pages/viewpage.action?pageId=1' }, { fetchImpl: same.fetch, credential: creds({}) })).title, 'T');
     assert.equal(same.calls.length, 2);
     const away = stubFetch(r => (r.url.includes('contoso') ? new Response('', { status: 302, headers: { location: 'https://login.evil.example/sso' } }) : json({})));

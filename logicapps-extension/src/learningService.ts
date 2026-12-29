@@ -652,7 +652,7 @@ export class LearningService implements vscode.Disposable {
         const waiting = await hub.openReview?.(POLICY_BRANCH);
         if (waiting) {
             void vscode.window.showInformationMessage(`The hub's policy file waits for review: merge its pull request into ${branch}, then the next run uses it.`);
-            await vscode.env.openExternal(vscode.Uri.parse(waiting));
+            if (/^https:\/\/github\.com\//.test(waiting)) { await vscode.env.openExternal(vscode.Uri.parse(waiting)); }
             return;
         }
         const now = await hub.policy();

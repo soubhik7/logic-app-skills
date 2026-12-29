@@ -171,6 +171,11 @@ export class GuidelinesService implements vscode.Disposable {
         const abs = path.isAbsolute(p) ? p : root ? path.resolve(root, p) : p;
         const rel = root ? path.relative(root, abs) : '';
         if (!root || rel.startsWith('..') || path.isAbsolute(rel)) { throw new Error('Only files inside the workspace can be used as guidelines'); }
+        // The page goes to the AI, and a workspace setting can name it: a link in a cloned repo must not lead to a file elsewhere.
+        if (fs.existsSync(abs)) {
+            const real = path.relative(fs.realpathSync.native(root), fs.realpathSync.native(abs));
+            if (real.startsWith('..') || path.isAbsolute(real)) { throw new Error('This file is a link to a place outside the workspace: it is not read'); }
+        }
         return readDocumentFile(abs);
     }
 

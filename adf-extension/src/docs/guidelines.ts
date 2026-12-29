@@ -9,6 +9,7 @@
  * The caller PII-redacts the text before it is stored or reaches a prompt. No vscode import.
  */
 import { htmlToText } from './documentReader';
+import { firstBlock, replaceBlocks, replaceTags } from './scan';
 
 export type GuidelineKind = 'confluence' | 'githubWiki' | 'github' | 'adoWiki' | 'web' | 'file';
 
@@ -156,10 +157,8 @@ function authHeader(cred: Credential | undefined, r: ResolvedGuideline): Record<
 
 /** Confluence storage format (XHTML with ac:/ri: macros) → text: code macros keep their body. */
 function confluenceToText(xhtml: string): string {
-    return htmlToText(xhtml
-        .replace(/<ac:plain-text-body><!\[CDATA\[([\s\S]*?)\]\]><\/ac:plain-text-body>/g, (_, code: string) => `\n${code.replace(/</g, '&lt;')}\n`)
-        .replace(/<ac:parameter[^>]*>[\s\S]*?<\/ac:parameter>/g, '')
-        .replace(/<\/?(ac|ri):[^>]*>/g, ''));
+    const code = replaceBlocks(xhtml, /<ac:plain-text-body><!\[CDATA\[/, /\]\]><\/ac:plain-text-body>/, b => `\n${(b.inner ?? '').replace(/</g, '&lt;')}\n`, { tag: false });
+    return htmlToText(replaceTags(replaceBlocks(code, /<ac:parameter/, /<\/ac:parameter>/, () => ''), /<\/?(?:ac|ri):/, ''));
 }
 
 export interface FetchDeps {
@@ -265,8 +264,8 @@ function parseBody(spec: GuidelineSpec, r: ResolvedGuideline, body: string, type
     }
     const fromUrl = decodeURIComponent(r.target.split('?')[0].split('/').pop() ?? '').replace(/\.(md|markdown|txt|html?)$/i, '').replace(/[-_]+/g, ' ');
     if (type.includes('html') || /^\s*<(!doctype html|html)/i.test(body)) {
-        const title = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(body)?.[1]?.trim();
-        const main = /<(main|article)[^>]*>([\s\S]*?)<\/\1>/i.exec(body)?.[2] ?? body;
+        const title = firstBlock(body, /<title/i, /<\/title>/i)?.inner?.trim();
+        const main = firstBlock(body, /<(main|article)/i, o => new RegExp(`</${o[1].toLowerCase()}>`, 'i'))?.inner ?? body;
         return { title: spec.title ?? (title ? htmlToText(title) : fromUrl || r.host), text: htmlToText(main) };
     }
     if (type.includes('json')) { throw new Error('The link returns JSON, not a page'); }

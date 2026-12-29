@@ -33,8 +33,8 @@ const CONT = `\\u0080-\\u00BF${Object.keys(CP1252).map(hex).join('')}`;
 const MOJIBAKE = new RegExp(`[\\u00C2-\\u00F4][${CONT}]{1,3}`, 'g');
 /** Fast pre-check: text without any of these is returned as it is. */
 const SUSPECT = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u00A0\u00A7\u00AD\u00B6\u00C2-\u00F4\u180E\u2000-\u200D\u2061-\u2064\u2028\u2029\u202F\u205F\u2060\uE000-\uF8FF\uFEFF\uFFFD]/;
-const SECTION_NUMBER = /\u00A7+[ \t\u00A0]*(?=\d)/g;
-const PARAGRAPH_NUMBER = /\u00B6+[ \t\u00A0]*(?=\d)/g;
+const SECTION_NUMBER = /(?<!\u00A7)\u00A7+[ \t\u00A0]*(?=\d)/g;
+const PARAGRAPH_NUMBER = /(?<!\u00B6)\u00B6+[ \t\u00A0]*(?=\d)/g;
 const SIGNS = /[\u00A7\u00B6]+[ \t\u00A0]?/g;
 const SEPARATORS = /[\u2028\u2029]/g;
 const SPACES = /[\u00A0\u2000-\u200A\u202F\u205F]/g;

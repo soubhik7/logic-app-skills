@@ -2,9 +2,12 @@
  * Minimal reader for the (gzip'd) ustar archives GitHub serves from /tarball/{ref}:
  * regular files, directories, pax extended headers (long paths) and the pax global header.
  */
-import { gunzipSync } from 'fflate';
+import { gunzipSync } from 'zlib';
 
 export interface TarFile { path: string; data: Uint8Array }
+
+/** Most an archive may unpack to (the skills are a few MB): a small hostile archive cannot fill the memory. */
+export const MAX_TAR_BYTES = 512 * 1024 * 1024;
 
 const dec = new TextDecoder();
 const str = (b: Uint8Array, off: number, len: number) => { const s = dec.decode(b.subarray(off, off + len)); const z = s.indexOf('\0'); return z >= 0 ? s.slice(0, z) : s; };
@@ -27,8 +30,8 @@ function parsePax(data: Uint8Array): Record<string, string> {
 }
 
 /** Files of a .tar or .tar.gz buffer (directories and links are skipped). */
-export function readTar(buf: Uint8Array): TarFile[] {
-    const b = buf[0] === 0x1f && buf[1] === 0x8b ? gunzipSync(buf) : buf;
+export function readTar(buf: Uint8Array, maxBytes = MAX_TAR_BYTES): TarFile[] {
+    const b = buf[0] === 0x1f && buf[1] === 0x8b ? gunzipSync(buf, { maxOutputLength: maxBytes }) : buf;
     const files: TarFile[] = [];
     let off = 0;
     let paxPath: string | undefined;

@@ -78,7 +78,7 @@ export function missingValues(lib: SkillsLibrary, workflow: string, item: Templa
 }
 
 /** The step an issue path ("workflows[0].steps[3].template.why") is about. */
-function stepOfPath(raw: unknown, a: Pick<Analysis, 'workflows'>, path: string): { workflow: string; step: string; rest: string } | undefined {
+function stepOfPath(a: Pick<Analysis, 'workflows'>, path: string): { workflow: string; step: string; rest: string } | undefined {
     const m = /^workflows\[(\d+)\]\.(?:(trigger)|steps\[(\d+)\])\.?(.*)$/.exec(path);
     const w = m && a.workflows[Number(m[1])];
     if (!m || !w) { return undefined; }
@@ -119,7 +119,7 @@ export function checkTemplates(lib: SkillsLibrary, a: Pick<Analysis, 'workflows'
     const other: ShapeIssue[] = [];
     if (raw !== undefined) {
         for (const i of analysisIssues(raw)) {
-            const at = stepOfPath(raw, a, i.path);
+            const at = stepOfPath(a, i.path);
             if (at) { findings.push({ workflow: at.workflow, step: at.step, kind: 'format', message: `${at.rest}: ${i.message}` }); } else { other.push(i); }
         }
         findings.push(...unknownIds(lib, raw, a));

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+**Security audit of 2026-12-29.**
+
+- **Hostile documents can no longer freeze VS Code.** A few hundred KB of unclosed tags, or one very long line, in a guideline page, Word, Excel, PowerPoint, Visio or draw.io file kept the readers and the redactor busy for minutes. They now read a text once; what they return is the same.
+- **Limits on unpacking.** Compressed diagrams (32 MB), the skills archive (512 MB) and the columns of a sheet (16,384, Excel's own limit). A tiny file could fill the memory before.
+- **A guideline file that links out of the workspace** is not read, and a hub repository, branch or folder cannot contain `..`.
+- **Build tools updated:** `cross-spawn` (critical) and `minimatch` (low) advisories; a wrong version in the lock file that hid one package from `npm audit` is corrected. None of them ships in the extension.
+
 **Step templates: the LLD is read once, and every step is built from its own template.**
 
 - **A template per step** (`build.stepTemplates`). The analysis writes down why each step exists, what it needs and from where, what it gives, its error handling and every LLD section about it. A recommendation gets that template, the sections it cites and a compact view of the workflow instead of the whole LLD.

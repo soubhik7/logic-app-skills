@@ -8,6 +8,12 @@
  *   F-11 (2026-12) a tar entry with an invalid size cannot stall the reader
  *   F-12 (2026-12) guideline links cannot name localhost / link-local / metadata hosts
  *   F-17 (2026-12) Office / Visio zips are bounded before they are inflated
+ *   F-18 (2026-12-29) hostile markup and very long lines are read in one pass, by the readers and the redactor
+ *   F-19 (2026-12-29) compressed diagrams unpack up to a limit
+ *   F-20 (2026-12-29) a cell reference cannot create billions of columns
+ *   F-21 (2026-12-29) a skills archive unpacks up to a limit
+ *   F-22 (2026-12-29) hub owner / repo / branch / folder cannot contain ".."
+ *   F-23 (2026-12-29) a guideline file cannot link out of the workspace
  */
 import { test } from 'node:test';
 import { zipSync } from 'fflate';
@@ -15,6 +21,8 @@ import * as assert from 'node:assert/strict';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { deflateRawSync } from 'zlib';
+import { __test } from './mocks/vscode';
 import { SKILLS_DIR, stubFetch, json, writeTarGz } from './helpers';
 import { GitHubHub } from '../src/learning/hub';
 import { readTar } from '../src/learning/tar';
@@ -23,7 +31,12 @@ import { planPaths, writeProject, writeReport, assertInsideWorkspace } from '../
 import { emptyWorkflow } from '../src/builder/workflowModel';
 import { fetchGuideline, resolveGuideline, isBlockedGuidelineHost } from '../src/docs/guidelines';
 import { safeUnzip, ZipLimitError, MAX_ZIP_ENTRIES } from '../src/docs/safeUnzip';
-import { readDocx } from '../src/docs/officeReader';
+import { docxXmlToText, readDocx, readXlsx } from '../src/docs/officeReader';
+import { htmlToText } from '../src/docs/documentReader';
+import { parseDrawio } from '../src/docs/diagramReader';
+import { inflateCapped } from '../src/docs/scan';
+import { protectText } from '../src/security/protect';
+import { splitSections } from '../src/ai/lldContext';
 import { GuidelinesService } from '../src/guidelinesService';
 import { checkOperation } from '../src/learning/operations';
 import { DEFAULT_POLICY, type Cluster } from '../src/learning/types';
@@ -304,4 +317,92 @@ test('a zip bomb or a zip with too many parts is refused before it is inflated',
     const ok = safeUnzip(zipSync({ 'word/document.xml': enc('<w/>'), 'other/x': enc('y') }), 'word/');
     assert.deepEqual(Object.keys(ok), ['word/document.xml']);
     assert.throws(() => readDocx(bomb, { minBytes: 0, maxPictures: 0, nextId: () => 'x' }), /not read: .*larger than/);
+});
+
+// ── F-18 … F-23 (2026-12-29 audit) ──────────────────────────────────────────
+
+/** Runs in a few ms when the text is read once; took minutes when every start read the rest of the text again. */
+function quick(name: string, fn: () => unknown): void {
+    const t = Date.now();
+    fn();
+    assert.ok(Date.now() - t < 5000, `${name} took ${Date.now() - t} ms`);
+}
+const flood = (unit: string, kb = 400) => unit.repeat(Math.ceil(kb * 1024 / unit.length));
+
+test('F-18: a page or document of unclosed tags is read in one pass', () => {
+    for (const unit of ['<script>', '<tr>', '<h1>', '<a ', '<!--', '<']) {
+        quick(`html ${unit}`, () => htmlToText(flood(unit)));
+    }
+    for (const unit of ['<w:p>', '<w:tbl>', '<w:t>', '<w:p ']) { quick(`docx ${unit}`, () => docxXmlToText(flood(unit))); }
+    for (const unit of ['<mxCell>', '<mxCell ', '<diagram>']) { quick(`draw.io ${unit}`, () => parseDrawio(`<mxfile>${flood(unit)}`)); }
+    // Ordinary markup reads as before.
+    assert.equal(htmlToText('<h1>Title</h1><script>x()</script><p>One <b>two</b></p>').replace(/\s+/g, ' ').trim(), '# Title One two');
+    assert.match(docxXmlToText('<w:p><w:r><w:t>Hello</w:t></w:r></w:p>'), /Hello/);
+});
+
+test('F-18: protecting a text with a very long line or run of blanks stays fast, and still protects', () => {
+    for (const [before, unit, after] of [
+        ['', '-', ''], ['', '%+', ''], ['', '\n', 'y'], ['Author: ', ' ', 'y'], ['Author: ', '(', ''], ['Author: ', '<', ''], ['Author: x', ' ', 'y'], ['', "'A", ''],
+        ['{"password": "', 'x@', '"}'], ['', 'Server=', '<'], ['account ', ' ', 'y'], ['| Name | ', '*_', 'y |'], ['', '§', 'y'],
+        ['', `a${' '.repeat(150)}=${' '.repeat(150)}b${' '.repeat(150)}|\n`, ''],
+    ]) {
+        quick(`redactor ${JSON.stringify(before + unit)}`, () => protectText(before + flood(unit, 200) + after));
+    }
+    for (const unit of ['![', '![](', '# a #', '#']) { quick(`sections ${unit}`, () => splitSections([{ name: 'a.md', role: 'lld', text: `# ${flood(unit)}` } as any])); }
+    assert.deepEqual(splitSections([{ name: 'a.md', role: 'lld', text: '# Flow ##\n![The map](map.png) and ![](b.png) and ![x]()' } as any]).map(s => [s.path, s.images]), [['Flow', ['The map — map.png', '(no caption) — b.png']]]);
+    const red = protectText(`Author: Jane Doe (Contractor)${' '.repeat(5000)}\nServer=db1.acme.corp;User ID=svc-orders;Password=Summer2024!;`).text;
+    for (const secret of ['Jane Doe', 'db1.acme', 'svc-orders', 'Summer2024!']) { assert.ok(!red.includes(secret), `${secret} is protected in ${red.replace(/\s+/g, ' ')}`); }
+});
+
+test('F-19: a compressed diagram that unpacks to hundreds of MB is not unpacked', () => {
+    const bomb = deflateRawSync(Buffer.alloc(100 * 1024 * 1024, 0x61), { level: 9 });
+    assert.ok(bomb.length < 200 * 1024);
+    assert.throws(() => inflateCapped(bomb, 'raw'));
+    assert.doesNotThrow(() => parseDrawio(`<mxfile><diagram name="P">${bomb.toString('base64')}</diagram></mxfile>`));
+    assert.equal(Buffer.from(inflateCapped(deflateRawSync(Buffer.from('hello')), 'raw')).toString(), 'hello');
+});
+
+test('F-20: a cell far outside the sheet does not fill memory with empty columns', () => {
+    const sheet = (cells: string) => zipSync({
+        'xl/workbook.xml': enc('<workbook><sheets><sheet name="S" sheetId="1" r:id="rId1"/></sheets></workbook>'),
+        'xl/_rels/workbook.xml.rels': enc('<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>'),
+        'xl/worksheets/sheet1.xml': enc(`<worksheet><sheetData><row r="1">${cells}</row></sheetData></worksheet>`),
+    });
+    quick('xlsx', () => assert.ok(readXlsx(sheet('<c r="A1"><v>7</v></c><c r="ZZZZZZZ1"><v>8</v></c>')).length < 100_000));
+    assert.match(readXlsx(sheet('<c r="A1"><v>7</v></c><c r="C1"><v>8</v></c>')), /7.*8/);
+});
+
+test('F-21: a skills archive that unpacks past the limit is refused', () => {
+    const tgz = writeTarGz([{ path: 'a/big.txt', data: new Uint8Array(2 * 1024 * 1024) }]);
+    assert.throws(() => readTar(tgz, 1024 * 1024));
+    assert.equal(readTar(tgz)[0].data.length, 2 * 1024 * 1024);
+});
+
+test('F-22: hub settings cannot step out of the repository path of a request', () => {
+    const token = async () => 't';
+    for (const bad of [{ repository: 'org/..' }, { repository: '../skills' }, { branch: '../../x' }, { dataBranch: 'a/..' }, { path: 'a/../../b' }]) {
+        assert.throws(() => new GitHubHub({ repository: 'org/skills', token, ...bad }), /cannot contain/, JSON.stringify(bad));
+    }
+    assert.doesNotThrow(() => new GitHubHub({ repository: 'org/my.skills', path: 'products/skills', branch: 'release/1.0', token }));
+});
+
+test('F-23: a guideline file that links to a place outside the workspace is not read', t => {
+    const ws = tmp('sec-guide-');
+    const outside = tmp('sec-guide-out-');
+    const before = __test.workspaceRoot;
+    const svc = new GuidelinesService({ secrets: { onDidChange: () => ({ dispose() { /* */ } }) }, globalState: { get: (_k: string, d?: unknown) => d, update: async () => undefined, keys: () => [] }, workspaceState: { get: (_k: string, d?: unknown) => d, update: async () => undefined, keys: () => [] }, storageUri: undefined } as any, { onChange: () => undefined, log: () => undefined });
+    try {
+        fs.writeFileSync(path.join(outside, 'private.md'), 'private');
+        fs.writeFileSync(path.join(ws, 'naming.md'), 'Use wf- prefixes.');
+        __test.workspaceRoot = ws;
+        assert.match((svc as any).readWorkspaceFile('naming.md'), /wf- prefixes/);
+        assert.throws(() => (svc as any).readWorkspaceFile('../private.md'), /inside the workspace/);
+        try { fs.symlinkSync(path.join(outside, 'private.md'), path.join(ws, 'link.md')); } catch { t.skip('links cannot be made here'); return; }
+        assert.throws(() => (svc as any).readWorkspaceFile('link.md'), /outside the workspace/);
+    } finally {
+        __test.workspaceRoot = before;
+        svc.dispose();
+        fs.rmSync(ws, { recursive: true, force: true });
+        fs.rmSync(outside, { recursive: true, force: true });
+    }
 });

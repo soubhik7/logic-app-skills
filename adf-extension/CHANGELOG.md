@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+**Security audit of 2026-12-29.**
+
+- **Hostile documents can no longer freeze VS Code.** A few hundred KB of unclosed tags, or one very long line, in a guideline page, Word, Excel, PowerPoint, Visio or draw.io file kept the readers and the redactor busy for minutes. They now read a text once; what they return is the same.
+- **Limits on unpacking.** Compressed diagrams (32 MB), the skills archive (512 MB) and the columns of a sheet (16,384, Excel's own limit). A tiny file could fill the memory before.
+- **A guideline file that links out of the workspace** is not read, and a hub repository, branch or folder cannot contain `..`.
+- **Build tools updated:** `cross-spawn` (critical) and `minimatch` (low) advisories; a wrong version in the lock file that hid one package from `npm audit` is corrected. None of them ships in the extension.
+
 **A whole project, not only a pipeline.** Learned from the export of a solution that is in use; nothing of that export is in this repository.
 
 - **Linked services and datasets are generated.** Saving a pipeline also writes `src/<project>/linkedService/<name>.json` and `src/<project>/dataset/<name>.json` for what the pipeline uses and the project does not have yet. Files that exist are never changed. Secrets are Key Vault references, and what the design does not say is a `<TODO:…>`.

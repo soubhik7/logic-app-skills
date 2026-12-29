@@ -14,6 +14,8 @@ export default defineConfig({
     outDir: '../media/webview',
     emptyOutDir: true,
     sourcemap: false,
+    // The webview loads its script from the local disk: one large file costs nothing.
+    chunkSizeWarningLimit: 2000,
     rollupOptions: {
       output: {
         entryFileNames: 'assets/index.js',

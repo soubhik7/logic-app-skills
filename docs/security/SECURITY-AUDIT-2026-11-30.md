@@ -4,7 +4,7 @@
 
 **Scope:** the whole repository on branch `restructuring-the-project` (base commit `0c31402`): the `vscode-extension/` VS Code extension (TypeScript extension host and React webview), the `integration-skills/` governed skills repo (Copilot hooks, PowerShell/Python tooling, CI workflows, project scaffold templates) and the repo-level `.claude/` agents.
 
-**Result:** 11 vulnerabilities found: 0 Critical, 1 High, 4 Medium, 6 Low. **10 are fixed and verified.** 1 Low is open (an unpinned PyPI package in CI). No real secrets exist in the working tree or in any of the 25 commits across all branches. `npm audit` reports 0 known vulnerabilities.
+**Result:** 11 vulnerabilities found: 0 Critical, 1 High, 4 Medium, 6 Low. **10 are fixed and verified.** The last one, an unpinned PyPI package in CI (Low), was fixed on 2026-12-29. No real secrets exist in the working tree or in any of the 25 commits across all branches. `npm audit` reports 0 known vulnerabilities.
 
 This audit reduces risk; it does not prove the absence of vulnerabilities. The open items and limits are listed in [Remaining risk](#remaining-risk-and-limitations).
 
@@ -19,8 +19,8 @@ This audit reduces risk; it does not prove the absence of vulnerabilities. The o
 | Medium issues | 4 |
 | Low issues | 6 |
 | Issues fixed | 10 (every High and Medium, 5 of 6 Low) |
-| Issues pending | 1 Low (F-11), plus the informational items |
-| Dependencies assessed | 533 locked npm packages (411 extension + 122 webview; 16 ship at runtime): 0 known vulnerabilities. 2 GitHub Actions (now SHA-pinned). 1 PyPI package (unpinned, F-11). |
+| Issues pending | None since 2026-12-29 (F-11 was open until then), plus the informational items |
+| Dependencies assessed | 533 locked npm packages (411 extension + 122 webview; 16 ship at runtime): 0 known vulnerabilities. 2 GitHub Actions (now SHA-pinned). 1 PyPI package (pinned with hashes since 2026-12-29, F-11). |
 | Security tests | 10 new TypeScript regression tests: 9 pass, 1 skipped (file symlinks need Developer Mode on the audit machine). 3 new PowerShell checks in `tests/hooks/Test-Hooks.ps1`, validated by the parser and run by CI. |
 | Build validation | **Pass.** `tsc` (extension + tests), `tsc` (webview) and the esbuild production bundle all succeed. |
 | Regression testing | **Pass.** 165 tests: 164 pass, 0 fail, 1 skipped. Baseline: 155 tests, 154 pass, 1 pre-existing Windows-only failure, now fixed. |
@@ -123,12 +123,13 @@ Severity reflects likelihood and impact for this product: an extension used by i
 - **Root cause:** `entry.skills` (model output) was used directly in a `path.join` existence probe, and a string value was iterated character by character. (CWE-20)
 - **Remediation and validation:** it must be a list of names that match the governed skill-name pattern before any file access. A test covers `../../../etc`, a non-list value and a valid name.
 
-### F-11 · Low · Unpinned PyPI dependency in CI — **Open**
+### F-11 · Low · Unpinned PyPI dependency in CI — **Fixed 2026-12-29**
 
 - **Where:** `integration-skills/.github/workflows/ci.yml:24` (`pip install --quiet skills-ref`)
 - **Risk:** a malicious or broken future release runs in CI (read-only token).
 - **Why not fixed:** the version the gate expects could not be confirmed, and CI cannot run here.
 - **Mitigation:** pin `skills-ref==<current>` with `--require-hashes` (or a hashed requirements file) and update it deliberately.
+- **Fixed (2026-12-29):** `logicapps-skills/.github/requirements-ci.txt` pins the package and its dependencies with hashes. The command of the package is `agentskills`, not `skills-ref`: the step now calls it (all 59 skills pass).
 
 ## Informational observations
 
@@ -159,14 +160,14 @@ Severity reflects likelihood and impact for this product: an extension used by i
 - **R-1 Tooling:** CodeQL, Semgrep, Snyk, SonarQube, gitleaks, Checkov and PSScriptAnalyzer were not run (not installed; installing needs approval). The substitutes are listed under Methodology.
 - **R-2 PowerShell runtime tests** (F-03, F-04) were validated by parsing and pattern tests only. They execute in CI under pwsh 7, which is not active in this repo (I-01).
 - **R-3 Workflow changes** (F-02, F-05, F-06) cannot be executed locally. They run on the next tag push or PR in a repository where they are active.
-- **R-4 Open finding** F-11 (Low).
+- **R-4** F-11 (Low): fixed on 2026-12-29.
 - **R-5 History:** previously committed `.ledger/runs.jsonl` files in consumer repos may contain unmasked prompts (F-04).
 
 ## Follow-up for owners
 
 1. Review and merge the branch. The extension changes are self-contained and covered by tests.
 2. **Skills release owner:** release the hook and sync changes as a new `integration-skills` version. Bump `VERSION`, add a CHANGELOG entry (suggested text below), regenerate `skills-manifest.json` with `tools/build/New-SkillsManifest.ps1` (the hashes in this branch already match it), and publish a signed tag. Consumers then re-copy `Sync-Skills.ps1`.
-3. Pin `skills-ref` (F-11). Decide where CI runs (I-01) and enable CodeQL, Dependabot and secret-scanning push protection (I-02).
+3. ~~Pin `skills-ref` (F-11)~~ (done 2026-12-29). Decide where CI runs (I-01) and enable CodeQL, Dependabot and secret-scanning push protection (I-02).
 
 Suggested `integration-skills/CHANGELOG.md` entry:
 

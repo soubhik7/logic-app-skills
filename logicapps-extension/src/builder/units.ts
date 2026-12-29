@@ -47,6 +47,7 @@ const key = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '');
 
 /** "Try (If true branch)" → base "Try", branch ''; undefined when the name names no branch. */
 export function splitBranch(name: string): { base: string; branch: string } | undefined {
+    if (name.length > 300) { return undefined; }
     const branchOf = (t: string): string | undefined => {
         const s = t.trim();
         const c = /^case\s*[:=]?\s*["']?(.+?)["']?$/i.exec(s);

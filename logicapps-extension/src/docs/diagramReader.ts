@@ -11,8 +11,9 @@
  * own label or the first label in its top band. Everything is deterministic, so the same diagram
  * always gives the same text (and the same prompt cache).
  */
-import { inflateSync, unzlibSync, strFromU8 } from 'fflate';
+import { strFromU8 } from 'fflate';
 import { safeUnzip } from './safeUnzip';
+import { blocks, firstBlock, inflateCapped, replaceBlocks, stripTags } from './scan';
 import { decodeEntities, parseAttrs, flattenLabel, parseRels } from './xml';
 
 export interface Box { x: number; y: number; w: number; h: number }
@@ -52,6 +53,12 @@ export interface DiagramPage { title: string; nodes: GNode[]; edges: GEdge[] }
 export interface DiagramText { text: string; pages: number; shapes: number; arrows: number }
 
 const MAX_PAGE_CHARS = 30_000;
+/** Shapes (and arrows) of one page that are read. Every shape is compared with every other one, and the text is cut at MAX_PAGE_CHARS anyway. */
+const MAX_PAGE_SHAPES = 3000;
+/** Bends of one arrow that are read. */
+const MAX_BENDS = 200;
+/** Pages of one draw.io file that are read. */
+const MAX_PAGES = 200;
 
 // ── Geometry helpers ─────────────────────────────────────────────────────────
 
@@ -105,7 +112,8 @@ function readingOrder(a: GNode, b: GNode): number {
 
 /** Turns one page of shapes and arrows into "boxes" + "flows" text. */
 export function renderPage(page: DiagramPage): { text: string; shapes: number; arrows: number } {
-    const nodes = page.nodes.filter(n => n.label || n.hint || n.box);
+    const nodes = page.nodes.filter(n => n.label || n.hint || n.box).slice(0, MAX_PAGE_SHAPES);
+    const cut = page.nodes.length > MAX_PAGE_SHAPES || page.edges.length > MAX_PAGE_SHAPES;
     const byId = new Map(nodes.map(n => [n.id, n]));
 
     // 1. Captions: an icon without a label takes the text block drawn next to it.
@@ -191,7 +199,7 @@ export function renderPage(page: DiagramPage): { text: string; shapes: number; a
         while (r && byId.get(r)?.group && guard++ < 20) { r = byId.get(r)?.parentId; }
         return r;
     };
-    const edges = page.edges.map(e => {
+    const edges = page.edges.slice(0, MAX_PAGE_SHAPES).map(e => {
         let from = resolve(e.from, e.fromPt);
         let to = resolve(e.to, e.toPt);
         let dir = e.dir ?? 'forward';
@@ -292,6 +300,7 @@ export function renderPage(page: DiagramPage): { text: string; shapes: number; a
         lines.push('Flows (follow the arrows; → arrow, ⇢ dashed arrow, ↔ both ways, — line, [..] label on the arrow):');
         flows.forEach((f, i) => lines.push(`${i + 1}. ${f}`));
     }
+    if (cut) { lines.unshift(`[only the first ${MAX_PAGE_SHAPES} shapes and arrows of this page were read]`); }
     let text = lines.join('\n');
     if (text.length > MAX_PAGE_CHARS) { text = `${text.slice(0, MAX_PAGE_CHARS)}\n[... diagram text truncated ...]`; }
     return { text, shapes: shownShapes, arrows: edges.length };
@@ -327,22 +336,20 @@ function cellFrom(a: Record<string, string>, inner: string, order: number): RawC
         id: a.id ?? `c${order}`, value: a.value ?? '', style: a.style ?? '',
         vertex: a.vertex === '1', edge: a.edge === '1', parent: a.parent, source: a.source, target: a.target, order,
     };
-    const gm = /<mxGeometry\b([^>]*?)(?:\/>|>([\s\S]*?)<\/mxGeometry>)/.exec(inner);
+    const gm = firstBlock(inner, /<mxGeometry\b/, /<\/mxGeometry>/, { selfClosing: true });
     if (gm) {
-        const g = parseAttrs(gm[1]);
+        const g = parseAttrs(gm.attrs);
         cell.geo = { x: num(g.x), y: num(g.y), w: num(g.width), h: num(g.height), relative: g.relative === '1' };
-        const body = gm[2] ?? '';
-        const pt = (as: string) => {
-            const m = new RegExp(`<mxPoint\\b([^>]*?as="${as}"[^>]*?)\\/?>`).exec(body);
-            if (!m) { return undefined; }
-            const p = parseAttrs(m[1]);
-            return { x: num(p.x), y: num(p.y) };
-        };
-        cell.sp = pt('sourcePoint');
-        cell.tp = pt('targetPoint');
-        const arr = /<Array\b[^>]*as="points"[^>]*>([\s\S]*?)<\/Array>/.exec(body);
-        if (arr) {
-            cell.points = [...arr[1].matchAll(/<mxPoint\b([^>]*?)\/?>/g)].map(m => { const p = parseAttrs(m[1]); return { x: num(p.x), y: num(p.y) }; });
+        const body = gm.inner ?? '';
+        const pointsIn = (xml: string) => Array.from(xml.matchAll(/<mxPoint\b([^<>]*?)\/?>/g), m => parseAttrs(m[1]));
+        const at = (p: Record<string, string>): Pt => ({ x: num(p.x), y: num(p.y) });
+        for (const p of pointsIn(body)) {
+            if (p.as === 'sourcePoint') { cell.sp ??= at(p); } else if (p.as === 'targetPoint') { cell.tp ??= at(p); }
+        }
+        for (const arr of blocks(body, /<Array\b/, /<\/Array>/)) {
+            if (parseAttrs(arr.attrs).as !== 'points') { continue; }
+            cell.points = pointsIn(arr.inner ?? '').slice(0, MAX_BENDS).map(at);
+            break;
         }
     }
     return cell;
@@ -351,20 +358,20 @@ function cellFrom(a: Record<string, string>, inner: string, order: number): RawC
 /** Every mxCell of a graph model (labels of object/UserObject wrappers included). */
 export function parseMxCells(xml: string): RawCell[] {
     const cells: RawCell[] = [];
-    const wrapper = /<(object|UserObject)\b([^>]*)>([\s\S]*?)<\/\1>/g;
-    let m: RegExpExecArray | null;
-    while ((m = wrapper.exec(xml))) {
-        const w = parseAttrs(m[2]);
-        const cm = /<mxCell\b([^>]*?)(?:\/>|>([\s\S]*?)<\/mxCell>)/.exec(m[3]);
-        if (!cm) { continue; }
-        const cell = cellFrom(parseAttrs(cm[1]), cm[2] ?? '', m.index);
-        if (w.id) { cell.id = w.id; }
-        cell.value = w.label ?? w.value ?? cell.value;
-        cells.push(cell);
-    }
-    const rest = xml.replace(wrapper, s => ' '.repeat(s.length));
-    const re = /<mxCell\b([^>]*?)(?:\/>|>([\s\S]*?)<\/mxCell>)/g;
-    while ((m = re.exec(rest))) { cells.push(cellFrom(parseAttrs(m[1]), m[2] ?? '', m.index)); }
+    const cellsIn = (s: string) => blocks(s, /<mxCell\b/, /<\/mxCell>/, { selfClosing: true });
+    // Wrappers are blanked out, so that their cell is not read a second time.
+    const rest = replaceBlocks(xml, /<(object|UserObject)\b/, o => new RegExp(`</${o[1]}>`), b => {
+        const w = parseAttrs(b.attrs);
+        const [c] = cellsIn(b.inner ?? '');
+        if (c) {
+            const cell = cellFrom(parseAttrs(c.attrs), c.inner ?? '', b.index);
+            if (w.id) { cell.id = w.id; }
+            cell.value = w.label ?? w.value ?? cell.value;
+            cells.push(cell);
+        }
+        return ' '.repeat(b.end - b.index);
+    });
+    for (const c of cellsIn(rest)) { cells.push(cellFrom(parseAttrs(c.attrs), c.inner ?? '', c.index)); }
     return cells.sort((a, b) => a.order - b.order);
 }
 
@@ -408,8 +415,8 @@ export function decodeDrawioDiagram(content: string): string {
     if (!t || t.startsWith('<')) { return t; }
     let s: string;
     const bytes = new Uint8Array(Buffer.from(t, 'base64'));
-    try { s = strFromU8(inflateSync(bytes)); } catch {
-        try { s = strFromU8(unzlibSync(bytes)); } catch { return ''; }
+    try { s = strFromU8(inflateCapped(bytes, 'raw')); } catch {
+        try { s = strFromU8(inflateCapped(bytes, 'zlib')); } catch { return ''; }
     }
     try { return decodeURIComponent(s); } catch { return s; }
 }
@@ -434,7 +441,8 @@ function drawioPage(modelXml: string, title: string): DiagramPage {
     for (const c of cells) {
         if (c.vertex && c.parent && edgeIds.has(c.parent)) {
             const l = flattenLabel(c.value);
-            if (l) { extra.set(c.parent, [...(extra.get(c.parent) ?? []), l]); }
+            const labels = extra.get(c.parent);
+            if (l && labels) { labels.push(l); } else if (l) { extra.set(c.parent, [l]); }
             continue;
         }
         const st = parseStyle(c.style);
@@ -469,9 +477,10 @@ function drawioPage(modelXml: string, title: string): DiagramPage {
 export function parseDrawio(xml: string): DiagramText | undefined {
     const pages: DiagramPage[] = [];
     if (/<mxfile\b/.test(xml)) {
-        for (const m of xml.matchAll(/<diagram\b([^>]*)>([\s\S]*?)<\/diagram>/g)) {
-            const a = parseAttrs(m[1]);
-            const model = decodeDrawioDiagram(m[2]);
+        for (const b of blocks(xml, /<diagram\b/, /<\/diagram>/)) {
+            if (pages.length >= MAX_PAGES) { break; }
+            const a = parseAttrs(b.attrs);
+            const model = decodeDrawioDiagram(b.inner ?? '');
             if (model) { pages.push(drawioPage(model, a.name ?? '')); }
         }
     } else if (/<mxGraphModel\b/.test(xml)) {
@@ -523,14 +532,14 @@ export function drawioFromPng(buf: Uint8Array): string | undefined {
                 try {
                     let val: string;
                     if (type === 'tEXt') { val = latin1(data.subarray(nul + 1)); }
-                    else if (type === 'zTXt') { val = latin1(unzlibSync(data.subarray(nul + 2))); }
+                    else if (type === 'zTXt') { val = latin1(inflateCapped(data.subarray(nul + 2), 'zlib')); }
                     else {
                         const flag = data[nul + 1];
                         let p = nul + 3;
                         p = data.indexOf(0, p) + 1; // language tag
                         p = data.indexOf(0, p) + 1; // translated keyword
                         const body = data.subarray(p);
-                        val = strFromU8(flag ? unzlibSync(body) : body);
+                        val = strFromU8(flag ? inflateCapped(body, 'zlib') : body);
                     }
                     const t = val.trim();
                     const xml = /^%3C/i.test(t) ? decodeURIComponent(t) : t;
@@ -546,7 +555,7 @@ export function drawioFromPng(buf: Uint8Array): string | undefined {
 
 /** The draw.io XML in an SVG exported by draw.io (`content` attribute of the root element). */
 export function drawioFromSvg(svg: string): string | undefined {
-    const root = /<svg\b([^>]*)>/i.exec(svg);
+    const root = /<svg\b([^<>]*)>/i.exec(svg);
     const content = root ? parseAttrs(root[1]).content : undefined;
     if (!content) { return undefined; }
     let t = content.trim();
@@ -557,8 +566,8 @@ export function drawioFromSvg(svg: string): string | undefined {
 /** Visible text of a plain SVG (labels only, no structure). */
 export function svgText(svg: string): string {
     const out: string[] = [];
-    for (const m of svg.matchAll(/<text\b[^>]*>([\s\S]*?)<\/text>/gi)) {
-        const t = flattenLabel(decodeEntities(m[1].replace(/<[^>]+>/g, ' ')));
+    for (const b of blocks(svg, /<text\b/i, /<\/text>/i)) {
+        const t = flattenLabel(decodeEntities(stripTags(b.inner ?? '', ' ')));
         if (t && out[out.length - 1] !== t) { out.push(t); }
     }
     return out.join('\n');
@@ -574,17 +583,17 @@ export function readVsdx(buf: Uint8Array): DiagramText | undefined {
     try { files = safeUnzip(buf, 'visio/'); } catch { return undefined; }
     const str = (p: string) => (files[p] ? strFromU8(files[p]) : undefined);
     const masters = new Map<string, string>();
-    for (const m of (str('visio/masters/masters.xml') ?? '').matchAll(/<Master\b([^>]*)>/g)) {
+    for (const m of (str('visio/masters/masters.xml') ?? '').matchAll(/<Master\b([^<>]*)>/g)) {
         const a = parseAttrs(m[1]);
         if (a.ID) { masters.set(a.ID, a.NameU ?? a.Name ?? ''); }
     }
     const rels = parseRels(str('visio/pages/_rels/pages.xml.rels'), 'visio/pages');
     const pageList: Array<{ name: string; file: string }> = [];
-    for (const m of (str('visio/pages/pages.xml') ?? '').matchAll(/<Page\b([^>]*)>([\s\S]*?)<\/Page>/g)) {
-        const a = parseAttrs(m[1]);
-        const rel = /<Rel\b[^>]*r:id=["']([^"']+)["']/.exec(m[2]);
+    for (const b of blocks(str('visio/pages/pages.xml') ?? '', /<Page\b/, /<\/Page>/)) {
+        const a = parseAttrs(b.attrs);
+        const rel = /<Rel\b[^<>]*r:id=["']([^"']+)["']/.exec(b.inner ?? '');
         const file = rel ? rels.get(rel[1]) : undefined;
-        if (file && files[file] && a.Background !== '1') { pageList.push({ name: a.NameU ?? a.Name ?? '', file }); }
+        if (file && files[file] && a.Background !== '1' && !pageList.some(p => p.file === file)) { pageList.push({ name: a.NameU ?? a.Name ?? '', file }); }
     }
     if (!pageList.length) {
         for (const f of Object.keys(files).filter(f => /^visio\/pages\/page\d+\.xml$/.test(f)).sort((a, b) => Number(/(\d+)/.exec(a)![1]) - Number(/(\d+)/.exec(b)![1]))) {
@@ -597,9 +606,18 @@ export function readVsdx(buf: Uint8Array): DiagramText | undefined {
         type VShape = { id: string; parent?: string; master?: string; type?: string; text: string; cells: Record<string, string> };
         const shapes: VShape[] = [];
         const stack: VShape[] = [];
-        const re = /<Shape\b([^>]*?)(\/?)>|<\/Shape>|<Text\b[^>]*>([\s\S]*?)<\/Text>|<Cell\b([^>]*?)\/?>/g;
+        const re = /<Shape\b([^<>]*?)(\/?)>|<\/Shape>|<Text\b[^<>]*>|<Cell\b([^<>]*?)\/?>/g;
+        const lastText = xml.lastIndexOf('</Text>');
         let m: RegExpExecArray | null;
         while ((m = re.exec(xml))) {
+            if (m[0].startsWith('<Text')) {
+                if (re.lastIndex > lastText) { continue; }
+                const end = xml.indexOf('</Text>', re.lastIndex);
+                const top = stack[stack.length - 1];
+                if (top) { top.text = flattenLabel(xml.slice(re.lastIndex, end).replace(/<(cp|pp|tp|fld)\b[^<>]*\/>/g, ' ')); }
+                re.lastIndex = end + '</Text>'.length;
+                continue;
+            }
             if (m[0].startsWith('</Shape')) { stack.pop(); continue; }
             if (m[0].startsWith('<Shape')) {
                 const a = parseAttrs(m[1]);
@@ -610,16 +628,19 @@ export function readVsdx(buf: Uint8Array): DiagramText | undefined {
             }
             const top = stack[stack.length - 1];
             if (!top) { continue; }
-            if (m[3] !== undefined) { top.text = flattenLabel(m[3].replace(/<(cp|pp|tp|fld)\b[^>]*\/>/g, ' ')); continue; }
-            const c = parseAttrs(m[4] ?? '');
+            const c = parseAttrs(m[3] ?? '');
             if (c.N && c.V !== undefined && !(c.N in top.cells)) { top.cells[c.N] = c.V; }
         }
-        const connects: Array<{ from: string; cell: string; to: string }> = [];
-        for (const c of xml.matchAll(/<Connect\b([^>]*?)\/?>/g)) {
+        /** "<connector id> <its end>" → the shape that end is glued to (the first one counts). */
+        const glued = new Map<string, string>();
+        const connectorIds = new Set<string>();
+        for (const c of xml.matchAll(/<Connect\b([^<>]*?)\/?>/g)) {
             const a = parseAttrs(c[1]);
-            if (a.FromSheet && a.ToSheet) { connects.push({ from: a.FromSheet, cell: a.FromCell ?? '', to: a.ToSheet }); }
+            if (!a.FromSheet || !a.ToSheet || (a.FromCell !== 'BeginX' && a.FromCell !== 'EndX')) { continue; }
+            const key = `${a.FromSheet} ${a.FromCell}`;
+            if (!glued.has(key)) { glued.set(key, a.ToSheet); }
+            connectorIds.add(a.FromSheet);
         }
-        const connectorIds = new Set(connects.filter(c => c.cell === 'BeginX' || c.cell === 'EndX').map(c => c.from));
         for (const s of shapes) { if ('BeginX' in s.cells && 'EndX' in s.cells) { connectorIds.add(s.id); } }
         const byId = new Map(shapes.map(s => [s.id, s]));
         // Absolute box (y down, in px) — child pins are relative to the parent group's lower-left corner.
@@ -643,8 +664,8 @@ export function readVsdx(buf: Uint8Array): DiagramText | undefined {
         shapes.forEach((s, i) => {
             const mName = s.master ? masters.get(s.master) : undefined;
             if (connectorIds.has(s.id)) {
-                const begin = connects.find(c => c.from === s.id && c.cell === 'BeginX')?.to;
-                const end = connects.find(c => c.from === s.id && c.cell === 'EndX')?.to;
+                const begin = glued.get(`${s.id} BeginX`);
+                const end = glued.get(`${s.id} EndX`);
                 const ea = Number(s.cells.EndArrow ?? 0) > 0, ba = Number(s.cells.BeginArrow ?? 0) > 0;
                 edges.push({ id: s.id, from: begin, to: end, label: s.text, dashed: Number(s.cells.LinePattern ?? 1) > 1, dir: ea && ba ? 'both' : ea ? 'forward' : ba ? 'reverse' : 'forward' });
                 return;

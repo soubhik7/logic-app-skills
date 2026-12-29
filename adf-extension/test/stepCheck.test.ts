@@ -70,7 +70,7 @@ test('repairRecommendations: a better answer replaces the definition (never its 
     const fixedAnswer = { definition: setVar("@activity('Parse_Order').output.id", { runAfter: { Ghost: ['SUCCEEDED'] } }) };
     const asked: string[] = [];
     const a = rec('Set_A'), clean = { name: 'Clean', definition: setVar('1'), warnings: [], assumptions: [] } as any, b = rec('Set_B'), c = rec('Set_C');
-    const calls = await repairRecommendations([a, clean, b, c], doc, reg(), async (req, label) => { asked.push(label); return fixedAnswer; }, { maxCalls: 2 });
+    const calls = await repairRecommendations([a, clean, b, c], doc, reg(), async (_req, label) => { asked.push(label); return fixedAnswer; }, { maxCalls: 2 });
     assert.equal(calls, 2, 'at most maxCalls; a step without findings costs nothing');
     assert.deepEqual(asked, ['Fix Set_A (1 finding)', 'Fix Set_B (1 finding)']);
     assert.equal(a.definition.typeProperties.value, "@activity('Parse_Order').output.id");

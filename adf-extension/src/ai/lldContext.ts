@@ -75,13 +75,33 @@ export const SMALL_DOCS_CHARS = 24_000;
  */
 export const SMALL_DOCS_UNCACHED_CHARS = 8_000;
 const MAX_CHUNK = 6_000;
-const HEADING = /^(#{1,6})\s+(.+?)\s*#*\s*$/;
-/** Markdown image syntax: ![alt](src) — a screenshot caption, never something the model can see. */
-const IMAGE = /!\[([^\]]*)\]\(([^)]+)\)/g;
+/** A Markdown heading, "## Title ##": its level and its title without the closing #. */
+function headingOf(line: string): { level: number; title: string } | undefined {
+    const m = /^(#{1,6})\s+(\S.*)$/.exec(line);
+    if (!m) { return undefined; }
+    const text = m[2].trimEnd();
+    return { level: m[1].length, title: text.replace(/(?<!#)#+$/, '').trimEnd() || text[0] };
+}
 
 /** Images referenced in a section's text, as "alt text — src" (no alt text: "(no caption) — src"). */
 function sectionImages(text: string): string[] | undefined {
-    const found = [...text.matchAll(IMAGE)].map(m => `${m[1].trim() || '(no caption)'} — ${m[2].trim()}`);
+    // Markdown image syntax: ![alt](src) — a screenshot caption, never something the model can see. Read in one pass.
+    const found: string[] = [];
+    let close = -1;
+    for (let at = text.indexOf('!['); at >= 0;) {
+        if (close < at + 2) { close = text.indexOf(']', at + 2); }
+        if (close < 0) { break; }
+        let next = at + 2;
+        if (text[close + 1] === '(') {
+            const end = text.indexOf(')', close + 2);
+            if (end < 0) { break; }
+            if (end > close + 2) {
+                found.push(`${text.slice(at + 2, close).trim() || '(no caption)'} — ${text.slice(close + 2, end).trim()}`);
+                next = end + 1;
+            }
+        }
+        at = text.indexOf('![', next);
+    }
     return found.length ? found : undefined;
 }
 
@@ -168,17 +188,17 @@ export function splitSections(docs: ContextDoc[], maxChunk = MAX_CHUNK): DocSect
             const parts = chunk(text, maxChunk);
             const firstLine = text.split('\n')[0];
             parts.forEach((p, i) => {
-                const body = i > 0 && HEADING.test(firstLine) ? `${firstLine} (continued)\n${p}` : p;
+                const body = i > 0 && headingOf(firstLine) ? `${firstLine} (continued)\n${p}` : p;
                 out.push({ doc: d.name, ...(d.label ? { label: d.label } : {}), role: d.role, path: currentPath, text: body, order: order++, part: parts.length > 1 ? `part ${i + 1}/${parts.length}` : undefined, ...(d.priority && d.priority !== 'normal' ? { priority: d.priority } : {}), ...(sectionImages(body) ? { images: sectionImages(body) } : {}) });
             });
         };
         for (const line of d.text.split('\n')) {
-            const m = HEADING.exec(line);
-            if (m) {
+            const heading = headingOf(line);
+            if (heading) {
                 flush();
-                const level = m[1].length;
+                const level = heading.level;
                 while (stack.length && stack[stack.length - 1].level >= level) { stack.pop(); }
-                stack.push({ level, title: m[2].trim().slice(0, 120) });
+                stack.push({ level, title: heading.title.slice(0, 120) });
                 // The document title (a lone top-level heading) is not repeated in every path.
                 currentPath = stack.filter((s, i) => !(i === 0 && s.level === 1 && stack.length > 1)).map(s => s.title).join(' › ');
             }

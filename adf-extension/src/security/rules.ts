@@ -36,7 +36,7 @@ export interface KeyRule { cat: string; /** Only when the value looks like a sec
  * field path ("Customer.Email" → "email"), then separators and case.
  */
 export function normKey(key: string): string {
-    let k = key.replace(/\([^)]*\)/g, ' ').replace(/[*_`'"]+$|^[*_`'"]+/g, '').trim();
+    let k = key.replace(/\([^)]*\)?/g, m => (m.endsWith(')') ? ' ' : m)).replace(/(?<![*_`'"])[*_`'"]+$|^[*_`'"]+/g, '').trim();
     const path = k.split(/[./\\]/).filter(Boolean);
     if (path.length > 1 && path.every(p => /^[A-Za-z_$@][\w$@-]*$/.test(p))) { k = path[path.length - 1]; }
     return k.replace(/^.*:/, '').replace(/[\s_\-.#/\\'"`*:]/g, '').toLowerCase();
@@ -133,7 +133,7 @@ export function keyRule(rawKey: string): KeyRule | undefined {
 // ── Values ───────────────────────────────────────────────────────────────────
 
 /** Values that are not data: placeholders, expressions, references, booleans, n/a. */
-export const NOT_VALUE = /^\s*(?:<[^>]*>|\{\{.*\}\}|@\{.*|@\(.*|@@.*|@[A-Za-z][\w.]*\(.*|\$\{.*|\$\(.*|%[A-Za-z_]+%|\[.*\]\(.*\)|null|nil|undefined|true|false|none|n\/?a|tbd|tbc|todo|tba|yes|no|-+|\*+|_+|\.+|…|x+|•+|#+|\?+|[←→↑↓⟵⟶⇐⇒"〃]+|same|ditto|idem|as left|as above)?\s*$/i;
+export const NOT_VALUE = /^\s*(?:<[^>]*>|\{\{.*\}\}|@\{.*|@\(.*|@@.*|@[A-Za-z][\w.]*\(.*|\$\{.*|\$\(.*|%[A-Za-z_]+%|\[(?:(?!\]\().)*\]\(.*\)|null|nil|undefined|true|false|none|n\/?a|tbd|tbc|todo|tba|yes|no|-+|\*+|_+|\.+|…|x+|•+|#+|\?+|[←→↑↓⟵⟶⇐⇒"〃]+|same|ditto|idem|as left|as above)?\s*$/i;
 /** Schema words — a data type, a cardinality or an already-masked marker, never a value. */
 export const TYPE_WORD = /^(?:string|str|text|int|integer|int32|int64|long|short|number|numeric|decimal|double|float|bool|boolean|date|datetime|date-?time|time|timestamp|object|array|list|map|guid|uuid|securestring|secureobject|binary|byte|bytes|base64|json|xml|csv|char|varchar|nvarchar|n?varchar\(\s*(?:\d+|max)\s*\)|char\(\d+\)|decimal\(\d+\s*,\s*\d+\)|required|optional|mandatory|conditional|y|n|m|o|c|✓|✔|✗|empty|blank|masked|redacted|hidden|encrypted|hashed|tokenised|tokenized|confidential|sensitive|pii|secret|password|key vault|keyvault|key vault reference|see below|see above|as above|various|multiple|any|all|default|same|unchanged|n\.a\.)$/i;
 /** A field reference ("Customer.Email", "$.customer.email", "/Order/Customer/Email"), not a value. */
@@ -158,7 +158,7 @@ function isIdentifierLike(s: string): boolean {
 
 /** A credential-looking token: no spaces, long enough, mixed character classes or high entropy. */
 export function looksLikeSecret(v: string): boolean {
-    const t = v.trim().replace(/^[\s"'`“‘]+|[\s"'`”’.,;:]+$/g, '');
+    const t = v.trim().replace(/^[\s"'`“‘]+|(?<![\s"'`”’.,;:])[\s"'`”’.,;:]+$/g, '');
     if (t.length < 8 || /\s/.test(t) || NOT_VALUE.test(t) || TYPE_WORD.test(t) || FIELD_REF.test(t)) { return false; }
     if (/^\[(?:PII|SECRET|CONFIDENTIAL|HIDDEN):/.test(t)) { return false; }
     // Expressions, templates and code ("@(…)", "$var", "%VAR%", "f(x)", "<Idp>-Secret", "List[string]::new()").
