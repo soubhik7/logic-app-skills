@@ -29,4 +29,4 @@ That is enough to test and check both. To run an extension, install its packages
 `vscode-extension/` is now `logicapps-extension/`, and `integration-skills/` is now `logicapps-skills/`.
 
 - **After you pull:** git leaves ignored files in the old folders (`node_modules`, `out`, `.vsix` files). Move what you still need, delete the rest, and install the packages again.
-- **If your Logic App Builder uses this repository as its skills hub:** the next release follows the rename on its own. Up to version 1.0.2, set `logicAppBuilder.hub.path` to `logicapps-skills` once the rename is on the branch you use (`hub.branch`, normally `main`).
+- **If your Logic App Builder uses this repository as its skills hub:** version 1.0.0 follows the rename on its own. In an earlier build, including the one numbered 1.0.2, set `logicAppBuilder.hub.path` to `logicapps-skills` once the rename is on the branch you use (`hub.branch`, normally `main`).

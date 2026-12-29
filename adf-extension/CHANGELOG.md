@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 1.0.0
+
+First release of **ADF Pipeline Builder**, the Azure Data Factory sibling of the Logic App Workflow Builder. It is built from the same code base, so the builder, canvas, AI engines, privacy layer, learning loop and chat participant work the same way; what changes is what is built and which skills ground it.
 
 **Security audit of 2026-12-29.**
 
@@ -77,9 +79,7 @@
 - **The same learning code as the Logic App builder** (`docs/harness-start-here.md`). 19 of its 25 files had drifted apart. With it come the review branch for a change that waits for an owner, the way to create the hub policy, and the hint that says what the signals of a run wait for. What differs between the two is in `src/learning/domain.ts`.
 - **Fixed: the golden check of the learning gate** looked for files that Data Factory cases do not have, so it never found anything. It reads the pipelines and their triggers now.
 
-## 1.0.2
-
-First release of **ADF Pipeline Builder**, the Azure Data Factory sibling of the Logic App Workflow Builder. It is built from the same code base, so the builder, canvas, AI engines, privacy layer, learning loop and chat participant work the same way; what changes is what is built and which skills ground it.
+**The first build.** What the builder started with, before the changes above. Where the two differ, the text above is current.
 
 - **Output.** A pipeline is written as `src/<project>/pipeline/<name>.json` (`{ name, properties: { activities … } }`) with its trigger in `trigger/<name>.json` and the global parameters it reads in `globalParameters/<project>.json`. Linked services and datasets are read for naming conventions. Older versions move to `<project>.versions/<pipeline>/v<N>/` (the trigger that starts the pipeline moves with it), beside the project, so they are not deployed.
 - **Skills.** The bundled `adf-skills/` pack holds 32 skills and 94 catalog entries (23 activities, 4 triggers, linked services, datasets, patterns, expressions, standards). Catalog evidence is documentation based (`coreWdl` / `documentedUnverified`); no entry is `verifiedInRepo` yet.

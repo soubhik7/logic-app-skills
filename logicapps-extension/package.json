@@ -2,7 +2,7 @@
   "name": "logicapp-workflow-builder",
   "displayName": "Logic App Workflow Builder (LLD → workflow, AI step by step)",
   "description": "Build Azure Logic Apps Standard workflows from an LLD step by step. GitHub Copilot, Anthropic Claude, IBM watsonx, IBM Bob or Google Gemini recommends each trigger and action, grounded on your governed integration skills — with a live tracker of which skills and files are used. Themes and 10 UI languages.",
-  "version": "1.0.2",
+  "version": "1.0.0",
   "publisher": "SoubhikDevTools",
   "icon": "media/icon.png",
   "engines": {
